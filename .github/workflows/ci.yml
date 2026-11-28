@@ -411,8 +411,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The per-test summary check run.
-      checks: write
     defaults:
       run:
         working-directory: medbrains
@@ -463,6 +461,8 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d # v2.25.0
         with:
           check_name: Vitest results
+          # Job summary only: the job itself fails on a failing test, so no checks: write.
+          check_run: false
           files: medbrains/apps/web/test-results/vitest.xml
           comment_mode: off
       # For the test report e2e.yml builds (tests.medbrains.in).
@@ -591,8 +591,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The per-test summary check run.
-      checks: write
     defaults:
       run:
         working-directory: medbrains
@@ -643,6 +641,8 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d # v2.25.0
         with:
           check_name: Rust test results
+          # Job summary only: the job itself fails on a failing test, so no checks: write.
+          check_run: false
           files: medbrains/target/nextest/ci/junit.xml
           # The check run lists every test; one PR comment (Playwright's) is enough noise.
           comment_mode: off

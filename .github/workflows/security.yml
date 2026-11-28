@@ -227,7 +227,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-      security-events: write
+      security-events: write  # uploads the SARIF to code scanning
     strategy:
       fail-fast: false
       matrix:
@@ -259,7 +259,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      security-events: write
+      security-events: write  # uploads the SARIF to code scanning
     env:
       OSV_VERSION: v2.7.0
     steps:
@@ -294,7 +294,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      security-events: write
+      security-events: write  # uploads the SARIF to code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -334,7 +334,7 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      security-events: write
+      security-events: write  # uploads the SARIF to code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
