@@ -1,5 +1,4 @@
 import { Box, Group, SimpleGrid, Stack, Text } from "@mantine/core";
-import { isHypertensiveCrisis } from "@medbrains/schemas";
 import { useLocaleConfig } from "@medbrains/stores";
 import type { CreateVitalRequest } from "@medbrains/types";
 import {
@@ -39,6 +38,7 @@ import {
   type VitalGrade,
 } from "@/pages/opd/vitals-thresholds";
 import { BloodPressureInput } from "./BloodPressureInput";
+import { BloodPressureStatus } from "./BloodPressureStatus";
 import { useClinicalSetting } from "./useClinicalSetting";
 import { useVitalRanges } from "./vital-ranges";
 import styles from "./vitals-recorder.module.scss";
@@ -347,13 +347,11 @@ export function VitalsRecorder({
               showErrors={showBpErrors}
             />
             <Box role="status" aria-live="polite">
-              {bpGrade && bpGrade !== "normal" && (
-                <Badge size="xs" tone={gradeTone(bpGrade)} mt={4}>
-                  {isHypertensiveCrisis(values.systolic_bp, values.diastolic_bp)
-                    ? t("vitals.hypertensiveCrisis", "Hypertensive crisis")
-                    : `${t("vitals.bloodPressure", "Blood pressure")}: ${gradeLabel(bpGrade)}`}
-                </Badge>
-              )}
+              <BloodPressureStatus
+                systolic={values.systolic_bp}
+                diastolic={values.diastolic_bp}
+                grade={bpGrade}
+              />
             </Box>
           </Box>
         )}
