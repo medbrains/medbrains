@@ -82,6 +82,12 @@ export interface RadiologyReportPrintData {
 }
 
 export interface PatientCardPrintData {
+  /** `tenants.name`, printed when there is no name banner. */
+  hospital_name: string;
+  /** The branding emblem (`logo_url`), when the hospital set one. */
+  hospital_logo_url: string | null;
+  /** The branding `name_banner_url`, when the hospital set one. */
+  hospital_name_banner_url: string | null;
   patient_name: string;
   uhid: string;
   date_of_birth: string | null;
@@ -185,9 +191,14 @@ export interface PrintSignatureData {
   /** Display name of signer ("Dr. Sharma") if resolvable. */
   signer_name: string | null;
   /**
-   * URL of scanned signature image — print template stamps this
-   * at the signature box. Null = no image stored, fall back to
-   * rendered cursive `signer_name`.
+   * The signer's registration number (medical council), when their
+   * profile has one: printed in the words used when there is no image.
+   */
+  signer_registration: string | null;
+  /**
+   * The signer's own signature image, stamped at the signature box.
+   * Null = signed with no image: the print says "Digitally signed by",
+   * in words. Never a name drawn in a script font.
    */
   display_image_url: string | null;
   /**
@@ -2255,7 +2266,6 @@ export interface LabReportFullPrintData {
   comments: string | null;
   pathologist_name: string;
   pathologist_registration_number: string | null;
-  pathologist_signature_url: string | null;
   technician_name: string | null;
   verified_at: string | null;
   nabl_accredited: boolean;
@@ -4983,6 +4993,8 @@ export interface OpdCardPrintData {
   hospital_name: string;
   /** The branding setting the admin screen and onboarding write. */
   hospital_logo_url: string | null;
+  /** The branding `name_banner_url`: the hospital's name as an image. */
+  hospital_name_banner_url: string | null;
   hospital_address: string | null;
   hospital_phone: string | null;
   /** The hospital's registration (Clinical Establishments) number. */
@@ -4996,6 +5008,13 @@ export interface OpdCardPrintData {
   /** Street and city, nothing more. */
   address: string | null;
   registered_on: string;
+  /**
+   * The hospital's own OPD number: the visit's when it numbers visits,
+   * else the patient's. Absent where the hospital keeps none.
+   */
+  opd_number: string | null;
+  /** The patient's OPD (register) date, "15-Aug-2026", with a patient's number. */
+  opd_date: string | null;
   /** Present when the card is printed for an OPD visit. */
   visit: OpdCardVisit | null;
 }
