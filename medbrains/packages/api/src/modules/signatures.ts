@@ -1,5 +1,7 @@
 /** The `/signatures` API area. Moved from `client.ts`; one module per first path segment. */
 import type {
+  SetMyCredentialRequest,
+  SetMyCredentialResponse,
   SignableTypeInfo,
   SignatureCredential,
   SignatureVerifyLink,
@@ -14,7 +16,15 @@ import type {
 import { request } from "../client.js";
 
 export const signaturesApi = {
-  getMySignatureCredentials: () => request<SignatureCredential[]>("/signatures/my-credentials"),
+  /** The caller's own signatures, the ended and withdrawn ones too: the default first, then newest. */
+  getMySignatureCredentials: () =>
+    request<SignatureCredential[]>("/signatures/my-credentials?include_past=true"),
+  /** Set or replace the caller's own signature; asks for the password again (step-up). */
+  setMySignatureCredential: (data: SetMyCredentialRequest) =>
+    request<SetMyCredentialResponse>("/signatures/my-credentials", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   /** Open a record to sign it: its canonical snapshot, and the review is recorded. */
   reviewSignature: (data: SignPreviewRequest) =>
     request<SignPreviewResponse>("/signatures/review", {

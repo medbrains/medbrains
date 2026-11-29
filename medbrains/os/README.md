@@ -55,7 +55,23 @@ From another computer the same box answers at `https://<address>` with a certifi
 
 ## Test an image
 
-`make os-image DEBUG=1`, then `make os-test IMAGE=<image.raw>` boots a fresh machine, makes it a main machine, and checks firewall, kernel hardening, time, memory, disk and the main machine's half of joining (one VM cannot join itself: `tests/two-machines.sh` is the rest). Limits are in `crates/medbrains-os-test/budgets.json`: lower them as numbers improve, and never raise one without a reason in the PR. It needs QEMU, and doesn't run in CI yet.
+`make os-image DEBUG=1`, then `make os-test IMAGE=<image.raw>` boots a fresh machine, makes it a main machine, and checks firewall, kernel hardening, time, memory, disk and the main machine's half of joining (one VM cannot join itself: `tests/two-machines.sh` is the rest). Limits are in `crates/medbrains-os-test/budgets.json`: lower them as numbers improve, and never raise one without a reason in the PR. It needs QEMU, and doesn't run in CI ([Tests in CI](#tests-in-ci)).
+
+### Tests in CI
+
+| Test | Where it runs | What it needs |
+|---|---|---|
+| `tests/check-units.sh` | `ci.yml`, job "OS image unit rules", on every pull request that touches `os/` or `deploy/`; again in `release.yml`'s OS image job | the source tree only |
+| `tests/check-image.sh <image.raw>` | `release.yml`'s OS image job, on the image it has just built, for both architectures. A FAIL stops the job before any file is uploaded | the built image; reads it with `debugfs`, no boot and no mount |
+| `tests/check-image-modes.py <image.raw>` | `release.yml`'s OS image job, both architectures, before upload. Fails if a file the OS adds is less readable than git says, a directory on the way is not searchable, or anything is not root's (v3.35.6 shipped every added file root-only) | the built image, read offline in Python; `--self-test` needs `mkfs.ext4` |
+| `medbrains-os-test` (the VM suite) | nowhere in CI; on a Mac before a release (`make os-test`) | a debug image, QEMU with hardware acceleration, swtpm |
+
+Why the VM suite is not in CI, so nobody assumes it is: it drives the machine through a root shell on the
+serial port, which only a debug image has, and the release job never builds one (`release` mode checks a
+release image from outside, and only that it offers no login). Its arm64 platform needs KVM on an arm64
+host, which GitHub's hosted arm64 runners do not offer; its x86-64 platform is written for a Mac host
+(emulation, every limit times eight) and has never run on Linux. `check-image.sh` covers the part of it
+that failed to catch the v3.35.6 Ctrl+Alt+Del defect; the rest still depends on someone running the suite.
 
 `cargo run -p medbrains-os-test -- <release image> release` checks a release image from outside, since it has no
 shell to check from: SSH does not answer, and its serial port shows no login and runs no command. Set
@@ -124,7 +140,10 @@ os/formats.sh <image.raw> <name> x86-64 <out-dir>                       # qcow2,
 
 Write the `.iso` to a USB stick (`dd if=<name>.iso of=/dev/sdX bs=4M conv=fsync` on Linux, or an image
 writer in disk-image mode, such as Rufus's DD mode), or burn it to a DVD, and start the machine from it (UEFI boot menu). The installer runs from
-memory. It first reads the whole image on the medium and checks its SHA-256; a damaged stick or DVD
+memory. It first shows whether Secure Boot is on and checks for a TPM 2.0: with none, a release medium says to
+turn it on in the BIOS (PTT, fTPM or Security Device) and offers no disk, because the system would refuse to
+store data there (`docs/decisions/2026-11-28-no-unencrypted-release-os.md`); a test medium (`build-iso.sh
+--debug`, for a debug image) warns and goes on. It then reads the whole image on the medium and checks its SHA-256; a damaged stick or DVD
 is refused there, before any disk is offered, so it can never leave a disk erased and empty. That check (the
 hash in `medbrains/image.info` on the medium) proves integrity only, not where the image came from: anyone
 can make a medium with a matching file. Authenticity is the signed `SHA256SUMS` (and its `.sigstore.json`) that
@@ -145,7 +164,8 @@ screen and on the serial console (`ttyS0`, `ttyAMA0` on arm64); only one of them
 then holds the release `.raw` byte for byte, so its signed boot file and PCR 11 signature are the ones released;
 first boot grows the data partition into the rest of the disk. Built by `os/installer/` (mkosi, `Format=uki`)
 and wrapped by xorriso as a hybrid ISO: El Torito for a DVD, a GPT with an EFI partition for a stick.
-`os/tests/installer-test.py <iso> <raw>` proves it in QEMU.
+`os/tests/installer-test.py <iso> <raw> [x86-64|arm64] [debug|release]` proves it in QEMU, with and without swtpm
+on x86-64 (arm64 has no TPM driver for QEMU's device, so only without).
 
 ### Proxmox, KVM, libvirt (.qcow2)
 
@@ -1069,6 +1089,22 @@ verity are the rest of T1. Any new boot file needs a re-seal until then.
 | `medbrains-bridge`, separate worker process | none: the server runs its workers in-process, and the bridge arrives with its first device |
 | Orthanc, rustenberg, SpiceDB, mail | off (§8a clinic profile) |
 
+## CVEs in the image
+
+Each release attaches `medbrains-os-<ver>-<arch>.cdx.json`: a CycloneDX SBOM of every Debian package in
+the image, made by syft from the image's own dpkg database (`package-db.sh` copies it out of the system
+partition with debugfs, nothing is mounted). The release job scans it with osv-scanner and adds a "Known
+critical CVEs" section to the draft notes for any CVSS 9+ advisory; it warns, it does not stop the release.
+Every night, and on demand, `security.yml` (`os-image-cves`) fetches the SBOMs of the newest published
+release, trusts them only after `SHA256SUMS` checks out against its sigstore bundle, scans them again, and
+uploads the result to Security > Code scanning under the `os-image` category, so a CVE published after the
+release still shows up. When Debian has a fix, the remedy is a rebuild: the next release installs Debian's
+current packages, and a site updates to it (`docs/architecture/OS-UPDATES.md`). When it has none yet (every
+finding in v3.35.6 on 2026-11-28), drop the package if the image can do without it, or wait. Not covered:
+files outside dpkg (the MedBrains server, Kanidm and the shell are in the source SBOM and the lockfile
+scans), the kernel (its packages name `linux-signed-<arch>` as source, which Debian's advisories,
+filed under `linux`, do not match), and a site that has not updated.
+
 ## Files
 
 - `mkosi.conf`, `mkosi.conf.d/`: packages and image settings.
@@ -1078,10 +1114,11 @@ verity are the rest of T1. Any new boot file needs a re-seal until then.
 - `mkosi.postinst.chroot`: removes the baked PostgreSQL cluster, enables units.
 - `mkosi.finalize.chroot`: runs after mkosi's preset pass and fails the build if a unit the postinst masked is not masked.
 - `mkosi.build.chroot`: compiles `crates/medbrains-shell` and installs its fonts.
-- `tests/`: `check-units.sh` and `console-status.sh` run alone; `vm.py` drives a booted debug image with real input;
+- `tests/`: `check-units.sh` and `console-status.sh` run alone; `check-image.sh` checks a built image file from outside; `vm.py` drives a booted debug image with real input;
   `two-machines.sh` boots a main machine and a node on one LAN; `nodes-screen.mjs` drives the Machines page.
 - `tests/cis-check.sh`: the CIS-style hardening report (X16). `tests/patients-journey.mjs`: sign in and open Patients in a real browser.
 - `mkosi.splash.bmp`, `ukify-splash.py`, `install-ukify-splash.sh`: the boot logo.
+- `package-db.sh`: copies the dpkg database out of a built image, for its SBOM.
 - `build.sh`: runs mkosi. `builder.Dockerfile`: the Mac fallback. `qemu-run.sh`: boot it.
 - `build-iso.sh`, `installer/`: the installer `.iso`. `formats.sh`, `medbrains-os.ovf`: the VM and cloud disks. `release-files.md`: which file is for what, in the release notes. `tests/installer-test.py`: the installer in QEMU.
 - `build-kanidm.sh`: compiles the identity provider from its pinned release. `kanidm-override.css`: its colours.
