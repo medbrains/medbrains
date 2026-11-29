@@ -48,7 +48,6 @@
   "crates/medbrains-server/src/services/simulator/agent_tools.rs": {"clippy::unwrap_used": 2},
   "crates/medbrains-server/tests/abdm_hfr_hpr_test.rs": {"clippy::useless_borrows_in_formatting": 1},
   "crates/medbrains-server/tests/abdm_hip_world/hiu.rs": {"clippy::clone_on_ref_ptr": 2},
-  "crates/medbrains-server/tests/abdm_hip_world/mod.rs": {"clippy::clone_on_ref_ptr": 4, "clippy::useless_borrows_in_formatting": 1},
   "crates/medbrains-server/tests/audit_chain_lock_order_test.rs": {"clippy::needless_pass_by_value": 1},
   "crates/medbrains-server/tests/board_topic_tenant_test.rs": {"clippy::useless_borrows_in_formatting": 1},
   "crates/medbrains-server/tests/collect_test.rs": {"clippy::type_complexity": 1},
