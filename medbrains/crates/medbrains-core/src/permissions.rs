@@ -3852,7 +3852,6 @@ pub mod admin {
 
     pub mod signature_credentials {
         pub const LIST: &str = "admin.signature_credentials.list";
-        pub const ISSUE: &str = "admin.signature_credentials.issue";
         pub const REVOKE: &str = "admin.signature_credentials.revoke";
     }
 
@@ -4315,6 +4314,19 @@ pub mod ai {
         /// Whole-hospital figures, so held by no built-in role: admins hold
         /// it by bypass, and it can be granted to a custom role.
         pub const QUERY: &str = "ai.assistant.query";
+    }
+}
+
+/// A signer's own signature, which nobody else may set for them.
+pub mod signatures {
+    pub mod own {
+        /// Set up and replace your own signature.
+        ///
+        /// Draw or upload the signature image printed on the records you sign,
+        /// or choose none, and replace it later. Only for yourself, in your
+        /// own session, after re-entering your password. Asked for the first
+        /// time you click Sign on a record.
+        pub const MANAGE: &str = "signatures.own.manage";
     }
 }
 

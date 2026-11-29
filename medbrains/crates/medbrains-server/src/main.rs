@@ -249,21 +249,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ── ReBAC backend (SpiceDB sidecar; falls back to Postgres-native) ──
     //
     // SPICEDB_ENDPOINT and SPICEDB_TOKEN come from .env / k8s config.
-    // If unset (or connection fails), we silently fall back to the
-    // Postgres-native AuthzPgBackend so dev environments without
-    // SpiceDB running still boot. Production deploys always set these.
-    tracing::info!(
-        endpoint = ?std::env::var("SPICEDB_ENDPOINT").ok(),
-        "spicedb endpoint config"
-    );
+    // No endpoint (or a failed connection) falls back to the Postgres-native
+    // AuthzPgBackend so dev environments without SpiceDB still boot. An
+    // endpoint without a token refuses to boot outside development.
+    let spicedb = config.spicedb()?;
+    tracing::info!(endpoint = ?spicedb.as_ref().map(|s| &s.endpoint), "spicedb endpoint config");
     // SpiceDB connect outcome — used to decide whether the Watch consumer
     // should also be spawned (a Postgres fallback has nothing to watch).
     let mut spicedb_live: Option<(String, String)> = None;
     let mut spicedb_outbox_client = None;
-    let authz: Arc<dyn medbrains_authz::AuthzBackend> = if let Ok(endpoint) =
-        std::env::var("SPICEDB_ENDPOINT")
-    {
-        let token = std::env::var("SPICEDB_TOKEN").unwrap_or_else(|_| "devsecret".to_owned());
+    let authz: Arc<dyn medbrains_authz::AuthzBackend> = if let Some(spicedb) = spicedb {
+        let (endpoint, token) = (spicedb.endpoint, spicedb.preshared_key);
         match medbrains_authz_spicedb::backend_spicedb::SpiceDbBackend::connect(&endpoint, &token)
             .await
         {
@@ -803,18 +799,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Graceful shutdown: stop accepting new connections on SIGTERM/SIGINT
     // and let in-flight requests (and their transactions) finish instead
-    // of aborting mid-write on every deploy restart.
-    // Not `axum::serve(listener, app)`: that form copies the whole route table for every
-    // connection (DECISIONS, 2026-11-04), and gives handlers no connecting address, leaving them
-    // only headers that a client can write.
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown_signal())
-    .await?;
-
-    tracing::info!("shutdown complete — all in-flight requests drained");
+    // of aborting mid-write on every deploy restart; but only for
+    // `DRAIN_DEADLINE`, so a stream held open by a browser tab cannot keep
+    // the process up until the supervisor kills it.
+    let deadline = medbrains_server_core::shutdown::DRAIN_DEADLINE;
+    medbrains_server_core::shutdown::serve_until(listener, app, shutdown_signal(), deadline)
+        .await?;
     Ok(())
 }
 
@@ -847,6 +837,7 @@ async fn run_preflight(config: &AppConfig) -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
+/// Resolves on SIGTERM or SIGINT: the moment the server stops accepting and starts draining.
 async fn shutdown_signal() {
     let ctrl_c = async {
         if let Err(error) = tokio::signal::ctrl_c().await {
