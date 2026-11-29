@@ -49,8 +49,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      pages: write
-      id-token: write
+      pages: write     # deploy-pages publishes the site
+      id-token: write  # deploy-pages proves the run to Pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
