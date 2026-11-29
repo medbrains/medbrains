@@ -401,8 +401,7 @@ fn write_machine_id(path: &Path, id: &[u8]) -> std::io::Result<()> {
     file.write_all(id)?;
     file.set_permissions(fs::Permissions::from_mode(MACHINE_ID_MODE))?;
     file.sync_all()?;
-    fs::rename(&temporary, path)?;
-    state::sync_parent(path)
+    state::rename_durably(&temporary, path)
 }
 
 /// A boot file's name with start counting: `name+left-done.efi`, replacing any counts it had. A `+`
@@ -441,8 +440,7 @@ pub fn copy_flushed(from: &Path, to: &Path) -> Result<(), String> {
     target
         .sync_all()
         .map_err(|e| format!("{}: {e}", to.display()))?;
-    fs::rename(&temporary, to).map_err(|e| format!("{}: {e}", to.display()))?;
-    state::sync_parent(to).map_err(|e| format!("{}: {e}", to.display()))
+    state::rename_durably(&temporary, to).map_err(|e| format!("{}: {e}", to.display()))
 }
 
 #[cfg(test)]
