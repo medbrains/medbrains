@@ -4267,16 +4267,14 @@ const BRAND_MARK_IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/
  * data URL within the size cap. SVG and any other data URL are refused, since
  * an SVG can carry script into every print and the header.
  */
-const brandMarkField = z
-  .string()
-  .refine((value) => {
-    const mark = value.trim();
-    if (mark === "") return true;
-    if (mark.startsWith("data:")) {
-      return mark.length <= MAX_BRAND_MARK_CHARS && BRAND_MARK_IMAGE.test(mark);
-    }
-    return /^https:\/\/[^\s/]+\.[^\s]+$/.test(mark);
-  }, "Use an https address, or choose a PNG, JPEG or WebP image under 200 KB");
+const brandMarkField = z.string().refine((value) => {
+  const mark = value.trim();
+  if (mark === "") return true;
+  if (mark.startsWith("data:")) {
+    return mark.length <= MAX_BRAND_MARK_CHARS && BRAND_MARK_IMAGE.test(mark);
+  }
+  return /^https:\/\/[^\s/]+\.[^\s]+$/.test(mark);
+}, "Use an https address, or choose a PNG, JPEG or WebP image under 200 KB");
 
 export const brandingSettingsFormSchema = z.object({
   display_name: z.string().max(120),
@@ -5020,13 +5018,6 @@ export const linkedDoctorUserFormSchema = z.object({
   qualification: z.string(),
 });
 
-export const signatureCredentialIssueFormSchema = z.object({
-  display_image_url: z.string().refine((value) => {
-    if (value.trim().length === 0) return true;
-    return value.startsWith("data:image/") || /^https?:\/\/.+/i.test(value.trim());
-  }, "Enter a valid image URL or uploaded image"),
-});
-
 export const bookAppointmentFormSchema = z.object({
   patient_id: requiredNullableString("Patient is required"),
   doctor_id: requiredNullableString("Doctor is required"),
@@ -5689,7 +5680,7 @@ export type EditRoleFormInput = z.infer<typeof editRoleFormSchema>;
 export type AdminCreateRoleFormInput = z.infer<typeof adminCreateRoleFormSchema>;
 export type DoctorProfileFormInput = z.infer<typeof doctorProfileFormSchema>;
 export type LinkedDoctorUserFormInput = z.infer<typeof linkedDoctorUserFormSchema>;
-export type SignatureCredentialIssueFormInput = z.infer<typeof signatureCredentialIssueFormSchema>;
+
 export type BookAppointmentFormInput = z.infer<typeof bookAppointmentFormSchema>;
 export type CancelAppointmentFormInput = z.infer<typeof cancelAppointmentFormSchema>;
 export type RescheduleAppointmentFormInput = z.infer<typeof rescheduleAppointmentFormSchema>;
