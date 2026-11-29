@@ -3,6 +3,7 @@
 pub mod abha_link;
 pub mod acquisition;
 pub mod actions;
+mod age;
 pub mod contact_consent;
 mod context_parts;
 pub mod dpdp_consent;
@@ -52,6 +53,7 @@ use uuid::Uuid;
 use axum::routing::{delete, get, patch, post, put};
 use medbrains_kernel::authz::require_permission;
 use medbrains_server_core::error::AppError;
+use medbrains_server_core::hospital_time::tenant_local_today;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::field_access;
 use medbrains_server_core::state::AppState;
@@ -1233,59 +1235,15 @@ pub async fn list_patients(
 
     tx.commit().await?;
 
-    // ── Compute _perms for each row in one bulk_check round-trip ──
-    // 5 relations × N rows = single gRPC for SpiceDB; falls back to
-    // per-row check() for the Postgres backend.
-    let perm_items: Vec<(String, kernel::authz::Relation, Uuid)> = patients_raw
-        .iter()
-        .flat_map(|p| {
-            let id = p.id;
-            [
-                ("patient".to_owned(), kernel::authz::Relation::Viewer, id),
-                ("patient".to_owned(), kernel::authz::Relation::Editor, id),
-                ("patient".to_owned(), kernel::authz::Relation::Owner, id),
-            ]
-        })
-        .collect();
-    let perms_map = if patients_raw.is_empty() {
-        HashMap::new()
-    } else {
-        state
-            .authz
-            .bulk_check(&authz_ctx, &perm_items)
-            .await
-            .unwrap_or_default()
-    };
+    let ids: Vec<Uuid> = patients_raw.iter().map(|p| p.id).collect();
+    let perms = listed_patient_perms(&state, &claims, &ids).await?;
 
     let patients: Vec<PatientWithPerms> = patients_raw
         .into_iter()
-        .map(|p| {
+        .zip(perms)
+        .map(|(p, perms)| {
             let id = p.id;
             let billing = payment_status.get(&id);
-            let perms = if authz_ctx.is_bypass {
-                medbrains_core::perms_block::PermsBlock::all()
-            } else {
-                medbrains_core::perms_block::PermsBlock {
-                    view: perms_map
-                        .get(&("patient".to_owned(), kernel::authz::Relation::Viewer, id))
-                        .copied()
-                        .unwrap_or(false),
-                    edit: perms_map
-                        .get(&("patient".to_owned(), kernel::authz::Relation::Editor, id))
-                        .copied()
-                        .unwrap_or(false),
-                    delete: perms_map
-                        .get(&("patient".to_owned(), kernel::authz::Relation::Owner, id))
-                        .copied()
-                        .unwrap_or(false),
-                    // share == owner in our schema; same lookup
-                    share: perms_map
-                        .get(&("patient".to_owned(), kernel::authz::Relation::Owner, id))
-                        .copied()
-                        .unwrap_or(false),
-                    approve: false,
-                }
-            };
             PatientWithPerms {
                 opd: opd_number::take(&mut opd_rows, id, &restricted),
                 patient: filter_patient_response(p, &restricted).into(),
@@ -1312,6 +1270,52 @@ pub async fn list_patients(
         page,
         per_page,
     }))
+}
+
+/// Row flags for each listed patient, in `ids` order, in one bulk check.
+///
+/// The ids came from `list_accessible(Viewer)` (or a bypass role sees all), so
+/// view is already known and only Editor and Owner are asked. A backend that
+/// cannot answer is an outage (503), never a page of rows with every action
+/// switched off (ENGINEERING.md, "a fault is not a refusal").
+async fn listed_patient_perms(
+    state: &AppState,
+    claims: &Claims,
+    ids: &[Uuid],
+) -> Result<Vec<medbrains_core::perms_block::PermsBlock>, AppError> {
+    use kernel::authz::Relation::{Editor, Owner};
+    let authz_ctx = kernel::authz::authz_context(claims);
+    if authz_ctx.is_bypass || ids.is_empty() {
+        return Ok(vec![
+            medbrains_core::perms_block::PermsBlock::all();
+            ids.len()
+        ]);
+    }
+    let items: Vec<_> = (ids.iter())
+        .flat_map(|id| [Editor, Owner].map(|r| ("patient".to_owned(), r, *id)))
+        .collect();
+    let answers = state
+        .authz
+        .bulk_check(&authz_ctx, &items)
+        .await
+        .map_err(|e| {
+            tracing::error!(error = %e, user = %authz_ctx.user_id,
+            "rebac: bulk_check(patient list) FAILED");
+            AppError::ServiceUnavailable("authorization backend unavailable".to_owned())
+        })?;
+    // A pair the backend left out of a successful answer was not granted.
+    let has = |r, id| (answers.get(&("patient".to_owned(), r, id)).copied()).unwrap_or(false);
+    Ok(ids
+        .iter()
+        .map(|&id| medbrains_core::perms_block::PermsBlock {
+            view: true,
+            edit: has(Editor, id),
+            delete: has(Owner, id),
+            // share == owner in our schema; same lookup
+            share: has(Owner, id),
+            approve: false,
+        })
+        .collect())
 }
 
 // ══════════════════════════════════════════════════════════
@@ -3359,6 +3363,8 @@ pub async fn find_patients(
     Query(params): Query<FindPatientsQuery>,
 ) -> Result<Json<Vec<MatchResult>>, AppError> {
     let permit = kernel::authz::permit(&claims, permissions::patients::FIND)?;
+    // authz: role-only — the desk's hospital-wide lookup, by design (above): identity
+    // only, each field masked by the caller's field access (DECISIONS 2026-11-19).
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
     let by = SearchBy::from_param(params.by.as_deref())?;
     let rows = actions::find_by(&mut tx, (&state, &claims), &params.q, by).await?;
@@ -3943,6 +3949,10 @@ pub async fn merge_patients(
 }
 
 /// POST /api/patients/unmerge/{id} — unmerge a previously merged patient.
+///
+/// Needs access to BOTH records, as [`merge_patients`] does: undoing a merge
+/// splits a record back out, and a caller who reaches only one side would be
+/// handed the other. Refused as 404, the answer for a merge that does not exist.
 pub async fn unmerge_patient(
     Extension(claims): Extension<Claims>,
     State(state): State<AppState>,
@@ -3959,8 +3969,10 @@ pub async fn unmerge_patient(
     )
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| AppError::NotFound)?;
-
+    .ok_or(AppError::NotFound)?;
+    for patient_id in [history.surviving_patient_id, history.merged_patient_id] {
+        gate::require_patient_access(&state, &claims, patient_id).await?;
+    }
     // Restore the merged patient
     sqlx::query!(
         "UPDATE patients SET is_merged = false, merged_into_patient_id = NULL, is_active = true, updated_at = now()
@@ -4524,10 +4536,8 @@ pub async fn get_patient_context(
     {
         None
     } else {
-        core.date_of_birth.map(|dob| {
-            let years = Utc::now().date_naive().years_since(dob).unwrap_or(0);
-            i32::try_from(years).unwrap_or(0)
-        })
+        let today = tenant_local_today(&mut *tx, claims.tenant_id).await?;
+        core.date_of_birth.map(|dob| age::years_on(dob, today))
     };
     let mlc_number = if patient_field_is_hidden(&restricted, PATIENT_MLC_NUMBER_FIELD) {
         None

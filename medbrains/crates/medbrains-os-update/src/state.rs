@@ -211,8 +211,34 @@ pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = File::create(&temporary)?;
     file.write_all(bytes)?;
     file.sync_all()?;
-    fs::rename(&temporary, path)?;
-    sync_parent(path)
+    rename_durably(&temporary, path)
+}
+
+/// Moves `from` to `to` so the move survives a power cut, on the FAT boot partition too.
+///
+/// FAT's rename writes the new entry with size 0 and no start cluster; the real ones land only when the moved file
+/// itself is written back. Flushing just the folder made that empty entry durable, and a cut left a
+/// 0-byte boot file that the loader skipped (#5458). So: the file, then the folder it went to, then the
+/// folder it left, which still holds the old entry.
+pub fn rename_durably(from: &Path, to: &Path) -> std::io::Result<()> {
+    rename_then_sync(from, to, &mut |path| File::open(path)?.sync_all())
+}
+
+/// The steps of [`rename_durably`], with the flush passed in so a test can see what is flushed.
+fn rename_then_sync(
+    from: &Path,
+    to: &Path,
+    sync: &mut dyn FnMut(&Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    fs::rename(from, to)?;
+    sync(to)?;
+    if let Some(went) = to.parent() {
+        sync(went)?;
+    }
+    match from.parent() {
+        Some(left) if Some(left) != to.parent() => sync(left),
+        _ => Ok(()),
+    }
 }
 
 /// Flushes the folder holding `path`, so a rename survives a power cut.
