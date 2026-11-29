@@ -753,18 +753,33 @@ async function dischargeOrder(hospital: Hospital, rx: { patientId: string; summa
   return order.order.id;
 }
 
-/** Dispense an order as the administrator, unpaid with a reason. */
+/**
+ * Dispense an order as the administrator, unpaid with a reason. These patients
+ * have no allergy recorded and none noted as asked, so the pharmacist
+ * acknowledges that, as the dispense screen asks.
+ */
 function dispenseAsAdmin(hospital: Hospital, orderId: string) {
   return hospital.admin.request.put(`${E2E_BACKEND_URL}/api/pharmacy/orders/${orderId}/dispense`, {
     headers: { Cookie: hospital.admin.cookieHeader, "x-csrf-token": hospital.admin.csrfToken },
-    data: { unpaid_override_reason: "Settled on the final IPD bill" },
+    data: { unpaid_override_reason: "Settled on the final IPD bill", allergy_status_acknowledged: true },
   });
 }
 
-async function expectNoPrescription(hospital: Hospital, orderId: string, why: string) {
+/** The Schedule H gate refuses the dispense, and its reason contains `says`. */
+async function expectGateRefusal(hospital: Hospital, orderId: string, check: { why: string; says: string }) {
   const refused = await dispenseAsAdmin(hospital, orderId);
-  expect(refused.status(), why).toBe(400);
-  expect(await refused.text()).toContain("no prescription for this patient");
+  expect(refused.status(), check.why).toBe(400);
+  expect(await refused.text()).toContain(check.says);
+}
+
+/** Refused because nothing on the order prescribes the drug for this patient. */
+async function expectNoPrescription(hospital: Hospital, orderId: string, why: string) {
+  await expectGateRefusal(hospital, orderId, { why, says: "no prescription for this patient" });
+}
+
+/** Refused because the summary behind the order prescribes other medicines, not this one. */
+async function expectNotListed(hospital: Hospital, orderId: string, why: string) {
+  await expectGateRefusal(hospital, orderId, { why, says: "not on the discharge summary" });
 }
 
 test("the doctor lists discharge medicines from the formulary, and a Schedule H one dispenses once the summary is finalized", async ({
@@ -846,13 +861,13 @@ test("a discharge summary backs only its own patient's discharge medicines, list
 
   // 2. Only what the summary lists, by the stock's catalogue item: a line for
   // the unlisted drug fails even when it is named after the listed one.
-  await expectNoPrescription(hospital, await dischargeOrder(hospital, rx, unlisted), "a drug the summary does not list");
+  await expectNotListed(hospital, await dischargeOrder(hospital, rx, unlisted), "a drug the summary does not list");
   const renamed = await api<{ order: { id: string } }>(hospital.admin, "POST", "/api/pharmacy/discharge-dispensing", {
     patient_id: rx.patientId,
     discharge_summary_id: rx.summaryId,
     items: [{ catalog_item_id: unlisted.id, drug_name: listed.name, quantity: 2, unit_price: 8 }],
   });
-  await expectNoPrescription(hospital, renamed.order.id, "an unlisted drug's stock under the listed drug's name");
+  await expectNotListed(hospital, renamed.order.id, "an unlisted drug's stock under the listed drug's name");
 
   // 3. Only within the week: the same summary, finalized and discharged eight days ago.
   const stale = await dischargeOrder(hospital, rx, listed);
