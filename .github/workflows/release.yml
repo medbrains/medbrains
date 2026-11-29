@@ -334,6 +334,8 @@ jobs:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           PROFILE_STAFF: ${{ steps.sign.outputs.profile_staff }}
           PROFILE_PATIENT: ${{ steps.sign.outputs.profile_patient }}
+          # As on Android: the patient app is built only for a named https server (project.yml).
+          PATIENT_SERVER_URL: ${{ vars.PATIENT_SERVER_URL }}
         run: |
           out="$GITHUB_WORKSPACE/ios"; mkdir -p "$out"
           # One version for every app (scripts/app_version.sh); a tag naming another version fails.
@@ -341,10 +343,15 @@ jobs:
           read -r version build <<< "$(../../scripts/app_version.sh ${tag:+"$tag"})"
           for pair in staff:Staff patient:Patient; do
             app=${pair%%:*} scheme=MedBrains${pair#*:}
+            if [[ "$app" == patient && -z "$PATIENT_SERVER_URL" ]]; then
+              echo "::notice::iOS patient app left out: set the PATIENT_SERVER_URL repository variable to build it"
+              continue
+            fi
             archive="$RUNNER_TEMP/$scheme.xcarchive"
             base=(-project MedBrains.xcodeproj -scheme "$scheme" -configuration Release
                   -destination generic/platform=iOS -archivePath "$archive"
-                  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build")
+                  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build"
+                  ${PATIENT_SERVER_URL:+"MB_SERVER_URL=$PATIENT_SERVER_URL"})
             if [ "$SIGNED" != true ]; then
               xcodebuild archive "${base[@]}" CODE_SIGNING_ALLOWED=NO
               ditto -c -k --keepParent "$archive" "$out/medbrains-$app-ios-unsigned.xcarchive.zip"
@@ -452,7 +459,7 @@ jobs:
           apt-get update -q
           apt-get install -yq --no-install-recommends git mkosi systemd-ukify systemd-repart systemd-boot-efi \
             systemd-container apt dpkg debian-archive-keyring dosfstools mtools e2fsprogs erofs-utils cpio \
-            kmod zstd xz-utils ca-certificates python3 bubblewrap uidmap openssl xorriso qemu-utils
+            kmod zstd xz-utils ca-certificates curl python3 bubblewrap uidmap openssl xorriso qemu-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -469,6 +476,7 @@ jobs:
           name: kanidm-${{ matrix.arch }}
           path: kanidm
       - name: Build the image
+        id: image
         env:
           PCR_KEY: ${{ secrets.OS_PCR_KEY }}
           PCR_CERT: ${{ secrets.OS_PCR_CERT }}
@@ -497,16 +505,25 @@ jobs:
             printf '%s' "$SB_KEY" > "$RUNNER_TEMP/sb.key"; printf '%s' "$SB_CERT" > "$RUNNER_TEMP/sb.crt"
             export OS_SB_KEY="$RUNNER_TEMP/sb.key" OS_SB_CERT="$RUNNER_TEMP/sb.crt"
           fi
+          # Back to the normal umask before anything is built: 077 is for the key files above only.
+          umask 022
           MEDBRAINS_SERVER_BIN="$PWD/bins/medbrains-server" MEDBRAINS_WEB_DIST="$PWD/web-dist" \
             KANIDM_DIR="$PWD/kanidm" OS_WORK="$RUNNER_TEMP/os" medbrains/os/build.sh --arch ${{ matrix.arch }}
           rm -f "$RUNNER_TEMP/pcr.key"
           mkdir -p img
           raw=$(ls "$RUNNER_TEMP"/os/out-${{ matrix.arch }}/*.raw | head -1)
           # Before anything is made from it: the unit rules, then the built image itself (every unit
-          # the postinst masks is masked in it). A FAIL stops the job, so no file of this image is uploaded.
+          # the postinst masks is masked in it, and every file the OS adds is readable where the system
+          # needs it: v3.35.6 shipped root-only). A FAIL stops the job, so no file of this image is uploaded.
           medbrains/os/tests/check-units.sh
           medbrains/os/tests/check-image.sh "$raw"
+          python3 -I medbrains/os/tests/check-image-modes.py --self-test
+          python3 -I medbrains/os/tests/check-image-modes.py "$raw"
+          echo "file-modes: passed" >> "img/os-checks-${{ matrix.arch }}.txt"
           name="medbrains-os-$version-${{ matrix.arch }}$suffix"
+          # The image's dpkg database, for the SBOM step below (os/README.md, "CVEs in the image").
+          medbrains/os/package-db.sh "$raw" pkgdb
+          echo "sbom=img/$name.cdx.json" >> "$GITHUB_OUTPUT"
           zstd -T0 -19 "$raw" -o "img/$name.raw.zst"
           # The installer carries that same .raw.zst, so it writes exactly the image above.
           OS_WORK="$RUNNER_TEMP/os" medbrains/os/build-iso.sh --arch ${{ matrix.arch }} --image "img/$name.raw.zst" --out "img/$name.iso"
@@ -514,6 +531,16 @@ jobs:
           medbrains/os/formats.sh "$raw" "$name" ${{ matrix.arch }} img
           # The image, its padded Azure copy and every format pass through this disk at once.
           df -h "$PWD" "$RUNNER_TEMP"
+      # Every Debian package in the image, as pkg:deb/debian PURLs osv-scanner matches against
+      # Debian's advisories. Goes out with the image, so it is in the signed SHA256SUMS.
+      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          # In the workspace: in a container job runner.temp names the host's path, not the container's.
+          path: pkgdb
+          format: cyclonedx-json
+          output-file: ${{ steps.image.outputs.sbom }}
+          upload-artifact: false
+          upload-release-assets: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: os-${{ matrix.arch }}
@@ -529,9 +556,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write       # the image SBOM goes onto the published release
-      packages: write
+      packages: write       # pushes the image to GHCR
       id-token: write       # keyless signing + provenance
-      attestations: write
+      attestations: write   # attest-build-provenance for the image
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -599,14 +626,15 @@ jobs:
     needs: [build-backend, build-frontend, android, ios, os-image]
     # The server and web app must succeed. A failed Android, iOS or OS-image job
     # leaves its files out of this release rather than stopping it; its job shows red.
+    # An OS image whose checks did not all pass is left out too ("OS image checks").
     # The Docker image is not built yet: it follows on Publish (the docker job).
     if: >-
       always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
       && needs.build-backend.result == 'success' && needs.build-frontend.result == 'success'
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: write      # creates the draft release and uploads its files
+      id-token: write      # cosign keyless signing of SHA256SUMS
+      attestations: write  # attest-build-provenance for the files
     outputs:
       release-id: ${{ steps.release.outputs.id }}
     steps:
@@ -639,6 +667,33 @@ jobs:
           fi
           # Which OS file fits which machine, after the changelog's own words.
           { echo; cat medbrains/os/release-files.md; } >> NOTES.md
+      # An OS image is released only with a pass from every check its os-image job runs: file modes, and
+      # for x86-64 the smoke boot with a TPM (os/README.md "Test an image"). A failed check already fails
+      # that job before upload; this also removes any image whose record is missing a pass, so a check
+      # skipped or deleted from the job cannot let an image through. The notes say what passed.
+      - name: OS image checks
+        run: |
+          { echo; echo "## OS image checks"; echo
+            echo "file-modes: every file the OS adds is readable where the system needs it."
+            echo "smoke-boot: first boot under QEMU with a software TPM reached the recovery key screen."
+            echo; } >> NOTES.md
+          for arch in x86-64 arm64; do
+            dir="artifacts/os-$arch"; rec="$dir/os-checks-$arch.txt"; need=file-modes; missing=
+            if [ "$arch" = x86-64 ]; then need="file-modes smoke-boot"; fi
+            for c in $need; do grep -qx "$c: passed" "$rec" 2>/dev/null || missing="$missing $c"; done
+            if [ ! -d "$dir" ]; then
+              echo "- $arch: **not released**: its OS image job failed (the build or a check)." >> NOTES.md
+            elif [ -n "$missing" ]; then
+              rm -rf "$dir"
+              echo "- $arch: **not released**: no pass recorded for:$missing." >> NOTES.md
+            else
+              line="- $arch: passed $(sed 's/: passed$//' "$rec" | paste -sd, - | sed 's/,/, /g')"
+              if [ "$arch" = arm64 ]; then line="$line (not boot-tested: CI has no arm64 boot with a TPM)"; fi
+              echo "$line" >> NOTES.md
+              rm "$rec"
+            fi
+          done
+          cat NOTES.md >> "$GITHUB_STEP_SUMMARY"
       # One tool for both lockfiles: syft reads Cargo.lock and pnpm-lock.yaml
       # (every crate and npm package that can reach the server and web app),
       # in CycloneDX, the format hospital procurement and scanners ask for.
@@ -665,6 +720,36 @@ jobs:
           done
           shopt -u nullglob
           cd dist && sha256sum -- * > SHA256SUMS
+      # Warns, never stops the release: the fix for a Debian CVE is usually a rebuild on current
+      # packages, which is this very release, and the owner decides whether to publish. Critical
+      # = a CVSS score of 9 or more. The nightly security.yml os-image-cves job tracks them after.
+      - name: Critical CVEs in the OS image, a line in the notes
+        env:
+          OSV_VERSION: v2.7.0 # the same pin as security.yml
+        run: |
+          # Any failure below (download, checksum, jq) warns and says so in the notes; never stops the release.
+          trap 'echo "::warning::OS image CVE scan failed"; printf "\n> The OS image CVE scan did not run for this release.\n" >> NOTES.md; exit 0' ERR
+          shopt -s nullglob
+          sboms=(dist/medbrains-os-*.cdx.json)
+          if [ ${#sboms[@]} -eq 0 ]; then echo "::warning::No OS image SBOM in this release"; exit 0; fi
+          base=https://github.com/google/osv-scanner/releases/download/$OSV_VERSION
+          curl -fsSL --retry 3 -O "$base/osv-scanner_linux_amd64" -O "$base/osv-scanner_SHA256SUMS"
+          grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -
+          install -m 755 osv-scanner_linux_amd64 /usr/local/bin/osv-scanner
+          args=(); for f in "${sboms[@]}"; do args+=(-L "$f"); done
+          # Exit 1 means "found some"; anything else means the scan itself failed (the trap above).
+          rc=0; osv-scanner scan source "${args[@]}" --format json --output-file osv.json || rc=$?
+          if [ "$rc" -gt 1 ]; then false; fi
+          crit=$(jq -r '[.results[]?.packages[]? | .package.name as $p | .groups[]?
+            | select((.max_severity // "0" | tonumber? // 0) >= 9)
+            | select([.experimental_analysis // {} | .[] | .unimportant] | any | not)
+            | "\($p) \(((.aliases // []) | map(select(startswith("CVE-"))) | first) // .ids[0])"] | unique | .[]' osv.json)
+          if [ -n "$crit" ]; then
+            echo "::warning::Known critical CVEs in the OS image: $(wc -l <<<"$crit")"
+            { echo; echo "## Known critical CVEs"; echo
+              echo "Debian packages in the OS image with a CVSS 9+ advisory at release time (package, advisory):"; echo
+              while read -r line; do echo "- $line"; done <<<"$crit"; } >> NOTES.md
+          fi
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
       - name: Sign the checksums (keyless)
         working-directory: dist
@@ -705,7 +790,7 @@ jobs:
       always() && (needs.release.result == 'success'
       || (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped'))
     permissions:
-      contents: write
+      contents: write  # desktop.yml uploads the installers to the draft
     # No secrets passed: the desktop job reads its signing secrets from the
     # `release` environment (tag-only), which a caller cannot pass anyway.
     uses: $/.github/workflows/desktop.yml
@@ -722,9 +807,9 @@ jobs:
     if: always() && needs.release.result == 'success'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: write      # uploads SHA256SUMS and edits the notes
+      id-token: write      # cosign re-signs SHA256SUMS
+      attestations: write  # provenance for the files the release job did not attest
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
