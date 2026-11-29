@@ -22,9 +22,13 @@ struct ModuleHomeView: View {
     var body: some View {
         if visible.isEmpty {
             ContentUnavailableView {
-                Label("Nothing assigned to you here", systemImage: "person.crop.circle.badge.questionmark")
+                Label(
+                    "Nothing assigned to you here",
+                    systemImage: "person.crop.circle.badge.questionmark")
             } description: {
-                Text("Your role has no module on this app. Ask an administrator, or sign in on the right app.")
+                Text(
+                    "Your role has no module on this app. Ask an administrator, or sign in on the right app."
+                )
             } actions: {
                 Button("Sign out") { Task { await auth.signOut() } }
             }
@@ -42,7 +46,9 @@ struct ModuleHomeView: View {
                                             Text(who.fullName)
                                             Text(who.role ?? "").foregroundStyle(.secondary)
                                         }
-                                        Button("Sign out", role: .destructive) { Task { await auth.signOut() } }
+                                        Button("Sign out", role: .destructive) {
+                                            Task { await auth.signOut() }
+                                        }
                                     } label: {
                                         Label("Account", systemImage: "person.crop.circle")
                                     }
@@ -70,24 +76,27 @@ enum LaunchArguments {
     }
 }
 
-/// A module home not yet converted: says so, and shows what the role will get.
+/// A module home not on the phone yet: points to the web app, and shows what the role will get.
 struct PlaceholderModuleHome: View {
     let module: AppModule
-    let phase: Int
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow("Converting in phase \(phase)")
-                    Text("\(module.displayName) keeps running on the current app until this screen lands natively.")
-                        .font(CarbonType.body)
-                        .foregroundStyle(MedBrainsTheme.inkSecondary)
+                    Eyebrow("Not on the phone yet")
+                    Text(
+                        "\(module.displayName) is not on this app yet. Use it on the web app, at your hospital's MedBrains address."
+                    )
+                    .font(CarbonType.body)
+                    .foregroundStyle(MedBrainsTheme.inkSecondary)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(MedBrainsTheme.surface)
-                .overlay(alignment: .leading) { Rectangle().fill(MedBrainsTheme.interactive).frame(width: 3) }
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(MedBrainsTheme.interactive).frame(width: 3)
+                }
                 .padding(16)
 
                 CarbonSectionTitle("Surfaces")

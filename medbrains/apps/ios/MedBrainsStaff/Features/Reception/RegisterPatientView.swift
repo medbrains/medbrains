@@ -56,33 +56,51 @@ struct RegisterPatientView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollViewReader { reader in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    CarbonPageHeader(eyebrow: camp?.name ?? "Reception", title: "Register a patient", subtitle: "Step \(stepIndex + 1) of \(stepCount) · \(stepTitle)")
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        CarbonPageHeader(
+                            eyebrow: camp?.name ?? "Reception", title: "Register a patient",
+                            subtitle: "Step \(stepIndex + 1) of \(stepCount) · \(stepTitle)"
+                        )
                         .accessibilityIdentifier("register-step-title")
-                    ProgressView(value: Double(stepIndex + 1), total: Double(stepCount)).tint(MedBrainsTheme.interactive)
-                    if let registered {
-                        RegisteredCard(patient: registered, atCamp: camp != nil, campNumber: campNumber, onNext: nextWalkIn)
-                        if let shareFailure { CarbonNotification(kind: .warning, title: "Scan & Share still waiting", message: shareFailure) }
-                        if camp != nil, campNumber == nil, let failure {
-                            CarbonNotification(kind: .error, title: "Not on the camp's route yet", message: "The record is saved. \(failure)")
-                            Button("Try again") { Task { await putOnCampRoute(registered) } }
-                                .buttonStyle(.carbonTertiary).disabled(busy).accessibilityIdentifier("camp-link-retry")
+                        ProgressView(value: Double(stepIndex + 1), total: Double(stepCount)).tint(
+                            MedBrainsTheme.interactive)
+                        UnloadedListsNotice()
+                        if let registered {
+                            RegisteredCard(
+                                patient: registered, atCamp: camp != nil, campNumber: campNumber,
+                                onNext: nextWalkIn)
+                            if let shareFailure {
+                                CarbonNotification(
+                                    kind: .warning, title: "Scan & Share still waiting",
+                                    message: shareFailure)
+                            }
+                            if camp != nil, campNumber == nil, let failure {
+                                CarbonNotification(
+                                    kind: .error, title: "Not on the camp's route yet",
+                                    message: "The record is saved. \(failure)")
+                                Button("Try again") { Task { await putOnCampRoute(registered) } }
+                                    .buttonStyle(.carbonTertiary).disabled(busy)
+                                    .accessibilityIdentifier("camp-link-retry")
+                            }
+                        } else {
+                            stepContent
                         }
-                    } else {
-                        stepContent
+                    }
+                    .padding(16)
+                }
+                // Scrolling puts the keyboard away, so the tab bar is never stuck under it.
+                .scrollDismissesKeyboard(.interactively)
+                // A new step opens at its top, never where the last one was scrolled to.
+                .id(stepIndex)
+                // A refused step shows the first field to fix, not wherever the desk was.
+                .onChange(of: shown.first?.field) { _, field in
+                    if let field {
+                        withAnimation(reduceMotion ? nil : .default) {
+                            reader.scrollTo(field, anchor: .top)
+                        }
                     }
                 }
-                .padding(16)
-            }
-            // Scrolling puts the keyboard away, so the tab bar is never stuck under it.
-            .scrollDismissesKeyboard(.interactively)
-            // A new step opens at its top, never where the last one was scrolled to.
-            .id(stepIndex)
-            // A refused step shows the first field to fix, not wherever the desk was.
-            .onChange(of: shown.first?.field) { _, field in
-                if let field { withAnimation(reduceMotion ? nil : .default) { reader.scrollTo(field, anchor: .top) } }
-            }
             }
             if registered == nil { bottomBar }
         }
@@ -92,20 +110,31 @@ struct RegisterPatientView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-register-patient")
         .onAppear(perform: takeDeskContext)
-        .sheet(isPresented: Binding(get: { candidates != nil }, set: { if !$0 { candidates = nil } })) {
-            DuplicateSheet(candidates: candidates ?? [], onRegisterAnyway: { matched in
-                candidates = nil
-                Task { await create(duplicateCheck: "overridden", matchedUhid: matched) }
-            }, onUseAtCamp: camp == nil ? nil : { existing in
-                candidates = nil
-                Task { await putOnCampRoute(existing.asSummary) }
-            })
+        .sheet(
+            isPresented: Binding(get: { candidates != nil }, set: { if !$0 { candidates = nil } })
+        ) {
+            DuplicateSheet(
+                candidates: candidates ?? [],
+                onRegisterAnyway: { matched in
+                    candidates = nil
+                    Task { await create(duplicateCheck: "overridden", matchedUhid: matched) }
+                },
+                onUseAtCamp: camp == nil
+                    ? nil
+                    : { existing in
+                        candidates = nil
+                        Task { await putOnCampRoute(existing.asSummary) }
+                    }
+            )
             .environment(session)
         }
         .navigationDestination(item: $visit) { v in
             if let registered {
-                TokenIssuedView(patient: registered, visit: v, departmentName: session.departmentName(draft["department_id"]) ?? "the clinic")
-                    .environment(session)
+                TokenIssuedView(
+                    patient: registered, visit: v,
+                    departmentName: session.departmentName(draft["department_id"]) ?? "the clinic"
+                )
+                .environment(session)
             }
         }
     }
@@ -115,17 +144,32 @@ struct RegisterPatientView: View {
         let visible = draft.visible
         if stepIndex == 0 { abhaSection }
         if onReview {
-            RegistrationReview(draft: draft, lists: lists, visible: visible, onEdit: { stepIndex = $0 })
+            RegistrationReview(
+                draft: draft, lists: lists, visible: visible, onEdit: { stepIndex = $0 })
         } else {
-            ForEach(catalogue.fields(in: catalogue.steps[stepIndex].step).filter { visible.contains($0.id) }) { field in
-                CatalogueFieldView(field: field, draft: draft, lists: lists, error: shown.first { $0.field == field.id }?.message, lookups: lookups(for: field))
-                    .id(field.id)
+            ForEach(
+                catalogue.fields(in: catalogue.steps[stepIndex].step).filter {
+                    visible.contains($0.id)
+                }
+            ) { field in
+                CatalogueFieldView(
+                    field: field, draft: draft, lists: lists,
+                    error: shown.first { $0.field == field.id }?.message,
+                    lookups: lookups(for: field)
+                )
+                .id(field.id)
             }
         }
         if checkUnavailable {
-            CarbonNotification(kind: .warning, title: "Duplicate check unavailable", message: "Nobody was compared. Registering now may give this person a second UHID; the record will say the check did not run.")
+            CarbonNotification(
+                kind: .warning, title: "Duplicate check unavailable",
+                message:
+                    "Nobody was compared. Registering now may give this person a second UHID; the record will say the check did not run."
+            )
         }
-        if let failure { CarbonNotification(kind: .error, title: "Not registered", message: failure) }
+        if let failure {
+            CarbonNotification(kind: .error, title: "Not registered", message: failure)
+        }
     }
 
     /// Verify or create the patient's ABHA first: what ABDM verified fills
@@ -133,22 +177,34 @@ struct RegisterPatientView: View {
     /// proof for the server to link. Without `abdm.abha.manage`, absent.
     @ViewBuilder
     private var abhaSection: some View {
-        let verified = Abha.verificationToSend(verifiedAbha, abhaNumber: draft["abha_number"]) != nil
+        let verified =
+            Abha.verificationToSend(verifiedAbha, abhaNumber: draft["abha_number"]) != nil
         let canManage = auth.identity?.can(AbdmPermission.manageAbha) ?? false
         if verified || canManage {
             CarbonTile(tone: verified ? .success : .neutral) {
                 Eyebrow("ABHA")
-                Text(verified ? "Verified · \(draft["abha_number"])" : "Verify the patient's ABHA, or create one with Aadhaar, to fill their details from it.")
-                    .font(CarbonType.bodyCompact).foregroundStyle(MedBrainsTheme.ink).accessibilityIdentifier(verified ? "register-abha-verified" : "register-abha-none")
+                Text(
+                    verified
+                        ? "Verified · \(draft["abha_number"])"
+                        : "Verify the patient's ABHA, or create one with Aadhaar, to fill their details from it."
+                )
+                .font(CarbonType.bodyCompact).foregroundStyle(MedBrainsTheme.ink)
+                .accessibilityIdentifier(verified ? "register-abha-verified" : "register-abha-none")
                 if canManage {
                     HStack(spacing: 8) {
-                        Button(verified ? "Verify again" : "Verify ABHA") { abhaFlow = .verify }.buttonStyle(.carbonTertiary).accessibilityIdentifier("register-abha-verify")
-                        Button("Create ABHA") { abhaFlow = .create }.buttonStyle(.carbonGhost).accessibilityIdentifier("register-abha-create")
+                        Button(verified ? "Verify again" : "Verify ABHA") { abhaFlow = .verify }
+                            .buttonStyle(.carbonTertiary).accessibilityIdentifier(
+                                "register-abha-verify")
+                        Button("Create ABHA") { abhaFlow = .create }.buttonStyle(.carbonGhost)
+                            .accessibilityIdentifier("register-abha-create")
                     }
                 }
             }
             .sheet(item: $abhaFlow) { mode in
-                AbhaFlowSheet(mode: mode, ours: ours, mobile: draft["phone"], confirmLabel: "Use for this registration") { c in
+                AbhaFlowSheet(
+                    mode: mode, ours: ours, mobile: draft["phone"],
+                    confirmLabel: "Use for this registration"
+                ) { c in
                     useAbha(c)
                     return nil
                 }
@@ -157,7 +213,10 @@ struct RegisterPatientView: View {
     }
 
     private var ours: OurDetails {
-        OurDetails(firstName: draft["first_name"], middleName: draft["middle_name"], lastName: draft["last_name"], dateOfBirth: draft["date_of_birth"], gender: draft["gender"])
+        OurDetails(
+            firstName: draft["first_name"], middleName: draft["middle_name"],
+            lastName: draft["last_name"], dateOfBirth: draft["date_of_birth"],
+            gender: draft["gender"])
     }
 
     private func useAbha(_ c: AbhaConfirmation) {
@@ -169,16 +228,34 @@ struct RegisterPatientView: View {
     private var bottomBar: some View {
         HStack(spacing: 8) {
             if stepIndex > 0 {
-                Button("Back") { shown = []; stepIndex -= 1 }.buttonStyle(.carbonTertiary).accessibilityIdentifier("register-step-back")
+                Button("Back") {
+                    shown = []
+                    stepIndex -= 1
+                }.buttonStyle(.carbonTertiary).accessibilityIdentifier("register-step-back")
             }
             if onReview {
-                Button { Task { await checkAndRegister() } } label: {
-                    HStack { Text(checkUnavailable ? "Register unverified" : "Check and register"); Spacer(); Image(systemName: "arrow.right") }
+                Button {
+                    Task { await checkAndRegister() }
+                } label: {
+                    HStack {
+                        Text(checkUnavailable ? "Register unverified" : "Check and register")
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                    }
                 }
-                .buttonStyle(.carbonPrimary).disabled(busy).accessibilityIdentifier("register-submit")
+                .buttonStyle(.carbonPrimary).disabled(busy).accessibilityIdentifier(
+                    "register-submit")
             } else {
-                Button { next() } label: { HStack { Text("Next"); Spacer(); Image(systemName: "arrow.right") } }
-                    .buttonStyle(.carbonPrimary).accessibilityIdentifier("register-step-next")
+                Button {
+                    next()
+                } label: {
+                    HStack {
+                        Text("Next")
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                    }
+                }
+                .buttonStyle(.carbonPrimary).accessibilityIdentifier("register-step-next")
             }
         }
         .padding(16)
@@ -189,11 +266,13 @@ struct RegisterPatientView: View {
     /// the role may not (the field then says so and takes typed text).
     private func lookups(for field: CatalogueField) -> CatalogueLookups? {
         guard let client else { return nil }
-        let allowed = switch field.options.source {
-        case .icd11: auth.identity?.can("terminology.search") ?? false
-        case .drugCatalogue: auth.identity?.canAny(["pharmacy.catalog.lookup", "patients.create"]) ?? false
-        default: false
-        }
+        let allowed =
+            switch field.options.source {
+            case .icd11: auth.identity?.can("terminology.search") ?? false
+            case .drugCatalogue:
+                auth.identity?.canAny(["pharmacy.catalog.lookup", "patients.create"]) ?? false
+            default: false
+            }
         return allowed ? CatalogueLookups(client: client) : nil
     }
 
@@ -229,26 +308,42 @@ struct RegisterPatientView: View {
             if let dept = camp.organizingDepartmentId { draft["department_id"] = dept }
             draft["referred_by_facility"] = camp.venueName ?? camp.name
         }
-        if draft["department_id"].isEmpty, let dept = session.departmentId { draft["department_id"] = dept }
-        if draft["consultant_id"].isEmpty, let doc = session.consultantId { draft["consultant_id"] = doc }
+        if draft["department_id"].isEmpty, let dept = session.departmentId {
+            draft["department_id"] = dept
+        }
+        if draft["consultant_id"].isEmpty, let doc = session.consultantId {
+            draft["consultant_id"] = doc
+        }
     }
 
     /// Every step's rules first; then the match; then the sheet, the warning, or the create.
     private func checkAndRegister() async {
         let all = problems(in: nil)
-        if let first = all.first, let step = catalogue.field(first.field)?.step, let index = catalogue.steps.firstIndex(where: { $0.step == step }) {
+        if let first = all.first, let step = catalogue.field(first.field)?.step,
+            let index = catalogue.steps.firstIndex(where: { $0.step == step })
+        {
             shown = all
             stepIndex = index
             return
         }
         guard let client else { return }
         failure = nil
-        if checkUnavailable { await create(duplicateCheck: "unverified", matchedUhid: nil); return }
+        if checkUnavailable {
+            await create(duplicateCheck: "unverified", matchedUhid: nil)
+            return
+        }
         busy = true
         defer { busy = false }
-        let query = MatchQuery(firstName: draft["first_name"], lastName: draft["last_name"], dateOfBirth: draft["date_of_birth"].isEmpty ? nil : draft["date_of_birth"], phone: draft["phone"])
-        let found = draft.isOn("is_unknown_patient") ? [] : try? await ReceptionApi(client: client).matchPatients(query)
-        switch registrationAction(checkUnavailable: found == nil, matches: UInt32(found?.count ?? 0)) {
+        let query = MatchQuery(
+            firstName: draft["first_name"], lastName: draft["last_name"],
+            dateOfBirth: draft["date_of_birth"].isEmpty ? nil : draft["date_of_birth"],
+            phone: draft["phone"])
+        let found =
+            draft.isOn("is_unknown_patient")
+            ? [] : try? await ReceptionApi(client: client).matchPatients(query)
+        switch registrationAction(
+            checkUnavailable: found == nil, matches: UInt32(found?.count ?? 0))
+        {
         case "confirm": candidates = found
         case "proceed_unverified": checkUnavailable = true
         default: await create(duplicateCheck: "none", matchedUhid: nil)
@@ -256,7 +351,10 @@ struct RegisterPatientView: View {
     }
 
     private func create(duplicateCheck: String, matchedUhid: String?) async {
-        guard let client, let request = JSONValue(parsing: draft.request(year: calendar.component(.year, from: Date()))) else { return }
+        guard let client,
+            let request = JSONValue(
+                parsing: draft.request(year: calendar.component(.year, from: Date())))
+        else { return }
         busy = true
         defer { busy = false }
         // How this registration was checked, so a second UHID is never silent.
@@ -264,7 +362,8 @@ struct RegisterPatientView: View {
             "source": .string("mobile_staff"), "duplicate_check": .string(duplicateCheck),
             "matched_uhid": matchedUhid.map(JSONValue.string) ?? .null,
         ])
-        let attributes = (request["attributes"] ?? .object([:])).setting("mobile_registration", to: audit)
+        let attributes = (request["attributes"] ?? .object([:])).setting(
+            "mobile_registration", to: audit)
         do {
             let api = ReceptionApi(client: client)
             var body = request.setting("attributes", to: attributes)
@@ -274,19 +373,23 @@ struct RegisterPatientView: View {
             let patient = try await api.createPatient(body)
             registered = patient
             if let share { await complete(share, for: patient) }
-            session.departmentId = draft["department_id"].isEmpty ? session.departmentId : draft["department_id"]
+            session.departmentId =
+                draft["department_id"].isEmpty ? session.departmentId : draft["department_id"]
             session.consultantId = draft["consultant_id"].isEmpty ? nil : draft["consultant_id"]
-            UIAccessibility.post(notification: .announcement, argument: "Registered. UHID \(patient.uhid)")
+            UIAccessibility.post(
+                notification: .announcement, argument: "Registered. UHID \(patient.uhid)")
             if camp != nil {
                 // The camp's route queues them; no separate OPD visit.
                 await putOnCampRoute(patient)
             } else if draft.isOn("create_opd_visit"), !draft["department_id"].isEmpty {
-                visit = try await api.startVisit(StartVisitBody(
-                    patientId: patient.id, departmentId: draft["department_id"],
-                    doctorId: draft["consultant_id"].isEmpty ? nil : draft["consultant_id"],
-                    chiefComplaint: draft["initial_diagnosis_text"].isEmpty ? nil : draft["initial_diagnosis_text"],
-                    visitType: "walk_in"
-                ))
+                visit = try await api.startVisit(
+                    StartVisitBody(
+                        patientId: patient.id, departmentId: draft["department_id"],
+                        doctorId: draft["consultant_id"].isEmpty ? nil : draft["consultant_id"],
+                        chiefComplaint: draft["initial_diagnosis_text"].isEmpty
+                            ? nil : draft["initial_diagnosis_text"],
+                        visitType: "walk_in"
+                    ))
             }
         } catch let e as ApiError {
             failure = e.message
@@ -306,14 +409,20 @@ struct RegisterPatientView: View {
         busy = true
         defer { busy = false }
         do {
-            campNumber = try await ReceptionApi(client: client).linkToCamp(CampRegistrationLink(
-                campId: camp.id, personName: patient.fullName, gender: draft["gender"].isEmpty ? nil : draft["gender"],
-                phone: patient.phone, patientId: patient.id,
-                clinicalDepartmentId: draft["department_id"].isEmpty ? nil : draft["department_id"],
-                attendingDoctorId: draft["consultant_id"].isEmpty ? nil : draft["consultant_id"],
-                chiefComplaint: draft["initial_diagnosis_text"].isEmpty ? nil : draft["initial_diagnosis_text"],
-                isWalkIn: true
-            )).tokenNumber
+            campNumber = try await ReceptionApi(client: client).linkToCamp(
+                CampRegistrationLink(
+                    campId: camp.id, personName: patient.fullName,
+                    gender: draft["gender"].isEmpty ? nil : draft["gender"],
+                    phone: patient.phone, patientId: patient.id,
+                    clinicalDepartmentId: draft["department_id"].isEmpty
+                        ? nil : draft["department_id"],
+                    attendingDoctorId: draft["consultant_id"].isEmpty
+                        ? nil : draft["consultant_id"],
+                    chiefComplaint: draft["initial_diagnosis_text"].isEmpty
+                        ? nil : draft["initial_diagnosis_text"],
+                    isWalkIn: true
+                )
+            ).tokenNumber
         } catch let e as ApiError {
             failure = e.message
         } catch {
@@ -325,9 +434,11 @@ struct RegisterPatientView: View {
     private func complete(_ share: ShareStart, for patient: PatientSummary) async {
         guard let client else { return }
         do {
-            _ = try await ScanShareApi(client: client).complete(share.shareId, patientId: patient.id)
+            _ = try await ScanShareApi(client: client).complete(
+                share.shareId, patientId: patient.id)
         } catch {
-            shareFailure = "The patient is registered, but their Scan & Share entry still shows as waiting. Open the queue and choose Open patient."
+            shareFailure =
+                "The patient is registered, but their Scan & Share entry still shows as waiting. Open the queue and choose Open patient."
         }
     }
 
@@ -361,26 +472,39 @@ private struct RegisteredCard: View {
         VStack(alignment: .leading, spacing: 16) {
             CarbonTile(tone: .success) {
                 Eyebrow("Registered")
-                Text(patient.uhid).font(CarbonType.display).foregroundStyle(MedBrainsTheme.ink).accessibilityIdentifier("registered-uhid")
-                Text(patient.fullName).font(CarbonType.heading03).foregroundStyle(MedBrainsTheme.ink)
-                Text("\(patient.dateOfBirth ?? "DOB unknown")\(patient.isDobEstimated == true ? " (estimated)" : "") · \(patient.phone)").font(CarbonType.codeSmall).foregroundStyle(MedBrainsTheme.inkSecondary)
+                Text(patient.uhid).font(CarbonType.display).foregroundStyle(MedBrainsTheme.ink)
+                    .accessibilityIdentifier("registered-uhid")
+                Text(patient.fullName).font(CarbonType.heading03).foregroundStyle(
+                    MedBrainsTheme.ink)
+                Text(
+                    "\(patient.dateOfBirth ?? "DOB unknown")\(patient.isDobEstimated == true ? " (estimated)" : "") · \(patient.phone)"
+                ).font(CarbonType.codeSmall).foregroundStyle(MedBrainsTheme.inkSecondary)
                 HStack(spacing: 8) {
-                    if patient.isMedicoLegal == true { CarbonTag("MLC \(patient.mlcNumber ?? "")", tone: .danger) }
+                    if patient.isMedicoLegal == true {
+                        CarbonTag("MLC \(patient.mlcNumber ?? "")", tone: .danger)
+                    }
                     if patient.isVip == true { CarbonTag("VIP", tone: .info) }
                 }
             }
             if let campNumber {
                 CarbonTile(tone: .info) {
                     Eyebrow("Camp number")
-                    Text(verbatim: campNumber).font(CarbonType.display).foregroundStyle(MedBrainsTheme.ink).accessibilityIdentifier("registered-camp-number")
+                    Text(verbatim: campNumber).font(CarbonType.display).foregroundStyle(
+                        MedBrainsTheme.ink
+                    ).accessibilityIdentifier("registered-camp-number")
                 }
             } else if !atCamp {
                 NavigationLink(value: ReceptionRoute.startVisit(patient)) {
-                    HStack { Text("Start visit"); Spacer(); Image(systemName: "arrow.right") }
+                    HStack {
+                        Text("Start visit")
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                    }
                 }
                 .buttonStyle(.carbonPrimary).accessibilityIdentifier("register-start-visit")
             }
-            Button("Next walk-in", action: onNext).buttonStyle(.carbonTertiary).accessibilityIdentifier("register-next")
+            Button("Next walk-in", action: onNext).buttonStyle(.carbonTertiary)
+                .accessibilityIdentifier("register-next")
         }
         .padding(16)
     }
@@ -398,14 +522,28 @@ private struct DuplicateSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    CarbonPageHeader(eyebrow: "Possible duplicate", title: "\(candidates.count) existing record\(candidates.count == 1 ? "" : "s") match", subtitle: "A second UHID splits allergies, history and results across two records. Use the existing record if it is the same person.")
+                    CarbonPageHeader(
+                        eyebrow: "Possible duplicate",
+                        title:
+                            "\(candidates.count) existing record\(candidates.count == 1 ? "" : "s") match",
+                        subtitle:
+                            "A second UHID splits allergies, history and results across two records. Use the existing record if it is the same person."
+                    )
                     ForEach(candidates) { c in
-                        let row = CarbonRow("\(c.firstName) \(c.lastName)", detail: "\(c.uhid) · \(c.dateOfBirth ?? "DOB unknown") · \(c.phone)") {
-                            Text("Use this record").font(CarbonType.bodyCompact).foregroundStyle(MedBrainsTheme.interactive)
+                        let row = CarbonRow(
+                            "\(c.firstName) \(c.lastName)",
+                            detail: "\(c.uhid) · \(c.dateOfBirth ?? "DOB unknown") · \(c.phone)"
+                        ) {
+                            Text("Use this record").font(CarbonType.bodyCompact).foregroundStyle(
+                                MedBrainsTheme.interactive)
                         }
                         Group {
                             if let onUseAtCamp {
-                                Button { onUseAtCamp(c) } label: { row }
+                                Button {
+                                    onUseAtCamp(c)
+                                } label: {
+                                    row
+                                }
                             } else {
                                 NavigationLink(value: ReceptionRoute.patient(c.asSummary)) { row }
                             }
@@ -414,13 +552,16 @@ private struct DuplicateSheet: View {
                         .accessibilityIdentifier("duplicate-use-\(c.uhid)")
                     }
                     Button("Register as new anyway") { onRegisterAnyway(candidates.first?.uhid) }
-                        .buttonStyle(.carbonDanger).accessibilityIdentifier("duplicate-register-anyway")
+                        .buttonStyle(.carbonDanger).accessibilityIdentifier(
+                            "duplicate-register-anyway")
                 }
                 .padding(16)
             }
             .background(MedBrainsTheme.canvas)
             .accessibilityIdentifier("duplicate-sheet")
-            .navigationDestination(for: ReceptionRoute.self) { route in ReceptionDestination(route: route) }
+            .navigationDestination(for: ReceptionRoute.self) { route in
+                ReceptionDestination(route: route)
+            }
         }
     }
 }

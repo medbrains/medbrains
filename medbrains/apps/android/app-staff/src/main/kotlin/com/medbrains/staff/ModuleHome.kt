@@ -54,13 +54,20 @@ private const val BAR_SLOTS = 4
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ModuleHome(auth: AuthStore, identity: TenantIdentity, modules: List<AppModule>, initialModule: String?) {
+fun ModuleHome(
+    auth: AuthStore,
+    identity: TenantIdentity,
+    modules: List<AppModule>,
+    initialModule: String?
+) {
     val visible = remember(identity) { modules.accessibleTo(identity) }
     if (visible.isEmpty()) {
         EmptyRole(auth)
         return
     }
-    var selected by remember { mutableStateOf(visible.firstOrNull { it.id == initialModule } ?: visible.first()) }
+    var selected by remember {
+        mutableStateOf(visible.firstOrNull { it.id == initialModule } ?: visible.first())
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val overflow = visible.size > BAR_SLOTS
@@ -70,17 +77,26 @@ fun ModuleHome(auth: AuthStore, identity: TenantIdentity, modules: List<AppModul
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(selected.displayName, style = MaterialTheme.typography.headlineSmall) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                title = {
+                    Text(selected.displayName, style = MaterialTheme.typography.headlineSmall)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
                 actions = {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Filled.AccountCircle, contentDescription = "Account")
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text(identity.fullName) }, onClick = {}, enabled = false)
-                        DropdownMenuItem(text = { Text("Sign out") }, onClick = { menuOpen = false; auth.signOut() })
+                        DropdownMenuItem(text = {
+                            Text(identity.fullName)
+                        }, onClick = {}, enabled = false)
+                        DropdownMenuItem(text = { Text("Sign out") }, onClick = {
+                            menuOpen = false
+                            auth.signOut()
+                        })
                     }
-                },
+                }
             )
         },
         bottomBar = {
@@ -90,8 +106,14 @@ fun ModuleHome(auth: AuthStore, identity: TenantIdentity, modules: List<AppModul
                         selected = module.id == selected.id,
                         onClick = { selected = module },
                         icon = { Icon(module.icon, contentDescription = null) },
-                        label = { Text(module.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                        modifier = Modifier.testTag("module-${module.id}"),
+                        label = {
+                            Text(
+                                module.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag("module-${module.id}")
                     )
                 }
                 if (overflow) {
@@ -100,11 +122,11 @@ fun ModuleHome(auth: AuthStore, identity: TenantIdentity, modules: List<AppModul
                         onClick = { moreOpen = true },
                         icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null) },
                         label = { Text("More", style = MaterialTheme.typography.labelMedium) },
-                        modifier = Modifier.testTag("module-more"),
+                        modifier = Modifier.testTag("module-more")
                     )
                 }
             }
-        },
+        }
     ) { padding ->
         Column(Modifier.padding(padding)) { selected.home() }
     }
@@ -116,7 +138,11 @@ fun ModuleHome(auth: AuthStore, identity: TenantIdentity, modules: List<AppModul
                 items(inMore, key = { it.id }) { module ->
                     ListItem(
                         leadingContent = { Icon(module.icon, contentDescription = null) },
-                        modifier = Modifier.testTag("module-${module.id}").clickable { selected = module; moreOpen = false },
+                        modifier = Modifier.testTag("module-${module.id}").clickable {
+                            selected =
+                                module
+                            moreOpen = false
+                        }
                     ) { Text(module.displayName) }
                 }
             }
@@ -126,25 +152,34 @@ fun ModuleHome(auth: AuthStore, identity: TenantIdentity, modules: List<AppModul
 
 @Composable
 private fun EmptyRole(auth: AuthStore) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Nothing assigned to you here", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("nothing-assigned"))
-        Text("Your role has no module on this app. Ask an administrator, or sign in on the right app.")
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "Nothing assigned to you here",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.testTag("nothing-assigned")
+        )
+        Text(
+            "Your role has no module on this app. Ask an administrator, or sign in on the right app."
+        )
         TextButton(onClick = { auth.signOut() }) { Text("Sign out") }
     }
 }
 
-/** A module home not yet converted: says so, and shows what the role will get. */
+/** A module home not on the phone yet: points to the web app, and shows what the role will get. */
 @Composable
-fun PlaceholderModuleHome(module: AppModule, phase: Int) {
+fun PlaceholderModuleHome(module: AppModule) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             CarbonTile(Modifier.padding(16.dp)) {
-                Eyebrow("Converting in phase $phase")
+                Eyebrow("Not on the phone yet")
                 Text(
-                    "${module.displayName} keeps running on the current app until this screen lands natively.",
+                    "${module.displayName} is not on this app yet. Use it on the web app, at your hospital's MedBrains address.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 )
             }
         }

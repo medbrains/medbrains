@@ -31,7 +31,7 @@ which would defeat rollback.
 
 **Install and apply are two steps.** Installing writes the other slot while the machine works, at low priority, and leaves
 the boot file in `EFI/MedBrains/`, where the loader never looks. So a power cut or an ordinary restart can't change
-the system by surprise. Applying renames the boot file into `EFI/Linux/` as `medbrains-os_<version>+3-0.efi`, and restarts.
+the system by surprise. Applying renames the boot file into `EFI/Linux/` as `medbrains-os_<version>+3-0.efi`, flushes the moved file and then both folders (on FAT a rename leaves the new entry empty until the file itself is written back, #5458), and restarts.
 
 **Boot counting is systemd's.** `systemd-boot` lowers the `+3` on each start and skips an entry at zero. `systemd-bless-boot`
 removes the count only once `boot-complete.target` is reached, which needs `medbrains-update-health.service`:
