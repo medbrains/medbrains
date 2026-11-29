@@ -193,7 +193,9 @@ fn decode_escape(code: &str, d: Delimiters) -> Option<String> {
         "H" | "N" => Some(String::new()),
         _ => {
             let hex = code.strip_prefix('X')?;
-            if hex.is_empty() || hex.len() % 2 != 0 {
+            // ASCII only: a lossily decoded wire byte (U+FFFD, 3 bytes) would otherwise be split
+            // by the two-byte slices below and panic the connection (found by the hl7 fuzz target).
+            if hex.is_empty() || hex.len() % 2 != 0 || !hex.is_ascii() {
                 return None;
             }
             let bytes = (0..hex.len())

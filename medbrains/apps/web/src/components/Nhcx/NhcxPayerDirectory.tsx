@@ -1,6 +1,6 @@
 import { Group, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { api } from "@medbrains/api";
+import { nhcxApi } from "@medbrains/api/modules/nhcx";
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import { IconCloudDownload, IconPlus } from "@tabler/icons-react";
@@ -28,12 +28,12 @@ export function NhcxPayerDirectory() {
     isError,
   } = useQuery({
     queryKey: ["nhcx-participants"],
-    queryFn: () => api.listNhcxParticipants(),
+    queryFn: () => nhcxApi.listNhcxParticipants(),
     enabled: canView,
   });
 
   const refresh = useMutation({
-    mutationFn: () => api.refreshNhcxParticipants(),
+    mutationFn: () => nhcxApi.refreshNhcxParticipants(),
     onSuccess: (r) => {
       queryClient.setQueryData(["nhcx-participants"], r.directory);
       const partial = r.failed.length ? ` ${r.failed.length} list(s) did not answer.` : "";

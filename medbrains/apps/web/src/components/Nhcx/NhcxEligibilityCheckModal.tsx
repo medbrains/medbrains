@@ -1,5 +1,5 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { api } from "@medbrains/api";
+import { insuranceApi } from "@medbrains/api/modules/insurance";
 import { useHasPermission } from "@medbrains/stores";
 import type { NhcxParticipant } from "@medbrains/types";
 import { P } from "@medbrains/types";
@@ -42,7 +42,7 @@ export function NhcxEligibilityCheckModal({
   const canLookup = useHasPermission(P.INSURANCE.NHCX.LOOKUP_POLICIES);
   const policies = useQuery({
     queryKey: ["nhcx-policies", patientId],
-    queryFn: () => api.listNhcxPatientPolicies(patientId),
+    queryFn: () => insuranceApi.listNhcxPatientPolicies(patientId),
     enabled: opened && canLookup,
   });
   // A failed lookup must not read as "goes to the payer itself".
@@ -51,7 +51,7 @@ export function NhcxEligibilityCheckModal({
 
   const check = useMutation({
     mutationFn: () =>
-      api.checkNhcxEligibility({
+      insuranceApi.checkNhcxEligibility({
         patient_id: patientId,
         recipient_code: recipientCode ?? "",
         trigger_point: triggerPoint,

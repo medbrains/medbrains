@@ -15,8 +15,8 @@ vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useHasPermission: (code: string) => held.permissions.has(code),
 }));
-vi.mock("@medbrains/api", () => ({
-  api: { listNhcxPatientPolicies: mocks.list, lookupNhcxPatientPolicies: mocks.lookup },
+vi.mock("@medbrains/api/modules/insurance", () => ({
+  insuranceApi: { listNhcxPatientPolicies: mocks.list, lookupNhcxPatientPolicies: mocks.lookup },
 }));
 
 const TPA_POLICY = {

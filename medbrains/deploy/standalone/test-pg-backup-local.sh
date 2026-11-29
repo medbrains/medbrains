@@ -19,19 +19,12 @@ cat > "$TMP/bin/pg_dump" <<'STUB'
 printf 'PGDMP-fake-archive'
 STUB
 chmod +x "$TMP/bin/pg_dump"
-# Hide docker so the script takes the DATABASE_URL branch deterministically.
-cat > "$TMP/bin/docker" <<'STUB'
-#!/bin/sh
-exit 1
-STUB
-chmod +x "$TMP/bin/docker"
 # Every dump is sealed: no recipients is a refusal on both destinations.
 ln -s "$(command -v age)" "$TMP/bin/age"
-age-keygen 2>/dev/null | age-keygen -y > "$TMP/recipients.txt"
+age-keygen -pq 2>/dev/null | age-keygen -y > "$TMP/recipients.txt"
 
 run() { # run <BACKUP_DIR> [extra env assignments...]
     env -i PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" \
-        POSTGRES_USER=medbrains POSTGRES_DB=medbrains \
         DATABASE_URL="postgres://u:p@127.0.0.1:5432/medbrains" \
         BACKUP_AGE_RECIPIENTS_FILE="$TMP/recipients.txt" BACKUP_SECRETS_DIR="$TMP/nosecrets" \
         BACKUP_IDENTITY_FILE="$TMP/no-identity.txt" BACKUP_DIR="$1" "${@:2}" bash "$SCRIPT" 2>&1
@@ -49,7 +42,7 @@ for dangerous in / /var /etc /root relative/path ""; do
 done
 
 # 3. No destination at all is an error, not a silent skip.
-out="$(env -i PATH="$TMP/bin:/usr/bin:/bin" POSTGRES_USER=u POSTGRES_DB=d \
+out="$(env -i PATH="$TMP/bin:/usr/bin:/bin" DATABASE_URL=postgres://u:p@127.0.0.1/d \
         bash "$SCRIPT" 2>&1)"; rc=$?
 if [[ $rc -ne 0 && "$out" == *"no backup destination"* ]]; then
     ok "no destination fails loudly"
@@ -63,6 +56,12 @@ parts=$(find "$DIR" -maxdepth 1 -name '*.partial' 2>/dev/null | wc -l | tr -d ' 
 if [[ $rc -eq 0 && "$dumps" == "1" && "$parts" == "0" ]]; then
     ok "writes one sealed dump, no .partial left"
 else bad "writes one sealed dump, no .partial left (rc=$rc dumps=$dumps partial=$parts): $out"; fi
+
+# 4b. New dumps are sealed to the post-quantum hybrid, not X25519 alone.
+dump="$(find "$DIR" -maxdepth 1 -name '*.dump.age' | head -1)"
+[[ "$(sed -n 2p "$dump")" == "-> mlkem768x25519 "* && "$out" != *"classic backup key"* ]] \
+    && ok "dump header is mlkem768x25519 (post-quantum), no classic warning" \
+    || bad "dump header: $(sed -n 2p "$dump")"
 
 # 5. The directory is not world-readable — these are patient records.
 mode=$(stat -f '%Lp' "$DIR" 2>/dev/null || stat -c '%a' "$DIR")
@@ -106,7 +105,7 @@ if [[ $rc -eq 0 && "$out" == *"WARNING: Sealed to the MedBrains project key"* ]]
 else bad "project key warning (rc=$rc): $out"; fi
 : > "$TMP/psql-local.log"
 out="$(run "$DIR" BACKUP_AGE_RECIPIENTS_FILE="$TMP/project.txt" BACKUP_PROJECT_KEY_IS_OURS=1)"; rc=$?
-if [[ $rc -eq 0 && "$out" != *"project key"* ]] && grep -q "err= " "$TMP/psql-local.log"; then
+if [[ $rc -eq 0 && "$out" != *"project key"* ]] && ! grep -q "err=Sealed to the MedBrains" "$TMP/psql-local.log"; then
     ok "project key on the project's own server: no warning"
 else bad "project key opt-out (rc=$rc): $out"; fi
 # 8d. A commented-out project key is not a recipient: no warning.
@@ -114,6 +113,15 @@ else bad "project key opt-out (rc=$rc): $out"; fi
 out="$(run "$DIR" BACKUP_AGE_RECIPIENTS_FILE="$TMP/commented.txt")"; rc=$?
 [[ $rc -eq 0 && "$out" != *"project key"* ]] && ok "commented-out project key: no warning" \
     || bad "commented-out project key (rc=$rc): $out"
+
+# 8d2. A hospital's own classic key: sealed, warned and recorded for System health.
+age-keygen 2>/dev/null | age-keygen -y > "$TMP/classic.txt"
+: > "$TMP/psql-local.log"
+out="$(run "$DIR" BACKUP_AGE_RECIPIENTS_FILE="$TMP/classic.txt")"; rc=$?
+if [[ $rc -eq 0 && "$out" == *"WARNING: Sealed to a classic backup key"* ]] \
+    && grep -q "err=Sealed to a classic backup key" "$TMP/psql-local.log"; then
+    ok "classic key: sealed, warned in the log and on the backup_history row"
+else bad "classic key warning (rc=$rc): $out"; fi
 
 # 8e. A private key left on the host is flagged on every run, by path only.
 age-keygen -o "$TMP/identity.txt" 2>/dev/null
@@ -145,7 +153,6 @@ STUB
 chmod +x "$TMP/bin/psql"
 mkdir -p "$TMP/files/objects" "$TMP/files/pgdata"
 out="$(env -i PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP" \
-        POSTGRES_USER=medbrains POSTGRES_DB=medbrains \
         DATABASE_URL="postgres://u:p@127.0.0.1:5432/medbrains" \
         BACKUP_BUCKET=bkt BACKUP_FILES_ROOTS="$TMP/files $TMP/nope" \
         BACKUP_AGE_RECIPIENTS_FILE="$TMP/recipients.txt" BACKUP_SECRETS_DIR="$TMP/nosecrets" \

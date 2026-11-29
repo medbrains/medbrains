@@ -1,5 +1,5 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { api } from "@medbrains/api";
+import { insuranceApi } from "@medbrains/api/modules/insurance";
 import { useHasPermission } from "@medbrains/stores";
 import type { NhcxPatientPolicy } from "@medbrains/types";
 import { P } from "@medbrains/types";
@@ -54,11 +54,11 @@ export function NhcxPolicyCard({ patientId }: NhcxPolicyCardProps) {
   const key = ["nhcx-policies", patientId];
   const kept = useQuery({
     queryKey: key,
-    queryFn: () => api.listNhcxPatientPolicies(patientId),
+    queryFn: () => insuranceApi.listNhcxPatientPolicies(patientId),
     enabled: canLookup,
   });
   const lookup = useMutation({
-    mutationFn: () => api.lookupNhcxPatientPolicies(patientId),
+    mutationFn: () => insuranceApi.lookupNhcxPatientPolicies(patientId),
     onSuccess: (found) => {
       queryClient.setQueryData(key, found);
       if (found.policies.length) toast.success("Policies found on NHCX", { title: "Lookup done" });

@@ -15,9 +15,8 @@ vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useHasPermission: (code: string) => held.permissions.has(code),
 }));
-vi.mock("@medbrains/api", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  api: { listNhcxParticipants: mocks.list, refreshNhcxParticipants: mocks.refresh },
+vi.mock("@medbrains/api/modules/nhcx", () => ({
+  nhcxApi: { listNhcxParticipants: mocks.list, refreshNhcxParticipants: mocks.refresh },
 }));
 
 const row = (code: string, source: "registry" | "manual") => ({

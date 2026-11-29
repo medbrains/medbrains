@@ -1,5 +1,5 @@
 import { Group, Stack } from "@mantine/core";
-import { api } from "@medbrains/api";
+import { nhcxApi } from "@medbrains/api/modules/nhcx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Input, Modal, Select, TextArea, toast } from "@/components/ui";
@@ -22,7 +22,7 @@ function useSaveManualPayer(draft: typeof EMPTY, onSaved: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () =>
-      api.upsertNhcxParticipant({
+      nhcxApi.upsertNhcxParticipant({
         participant_code: draft.code.trim(),
         participant_name: draft.name.trim(),
         role: draft.role,
