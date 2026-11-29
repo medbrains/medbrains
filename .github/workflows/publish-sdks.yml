@@ -36,7 +36,7 @@ jobs:
     environment: npm
     permissions:
       contents: read
-      id-token: write
+      id-token: write  # trusted publishing (OIDC), no stored registry token
     defaults:
       run:
         working-directory: medbrains
@@ -71,7 +71,7 @@ jobs:
     environment: pypi
     permissions:
       contents: read
-      id-token: write
+      id-token: write  # trusted publishing (OIDC), no stored registry token
     defaults:
       run:
         working-directory: medbrains/sdks/python
