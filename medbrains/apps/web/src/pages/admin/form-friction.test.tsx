@@ -4,10 +4,7 @@ import { render, screen, userEvent, waitFor } from "@/test/test-utils";
 import FormFrictionPage from "./form-friction";
 
 const api = vi.hoisted(() => ({ getFormFriction: vi.fn() }));
-vi.mock("@medbrains/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@medbrains/api")>()),
-  api,
-}));
+vi.mock("@medbrains/api/modules/admin", () => ({ adminApi: api }));
 vi.mock("@/hooks/useRequirePermission", () => ({ useRequirePermission: () => {} }));
 
 const held = vi.hoisted(() => new Set<string>());

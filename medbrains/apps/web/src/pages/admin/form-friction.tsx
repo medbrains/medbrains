@@ -9,7 +9,7 @@
  * "no refusals".
  */
 import { Group, Stack, Text } from "@mantine/core";
-import { api } from "@medbrains/api";
+import { adminApi } from "@medbrains/api/modules/admin";
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +27,7 @@ export default function FormFrictionPage() {
   const [days, setDays] = useState("30");
   const report = useQuery({
     queryKey: ["admin", "form-friction", days],
-    queryFn: () => api.getFormFriction(Number(days)),
+    queryFn: () => adminApi.getFormFriction(Number(days)),
     enabled: canView,
   });
   const data = report.data;
