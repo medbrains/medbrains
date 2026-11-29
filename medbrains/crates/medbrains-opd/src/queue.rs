@@ -3,8 +3,6 @@
 //! the `opd.queue.today` action.
 
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
-use medbrains_core::permissions;
-use medbrains_kernel as kernel;
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::hospital_time::tenant_local_today;
 use medbrains_server_core::middleware::auth::Claims;
@@ -89,6 +87,10 @@ pub struct QueueEntry {
     /// `auto_inactivity` when OPD closed the visit on its own
     /// (`auto_close`); `None` when a person closed it, or it is still open.
     pub close_reason: Option<String>,
+    /// Whether the caller may read this visit; when not, its complaint and
+    /// reasons are withheld (`record_access::withhold_queue`).
+    #[sqlx(skip)]
+    pub access: crate::record_access::RecordAccess,
 }
 
 /// Everything the list selects, up to its WHERE. `$3` is whether the caller may
@@ -244,11 +246,7 @@ pub async fn queue_rows(
     // held by audit_officer, doctor, mrd_officer, nurse and receptionist, and
     // all five also hold patients.view. It does for a custom role, an API key
     // or an agent that holds the queue code alone.
-    let can_view_identity = kernel::authz::is_bypass_role(claims)
-        || claims
-            .permissions
-            .iter()
-            .any(|permission| permission == permissions::patients::VIEW);
+    let can_view_identity = crate::record_access::sees_patient_identity(claims);
     let queue_date = if let Some(date) = params.date {
         date
     } else {
