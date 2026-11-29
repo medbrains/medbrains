@@ -133,6 +133,10 @@ stage_contracts() {
   python3 medbrains/scripts/check_query_fallbacks.py --self-test
   python3 medbrains/scripts/check_query_fallbacks.py
   python3 medbrains/scripts/check_ui_seam.py
+  # A brick's pages and components import no other brick's (apps/web/brick-units.json);
+  # the imports that exist are counted per brick pair and each count only falls.
+  python3 medbrains/scripts/check_web_brick_imports.py --self-test
+  python3 medbrains/scripts/check_web_brick_imports.py
   python3 medbrains/scripts/check_raw_html.py
   # A redactable field never classified falls back to Routine and shows to everyone.
   python3 medbrains/scripts/check_field_classes.py
@@ -144,6 +148,12 @@ stage_contracts() {
   # A query in a loop is one round trip per row; baselined per function (#5462).
   python3 medbrains/scripts/check_query_in_loop.py --self-test
   python3 medbrains/scripts/check_query_in_loop.py --check
+  # Report only: SQL in one brick's crates touching a table another brick owns.
+  python3 medbrains/scripts/check_brick_tables.py --self-test
+  python3 medbrains/scripts/check_brick_tables.py
+  # "Today" is the hospital's date: the UTC date is yesterday's in India from 00:00 to 05:30.
+  python3 medbrains/scripts/check_utc_today.py --self-test
+  python3 medbrains/scripts/check_utc_today.py
   # Class A size rules (docs/SOFTWARE-CLASSES.md): Rust functions and files only shrink.
   python3 medbrains/scripts/check_rust_size.py --self-test
   python3 medbrains/scripts/check_rust_size.py
@@ -153,6 +163,9 @@ stage_contracts() {
   # The kernel is technical only (RFC-HOSPITAL-OS §3a).
   python3 medbrains/scripts/check_kernel_no_domain.py --self-test
   python3 medbrains/scripts/check_kernel_no_domain.py
+  # A brick's crate depends on no other brick's crate (bricks/crates.txt); the list only shrinks.
+  python3 medbrains/scripts/check_brick_edges.py --self-test
+  python3 medbrains/scripts/check_brick_edges.py
   # A crate without `[lints] workspace = true` escapes every denied lint (#5976).
   python3 medbrains/scripts/check_lints_inheritance.py --self-test
   python3 medbrains/scripts/check_lints_inheritance.py
@@ -160,6 +173,9 @@ stage_contracts() {
   # after a build, for first-load JS.
   python3 medbrains/scripts/check_size_budgets.py --self-test
   python3 medbrains/scripts/check_size_budgets.py
+  # The server is to end as a thin shell: its line count and its own .route( calls have a ceiling.
+  python3 medbrains/scripts/check_shell_size.py --self-test
+  python3 medbrains/scripts/check_shell_size.py
   # The menu comes from the one screen registry; a stale copy shows retired screens.
   python3 medbrains/scripts/generate_app_screens.py --self-test
   python3 medbrains/scripts/generate_app_screens.py --check

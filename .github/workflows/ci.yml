@@ -38,10 +38,14 @@ on:
     branches: [master, main, 'release/**', 'hotfix/**']
     # No paths-ignore: required checks must report on every PR, or a docs-only PR can never
     # merge. The `changes` job skips the heavy jobs instead (they report as skipped = passing).
+  # A merge queue tests each queued pull request on a temporary branch and reads the required
+  # checks from this event; without it they never report and the queue stalls.
+  merge_group:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Never a merge-group run: cancelling one drops the pull request out of the queue.
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -64,6 +68,7 @@ jobs:
       rust: ${{ steps.diff.outputs.rust }}
       web: ${{ steps.diff.outputs.web }}
       docker: ${{ steps.diff.outputs.docker }}
+      os: ${{ steps.diff.outputs.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,13 +76,13 @@ jobs:
           fetch-depth: 0
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD: ${{ github.sha }}
         run: |
           set -u
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
              || ! files=$(git diff --name-only "$BASE" "$HEAD"); then
-            printf 'rust=true\nweb=true\ndocker=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'rust=true\nweb=true\ndocker=true\nos=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           printf '%s\n' "$files"
           # The gate script is every job's commands, so a change to it runs them all.
@@ -85,10 +90,12 @@ jobs:
           rust='^medbrains/(crates/|Cargo\.(toml|lock)|\.sqlx/|rust-toolchain|rustfmt|deny\.toml|clippy\.toml|\.cargo/)'
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
+          os='^medbrains/(os|deploy)/'
           {
             echo "rust=$(grep -qE "$rust|$ci" <<<"$files" && echo true || echo false)"
             echo "web=$(grep -qE "$web|$ci" <<<"$files" && echo true || echo false)"
             echo "docker=$(grep -qE "$docker|$ci" <<<"$files" && echo true || echo false)"
+            echo "os=$(grep -qE "$os|$ci" <<<"$files" && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
   # ── Blocking: run against master and verified green ──────────────
@@ -136,6 +143,33 @@ jobs:
       # The base is the pull request's (GITHUB_BASE_REF).
       - run: bash medbrains/scripts/gate.sh docs
 
+  migration-lint:
+    # Squawk on the migrations this PR adds; the merged ones are not linted (a ratchet).
+    name: New migrations do not lock or rewrite a big table
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Pinned binary + sha256, as the nextest step pins cargo-nextest.
+      - name: Install squawk
+        env:
+          SQUAWK_VERSION: 2.74.0
+          # sha256 of squawk-linux-x64, from the release.
+          SQUAWK_SHA256: 62e2df12169cfdc77bb5f151261cdce419db9b72c49816d6fbcc421314bf1083
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSLo squawk "https://github.com/sbdchd/squawk/releases/download/v$SQUAWK_VERSION/squawk-linux-x64"
+          echo "$SQUAWK_SHA256  squawk" | sha256sum -c -
+          install -m 755 squawk "$HOME/.local/bin/squawk" && rm squawk
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: python3 medbrains/scripts/check_new_migrations_squawk.py --self-test
+      - run: python3 medbrains/scripts/check_new_migrations_squawk.py "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
   docs-prose:
     # Banned words and Title Case headings in the docs site (medbrains/apps/docs/STYLE.md).
     # Report-only until the pages written before the guide are clean; then add --strict.
@@ -147,6 +181,24 @@ jobs:
         with:
           persist-credentials: false
       - run: node medbrains/apps/docs/scripts/check-prose.mjs
+
+  decisions:
+    # A decision is one file in medbrains/docs/decisions (two PRs never edit the same lines);
+    # this checks each file's name and shape. A row added to DECISIONS.md, which is closed, is a
+    # warning until the pull requests opened before the change have moved theirs.
+    name: Decision files are well formed
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 medbrains/scripts/check_decisions.py --self-test
+      - run: python3 medbrains/scripts/decision_row_to_file.py --self-test
+      - run: python3 medbrains/scripts/check_decisions.py ${BASE_REF:+--base "origin/$BASE_REF"}
+        env:
+          BASE_REF: ${{ github.base_ref }}
 
   support-dates:
     # A published end-of-support date may be extended, never cut, and a supported line never
@@ -198,6 +250,21 @@ jobs:
           persist-credentials: false
       - run: bash medbrains/scripts/gate.sh toolchain
 
+  # The OS image's unit rules (os/tests/check-units.sh): nothing answers on the network before setup,
+  # a node opens no main-machine port, and the rest. A grep over the tree, no image and no boot, so
+  # it runs on every change to the image or the deploy kit. The checks that need a built image run
+  # in release.yml's OS image job; os/README.md "Tests in CI" says which, and what runs nowhere yet.
+  os-units:
+    needs: changes
+    if: needs.changes.outputs.os == 'true'
+    name: OS image unit rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: medbrains/os/tests/check-units.sh
+
   # Builds the release image without pushing, only when what it depends on changed.
   docker-build:
     needs: changes
@@ -238,8 +305,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The per-test summary check run.
-      checks: write
     defaults:
       run:
         working-directory: medbrains
@@ -281,6 +346,8 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d # v2.25.0
         with:
           check_name: Vitest results
+          # Job summary only: the job itself fails on a failing test, so no checks: write.
+          check_run: false
           files: medbrains/apps/web/test-results/vitest.xml
           comment_mode: off
       # For the test report e2e.yml builds (tests.medbrains.in).
@@ -398,8 +465,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # The per-test summary check run.
-      checks: write
     defaults:
       run:
         working-directory: medbrains
@@ -448,6 +513,8 @@ jobs:
         uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d # v2.25.0
         with:
           check_name: Rust test results
+          # Job summary only: the job itself fails on a failing test, so no checks: write.
+          check_run: false
           files: medbrains/target/nextest/ci/junit.xml
           # The check run lists every test; one PR comment (Playwright's) is enough noise.
           comment_mode: off
