@@ -41,4 +41,11 @@ describe("the vitals recorder is usable without sight of the screen", () => {
     await userEvent.type(screen.getByTestId("bp-diastolic"), "40");
     expect(screen.getByText(/pressure: Critical low$/i)).toBeInTheDocument();
   });
+
+  it("names both a low systolic and a high diastolic, so 110/90 is not just 'High'", async () => {
+    render(<VitalsRecorder />);
+    await userEvent.type(screen.getByTestId("bp-systolic"), "110");
+    await userEvent.type(screen.getByTestId("bp-diastolic"), "90");
+    expect(screen.getByText("Low systolic · High diastolic")).toBeInTheDocument();
+  });
 });
