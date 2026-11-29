@@ -243,3 +243,22 @@ fn ack_echoes_the_control_id() {
     let msa = msg.first("MSA").expect("msa");
     assert_eq!((msa.raw(1), msa.raw(2)), ("AA", "CTRL-77"));
 }
+
+#[test]
+fn a_hex_escape_with_a_non_ascii_byte_is_kept_as_text_not_a_panic() {
+    // Found by the hl7 fuzz target: a non-UTF-8 byte from the wire becomes U+FFFD (3 bytes),
+    // and slicing the hex escape two bytes at a time split it and panicked the connection.
+    assert_eq!(
+        msg_for_escape().unescape("a\\X4\u{FFFD}\\b"),
+        "a\\X4\u{FFFD}\\b"
+    );
+    let raw = String::from_utf8_lossy(b"MSH|^N\\X\xff\x1f\\");
+    if let Some(msg) = parse(&raw) {
+        let _ = msg.unescape(&raw);
+        let _ = observation_groups(&msg);
+    }
+}
+
+fn msg_for_escape() -> Message {
+    parse("MSH|^~\\&|DEV").expect("parses")
+}
