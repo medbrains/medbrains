@@ -865,6 +865,8 @@ export interface Encounter {
   notes: string | null;
   attributes: Record<string, unknown>;
   visit_type: string | null;
+  /** The hospital OPD number for this visit, when it keeps one per visit. */
+  encounter_number?: string | null;
   /** Recorded at reception. The doctor's clinical version lives on the consultation. */
   chief_complaint: string | null;
   created_at: string;
@@ -898,6 +900,14 @@ export interface OpdQueue {
 }
 
 export type QueueRowKind = "primary" | "cross_consult" | "returned";
+
+/**
+ * Whether the caller may read a worklist row's clinical content. `withheld`:
+ * the visit is outside their care, so its clinical fields arrive empty.
+ * `unknown`: the access check could not be answered; also empty, and the
+ * screen must say it could not check rather than show "not recorded".
+ */
+export type RecordAccess = "allowed" | "withheld" | "unknown";
 
 export interface QueueEntry {
   id: string;
@@ -951,6 +961,8 @@ export interface QueueEntry {
   referral_reason: string | null;
   /** `auto_inactivity` when OPD closed the visit on its own; null when a person did. */
   close_reason: string | null;
+  /** Withheld rows carry no complaint or reasons; see `RecordAccess`. */
+  access: RecordAccess;
 }
 
 export interface EncounterListResponse {
@@ -969,6 +981,10 @@ export interface CreateEncounterRequest {
   visit_type?: string;
   camp_id?: string;
   chief_complaint?: string;
+  /** The hospital OPD number for this visit (or, per patient, for a patient without one). */
+  opd_number?: string;
+  /** Its register date (YYYY-MM-DD), for a patient numbered at this visit. */
+  opd_date?: string;
 }
 
 export interface CreateEncounterResponse {

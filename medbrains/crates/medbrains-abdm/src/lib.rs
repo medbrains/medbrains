@@ -16,6 +16,7 @@ pub mod hfr_onboarding;
 pub mod hfr_rules;
 pub mod phr;
 pub mod registry;
+pub mod rules;
 pub mod scan_share;
 mod types;
 

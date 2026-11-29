@@ -1,4 +1,4 @@
-import { api } from "@medbrains/api";
+import { abdmApi } from "@medbrains/api/modules/abdm";
 import type {
   HfrDetailedInformation,
   HfrFacilityInformation,
@@ -11,18 +11,18 @@ import type {
 } from "@medbrains/types";
 
 export const abdmRegistryService = {
-  listFacilityHfr: () => api.listFacilityHfr(),
-  linkFacilityHfr: (id: string, data: LinkHfrRequest) => api.linkFacilityHfr(id, data),
-  signInHpr: (data: HprSignInRequest) => api.signInHpr(data),
+  listFacilityHfr: () => abdmApi.listFacilityHfr(),
+  linkFacilityHfr: (id: string, data: LinkHfrRequest) => abdmApi.linkFacilityHfr(id, data),
+  signInHpr: (data: HprSignInRequest) => abdmApi.signInHpr(data),
   getHfrMaster: (kind: HfrMasterKind, code?: string, code2?: string) =>
-    api.getHfrMaster(kind, code, code2),
-  searchHfrFacilities: (data: HfrFacilitySearch) => api.searchHfrFacilities(data),
-  getHfrOnboarding: (id: string) => api.getHfrOnboarding(id),
-  saveHfrBasic: (id: string, data: HfrFacilityInformation) => api.saveHfrBasic(id, data),
-  saveHfrAdditional: (id: string, data: HfrLinkedProgramIds) => api.saveHfrAdditional(id, data),
-  saveHfrDetailed: (id: string, data: HfrDetailedInformation) => api.saveHfrDetailed(id, data),
-  submitHfrFacility: (id: string) => api.submitHfrFacility(id),
-  getHprCoverage: () => api.getHprCoverage(),
-  setDoctorHprId: (id: string, data: SetHprRequest) => api.setDoctorHprId(id, data),
-  verifyDoctorHprId: (id: string) => api.verifyDoctorHprId(id),
+    abdmApi.getHfrMaster(kind, code, code2),
+  searchHfrFacilities: (data: HfrFacilitySearch) => abdmApi.searchHfrFacilities(data),
+  getHfrOnboarding: (id: string) => abdmApi.getHfrOnboarding(id),
+  saveHfrBasic: (id: string, data: HfrFacilityInformation) => abdmApi.saveHfrBasic(id, data),
+  saveHfrAdditional: (id: string, data: HfrLinkedProgramIds) => abdmApi.saveHfrAdditional(id, data),
+  saveHfrDetailed: (id: string, data: HfrDetailedInformation) => abdmApi.saveHfrDetailed(id, data),
+  submitHfrFacility: (id: string) => abdmApi.submitHfrFacility(id),
+  getHprCoverage: () => abdmApi.getHprCoverage(),
+  setDoctorHprId: (id: string, data: SetHprRequest) => abdmApi.setDoctorHprId(id, data),
+  verifyDoctorHprId: (id: string) => abdmApi.verifyDoctorHprId(id),
 };
