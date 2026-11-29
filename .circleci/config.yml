@@ -60,6 +60,8 @@ jobs:
     environment:
       SQLX_OFFLINE: "true"
       DATABASE_URL: postgres://medbrains:ci_only@localhost:5432/medbrains
+      # Per-test databases: ci_postgres.sh only writes this to $GITHUB_ENV, which CircleCI lacks.
+      MEDBRAINS_TEST_PG: postgres://medbrains:ci_only@127.0.0.1:5432/postgres
       NEXTEST_VERSION: 0.9.150
       NEXTEST_SHA256: b0959bc64232974224cf9fb22c915845398c0e8668fa7831eb5b43fb1eef781f
     steps:
