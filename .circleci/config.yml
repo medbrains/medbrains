@@ -89,5 +89,11 @@ jobs:
       - rust-save: { cache: test }
 
 workflows:
+  # Release branches only: PRs are checked by GitHub's ci.yml, so running the same heavy jobs
+  # here on every PR push duplicated them and spent credits (owner, 2026-11-29).
   heavy-rust:
-    jobs: [rust-clippy, rust-test]
+    jobs:
+      - rust-clippy:
+          filters: { branches: { only: /^release\/.*/ } }
+      - rust-test:
+          filters: { branches: { only: /^release\/.*/ } }
