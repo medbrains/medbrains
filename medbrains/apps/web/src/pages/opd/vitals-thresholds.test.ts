@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADULT_VITAL_BANDS,
   bloodPressureGrade,
+  bloodPressureSplitLabel,
   gradeLabel,
   gradeTone,
   gradeVital,
@@ -53,6 +54,26 @@ describe("bloodPressureGrade", () => {
     expect(bloodPressureGrade(105, 95)).toBe("high");
     expect(bloodPressureGrade(85, 125)).toBe("critical_high");
     expect(bloodPressureGrade(85, 90)).toBe("critical_low");
+  });
+
+  /**
+   * 110/90 is a NEWS2 amber systolic and stage 2 on the diastolic. One word
+   * hides one of them, so both are named.
+   */
+  it("names both findings when the systolic is low and the diastolic high", () => {
+    expect(bloodPressureSplitLabel(110, 90)).toBe("Low systolic · High diastolic");
+    expect(bloodPressureSplitLabel(105, 95)).toBe("Low systolic · High diastolic");
+    expect(bloodPressureSplitLabel(85, 95)).toBe("Critical low systolic · High diastolic");
+    expect(bloodPressureSplitLabel(85, 125)).toBe(
+      "Critical low systolic · Critical high diastolic",
+    );
+  });
+
+  it("leaves one word when the two rules agree or only one fires", () => {
+    expect(bloodPressureSplitLabel(110, 70)).toBeNull();
+    expect(bloodPressureSplitLabel(130, 95)).toBeNull();
+    expect(bloodPressureSplitLabel(120, 80)).toBeNull();
+    expect(bloodPressureSplitLabel(null, 100)).toBeNull();
   });
 
   it("grades a hypertensive crisis as critical high, on either number", () => {
