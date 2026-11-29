@@ -1,5 +1,6 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { api } from "@medbrains/api";
+import { billingApi } from "@medbrains/api/modules/billing";
+import { insuranceApi } from "@medbrains/api/modules/insurance";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Modal, TextArea, toast } from "@/components/ui";
@@ -37,9 +38,9 @@ const COPY: Record<ClaimTaskAction, { title: string; prompt: string; send: strin
 
 /** Send the ask for one action. */
 function sendTask(action: ClaimTaskAction, id: string, reason: string) {
-  if (action === "cancel-preauth") return api.cancelNhcxPreauth(id, { reason });
-  if (action === "cancel") return api.cancelNhcxClaim(id, { reason });
-  return api.reprocessNhcxClaim(id, { reason });
+  if (action === "cancel-preauth") return insuranceApi.cancelNhcxPreauth(id, { reason });
+  if (action === "cancel") return billingApi.cancelNhcxClaim(id, { reason });
+  return billingApi.reprocessNhcxClaim(id, { reason });
 }
 
 /** Ask the payer, through NHCX, to cancel or reprocess a claim, or to cancel a

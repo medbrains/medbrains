@@ -15,8 +15,8 @@ vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useHasPermission: (code: string) => held.permissions.has(code),
 }));
-vi.mock("@medbrains/api", () => ({
-  api: { cancelNhcxPreauth: mocks.cancel, checkPreauthNhcxStatus: mocks.status },
+vi.mock("@medbrains/api/modules/insurance", () => ({
+  insuranceApi: { cancelNhcxPreauth: mocks.cancel, checkPreauthNhcxStatus: mocks.status },
 }));
 
 const PAYER = "1000004805";

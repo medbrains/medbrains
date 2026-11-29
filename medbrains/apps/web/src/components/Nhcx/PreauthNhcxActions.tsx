@@ -1,5 +1,5 @@
 import { Group } from "@mantine/core";
-import { api } from "@medbrains/api";
+import { insuranceApi } from "@medbrains/api/modules/insurance";
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import { IconRefresh, IconX } from "@tabler/icons-react";
@@ -23,7 +23,7 @@ export function PreauthNhcxActions({ priorAuthId, status, recipient }: PreauthNh
   const canCancel = useHasPermission(P.INSURANCE.NHCX.CANCEL_PREAUTH);
   const [isCancelling, setCancelling] = useState(false);
   const check = useMutation({
-    mutationFn: () => api.checkPreauthNhcxStatus(priorAuthId),
+    mutationFn: () => insuranceApi.checkPreauthNhcxStatus(priorAuthId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["preauth-nhcx", priorAuthId] });
       toast.success("The payer's answer will update this pre-auth.", {
