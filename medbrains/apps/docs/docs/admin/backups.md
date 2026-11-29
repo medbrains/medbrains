@@ -1,7 +1,7 @@
 ---
 title: Backups
 sidebar_position: 8
-description: "How MedBrains seals every backup to the hospital's own post-quantum key, where to keep that key, how to restore onto a new machine, how to rotate the key, and the monthly check that a backup opens."
+description: "How backups are sealed to the hospital's own post-quantum key, where to keep that key, how to restore, how to rotate it, and the monthly restore check."
 ---
 
 # Backups
