@@ -26,6 +26,7 @@ import { billingApi } from "./modules/billing.js";
 import { blogApi } from "./modules/blog.js";
 import { bloodBankApi } from "./modules/blood-bank.js";
 import { bmeApi } from "./modules/bme.js";
+import { brandingApi } from "./modules/branding.js";
 import { breakGlassApi } from "./modules/break-glass.js";
 import { bridgeApi } from "./modules/bridge.js";
 import { campApi } from "./modules/camp.js";
@@ -130,6 +131,7 @@ import { qaApi } from "./modules/qa.js";
 import { qualityApi } from "./modules/quality.js";
 import { queuesApi } from "./modules/queues.js";
 import { radiologyApi } from "./modules/radiology.js";
+import { registrationApi } from "./modules/registration.js";
 import { regulatoryApi } from "./modules/regulatory.js";
 import { reportsApi } from "./modules/reports.js";
 import { researchApi } from "./modules/research.js";
@@ -276,6 +278,8 @@ export const api = {
   ...occHealthApi,
   ...onboardingApi,
   ...opdApi,
+  ...brandingApi,
+  ...registrationApi,
   ...openapiApi,
   ...orchestrationApi,
   ...orderSetsApi,

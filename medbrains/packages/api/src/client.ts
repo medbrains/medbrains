@@ -693,6 +693,8 @@ export interface MeResponse {
   restrict_copy: boolean;
   /** How this user's screens format; `null` when it could not be resolved. */
   locale_profile: LocaleProfile | null;
+  /** The hospital can send email; without it there is no verification link to ask for. */
+  email_can_send?: boolean;
 }
 
 export interface RefreshResponse {

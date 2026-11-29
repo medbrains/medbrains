@@ -30,6 +30,7 @@ members = [
     "crates/medbrains-db",
     "crates/medbrains-db-migrations",
     "crates/medbrains-abdm",
+    "crates/medbrains-abdm-fake-gateway",
     "crates/medbrains-loadtest",
     "crates/medbrains-adapter-sdk",
     "crates/medbrains-integration-hub",
@@ -167,6 +168,9 @@ members = [
     "crates/medbrains-printing",
     "apps/desktop/src-tauri",
 ]
+# The fuzz crate needs nightly and libFuzzer; kept out so normal builds,
+# clippy and the lockfile never see it. See fuzz/README.md.
+exclude = ["fuzz"]
 # What a bare `cargo build` builds. Naming the four deploy binaries is
 # enough: cargo builds each one's dependency closure, which is ~130 of
 # the crates above. What it skips is what a hospital API server never
@@ -186,7 +190,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "3.35.2"
+version = "3.35.6"
 edition = "2024"
 rust-version = "1.97.1"
 license-file = "../LICENSE"
