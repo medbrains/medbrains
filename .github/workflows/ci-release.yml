@@ -16,8 +16,6 @@ jobs:
     name: CI
     permissions:
       contents: read
-      # The per-test summary check runs in ci.yml's web and Rust test jobs.
-      checks: write
     # `$/` is the same repository at the running commit (GitHub, 2026-07-30).
     uses: $/.github/workflows/ci.yml
     with:
