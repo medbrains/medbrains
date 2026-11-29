@@ -295,11 +295,9 @@ export const P = {
     },
     SHARING_MANAGE: "admin.sharing.manage",
     SIGNATURE_CREDENTIALS: {
-      ISSUE: "admin.signature_credentials.issue",
       LIST: "admin.signature_credentials.list",
       REVOKE: "admin.signature_credentials.revoke",
     },
-    SIGNATURE_CREDENTIALS_ISSUE: "admin.signature_credentials.issue",
     SIGNATURE_CREDENTIALS_LIST: "admin.signature_credentials.list",
     SIGNATURE_CREDENTIALS_REVOKE: "admin.signature_credentials.revoke",
     SSO: {
@@ -3259,6 +3257,12 @@ export const P = {
     VENDOR_ACCESS_GRANT: "security.vendor_access.grant",
     VENDOR_ACCESS_REVOKE: "security.vendor_access.revoke",
     VENDOR_ACCESS_VIEW: "security.vendor_access.view",
+  },
+  SIGNATURES: {
+    OWN: {
+      MANAGE: "signatures.own.manage",
+    },
+    OWN_MANAGE: "signatures.own.manage",
   },
   SPECIALTY: {
     CATH_LAB: {
