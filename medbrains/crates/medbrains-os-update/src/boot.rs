@@ -204,8 +204,8 @@ pub fn apply() -> Result<(), String> {
     let staged = install::staged_boot_path(&target.version);
     let name = format!("medbrains-os_{}+{TRIES}-0.efi", target.version);
     let published = Path::new(disk::BOOT_DIR).join(name);
-    fs::rename(&staged, &published).map_err(|e| format!("{}: {e}", staged.display()))?;
-    crate::state::sync_parent(&published).map_err(|e| e.to_string())?;
+    crate::state::rename_durably(&staged, &published)
+        .map_err(|e| format!("{}: {e}", staged.display()))?;
     state.stage = Stage::Applied;
     state.save(path)?;
     disk::run_text("systemctl", &["reboot"], USUAL_LIMIT).map(|_| ())
@@ -228,8 +228,7 @@ pub fn go_back() -> Result<(), String> {
     let name = disk::counted_name(&running.path, 0, TRIES)
         .ok_or_else(|| "The running boot entry has an odd name.".to_owned())?;
     let renamed = running.path.with_file_name(name);
-    fs::rename(&running.path, &renamed).map_err(|e| e.to_string())?;
-    crate::state::sync_parent(&renamed).map_err(|e| e.to_string())?;
+    crate::state::rename_durably(&running.path, &renamed).map_err(|e| e.to_string())?;
     let current = current_version()?;
     state.add_failed(&current);
     state.finish(

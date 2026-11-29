@@ -1,6 +1,6 @@
 //! Every stage meets every kind of boot. Requirement: a power cut at any step leaves a truthful record.
 
-use super::{Ending, Stage, State, Target, raised_floor};
+use super::{Ending, Stage, State, Target, raised_floor, rename_then_sync};
 
 const STAGES: [Stage; 5] = [
     Stage::Idle,
@@ -125,5 +125,29 @@ fn a_damaged_record_is_a_fault_and_not_an_empty_state() {
     assert_eq!(State::load(&path), Ok(state));
     assert!(std::fs::write(&path, b"{ not json").is_ok());
     assert!(State::load(&path).is_err());
+    assert!(std::fs::remove_dir_all(&dir).is_ok());
+}
+
+/// On FAT a rename leaves the new entry at size 0 until the moved file itself is flushed (#5458), so
+/// the file is flushed after the move, then the folder it went to, then the folder it left.
+#[test]
+fn a_moved_file_is_flushed_after_the_move_and_both_folders_after_it() {
+    let dir = std::env::temp_dir().join(format!("mb-update-rename-{}", std::process::id()));
+    let (left, went) = (dir.join("staged"), dir.join("published"));
+    assert!(std::fs::create_dir_all(&left).is_ok() && std::fs::create_dir_all(&went).is_ok());
+    let (from, to) = (left.join("2.0.0.efi"), went.join("os_2.0.0+3-0.efi"));
+    assert!(std::fs::write(&from, b"boot").is_ok());
+    let mut flushed = Vec::new();
+    let moved = rename_then_sync(&from, &to, &mut |path| {
+        assert!(
+            path.exists(),
+            "{} was flushed before the move",
+            path.display()
+        );
+        flushed.push(path.to_path_buf());
+        Ok(())
+    });
+    assert!(moved.is_ok());
+    assert_eq!(flushed, [to, went, left]);
     assert!(std::fs::remove_dir_all(&dir).is_ok());
 }
