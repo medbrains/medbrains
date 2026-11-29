@@ -221,13 +221,12 @@ GET /api/audit/modules anon=401 nocsrf=-
 GET /api/audit/stats anon=401 nocsrf=-
 GET /api/audit/timeline/{entity_type}/{entity_id} anon=401 nocsrf=-
 GET /api/audit/user/{id}/activity anon=401 nocsrf=-
-GET /api/audit/verify-integrity anon=401 nocsrf=-
 GET /api/auth/me anon=401 nocsrf=-
 GET /api/auth/revocations anon=401 nocsrf=-
 GET /api/auth/sign-in-options anon=200 nocsrf=-
 GET /api/auth/sso/callback anon=401 nocsrf=-
 GET /api/auth/sso/providers anon=200 nocsrf=-
-GET /api/auth/sso/{provider_id}/authorize anon=500 nocsrf=-
+GET /api/auth/sso/{provider_id}/authorize anon=404 nocsrf=-
 GET /api/backups anon=401 nocsrf=-
 GET /api/bedside/nurse-calls/active anon=401 nocsrf=-
 GET /api/bedside/sessions anon=401 nocsrf=-
@@ -1855,7 +1854,7 @@ POST /api/auth/mfa/enroll anon=401 nocsrf=403
 POST /api/auth/password-reset/confirm anon=415 nocsrf=415
 POST /api/auth/password-reset/request anon=415 nocsrf=415
 POST /api/auth/refresh anon=401 nocsrf=200
-POST /api/auth/resend-verification anon=500 nocsrf=500
+POST /api/auth/resend-verification anon=401 nocsrf=403
 POST /api/auth/step-up anon=401 nocsrf=403
 POST /api/auth/verify-email anon=415 nocsrf=415
 POST /api/bedside/sessions anon=401 nocsrf=403
@@ -2796,6 +2795,7 @@ POST /api/setup/users/import anon=401 nocsrf=403
 POST /api/setup/users/{id}/reset-password anon=401 nocsrf=403
 POST /api/setup/workbook/import anon=401 nocsrf=403
 POST /api/sharing/grants anon=401 nocsrf=403
+POST /api/signatures/my-credentials anon=401 nocsrf=403
 POST /api/signatures/review anon=401 nocsrf=403
 POST /api/signatures/sign anon=401 nocsrf=403
 POST /api/signatures/verify anon=401 nocsrf=403
@@ -2925,11 +2925,11 @@ POST /api/vpn/devices/{id}/revoke anon=401 nocsrf=403
 POST /api/vpn/enroll anon=401 nocsrf=403
 POST /api/vte-assessments anon=401 nocsrf=403
 POST /api/vulnerabilities anon=401 nocsrf=403
-POST /api/webhooks/cashfree anon=200 nocsrf=200
+POST /api/webhooks/cashfree anon=400 nocsrf=400
 POST /api/webhooks/ccavenue anon=400 nocsrf=400
-POST /api/webhooks/payu anon=200 nocsrf=200
-POST /api/webhooks/phonepe anon=200 nocsrf=200
-POST /api/webhooks/razorpay anon=200 nocsrf=200
+POST /api/webhooks/payu anon=400 nocsrf=400
+POST /api/webhooks/phonepe anon=400 nocsrf=400
+POST /api/webhooks/razorpay anon=400 nocsrf=400
 POST /api/webhooks/razorpayx anon=400 nocsrf=400
 PUT /api/abdm/gateway/callbacks/{id}/ack anon=401 nocsrf=403
 PUT /api/abdm/hfr/facilities/{id} anon=401 nocsrf=403

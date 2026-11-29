@@ -94,6 +94,25 @@ export function bloodPressureGrade(
   return urgency(hypertension) >= urgency(news2) ? hypertension : news2;
 }
 
+/**
+ * Both findings in words when the two rules point opposite ways, else `null`.
+ *
+ * `bloodPressureGrade` picks one grade for the colour, so 110/90 reads "High"
+ * and the NEWS2 low systolic is lost; 85/95 reads "Critical low" and the stage 2
+ * diastolic is lost. NEWS2 grades only the systolic, and a systolic that low
+ * cannot reach 140, so the high side always comes from the diastolic.
+ */
+export function bloodPressureSplitLabel(
+  systolic: number | null | undefined,
+  diastolic: number | null | undefined,
+): string | null {
+  const sys = numeric(systolic);
+  const news2 = gradeVital(sys, ADULT_VITAL_BANDS.systolic_bp);
+  const hypertension = hypertensionGrade(sys, numeric(diastolic));
+  if ((news2 !== "low" && news2 !== "critical_low") || hypertension === "normal") return null;
+  return `${gradeLabel(news2)} systolic · ${gradeLabel(hypertension)} diastolic`;
+}
+
 /** The ACC/AHA 2017 rule alone: crisis red, stage 2 amber, else normal. */
 function hypertensionGrade(sys: number | null, dia: number | null): VitalGrade {
   if (isHypertensiveCrisis(sys, dia)) return "critical_high";
