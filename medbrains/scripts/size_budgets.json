@@ -12,7 +12,7 @@
     "uuid"
   ],
   "kernel_closure": 259,
-  "packages": 1263,
+  "packages": 1257,
   "crates": 165,
   "web_first_load_gzip_limit": 342479
 }
