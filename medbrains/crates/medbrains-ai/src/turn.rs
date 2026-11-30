@@ -203,6 +203,10 @@ impl AgentHook for GuardRetry {
     }
 }
 
+/// The longest wait for the provider's next chunk. Heartbeats keep the
+/// connection open meanwhile; past this the provider is treated as down.
+const PROVIDER_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// Stream one assistant turn and persist the result.
 fn run_turn(
     agent: rig_agent::Agent,
@@ -247,8 +251,15 @@ fn run_turn(
             .history(history)
             .max_turns(MAX_MODEL_CALLS)
             .stream();
-        while let Some(item) = chunks.next().await {
-            for frame in emit.item(item) {
+        loop {
+            // A provider that stops answering ends the turn with RUN_ERROR
+            // instead of holding the stream open on heartbeats for ever.
+            let frames = match tokio::time::timeout(PROVIDER_IDLE_TIMEOUT, chunks.next()).await {
+                Ok(Some(item)) => emit.item(item),
+                Ok(None) => break,
+                Err(_) => emit.item::<&str>(Err("no reply from the AI provider in time")),
+            };
+            for frame in frames {
                 yield frame;
             }
             if emit.failed() {
