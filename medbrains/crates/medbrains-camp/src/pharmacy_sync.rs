@@ -80,16 +80,14 @@ pub(crate) async fn hand_order_to_pharmacy(
     claims: &Claims,
     order_id: Uuid,
 ) -> Result<(), AppError> {
-    medbrains_authz_gate::hand_off(
-        state,
-        claims,
-        medbrains_authz_gate::HandOff {
-            object_type: "pharmacy_order",
-            object_id: order_id,
-            department_code: medbrains_authz_gate::PHARMACY,
-        },
-    )
-    .await
+    // Through health services, the kernel's patient spine (RFC-HOSPITAL-OS §3a).
+    use medbrains_health_services::patient::{HandOff, PHARMACY, hand_off};
+    let to_pharmacy = HandOff {
+        object_type: "pharmacy_order",
+        object_id: order_id,
+        department_code: PHARMACY,
+    };
+    hand_off(state, claims, to_pharmacy).await
 }
 
 /// The sync error for a line with no catalogue item.

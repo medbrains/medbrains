@@ -6028,6 +6028,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-server-core",
  "medbrains-server-services",
  "medbrains-tokens",
