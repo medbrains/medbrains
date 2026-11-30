@@ -6,7 +6,7 @@ area: engineering
 ---
 ## What
 
-A scheduled workflow merges a pull request without the owner's review only when all four agree: Gitar's latest review is "Approved" and "Low risk"; the body says "Risk class: low"; no changed path is sensitive (clinical, money, access, patient data, OS update, signing, migrations, CI, hooks, or these rules); and every check is green with no conflicts. Everything else keeps waiting for the owner. The rules are `medbrains/scripts/auto_merge_eligible.py`, with a self-test.
+A scheduled workflow merges a pull request without the owner's review only when all four agree: Gitar's latest review is "Approved" and "Low risk"; the body says "Risk class: low"; no changed path is sensitive (clinical, money, access, patient data, OS update, signing, migrations, CI, hooks, or these rules); and every check is green with no conflicts. Everything else keeps waiting for the owner. Gitar's review only counts if written after the head commit was pushed, a renamed file counts under its old path too, a pull request with no check runs yet waits, and the merge is pinned to the commit that was checked (`--match-head-commit`) after re-running the release freeze. The rules are `medbrains/scripts/auto_merge_eligible.py`, with a self-test.
 
 ## Why
 

@@ -38,8 +38,17 @@ jobs:
           for n in $(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
               --json number,baseRefName,isDraft \
               --jq '.[] | select(.isDraft | not) | select(.baseRefName == "main" or (.baseRefName | startswith("release/"))) | .number'); do
-            if python3 medbrains/scripts/auto_merge_eligible.py "$n"; then
-              gh pr merge "$n" --repo "$GITHUB_REPOSITORY" --squash \
+            # Eligible prints the head SHA it checked as its last line; merging with
+            # --match-head-commit means a push after the check makes GitHub refuse the merge
+            # instead of merging code nobody checked. The release freeze is re-checked here
+            # because its check run is only as fresh as the PR's last push.
+            if out=$(python3 medbrains/scripts/auto_merge_eligible.py "$n") \
+                && python3 medbrains/scripts/check_release_freeze.py pr "$n"; then
+              printf '%s\n' "$out"
+              sha=$(printf '%s\n' "$out" | tail -n1)
+              gh pr merge "$n" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$sha" \
                 && gh pr edit "$n" --repo "$GITHUB_REPOSITORY" --remove-label needs-owner-review || true
+            else
+              printf '%s\n' "${out:-}"
             fi
           done
