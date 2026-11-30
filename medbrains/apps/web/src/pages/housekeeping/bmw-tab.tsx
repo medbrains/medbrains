@@ -431,17 +431,10 @@ export function BmwTab({ canCreate }: { canCreate: boolean }) {
             key: "waste_category",
             label: "Waste Category",
             render: (r: BmwScheduleEntry) => {
-              const bmwColorMap: Record<string, BadgeTone> = {
-                yellow: "warning",
-                red: "danger",
-                blue: "primary",
-                white_translucent: "neutral",
-                cytotoxic: "accent",
-                chemical: "warning",
-                radioactive: "accent",
-              };
+              // The schedule's category is a plain string; an unknown one reads neutral.
+              const meta = BMW_CATEGORY_META[r.waste_category as WasteCategoryType];
               return (
-                <Badge tone={bmwColorMap[r.waste_category] ?? "neutral"} variant="filled">
+                <Badge tone={meta?.mantineColor ?? "neutral"} variant="filled">
                   {r.waste_category.replace(/_/g, " ")}
                 </Badge>
               );

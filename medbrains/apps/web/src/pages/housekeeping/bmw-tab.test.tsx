@@ -17,6 +17,16 @@ vi.mock("@/services/housekeeping.service", () => ({
         total_kg: 12.5,
         total_containers: 2,
       },
+      // A row with nothing collected yet and no department set.
+      {
+        waste_category: "unlisted_category",
+        department_id: null,
+        department_name: null,
+        total_records: 0,
+        last_collection: null,
+        total_kg: null,
+        total_containers: 0,
+      },
     ]),
   },
 }));
@@ -29,5 +39,13 @@ describe("BMW tab schedule", () => {
     expect(await screen.findByText("Ward 3")).toBeInTheDocument();
     expect(screen.getByText("12.50")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
+  });
+
+  it("shows a row with no department or collection yet as plain words, not blanks", async () => {
+    render(<BmwTab canCreate={false} />);
+    expect(await screen.findByText("Not set")).toBeInTheDocument();
+    expect(screen.getByText("Never")).toBeInTheDocument();
+    expect(screen.getByText("0.00")).toBeInTheDocument();
+    expect(screen.getByText("unlisted category")).toBeInTheDocument();
   });
 });
