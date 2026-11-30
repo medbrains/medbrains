@@ -15,13 +15,7 @@
 //! dropped: it is parked in `payment_webhook_exceptions` for finance.
 //!
 //! What else waits on a bill being paid (a pharmacy home delivery paid in
-//! advance) is installed by the server with [`install_on_invoice_paid`], so
-//! this crate does not build the pharmacy brick
-//! (docs/decisions/2026-11-30-pharmacy-cluster-payments.md).
-
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::OnceLock;
+//! advance) runs through the hook installed with [`install_on_invoice_paid`].
 
 use medbrains_billing::posting::{PostPayment, PostRefund, Posted, post_payment, post_refund};
 use medbrains_core::payment::PaymentGatewayTransaction;
@@ -32,26 +26,10 @@ use uuid::Uuid;
 
 use crate::razorpay::mode_for_method;
 
+mod invoice_paid;
+pub use invoice_paid::{OnInvoicePaid, install_on_invoice_paid};
+
 type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
-
-/// Runs in the posting's transaction once gateway money is on a bill:
-/// (tenant, invoice).
-pub type OnInvoicePaid =
-    for<'a, 't> fn(
-        &'a mut Tx<'t>,
-        Uuid,
-        Uuid,
-    ) -> Pin<Box<dyn Future<Output = Result<(), AppError>> + Send + 'a>>;
-
-/// The server's hook; unset in a binary built without the pharmacy brick.
-static ON_INVOICE_PAID: OnceLock<OnInvoicePaid> = OnceLock::new();
-
-/// Installs what runs when gateway money lands on a bill, once, when the
-/// router is built; a second call keeps the first.
-pub fn install_on_invoice_paid(hook: OnInvoicePaid) {
-    // ponytail: one hook, first install wins; a list when a second brick waits on payment.
-    let _ = ON_INVOICE_PAID.set(hook);
-}
 
 /// How much the provider says it took.
 #[derive(Debug, Clone, Copy)]
@@ -228,11 +206,8 @@ pub async fn record_invoice_payment(
     .await?;
     match posted {
         Posted::Done(_) => {
-            // A home delivery the patient paid for in advance goes out once
-            // paid. With no hook installed there is no delivery to release.
-            if let Some(on_paid) = ON_INVOICE_PAID.get() {
-                on_paid(tx, p.tenant_id, p.invoice_id).await?;
-            }
+            // A home delivery the patient paid for in advance goes out once paid.
+            invoice_paid::run(tx, p.tenant_id, p.invoice_id).await?;
             Ok(true)
         }
         Posted::Refused(why) => {
