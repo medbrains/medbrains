@@ -215,6 +215,17 @@ medbrains/
 - Use `thiserror` for defining error types. Use `anyhow` only at application boundaries (main, route handlers).
 - Format with `cargo fmt` (rustfmt.toml enforces max_width=100, Unix newlines, crate-level import grouping).
 
+#### server-core stays lean (MANDATORY)
+
+Most workspace crates import `medbrains-server-core`, so they all compile whatever it depends on.
+- **May live there:** axum, tower, sqlx, tokio, serde, tracing, and the db / core / kernel / authz crates.
+- **May not:** vendor SDKs (AWS, payment, messaging), PDF and print, event delivery, vendor HTTP clients.
+- **Need one anyway?** Put it in the crate that uses it. If server-core must call it, define a trait
+  in server-core and implement it in the binary that wires `AppState` (the #6348 pattern).
+- **Enforced by** `make check-server-core-deps` (CI too): every direct dependency is listed with a
+  reason in `crates/medbrains-server-core/allowed-deps.txt`, and its package tree has a ceiling.
+  Adding to either is the owner's call (`--update`); a drop passes and should lower them.
+
 #### Never start a build while one is running (MANDATORY)
 
 **Run `scripts/build_guard.sh` before any `cargo build`, `check`, `test` or
