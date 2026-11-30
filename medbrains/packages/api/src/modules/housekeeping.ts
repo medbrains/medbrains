@@ -184,7 +184,10 @@ export const housekeepingApi = {
 
   getBmwSchedule: (params?: { ward_id?: string }) => {
     const qs = params?.ward_id ? `?ward_id=${params.ward_id}` : "";
-    return request<BmwScheduleEntry[]>(`/housekeeping/bmw/schedule${qs}`);
+    // The server answers `{ schedule: [...] }`; hand callers the list itself.
+    return request<{ schedule: BmwScheduleEntry[] }>(`/housekeeping/bmw/schedule${qs}`).then(
+      (r) => r.schedule,
+    );
   },
   createSharpReplacement: (data: SharpReplacementRequest) =>
     request<Record<string, unknown>>("/housekeeping/bmw/sharp-replacement", {

@@ -213,9 +213,15 @@ export function DataTable<T>({
 
   // Opt-in advanced (AND/OR) filter — applied before search + basic filters.
   const [advancedState, setAdvancedState] = useState<AdvancedFilterState>(emptyAdvancedFilter);
+  // A response that is not a list (an envelope, an error body) must show as "didn't load", never
+  // crash the page: that is how a wrapped BMW schedule broke Housekeeping (Sentry MEDBRAINS-8).
+  const rows = Array.isArray(data) ? data : [];
+  const shapeError = Array.isArray(data)
+    ? undefined
+    : new Error("The server sent this list in an unexpected shape.");
   const baseData = useMemo(
-    () => (advancedFilter ? applyAdvancedFilter(data, advancedState, columns) : data),
-    [advancedFilter, data, advancedState, columns],
+    () => (advancedFilter ? applyAdvancedFilter(rows, advancedState, columns) : rows),
+    [advancedFilter, rows, advancedState, columns],
   );
 
   const {
@@ -413,7 +419,7 @@ export function DataTable<T>({
   // `emptyTitle` rendered an empty grid and swallowed its own message —
   // 126 of the 150 `emptyTitle` values in this app, across 97 files, never
   // reached a screen. The default title exists precisely to be shown.
-  const loadError = error ?? pageFailures.error;
+  const loadError = error ?? shapeError ?? pageFailures.error;
   if (sortedData.length === 0 && loadError) {
     return (
       <Card padding={0} className={styles.card}>
