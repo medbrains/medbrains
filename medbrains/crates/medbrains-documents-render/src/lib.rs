@@ -50,12 +50,17 @@ fn error_chain(e: &dyn std::error::Error) -> String {
     out
 }
 
-fn renderer(state: &AppState) -> Result<&medbrains_print::gotenberg::GotenbergClient, AppError> {
-    state.gotenberg.as_ref().ok_or_else(|| {
+/// The Gotenberg client for the configured renderer; 503 when none is set.
+fn renderer(state: &AppState) -> Result<medbrains_print::gotenberg::GotenbergClient, AppError> {
+    let r = state.gotenberg.as_ref().ok_or_else(|| {
         AppError::ServiceUnavailable(
             "PDF rendering is not configured (GOTENBERG_URL unset)".to_owned(),
         )
-    })
+    })?;
+    Ok(medbrains_print::gotenberg::GotenbergClient::new(
+        &r.url,
+        r.http.clone(),
+    ))
 }
 
 /// Resolve template HTML + geometry: tenant override from

@@ -348,10 +348,14 @@ async fn spawn(secrets: TestSecrets, request_url: Option<String>) -> TestApp {
         Arc::new(medbrains_authz::backend_pg::PgAuthzBackend::new(db.clone()));
 
     // A test that needs PDFs points GOTENBERG_URL at its own stand-in.
-    let gotenberg = secrets
-        .0
-        .get("GOTENBERG_URL")
-        .map(|url| medbrains_print::gotenberg::GotenbergClient::new(url, Client::new()));
+    let gotenberg =
+        secrets
+            .0
+            .get("GOTENBERG_URL")
+            .map(|url| medbrains_server::state::PdfRenderer {
+                url: url.clone(),
+                http: Client::new(),
+            });
     let secret_resolver: Arc<dyn medbrains_core::secrets::SecretResolver> = Arc::new(secrets);
 
     let state = AppState {

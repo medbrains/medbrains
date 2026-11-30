@@ -59,9 +59,13 @@ pub async fn printed_bundles(
     let files = super::bundle_records::document_files(state, tx, tenant_id, contexts).await?;
     let (mut out, abha_address) =
         super::bundles::build(tx, tenant_id, patient_id, contexts, &files).await?;
+    let renderer = state
+        .gotenberg
+        .as_ref()
+        .map(|r| GotenbergClient::new(&r.url, r.http.clone()));
     let print = Print {
         tenant_id,
-        renderer: state.gotenberg.as_ref(),
+        renderer: renderer.as_ref(),
         abha_address: abha_address.as_deref(),
     };
     attach(tx, &print, &mut out).await?;
