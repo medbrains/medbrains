@@ -1,6 +1,12 @@
-import type { ErrorEvent } from "@sentry/react";
+import type { Breadcrumb, ErrorEvent } from "@sentry/react";
 import { describe, expect, it } from "vitest";
-import { hashUserId, scrubBreadcrumb, scrubEvent, scrubUrl } from "./error-tracking-scrub";
+import {
+  filterEvent,
+  hashUserId,
+  scrubBreadcrumb,
+  scrubEvent,
+  scrubUrl,
+} from "./error-tracking-scrub";
 
 const UHID = "MB-2026-000123";
 
@@ -54,5 +60,16 @@ describe("error report scrubbing in the browser", () => {
     expect(hash).toMatch(/^[0-9a-f]{32}$/);
     expect(hash).toBe(await hashUserId(id));
     expect(hash).not.toContain("8f14e45f");
+  });
+
+  it("drops an expired session, leaving a breadcrumb, and keeps every other error", () => {
+    const crumbs: Breadcrumb[] = [];
+    const thrown = (value: string) =>
+      ({ type: undefined, exception: { values: [{ type: "Error", value }] } }) as ErrorEvent;
+    expect(filterEvent(thrown("session_expired"), (c) => crumbs.push(c))).toBeNull();
+    expect(crumbs).toEqual([{ category: "auth", level: "info", message: "session expired" }]);
+    expect(filterEvent(thrown("Network error"), (c) => crumbs.push(c))).not.toBeNull();
+    expect(filterEvent(thrown("session_expired at login"), (c) => crumbs.push(c))).not.toBeNull();
+    expect(crumbs).toHaveLength(1);
   });
 });
