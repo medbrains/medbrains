@@ -5,7 +5,10 @@
 //! NDPS and controlled drugs therefore never travel this path: the sync
 //! refuses the line and names it, and the drug is dispensed at a hospital
 //! pharmacy counter. Schedule H and H1 lines go through the hospital's own
-//! gate (`medbrains_pharmacy::schedule_gate`) against the synced prescription.
+//! gate against the synced prescription. That gate is the pharmacy's: the
+//! server installs it with [`install_dispense_gate`], so this crate does not
+//! build the pharmacy brick
+//! (docs/decisions/2026-11-30-pharmacy-cluster-camp.md).
 //! A line with no catalogue item is refused, as everywhere medicine is sold:
 //! it is picked from the catalogue, or added to it first by a pharmacist.
 //!
@@ -23,13 +26,75 @@
 //! A synced prescription names its doctor (`doctor_id`), or is refused: the
 //! syncing device's user is not assumed to be the prescriber.
 
-use medbrains_pharmacy::{rx_safety, schedule_gate};
-use medbrains_server_core::{error::AppError, middleware::auth::Claims};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::OnceLock;
+
+use medbrains_core::pharmacy::PICK_FROM_CATALOGUE;
+use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
+
+/// A camp dispense already posted as a pharmacy order.
+#[derive(Debug, Clone, Copy)]
+pub struct CampDispense {
+    pub patient_id: Uuid,
+    pub encounter_id: Option<Uuid>,
+    pub order_id: Uuid,
+}
+
+/// The pharmacy's H/H1 gate on a posted camp dispense, in the sync's
+/// transaction: `None` passes; a refusal is filed on the order as a camp
+/// dispense exception and its note returned.
+pub type DispenseGate = for<'a, 't> fn(
+    &'a mut Transaction<'t, Postgres>,
+    &'a Claims,
+    CampDispense,
+) -> Pin<
+    Box<dyn Future<Output = Result<Option<String>, AppError>> + Send + 'a>,
+>;
+
+/// The server's gate; unset in a binary built without the pharmacy brick.
+static DISPENSE_GATE: OnceLock<DispenseGate> = OnceLock::new();
+
+/// Installs the pharmacy's schedule gate once, when the router is built; a
+/// second call keeps the first.
+pub fn install_dispense_gate(gate: DispenseGate) {
+    // ponytail: first install wins; there is one pharmacy.
+    let _ = DISPENSE_GATE.set(gate);
+}
+
+/// The note filed, and returned to the device, when a camp dispense fails
+/// the gate at sync.
+pub fn exception_note(reason: &str) -> String {
+    format!("Dispensed at the camp; flagged for pharmacist review. {reason}")
+}
+
+/// Hands a synced dispense to the pharmacy department, so its staff reach
+/// it and a flagged one shows on their Camp exceptions list. Idempotent.
+///
+/// # Errors
+/// The authorisation store could not record the hand-off.
+pub(crate) async fn hand_order_to_pharmacy(
+    state: &AppState,
+    claims: &Claims,
+    order_id: Uuid,
+) -> Result<(), AppError> {
+    medbrains_authz_gate::hand_off(
+        state,
+        claims,
+        medbrains_authz_gate::HandOff {
+            object_type: "pharmacy_order",
+            object_id: order_id,
+            department_code: medbrains_authz_gate::PHARMACY,
+        },
+    )
+    .await
+}
 
 /// The sync error for a line with no catalogue item.
 pub(crate) fn free_text_line_refusal(drug_name: &str) -> String {
-    format!("{drug_name}: {}", schedule_gate::PICK_FROM_CATALOGUE)
+    format!("{drug_name}: {PICK_FROM_CATALOGUE}")
 }
 
 /// The sync error for a prescription that names no doctor.
@@ -48,15 +113,18 @@ pub(crate) const UNSIGNED_NOTE: &str =
 /// NDPS, controlled and free-text lines before the order exists, and this
 /// checks that none reached it rather than post one as an exception.
 ///
+/// With no gate installed the event is refused (503) and the device retries:
+/// an H/H1 dispense is never posted unchecked.
+///
 /// # Errors
-/// `Internal` when such a line reached the gate; a database fault, or a gate
-/// error that is not a refusal.
+/// `Internal` when such a line reached the gate; `ServiceUnavailable` with no
+/// gate; a database fault, or a gate error that is not a refusal.
 pub(crate) async fn gate_camp_dispense(
     tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
-    subject: &rx_safety::Subject,
+    dispense: CampDispense,
 ) -> Result<Option<String>, AppError> {
-    let order_id = subject.record_id.ok_or(AppError::NotFound)?;
+    let order_id = dispense.order_id;
     let strict: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM pharmacy_order_items oi \
                           LEFT JOIN pharmacy_catalog c \
@@ -76,29 +144,12 @@ pub(crate) async fn gate_camp_dispense(
                 .to_owned(),
         ));
     }
-    let gate = schedule_gate::enforce_schedule_compliance(
-        tx,
-        claims.tenant_id,
-        order_id,
-        &schedule_gate::GateInput::default(),
-    )
-    .await;
-    match gate {
-        Ok(_) => Ok(None),
-        Err(AppError::BadRequest(reason)) => {
-            let note = format!("Dispensed at the camp; flagged for pharmacist review. {reason}");
-            rx_safety::file_dispense_refusal_in_tx(
-                tx,
-                claims,
-                subject,
-                rx_safety::CAMP_DISPENSE_EXCEPTION,
-                &AppError::BadRequest(note.clone()),
-            )
-            .await?;
-            Ok(Some(note))
-        }
-        Err(fault) => Err(fault),
-    }
+    let gate = DISPENSE_GATE.get().ok_or_else(|| {
+        AppError::ServiceUnavailable(
+            "This server has no pharmacy module to check the camp dispense against".to_owned(),
+        )
+    })?;
+    gate(tx, claims, dispense).await
 }
 
 /// The sync error for one line, when its drug may not be dispensed by a camp.
@@ -122,9 +173,18 @@ pub(crate) fn controlled_line_refusal(
 
 #[cfg(test)]
 mod tests {
-    use medbrains_pharmacy::schedule_gate::PICK_FROM_CATALOGUE;
+    use medbrains_core::pharmacy::PICK_FROM_CATALOGUE;
 
-    use super::{controlled_line_refusal, free_text_line_refusal};
+    use super::{controlled_line_refusal, exception_note, free_text_line_refusal};
+
+    #[test]
+    fn the_exception_note_says_it_was_dispensed_and_why_it_was_flagged() {
+        let note = exception_note("Prescription not signed.");
+        assert_eq!(
+            note,
+            "Dispensed at the camp; flagged for pharmacist review. Prescription not signed."
+        );
+    }
 
     #[test]
     fn a_free_text_line_is_named_and_sent_to_the_catalogue() {
