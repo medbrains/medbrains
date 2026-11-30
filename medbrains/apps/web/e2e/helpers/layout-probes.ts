@@ -26,6 +26,64 @@ export type LayoutRule =
 export const TEXT_SPACING_CSS = `* { line-height: 1.5 !important; letter-spacing: 0.12em !important;
   word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }`;
 
+declare global {
+  interface Window {
+    __mbDescribe?: (el: Element) => string;
+  }
+}
+
+/**
+ * A short selector without indices or generated ids, so repeated rows share one key.
+ * Runs in the page (installed as `window.__mbDescribe`), so it must not reach outside itself.
+ */
+function describeElement(el: Element): string {
+  const parts: string[] = [];
+  let current: Element | null = el;
+  while (current && current !== document.body && parts.length < 4) {
+    let part = current.tagName.toLowerCase();
+    const testId = current.getAttribute("data-testid");
+    const label = current.getAttribute("aria-label");
+    const role = current.getAttribute("role");
+    // A CSS-module class (`_alertBody`) or a Mantine static class (`mantine-Button-root`);
+    // never Mantine's hashed `m_1a2b3c4d` or the `mantine-focus-*` helpers, which change
+    // with a Mantine upgrade and would reset every key.
+    const named = [...current.classList].find(
+      (c) => /^_[a-z]/i.test(c) || /^mantine-[A-Z]/.test(c),
+    );
+    if (testId) part += `[data-testid="${testId}"]`;
+    else if (label) part += `[aria-label="${label.slice(0, 40)}"]`;
+    else if (role) part += `[role="${role}"]`;
+    // Vite names module classes `_local_hash5_line`; the line moves with every SCSS edit.
+    else if (named) part += `.${named.replace(/_[\w-]{5}_\d+$/, "")}`;
+    parts.unshift(part);
+    current = current.parentElement;
+  }
+  return parts.join(" > ");
+}
+
+/** Installs `describeElement` in the page, so the probes and the axe keys name an element alike. */
+async function installDescribe(page: Page) {
+  await page.evaluate(`window.__mbDescribe = ${describeElement.toString()}`);
+}
+
+/**
+ * Names each axe node by the element it points at, with the same `describeElement` the
+ * probes use. axe's own target is usually a bare generated id (`#mantine-r5`) that says
+ * nothing once ids are dropped; a target that matches nothing keeps axe's selector.
+ */
+export async function describeAxeTargets(page: Page, targets: string[][]): Promise<string[]> {
+  await installDescribe(page);
+  return page.evaluate(
+    (list) =>
+      list.map((t) => {
+        // More than one part is a frame or shadow-root chain; keep axe's selector for those.
+        const el = t.length === 1 && t[0] ? document.querySelector(t[0]) : null;
+        return el ? (window.__mbDescribe as (el: Element) => string)(el) : t.join(" ");
+      }),
+    targets,
+  );
+}
+
 /**
  * Measures the current page for the rules in `rules` and returns what it found.
  * One `page.evaluate`, a single pass over the elements; elements under a scroll
@@ -33,37 +91,14 @@ export const TEXT_SPACING_CSS = `* { line-height: 1.5 !important; letter-spacing
  * off-viewport rule, as SC 1.4.10 allows.
  */
 export async function probeLayout(page: Page, rules: LayoutRule[]): Promise<LayoutProbeFinding[]> {
+  await installDescribe(page);
   return page.evaluate((wanted) => {
     const on = new Set(wanted);
     const found: Array<{ rule: LayoutRule; selector: string; detail: string }> = [];
     const vw = document.documentElement.clientWidth;
     const ICON_SIZES = new Set([16, 20, 24, 32]);
 
-    /** A short selector without indices or generated ids, so repeated rows share one key. */
-    function describe(el: Element): string {
-      const parts: string[] = [];
-      let current: Element | null = el;
-      while (current && current !== document.body && parts.length < 4) {
-        let part = current.tagName.toLowerCase();
-        const testId = current.getAttribute("data-testid");
-        const label = current.getAttribute("aria-label");
-        const role = current.getAttribute("role");
-        // A CSS-module class (`_alertBody`) or a Mantine static class (`mantine-Button-root`);
-        // never Mantine's hashed `m_1a2b3c4d` or the `mantine-focus-*` helpers, which change
-        // with a Mantine upgrade and would reset every key.
-        const named = [...current.classList].find(
-          (c) => /^_[a-z]/i.test(c) || /^mantine-[A-Z]/.test(c),
-        );
-        if (testId) part += `[data-testid="${testId}"]`;
-        else if (label) part += `[aria-label="${label.slice(0, 40)}"]`;
-        else if (role) part += `[role="${role}"]`;
-        // Vite names module classes `_local_hash5_line`; the line moves with every SCSS edit.
-        else if (named) part += `.${named.replace(/_[\w-]{5}_\d+$/, "")}`;
-        parts.unshift(part);
-        current = current.parentElement;
-      }
-      return parts.join(" > ");
-    }
+    const describe = window.__mbDescribe as (el: Element) => string;
 
     /** Not drawn: hidden, zero-size (a visually-hidden label), or inside a hidden/inert subtree. */
     function isInvisible(el: Element, style: CSSStyleDeclaration, rect: DOMRect): boolean {

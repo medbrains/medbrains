@@ -9,8 +9,11 @@
 The spec writes one JSON file per screen to apps/web/test-results/ui-layout/ and fails
 on any error-level finding not in apps/web/e2e/ui-layout-baseline.json. This script reads
 those files. `--update` replaces the baseline entries of every screen in the results
-and keeps the rest, so a partial run cannot wipe screens it did not visit. Run the spec
-with UI_LAYOUT_UPDATE=1 first, so a screen that now fails still writes its findings.
+and keeps the rest, so a partial run cannot wipe screens it did not visit. A screen that
+rendered before but not in this run (a timeout, a crash into the error boundary) keeps its
+old entries and is named on stderr: only a screen that never rendered joins `unrendered`,
+so a flaky run cannot exempt a screen from the ratchet. Run the spec with
+UI_LAYOUT_UPDATE=1 first, so a screen that now fails still writes its findings.
 """
 
 import json
@@ -44,15 +47,17 @@ def load_baseline() -> dict:
 
 
 def merged_baseline(baseline: dict, results: list[dict]) -> dict:
-    """The baseline with each visited screen's entries replaced by what the run found."""
+    """The baseline with each rendered screen's entries replaced by what the run found; a
+    screen that rendered before but not now keeps its entries rather than being exempted."""
     screens = dict(baseline.get("screens", {}))
     unrendered = set(baseline.get("unrendered", []))
     for r in results:
         if r["rendered"]:
             screens[r["path"]] = sorted({f["key"] for f in r["findings"]})
             unrendered.discard(r["path"])
+        elif r["path"] in screens:
+            print(f"kept the old entries of {r['path']}: it did not render in this run", file=sys.stderr)
         else:
-            screens.pop(r["path"], None)
             unrendered.add(r["path"])
     rule_counts = Counter(k.split("|")[1] for keys in screens.values() for k in keys)
     return {
@@ -88,15 +93,18 @@ def report(results: list[dict], baseline: dict, markdown: bool) -> str:
 
 
 def self_test() -> None:
-    """Fail if a merge loses an unvisited screen or keeps a stale entry for a visited one."""
+    """Fail if a merge loses an unvisited screen, keeps a stale entry for a visited one, or
+    lets a screen that rendered before slip into `unrendered`."""
     base = {"screens": {"/a": ["1366|text-clipped|x"], "/b": ["320|icon-size|y"]}, "unrendered": ["/c"]}
     run = [
         {"path": "/a", "rendered": True, "findings": [{"key": "390|text-overlap|z"}]},
+        {"path": "/b", "rendered": False, "findings": []},
         {"path": "/c", "rendered": True, "findings": []},
+        {"path": "/d", "rendered": False, "findings": []},
     ]
     merged = merged_baseline(base, run)
     assert merged["screens"] == {"/a": ["390|text-overlap|z"], "/b": ["320|icon-size|y"], "/c": []}
-    assert merged["unrendered"] == []
+    assert merged["unrendered"] == ["/d"]
     assert merged["counts"] == {"icon-size": 1, "text-overlap": 1}
     print("self-test passed")
 

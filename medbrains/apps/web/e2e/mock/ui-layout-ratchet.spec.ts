@@ -1,6 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { type LayoutRule, probeLayout, TEXT_SPACING_CSS } from "../helpers/layout-probes";
+import {
+  describeAxeTargets,
+  type LayoutRule,
+  probeLayout,
+  TEXT_SPACING_CSS,
+} from "../helpers/layout-probes";
 import {
   collectAxeViolations,
   collectTargetGaps,
@@ -85,6 +90,9 @@ const TOUCH_SURFACE = /kiosk|mobile|bedside|tablet/;
 const BASELINE_PATH = new URL("../ui-layout-baseline.json", import.meta.url);
 const RESULTS_DIR = new URL("../../test-results/ui-layout/", import.meta.url);
 const UPDATING = process.env.UI_LAYOUT_UPDATE === "1";
+// The route error boundary (components/AppErrorBoundary.tsx) replaces the whole app, shell
+// included, with this heading; measuring it would record a crash as the screen's layout.
+const CRASH_HEADING = "Screen unavailable";
 
 /** The committed baseline, or an empty one while it is being generated for the first time. */
 function readBaseline(): Baseline {
@@ -95,12 +103,17 @@ function readBaseline(): Baseline {
   }
 }
 
-/** Drops nth-child indices and generated ids so a selector names a shape, not a row. */
+/**
+ * Drops nth-child indices, generated ids (kept as `#id`, so a bare id never leaves an
+ * empty key), Mantine's hashed classes and Vite's module hash/line suffix, so a selector
+ * names a shape, not a row, and an SCSS edit does not reset the key.
+ */
 function normalizeSelector(selector: string): string {
   return selector
     .replace(/:nth-(of-type|child)\(\d+\)/g, "")
-    .replace(/#(mantine-|_r_|r\d|:r)[^\s>.:[]*/g, "")
+    .replace(/#(mantine-|_r_|r\d|:r)[^\s>.:[]*/g, "#id")
     .replace(/\.m_[0-9a-f]{8}/g, "")
+    .replace(/(\._[A-Za-z][\w-]*?)_[\w-]{5}_\d+/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -146,8 +159,8 @@ async function measureMode(page: Page, mode: Mode, touchSurface: boolean): Promi
     finding(mode.key, f.rule, f.selector, f.detail),
   );
   for (const v of mode.axe ? await collectAxeViolations(page, mode.axe) : []) {
-    for (const node of v.nodes)
-      out.push(finding(mode.key, `axe:${v.id}`, node.target.join(" "), v.help));
+    const names = await describeAxeTargets(page, v.nodes.map((n) => n.target));
+    for (const name of names) out.push(finding(mode.key, `axe:${v.id}`, name, v.help));
   }
   if (mode.desktop) {
     for (const c of await collectUnnamedControls(page, "body")) {
@@ -218,6 +231,15 @@ test.describe("UI layout ratchet (mock)", () => {
         if (mode.textSpacing) await page.addStyleTag({ content: TEXT_SPACING_CSS });
         await settle(page);
         findings.push(...(await measureMode(page, mode, TOUCH_SURFACE.test(screen.path))));
+      }
+
+      // A screen listed as unrendered is known to crash in mock mode and is skipped; any
+      // other screen that crashes fails, so a new crash is never measured as a layout.
+      const crashed = await page.getByRole("heading", { name: CRASH_HEADING }).isVisible();
+      if (crashed) {
+        writeResult(screen.path, screen.label, false, []);
+        test.skip(baseline.unrendered.includes(screen.path), "known to crash in mock mode");
+        expect(crashed, `${screen.path} fell into the route error boundary`).toBe(false);
       }
 
       const unique = writeResult(screen.path, screen.label, true, findings);
