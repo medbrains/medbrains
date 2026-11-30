@@ -7086,6 +7086,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-server-core",

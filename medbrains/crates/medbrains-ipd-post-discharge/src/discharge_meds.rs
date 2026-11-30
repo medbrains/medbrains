@@ -19,6 +19,7 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use medbrains_core::permissions;
+use medbrains_health_services::patient::{HandOff, PHARMACY, hand_off};
 use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 
 /// One take-home line, as the pharmacy order receives it.
@@ -76,17 +77,14 @@ pub(crate) async fn bag_and_route(
     admission_id: Uuid,
 ) -> Result<(), AppError> {
     if let Some(order_id) = autobag_discharge_meds(tx, claims, admission_id).await? {
-        // The pharmacy's department reaches the order, whoever raised it.
-        medbrains_authz_gate::hand_off(
-            state,
-            claims,
-            medbrains_authz_gate::HandOff {
-                object_type: "pharmacy_order",
-                object_id: order_id,
-                department_code: medbrains_authz_gate::PHARMACY,
-            },
-        )
-        .await?;
+        // The pharmacy's department reaches the order, whoever raised it;
+        // through health services, the kernel's patient spine (RFC-HOSPITAL-OS §3a).
+        let to_pharmacy = HandOff {
+            object_type: "pharmacy_order",
+            object_id: order_id,
+            department_code: PHARMACY,
+        };
+        hand_off(state, claims, to_pharmacy).await?;
     }
     Ok(())
 }
