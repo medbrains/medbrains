@@ -18,6 +18,7 @@ pub mod portal_privacy;
 pub mod portal_refills;
 pub mod portal_store;
 pub mod portal_tele;
+mod rx_policy_lookup;
 pub mod rx_verify;
 pub mod store_public;
 pub mod uhi;
@@ -70,6 +71,7 @@ const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    medbrains_opd::rx_policy::install_policy_lookup(rx_policy_lookup::lookup);
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 

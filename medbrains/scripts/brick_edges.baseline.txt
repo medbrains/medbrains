@@ -22,7 +22,6 @@ brick-brick runtime medbrains-emergency medbrains-nursing
 brick-brick runtime medbrains-ipd-post-discharge medbrains-pharmacy
 brick-brick runtime medbrains-lab medbrains-doctor-payouts
 brick-brick runtime medbrains-marketing medbrains-patients
-brick-brick runtime medbrains-opd medbrains-pharmacy
 brick-brick runtime medbrains-order-basket medbrains-diet
 brick-brick runtime medbrains-order-basket medbrains-lab
 brick-brick runtime medbrains-order-basket medbrains-pharmacy
