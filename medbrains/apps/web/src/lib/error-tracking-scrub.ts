@@ -52,6 +52,27 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   return { ...event, request, user, extra: undefined };
 }
 
+/** What the api client throws when a session could not be refreshed. */
+const SESSION_EXPIRED = "session_expired";
+
+/**
+ * The browser's `beforeSend`. An expired session is expected, not a fault, so
+ * its report is dropped and a breadcrumb kept: a later real error still shows
+ * the session had ended. Every other error is scrubbed and sent.
+ */
+export function filterEvent(
+  event: ErrorEvent,
+  addBreadcrumb: (crumb: Breadcrumb) => void,
+): ErrorEvent | null {
+  // The thrown error is the last value; earlier ones are its causes.
+  const thrown = event.exception?.values?.at(-1);
+  if (thrown?.type === "Error" && thrown.value === SESSION_EXPIRED) {
+    addBreadcrumb({ category: "auth", level: "info", message: "session expired" });
+    return null;
+  }
+  return scrubEvent(event);
+}
+
 /** The id an error report carries for a user — the same hash the server computes. */
 export async function hashUserId(userId: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
