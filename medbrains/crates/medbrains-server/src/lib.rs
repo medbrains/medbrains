@@ -23,6 +23,7 @@
 //! - [`validation`] — Request validation helpers
 
 pub mod actions;
+pub mod config_loader;
 pub mod event_tokens;
 pub mod preflight;
 pub mod preflight_ai;
