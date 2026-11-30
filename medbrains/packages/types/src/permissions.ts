@@ -295,11 +295,9 @@ export const P = {
     },
     SHARING_MANAGE: "admin.sharing.manage",
     SIGNATURE_CREDENTIALS: {
-      ISSUE: "admin.signature_credentials.issue",
       LIST: "admin.signature_credentials.list",
       REVOKE: "admin.signature_credentials.revoke",
     },
-    SIGNATURE_CREDENTIALS_ISSUE: "admin.signature_credentials.issue",
     SIGNATURE_CREDENTIALS_LIST: "admin.signature_credentials.list",
     SIGNATURE_CREDENTIALS_REVOKE: "admin.signature_credentials.revoke",
     SSO: {
@@ -751,6 +749,9 @@ export const P = {
     PM_LIST: "bme.pm.list",
     PM_MANAGE: "bme.pm.manage",
   },
+  BRANDING: {
+    VIEW: "branding.view",
+  },
   CAMP: {
     ASSETS: {
       MANAGE: "camp.assets.manage",
@@ -905,6 +906,10 @@ export const P = {
   },
   CLINICAL_NOTES: {
     COSIGN: "clinical_notes.cosign",
+    DISPLAY_SETTINGS: {
+      READ: "clinical_notes.display_settings.read",
+    },
+    DISPLAY_SETTINGS_READ: "clinical_notes.display_settings.read",
     EXPORT: "clinical_notes.export",
     MARK_IN_ERROR: "clinical_notes.mark_in_error",
     PRINT: "clinical_notes.print",
@@ -2456,6 +2461,10 @@ export const P = {
     REMINDERS_CREATE: "opd.reminders.create",
     REMINDERS_LIST: "opd.reminders.list",
     REMINDERS_UPDATE: "opd.reminders.update",
+    REPORTS: {
+      VIEW: "opd.reports.view",
+    },
+    REPORTS_VIEW: "opd.reports.view",
     SCHEDULE: {
       LIST: "opd.schedule.list",
       MANAGE: "opd.schedule.manage",
@@ -2618,6 +2627,10 @@ export const P = {
     },
     NOTES_EDIT: "patients.notes.edit",
     NOTES_VIEW: "patients.notes.view",
+    OPD_NUMBER: {
+      BACKDATE: "patients.opd_number.backdate",
+    },
+    OPD_NUMBER_BACKDATE: "patients.opd_number.backdate",
     PRIVACY_REQUESTS: {
       CREATE: "patients.privacy_requests.create",
       DECIDE: "patients.privacy_requests.decide",
@@ -3245,6 +3258,12 @@ export const P = {
     VENDOR_ACCESS_REVOKE: "security.vendor_access.revoke",
     VENDOR_ACCESS_VIEW: "security.vendor_access.view",
   },
+  SIGNATURES: {
+    OWN: {
+      MANAGE: "signatures.own.manage",
+    },
+    OWN_MANAGE: "signatures.own.manage",
+  },
   SPECIALTY: {
     CATH_LAB: {
       DEVICES: {
@@ -3732,9 +3751,11 @@ export const P = {
   UHI: {
     CONFIGURE: "uhi.configure",
     REQUESTS: {
+      CHECK_PIN: "uhi.requests.check_pin",
       RESPOND: "uhi.requests.respond",
       VIEW: "uhi.requests.view",
     },
+    REQUESTS_CHECK_PIN: "uhi.requests.check_pin",
     REQUESTS_RESPOND: "uhi.requests.respond",
     REQUESTS_VIEW: "uhi.requests.view",
   },

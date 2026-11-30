@@ -40,6 +40,7 @@ import {
   useProtectedFieldAccess,
 } from "@/components";
 import { useCollectAtCheckIn } from "@/components/payments/collect/use-collect-at-checkin";
+import { ClinicalText, RecordAccessNotice } from "@/components/RecordAccess";
 import { Alert, Button, IconButton, SegmentedControl, toast } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
 import type {
@@ -48,14 +49,15 @@ import type {
   ResolvedOpdQueueRowAction,
 } from "../opd-queue-actions";
 import { resolveOpdQueueRowActions } from "../opd-queue-actions";
+import { OpdHeaderPolicies } from "./auto-close-select";
 import { isStaleRowError } from "./queue-action-error";
 import {
   QueueAppointmentMarker,
   QueuePatientCell,
+  QueueRowPrintMenu,
   QueueVisitTypeBadge,
   QueueVitalsCell,
 } from "./queue-cells";
-import { OpdRegistrationPolicyToggle } from "./registration-policy-toggle";
 import {
   appointmentVisitType,
   type OpdTranslate,
@@ -440,11 +442,9 @@ export function OpdPageInner() {
       // which door.
       render: (row: QueueEntry) => {
         const room = row.token_counter_label ?? row.token_room;
-        return room ? (
-          <Text size="sm">{room}</Text>
-        ) : (
-          <Text size="sm" c="dimmed">
-            —
+        return (
+          <Text size="sm" c={room ? undefined : "dimmed"}>
+            {room || "—"}
           </Text>
         );
       },
@@ -470,16 +470,7 @@ export function OpdPageInner() {
       label: t("queueColumns.complaint"),
       searchable: true,
       accessor: (row: QueueEntry) => row.chief_complaint ?? "",
-      render: (row: QueueEntry) =>
-        row.chief_complaint ? (
-          <Text size="sm" lineClamp={2}>
-            {row.chief_complaint}
-          </Text>
-        ) : (
-          <Text size="sm" c="dimmed">
-            {t("queue.noComplaint")}
-          </Text>
-        ),
+      render: (row: QueueEntry) => <ClinicalText value={row.chief_complaint} access={row.access} />,
     },
     {
       key: "has_vitals",
@@ -494,7 +485,7 @@ export function OpdPageInner() {
       render: (row: QueueEntry) => (
         <OperationalSignal
           icon={queueStatusIcon(row.status)}
-          label={queueStatusLabel(t, row.status)}
+          label={queueStatusLabel(t, row.status, row.close_reason)}
           shape={queueStatusShape(row.status)}
           tone={queueStatusTone(row.status)}
         />
@@ -515,6 +506,7 @@ export function OpdPageInner() {
           {resolveOpdQueueRowActions(row, queueActionPermissions).map((action) =>
             renderQueueAction(action, row),
           )}
+          <QueueRowPrintMenu row={row} />
         </Group>
       ),
     },
@@ -538,7 +530,7 @@ export function OpdPageInner() {
         color="primary"
         actions={
           <Group gap="sm">
-            <OpdRegistrationPolicyToggle />
+            <OpdHeaderPolicies />
             {canCreate ? (
               <Button
                 tone="primary"
@@ -662,6 +654,7 @@ export function OpdPageInner() {
               outage `queue` is [] — so without this the busiest screen on the
               path tells the desk that nobody is waiting. */}
           {queueFailed && <Alert tone="danger">{t("queue.unavailable")}</Alert>}
+          <RecordAccessNotice rows={queue} />
           <DataTable
             columns={columns}
             data={queue}

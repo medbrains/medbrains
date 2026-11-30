@@ -1,16 +1,49 @@
 ---
-title: First boot and the authenticator
+title: First boot, the recovery key and the authenticator
+sidebar_label: First boot and recovery key
 sidebar_position: 3
-description: "Set up MedBrains OS on first boot: network, time zone, new hospital, the first administrator, and scanning the authenticator QR code to finish starting the box."
+description: "First start of MedBrains OS: save the disk recovery key, set the network and time zone, create the hospital and first admin, then scan the QR code."
 ---
 
-# First boot and the authenticator
+# First boot, the recovery key and the authenticator
 
 **Who:** the person who will be the hospital's first administrator.
+**You need:** the machine installed (see [install MedBrains OS](/install/os/)),
+paper and a pen, and a phone with an authenticator app (Google
+Authenticator, Microsoft Authenticator or FreeOTP).
 
 The first time the box starts, it sets itself up on its own screen. Every step
 has **Back**, and everything works from the keyboard. Nothing is final until
 the last step.
+
+## 0. The data disk and its recovery key
+
+Before anything is stored, the machine encrypts the patient-data part of its
+disk with the TPM security chip.
+
+1. It shows a **recovery key** once: 64 letters in 8 groups. Write it on
+   paper. Never photograph it or type it into another computer.
+2. It asks you to type one group back, to prove you saved it.
+3. It asks whether to start by itself (press **Enter**, the default) or to ask
+   for a **PIN** at every start. A PIN also protects a stolen machine; without
+   one, the encryption protects a disk taken out of the machine.
+
+Keep the paper in a locked place away from the machine. It is the only way in
+if the disk is moved, the board or TPM is changed, or a firmware update
+changes the boot settings. Every disk key and what to do when one is lost is in
+[OS keys](https://github.com/medbrains/medbrains/blob/main/medbrains/docs/architecture/OS-KEYS.md).
+
+### If the machine has no security chip
+
+A machine without a working TPM 2.0 stops before storing anything. MedBrains
+OS does not store patient data unencrypted.
+
+Type `OFF` and press Enter. Turn on the TPM in the BIOS (it may be called
+PTT, fTPM or Security Device), or fit a TPM 2.0 module, and start again. Or
+use a machine that has one.
+
+Only test images, which never go to a hospital, can carry on without
+encryption.
 
 ## 1. Network
 

@@ -108,10 +108,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      pull-requests: write
-      issues: write
+      pull-requests: write  # the agent replies on the PR
+      issues: write         # the agent replies on the issue
       actions: read
-      id-token: write
+      id-token: write       # claude-code-action's OIDC sign-in
     outputs:
       has_patches: ${{ steps.patches.outputs.has_patches }}
     env:
@@ -192,7 +192,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write  # the fast-forward push of the applied patches
     env:
       GIT_CONFIG_COUNT: "2"
       GIT_CONFIG_KEY_0: core.hooksPath
@@ -252,9 +252,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      issues: write
+      issues: write    # files one issue per defect found
       security-events: read
-      id-token: write
+      id-token: write  # claude-code-action's OIDC sign-in
     env:
       HAS_TOKEN: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
       GH_TOKEN: ${{ github.token }}
