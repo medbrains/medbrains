@@ -6,7 +6,7 @@ area: server
 ---
 ## What
 
-`medbrains-server-services` no longer depends on `medbrains-anthropic-auth`. `llm::anthropic` keeps `access_token()`, which now calls a sign-in function installed once at boot with `llm::anthropic::install_sign_in`; `medbrains-server`'s `main.rs` installs the workload-identity-federation sign-in it already used. Same token, same cache, same `ServiceUnavailable` message on failure; a binary that installs nothing answers `ServiceUnavailable` ("this binary has no Anthropic sign-in"), as an unconfigured federation already did. Step 3 of the "lean server-core" plan, refs #6289.
+`medbrains-server-services` no longer depends on `medbrains-anthropic-auth`. `llm::anthropic` keeps `access_token()`, which now calls a sign-in function installed once at boot with `llm::anthropic::install_sign_in`; `medbrains-server`'s `routes::build_router` installs the workload-identity-federation sign-in it already used (`src/anthropic_sign_in.rs`), so the server binary and the integration-test app both get it. Same token, same cache, same `ServiceUnavailable` message on failure; a binary that installs nothing answers `ServiceUnavailable` ("this binary has no Anthropic sign-in"), as an unconfigured federation already did. Step 3 of the "lean server-core" plan, refs #6289.
 
 ## Why
 

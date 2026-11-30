@@ -83,7 +83,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Error reports to the self-hosted Rustrak, when SENTRY_DSN is set. The
     // guard flushes pending reports on shutdown, so it lives as long as main.
     let _error_tracking = medbrains_error_tracking::init();
-    medbrains_server_services::llm::anthropic::install_sign_in(anthropic_sign_in);
 
     // Load configuration
     let config = AppConfig::from_env()?;
@@ -1165,19 +1164,6 @@ async fn run_verify_chain(
         std::process::exit(2);
     }
     Ok(())
-}
-
-/// Anthropic sign-in by workload identity federation, installed into the LLM
-/// layer at boot so only this binary builds the AWS SDK it needs.
-fn anthropic_sign_in() -> std::pin::Pin<Box<dyn Future<Output = Result<String, String>> + Send>> {
-    Box::pin(async {
-        let cfg =
-            medbrains_anthropic_auth::FederationConfig::from_env().map_err(|e| e.to_string())?;
-        medbrains_anthropic_auth::access_token(&cfg)
-            .await
-            .map(|token| token.expose().to_owned())
-            .map_err(|e| e.to_string())
-    })
 }
 
 #[cfg(test)]

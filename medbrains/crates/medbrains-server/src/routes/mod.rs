@@ -70,6 +70,7 @@ const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    medbrains_server_services::llm::anthropic::install_sign_in(crate::anthropic_sign_in::sign_in);
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 
