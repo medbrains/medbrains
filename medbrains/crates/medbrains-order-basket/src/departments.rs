@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 
-use crate::{BasketItem, BasketLabItem};
+use crate::{BasketDietItem, BasketItem, BasketLabItem, BasketRadiologyItem};
 
 /// The basket's transaction.
 pub type Tx<'t> = sqlx::Transaction<'t, sqlx::Postgres>;
@@ -48,6 +48,8 @@ pub struct Lab {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Departments {
     pub lab: Option<Lab>,
+    pub radiology: Option<Place<BasketRadiologyItem>>,
+    pub diet: Option<Place<BasketDietItem>>,
 }
 
 /// The refusal for an order whose department this build does not have.
@@ -79,6 +81,14 @@ impl Departments {
             BasketItem::Lab(it) => match self.lab {
                 Some(lab) => (lab.place)(tx, at, it).await.map(|id| ("lab", id)),
                 None => Err(unavailable("lab")),
+            },
+            BasketItem::Radiology(it) => match self.radiology {
+                Some(place) => place(tx, at, it).await.map(|id| ("radiology", id)),
+                None => Err(unavailable("radiology")),
+            },
+            BasketItem::Diet(it) => match self.diet {
+                Some(place) => place(tx, at, it).await.map(|id| ("diet", id)),
+                None => Err(unavailable("diet")),
             },
             _ => return None,
         };

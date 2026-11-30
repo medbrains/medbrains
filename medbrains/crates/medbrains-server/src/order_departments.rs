@@ -7,7 +7,7 @@
 //! basket refuses those orders.
 
 use medbrains_order_basket::departments::{Lab, OrderFor, Pending, Tx};
-use medbrains_order_basket::{BasketLabItem, Departments};
+use medbrains_order_basket::{BasketDietItem, BasketLabItem, BasketRadiologyItem, Departments};
 use uuid::Uuid;
 
 use crate::middleware::auth::Claims;
@@ -21,6 +21,8 @@ pub fn all() -> Departments {
             place: place_lab,
             grant_access: grant_lab_access,
         }),
+        radiology: Some(place_radiology),
+        diet: Some(place_diet),
     }
 }
 
@@ -59,4 +61,79 @@ fn grant_lab_access<'a>(
         order_id,
         "order_basket_lab_order_created",
     ))
+}
+
+/// The radiology order a basket item asks for.
+fn radiology_request(
+    at: OrderFor<'_>,
+    it: &BasketRadiologyItem,
+) -> medbrains_radiology::CreateOrderRequest {
+    medbrains_radiology::CreateOrderRequest {
+        patient_id: at.patient_id,
+        encounter_id: Some(at.encounter_id),
+        modality_id: it.modality_id,
+        body_part: it.body_part.clone(),
+        body_part_code: it.body_part_code.clone(),
+        body_part_laterality: it.body_part_laterality,
+        clinical_indication: it.clinical_indication.clone(),
+        priority: it.priority.clone(),
+        scheduled_at: it.scheduled_at.clone(),
+        notes: it.notes.clone(),
+        contrast_required: it.contrast_required,
+        pregnancy_checked: it.pregnancy_checked,
+        patient_pregnant: it.patient_pregnant,
+        allergy_flagged: it.allergy_flagged,
+        exam_id: it.exam_id,
+        is_dummy: None,
+    }
+}
+
+/// Places a basket radiology order, unbilled.
+fn place_radiology<'a>(
+    tx: &'a mut Tx<'_>,
+    at: OrderFor<'a>,
+    it: &'a BasketRadiologyItem,
+) -> Pending<'a, Uuid> {
+    Box::pin(async move {
+        let options = medbrains_radiology::CreateOrderOptions { auto_bill: false };
+        let req = radiology_request(at, it);
+        medbrains_radiology::create_order_in_tx_with_options(tx, at.claims, &req, options)
+            .await
+            .map(|order| order.id)
+    })
+}
+
+/// The diet order a basket item asks for, against the visit as its admission.
+fn diet_request(at: OrderFor<'_>, it: &BasketDietItem) -> medbrains_diet::CreateDietOrderRequest {
+    medbrains_diet::CreateDietOrderRequest {
+        patient_id: at.patient_id,
+        admission_id: Some(at.encounter_id),
+        template_id: it.template_id,
+        diet_type: it.diet_type.clone(),
+        special_instructions: it.special_instructions.clone(),
+        allergies_flagged: None,
+        is_npo: it.is_npo,
+        npo_reason: None,
+        start_date: it.start_date.clone(),
+        end_date: it.end_date.clone(),
+        calories_target: None,
+        protein_g: None,
+        carbs_g: None,
+        fat_g: None,
+        preferences: None,
+    }
+}
+
+/// Places a basket diet order.
+fn place_diet<'a>(
+    tx: &'a mut Tx<'_>,
+    at: OrderFor<'a>,
+    it: &'a BasketDietItem,
+) -> Pending<'a, Uuid> {
+    Box::pin(async move {
+        let req = diet_request(at, it);
+        medbrains_diet::create_diet_order_in_tx(tx, at.claims, &req)
+            .await
+            .map(|order| order.id)
+    })
 }

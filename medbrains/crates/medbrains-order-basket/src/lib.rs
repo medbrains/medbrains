@@ -1060,61 +1060,6 @@ async fn dispatch_item(
         });
     }
     match item {
-        BasketItem::Radiology(it) => {
-            let req = medbrains_radiology::CreateOrderRequest {
-                patient_id: *patient_id,
-                encounter_id: Some(*encounter_id),
-                modality_id: it.modality_id,
-                body_part: it.body_part.clone(),
-                body_part_code: it.body_part_code.clone(),
-                body_part_laterality: it.body_part_laterality,
-                clinical_indication: it.clinical_indication.clone(),
-                priority: it.priority.clone(),
-                scheduled_at: it.scheduled_at.clone(),
-                notes: it.notes.clone(),
-                contrast_required: it.contrast_required,
-                pregnancy_checked: it.pregnancy_checked,
-                patient_pregnant: it.patient_pregnant,
-                allergy_flagged: it.allergy_flagged,
-                exam_id: it.exam_id,
-                is_dummy: None,
-            };
-            let order = medbrains_radiology::create_order_in_tx_with_options(
-                tx,
-                claims,
-                &req,
-                medbrains_radiology::CreateOrderOptions { auto_bill: false },
-            )
-            .await?;
-            Ok(ItemResult {
-                order_type: "radiology".to_owned(),
-                order_id: order.id,
-            })
-        }
-        BasketItem::Diet(it) => {
-            let req = medbrains_diet::CreateDietOrderRequest {
-                patient_id: *patient_id,
-                admission_id: Some(*encounter_id),
-                template_id: it.template_id,
-                diet_type: it.diet_type.clone(),
-                special_instructions: it.special_instructions.clone(),
-                allergies_flagged: None,
-                is_npo: it.is_npo,
-                npo_reason: None,
-                start_date: it.start_date.clone(),
-                end_date: it.end_date.clone(),
-                calories_target: None,
-                protein_g: None,
-                carbs_g: None,
-                fat_g: None,
-                preferences: None,
-            };
-            let order = medbrains_diet::create_diet_order_in_tx(tx, claims, &req).await?;
-            Ok(ItemResult {
-                order_type: "diet".to_owned(),
-                order_id: order.id,
-            })
-        }
         BasketItem::Drug(it) => {
             let prescription_id = create_prescription_from_basket_drug_in_tx(
                 tx,
@@ -1135,9 +1080,9 @@ async fn dispatch_item(
         BasketItem::Referral(_) => Err(AppError::BadRequest(
             "referral orders via basket — Phase 2".to_owned(),
         )),
-        BasketItem::Lab(_) => Err(AppError::Internal(
-            "a department order was not placed".to_owned(),
-        )),
+        BasketItem::Lab(_) | BasketItem::Radiology(_) | BasketItem::Diet(_) => Err(
+            AppError::Internal("a department order was not placed".to_owned()),
+        ),
     }
 }
 
