@@ -1146,15 +1146,16 @@ pub async fn get_bmw_schedule(
             .map_err(|_| AppError::BadRequest("Invalid department_id".into()))?;
         sqlx::query_scalar::<_, serde_json::Value>(
             "SELECT COALESCE(json_agg(r), '[]'::json) FROM ( \
-             SELECT waste_category::text, department_id, \
+             SELECT b.waste_category::text, b.department_id, d.name AS department_name, \
              COUNT(*)::bigint as total_records, \
-             MAX(record_date)::text as last_collection, \
-             SUM(weight_kg)::float8 as total_kg, \
-             SUM(container_count)::bigint as total_containers \
-             FROM biowaste_records \
-             WHERE tenant_id = $1 AND department_id = $2 \
-             GROUP BY waste_category, department_id \
-             ORDER BY waste_category \
+             MAX(b.record_date)::text as last_collection, \
+             SUM(b.weight_kg)::float8 as total_kg, \
+             SUM(b.container_count)::bigint as total_containers \
+             FROM biowaste_records b \
+             LEFT JOIN departments d ON d.id = b.department_id AND d.tenant_id = b.tenant_id \
+             WHERE b.tenant_id = $1 AND b.department_id = $2 \
+             GROUP BY b.waste_category, b.department_id, d.name \
+             ORDER BY b.waste_category \
              ) r",
         )
         .bind(claims.tenant_id)
@@ -1164,15 +1165,16 @@ pub async fn get_bmw_schedule(
     } else {
         sqlx::query_scalar::<_, serde_json::Value>(
             "SELECT COALESCE(json_agg(r), '[]'::json) FROM ( \
-             SELECT waste_category::text, department_id, \
+             SELECT b.waste_category::text, b.department_id, d.name AS department_name, \
              COUNT(*)::bigint as total_records, \
-             MAX(record_date)::text as last_collection, \
-             SUM(weight_kg)::float8 as total_kg, \
-             SUM(container_count)::bigint as total_containers \
-             FROM biowaste_records \
-             WHERE tenant_id = $1 \
-             GROUP BY waste_category, department_id \
-             ORDER BY waste_category, department_id \
+             MAX(b.record_date)::text as last_collection, \
+             SUM(b.weight_kg)::float8 as total_kg, \
+             SUM(b.container_count)::bigint as total_containers \
+             FROM biowaste_records b \
+             LEFT JOIN departments d ON d.id = b.department_id AND d.tenant_id = b.tenant_id \
+             WHERE b.tenant_id = $1 \
+             GROUP BY b.waste_category, b.department_id, d.name \
+             ORDER BY b.waste_category, d.name \
              ) r",
         )
         .bind(claims.tenant_id)

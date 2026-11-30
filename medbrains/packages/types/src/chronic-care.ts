@@ -870,12 +870,15 @@ export interface CreateRadiologyAppointmentRequest {
 }
 
 // Housekeeping — BMW schedule, sharp replacement
+/** One row of `GET /housekeeping/bmw/schedule`: waste collected per category and department. */
 export interface BmwScheduleEntry {
-  ward: string;
-  category: string;
-  total_weight_kg: number;
-  record_count: number;
-  latest_collection: string | null;
+  waste_category: string;
+  department_id: string | null;
+  department_name: string | null;
+  total_records: number;
+  last_collection: string | null;
+  total_kg: number | null;
+  total_containers: number | null;
 }
 
 export interface SharpReplacementRequest {
