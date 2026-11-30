@@ -19,7 +19,6 @@ error (counted under its code, or `error` when rustc gives none). A count below 
 baseline is tightened with `--update`, so the slack cannot be spent again.
 `--update` only lowers counts and drops cleared entries; it never raises one.
 Raising a count means editing the JSON by hand, which the owner reviews.
-The baseline is the Linux runner's: macOS-only code (os-setup `peer.rs`) differs.
 """
 
 from __future__ import annotations
