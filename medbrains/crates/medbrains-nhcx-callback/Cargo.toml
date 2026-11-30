@@ -20,7 +20,7 @@ chrono = { workspace = true }
 rust_decimal = { workspace = true }
 tracing = { workspace = true }
 medbrains-crypto = { path = "../medbrains-crypto" }
-medbrains-outbox = { path = "../medbrains-outbox" }
+medbrains-outbox = { path = "../medbrains-outbox", features = ["nhcx"] }
 base64 = { workspace = true }
 reqwest = { workspace = true }
 

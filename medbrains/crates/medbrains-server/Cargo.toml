@@ -147,7 +147,7 @@ http-body = "1"
 # fragmentation tail-latency under concurrent load than the system allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 tikv-jemallocator = "0.6"
-medbrains-outbox = { path = "../medbrains-outbox" }
+medbrains-outbox = { path = "../medbrains-outbox", features = ["nhcx"] }
 medbrains-fhir = { path = "../medbrains-fhir" }
 medbrains-crypto = { path = "../medbrains-crypto" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }

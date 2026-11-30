@@ -19,12 +19,17 @@
 
 use thiserror::Error;
 
+#[cfg(feature = "openssl")]
 pub mod abha;
 pub mod aead;
 pub mod beckn;
+#[cfg(feature = "openssl")]
 pub mod fidelius;
+#[cfg(feature = "openssl")]
 pub mod jwe;
+#[cfg(feature = "openssl")]
 pub mod jws;
+#[cfg(feature = "openssl")]
 pub mod keys;
 
 #[derive(Debug, Error)]

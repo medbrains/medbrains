@@ -16,6 +16,7 @@ pub mod email_stub;
 pub mod google_meet;
 pub mod hl7_adt;
 pub mod hl7_stub;
+#[cfg(feature = "nhcx")]
 pub mod nhcx;
 pub mod pacs_target;
 pub mod pacs_worklist;
