@@ -10,6 +10,7 @@ pub mod debug;
 pub mod health;
 pub mod immunizations;
 pub mod message_simulator;
+mod pharmacy_refund_ports;
 pub mod portal;
 pub mod portal_deliveries;
 pub mod portal_health;
@@ -152,6 +153,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/webhooks/phonepe", post(payment_gateway::phonepe_webhook))
         .route("/api/webhooks/payu", post(payment_gateway::payu_webhook))
         .route("/api/webhooks/ccavenue", post(payment_gateway::ccavenue_webhook));
+
+    medbrains_pharmacy::storefront::refunds::install_refund_ports(pharmacy_refund_ports::PORTS);
 
     // Protected routes (auth required)
     let protected = Router::new()
