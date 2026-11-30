@@ -282,4 +282,38 @@ mod tests {
             "a blank keyword must not match everything"
         );
     }
+
+    proptest::proptest! {
+        /// Whatever the lines, the desk's assignments and the policy terms, the bill is shared,
+        /// never created or lost: the patient's total plus the insurer's net is the sum of the
+        /// lines, the insurer never owes a negative amount, and co-pay plus deductible never
+        /// exceed what the insurer was billed.
+        #[test]
+        fn the_split_adds_back_up_to_the_bill(
+            lines in proptest::collection::vec((0_i64..10_000_000, 0_u8..3, 0_usize..4), 0..20),
+            copay in 0_i64..=10_000,
+            deductible in 0_i64..10_000_000,
+            insured: bool,
+        ) {
+            let names = ["Admission kit", "CBC", "Room rent", "Surgeon fee"];
+            let desk = [None, Some(Payer::Patient), Some(Payer::ThirdParty)];
+            let lines: Vec<Line> = lines
+                .iter()
+                .map(|&(paise, pick, name)| Line {
+                    total: Decimal::new(paise, 2),
+                    payer: desk[usize::from(pick)],
+                    ..line(names[name], 0)
+                })
+                .collect();
+            let terms = insured.then_some(Terms {
+                copay_percent: Decimal::new(copay, 2),
+                deductible: Decimal::new(deductible, 2),
+            });
+            let s = split(&lines, &default_rules(), terms);
+            let billed: Decimal = lines.iter().map(|l| l.total).sum();
+            proptest::prop_assert_eq!(s.patient_total + s.third_party_net, billed);
+            proptest::prop_assert!(s.third_party_net >= Decimal::ZERO);
+            proptest::prop_assert!(s.copay + s.deductible <= s.third_party_gross);
+        }
+    }
 }

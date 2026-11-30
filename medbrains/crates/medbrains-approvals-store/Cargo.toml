@@ -13,11 +13,8 @@ rust-version.workspace = true
 # embedded at compile time.
 [dependencies]
 medbrains-approvals-core = { path = "../medbrains-approvals-core" }
-serde = { workspace = true }
-serde_json = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
-chrono = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]

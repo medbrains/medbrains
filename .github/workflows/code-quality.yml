@@ -1,0 +1,160 @@
+# Code-quality ratchets (MB-161: MB-171, MB-175, MB-176, MB-177).
+#
+# Each tool found something on the day it landed. Those findings are the baseline in
+# medbrains/scripts/lint_baselines/ (cargo-machete found none left to keep: its 114 were
+# removed), and only a finding beyond the baseline fails, so no open pull request turns red.
+# A tool that crashes fails the step: its exit code is checked, a crash is not a clean run.
+# Every binary is pinned by version and sha256, as ci.yml pins squawk and cargo-nextest.
+
+name: Code quality
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [master, main, 'release/**', 'hotfix/**']
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
+
+permissions:
+  contents: read
+
+jobs:
+  machete:
+    # An unused dependency is build time, attack surface and a licence to track, for nothing.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: No unused Rust dependencies (cargo-machete)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cargo-machete
+        env:
+          MACHETE_VERSION: 0.10.1
+          # sha256 of cargo-machete-v0.10.1-x86_64-unknown-linux-musl.tar.gz, as the release's .sha256 says.
+          MACHETE_SHA256: 785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5
+        run: |
+          name="cargo-machete-v$MACHETE_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSLO "https://github.com/bnjbvr/cargo-machete/releases/download/v$MACHETE_VERSION/$name.tar.gz"
+          echo "$MACHETE_SHA256  $name.tar.gz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$name.tar.gz" -C "$HOME/.local/bin" --strip-components=1 "$name/cargo-machete"
+          rm "$name.tar.gz"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # A false positive (a macro's hidden dependency) is listed, with its reason, under
+      # [package.metadata.cargo-machete] in that crate's Cargo.toml.
+      - run: cargo-machete medbrains
+
+  workflows-and-shell:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: Workflows and shell scripts (actionlint, shellcheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install actionlint and shellcheck
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          # sha256 of actionlint_1.7.12_linux_amd64.tar.gz, from the release's checksums.txt.
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          SHELLCHECK_VERSION: 0.11.0
+          # sha256 of shellcheck-v0.11.0.linux.x86_64.tar.xz (the release publishes none; taken 2026-11-30).
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          al="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v$ACTIONLINT_VERSION/$al"
+          echo "$ACTIONLINT_SHA256  $al" | sha256sum -c -
+          tar -xzf "$al" -C "$HOME/.local/bin" actionlint
+          sc="shellcheck-v$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
+          curl -fsSLO "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/$sc"
+          echo "$SHELLCHECK_SHA256  $sc" | sha256sum -c -
+          tar -xJf "$sc" -C "$HOME/.local/bin" --strip-components=1 "shellcheck-v$SHELLCHECK_VERSION/shellcheck"
+          rm "$al" "$sc"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: python3 medbrains/scripts/lint_ratchet.py --self-test
+      # actionlint runs shellcheck over every `run:` block too. Exit 1 is "found something".
+      - name: actionlint (ratchet)
+        run: |
+          actionlint -format '{{json .}}' > actionlint.json || [ $? -eq 1 ]
+          python3 medbrains/scripts/lint_ratchet.py actionlint < actionlint.json
+      # Every tracked *.sh, and every script under medbrains/os/ that starts with a shell shebang.
+      # On a pull request only the files it changed are judged.
+      - name: shellcheck (ratchet)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mapfile -t files < <(
+            git ls-files '*.sh'
+            git ls-files 'medbrains/os/**' | grep -v '\.sh$' | while read -r f; do
+              if head -n1 "$f" 2>/dev/null | grep -qE '^#!.*\b(ba|da|k)?sh\b'; then echo "$f"; fi
+            done | sort -u)
+          shellcheck -f json1 "${files[@]}" > shellcheck.json || [ $? -eq 1 ]
+          python3 medbrains/scripts/lint_ratchet.py shellcheck ${BASE_REF:+--changed "origin/$BASE_REF"} < shellcheck.json
+
+  typos:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: Spelling (typos)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install typos
+        env:
+          TYPOS_VERSION: 1.52.2
+          # sha256 of typos-v1.52.2-x86_64-unknown-linux-musl.tar.gz (the release publishes none; taken 2026-11-30).
+          TYPOS_SHA256: 3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93
+        run: |
+          tgz="typos-v$TYPOS_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSLO "https://github.com/crate-ci/typos/releases/download/v$TYPOS_VERSION/$tgz"
+          echo "$TYPOS_SHA256  $tgz" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$tgz" -C "$HOME/.local/bin" ./typos
+          rm "$tgz"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # _typos.toml holds the clinical and Indian words; exit 2 is "found something".
+      # On a pull request only the files it changed are judged.
+      - name: typos (ratchet)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          typos --format json > typos.json || [ $? -eq 2 ]
+          python3 medbrains/scripts/lint_ratchet.py typos ${BASE_REF:+--changed "origin/$BASE_REF"} < typos.json
+
+  knip:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: Unused web files, exports and packages (knip)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: medbrains/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: medbrains/.nvmrc
+          package-manager-cache: false
+          cache: pnpm
+          cache-dependency-path: medbrains/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: medbrains
+      # knip.json scopes it to apps/web and packages/*; exit 1 is "found something".
+      - name: knip (ratchet)
+        run: |
+          (cd medbrains && pnpm exec knip --reporter json) > knip.json || [ $? -eq 1 ]
+          python3 medbrains/scripts/lint_ratchet.py knip < knip.json

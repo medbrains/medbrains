@@ -12,7 +12,6 @@ medbrains-db = { path = "../medbrains-db" }
 medbrains-notifications = { path = "../medbrains-notifications" }
 axum = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 uuid = { workspace = true }
 sqlx = { workspace = true }
 chrono = { workspace = true }

@@ -1,0 +1,5 @@
+{
+  ".github/workflows/ci-release.yml": {"workflow-call": 1},
+  ".github/workflows/release.yml": {"SC2012": 2, "workflow-call": 1},
+  ".github/workflows/security.yml": {"SC2046": 1, "SC2086": 1}
+}

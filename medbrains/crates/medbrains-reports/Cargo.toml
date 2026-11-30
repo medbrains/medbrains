@@ -15,9 +15,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
-rust_decimal = { workspace = true }
 sqlx = { workspace = true }
-tracing = { workspace = true }
 
 [dev-dependencies]
 medbrains-authz = { path = "../medbrains-authz" }

@@ -12,7 +12,6 @@ medbrains-nabh = { path = "../medbrains-nabh" }
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
-medbrains-authz = { version = "0.1.0", path = "../medbrains-authz" }
 medbrains-fhir = { path = "../medbrains-fhir" }
 medbrains-outbox = { path = "../medbrains-outbox" }
 medbrains-crypto = { path = "../medbrains-crypto" }
@@ -24,7 +23,6 @@ sqlx = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 rust_decimal = { workspace = true }
-reqwest = { workspace = true }
 base64 = { workspace = true }
 
 [lints]

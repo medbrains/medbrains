@@ -234,6 +234,8 @@ dotenvy = "0.15"
 
 # Decimal
 rust_decimal = { version = "1", features = ["serde-with-str"] }
+# Property tests (MB-172). No fork/timeout features: they pull in rusty-fork and wait-timeout.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 # Crypto
 rand = "0.10"

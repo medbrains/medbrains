@@ -712,6 +712,70 @@ why = "part of the journey coverage tooling (monocart-coverage-reports), which t
 checked = "yazl@3.3.1: maintainers thejoshwolfe; repository git+https://github.com/thejoshwolfe/yazl.git; install scripts: none; published 2024-11-23"
 
 
+[[review]]
+ecosystem = "npm"
+name = "knip"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "Finds unused files, exports and dependencies in the web app and packages; CI ratchet (MB-175). Dev-only, never shipped"
+checked = "knip@6.48.0: maintainer webpro (Lars Kappert, author since 2022); repository github.com/webpro-nl/knip; install scripts: none"
+
+[[review]]
+ecosystem = "npm"
+name = "formatly"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "Pulled in by knip to run the project's own formatter for `knip --fix`; dev-only"
+checked = "formatly@0.11.4: maintainer joshuakgoldberg; repository github.com/JoshuaKGoldberg/formatly; install scripts: none"
+
+[[review]]
+ecosystem = "npm"
+name = "fd-package-json"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "Pulled in by formatly (knip) to find the nearest package.json; dev-only"
+checked = "fd-package-json@2.0.0: maintainer 43081j (e18e/es-tooling); repository github.com/es-tooling/fd-package-json; install scripts: none"
+
+[[review]]
+ecosystem = "npm"
+name = "unbash"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "Pulled in by knip to parse shell commands in package.json scripts; dev-only"
+checked = "unbash@6.0.5: maintainer webpro (knip's author); repository github.com/webpro-nl/unbash; install scripts: none"
+
+[[review]]
+ecosystem = "npm"
+name = "walk-up-path"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "Pulled in by fd-package-json (knip) to walk parent directories; dev-only"
+checked = "walk-up-path@4.0.0: maintainer isaacs (npm's author); repository github.com/isaacs/walk-up-path; install scripts: none"
+
+[[review]]
+ecosystem = "cargo"
+name = "proptest"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "Property tests for money rounding, GST split, payer split and NEWS2 bands (MB-172); dev-dependency only, never in a shipped binary"
+checked = "proptest@1.12.0: owners Centril, AltSysrq, github:proptest-rs:publish; repository github.com/proptest-rs/proptest (since 2017); build script: none; default features off (no rusty-fork, wait-timeout)"
+
+[[review]]
+ecosystem = "cargo"
+name = "rand_xorshift"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "The RNG proptest draws cases from; dev-dependency only"
+checked = "rand_xorshift@0.5.0: owners dhardy, github:rust-random:maintainers (the rand project); repository github.com/rust-random/rngs; build script: none"
+
+[[review]]
+ecosystem = "cargo"
+name = "unarray"
+reviewed-by = "DomnicAmalan"
+date = "2026-11-30"
+why = "proptest's fixed-size array strategies; dev-dependency only"
+checked = "unarray@0.1.4: owner cameron1024; repository github.com/cameron1024/unarray; build script: none; no dependencies"
+
 [[cooldown-exception]]
 ecosystem = "cargo"
 name = "heapless"

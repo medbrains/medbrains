@@ -5567,12 +5567,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-core",
  "medbrains-db",
  "medbrains-kernel",
  "medbrains-server-core",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
@@ -5670,7 +5668,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
@@ -5698,8 +5695,6 @@ dependencies = [
  "medbrains-db-migrations",
  "medbrains-seed",
  "medbrains-server-core",
- "rust_decimal",
- "schemars 1.2.3",
  "serde",
  "serde_json",
  "sqlx",
@@ -5722,15 +5717,11 @@ dependencies = [
 name = "medbrains-api-keys"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "getrandom 0.4.3",
  "hex",
- "medbrains-core",
- "serde",
  "sha2 0.11.1",
  "subtle",
  "thiserror 2.0.21",
- "uuid",
 ]
 
 [[package]]
@@ -5759,7 +5750,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-core",
  "medbrains-kernel",
  "medbrains-server-core",
  "serde",
@@ -5773,10 +5763,8 @@ name = "medbrains-approvals"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "chrono",
  "medbrains-approvals-core",
  "medbrains-approvals-store",
- "serde",
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
@@ -5792,7 +5780,6 @@ dependencies = [
  "chrono",
  "medbrains-approvals",
  "medbrains-approvals-core",
- "medbrains-approvals-store",
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
@@ -5818,10 +5805,7 @@ dependencies = [
 name = "medbrains-approvals-store"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "medbrains-approvals-core",
- "serde",
- "serde_json",
  "sqlx",
  "thiserror 2.0.21",
  "uuid",
@@ -5836,11 +5820,9 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -5908,9 +5890,7 @@ dependencies = [
  "chrono",
  "medbrains-authz",
  "medbrains-spicedb-proto",
- "prost",
  "prost-types",
- "serde_json",
  "sha2 0.11.1",
  "sqlx",
  "tokio",
@@ -5942,6 +5922,7 @@ dependencies = [
  "medbrains-tokens",
  "medbrains-ward-stock",
  "medbrains-workflow",
+ "proptest",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -5988,7 +5969,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -6001,15 +5981,12 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
- "hex",
  "hostname",
  "medbrains-adapter-sdk",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.11.1",
- "thiserror 2.0.21",
  "tokio",
  "toml 0.8.2",
  "tracing",
@@ -6047,7 +6024,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
@@ -6082,14 +6058,11 @@ name = "medbrains-catalog-import"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
  "medbrains-setup",
  "rust_decimal",
- "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -6106,9 +6079,7 @@ dependencies = [
  "medbrains-server-core",
  "reqwest",
  "serde",
- "serde_json",
  "sha2 0.11.1",
- "sqlx",
  "tracing",
  "uuid",
 ]
@@ -6158,7 +6129,6 @@ dependencies = [
  "medbrains-outbox",
  "medbrains-server-core",
  "serde",
- "serde_json",
  "sqlx",
  "tokio",
  "uuid",
@@ -6170,14 +6140,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
- "rust_decimal",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -6192,6 +6159,7 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
+ "proptest",
  "serde",
  "serde_json",
  "sqlx",
@@ -6203,12 +6171,9 @@ name = "medbrains-cms"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "medbrains-core",
- "medbrains-db",
  "medbrains-server-core",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -6271,7 +6236,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
@@ -6331,7 +6295,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-server-core",
  "medbrains-server-services",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
@@ -6419,7 +6382,6 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
  "uuid",
 ]
 
@@ -6441,7 +6403,6 @@ dependencies = [
  "tauri-plugin-store",
  "tauri-plugin-updater",
  "thiserror 2.0.21",
- "tokio",
  "tracing",
  "tracing-subscriber",
  "url",
@@ -6522,7 +6483,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-server-core",
  "medbrains-server-services",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
@@ -6571,7 +6531,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-crypto",
@@ -6580,7 +6539,6 @@ dependencies = [
  "medbrains-kernel",
  "medbrains-server-core",
  "medbrains-signing",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
@@ -6618,13 +6576,10 @@ name = "medbrains-edge"
 version = "3.35.6"
 dependencies = [
  "anyhow",
- "async-trait",
  "chrono",
- "futures",
  "iroh",
  "iroh-mdns-address-lookup",
  "loro",
- "mdns-sd",
  "medbrains-core",
  "medbrains-offline-core",
  "serde",
@@ -6633,7 +6588,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
- "tokio-tungstenite 0.24.0",
  "tracing",
  "uuid",
 ]
@@ -6672,7 +6626,6 @@ dependencies = [
  "loro",
  "medbrains-clinical-core",
  "medbrains-offline-core",
- "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -6712,12 +6665,10 @@ name = "medbrains-error-tracking"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "hex",
  "medbrains-core",
  "medbrains-kernel",
  "medbrains-server-core",
- "regex",
  "reqwest",
  "sentry",
  "serde",
@@ -6737,7 +6688,6 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-crypto",
@@ -6747,7 +6697,6 @@ dependencies = [
  "medbrains-nabh",
  "medbrains-outbox",
  "medbrains-server-core",
- "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -6777,7 +6726,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-fhir",
  "medbrains-server-core",
- "serde",
  "serde_json",
  "sqlx",
  "uuid",
@@ -6905,7 +6853,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -6934,8 +6881,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "jsonwebtoken",
- "medbrains-authz",
  "medbrains-core",
  "medbrains-crypto",
  "medbrains-db",
@@ -7030,7 +6975,6 @@ name = "medbrains-integration-hub"
 version = "3.35.6"
 dependencies = [
  "serde",
- "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -7104,7 +7048,6 @@ name = "medbrains-it-security"
 version = "0.1.0"
 dependencies = [
  "axum",
- "axum-extra",
  "chrono",
  "medbrains-core",
  "medbrains-db",
@@ -7116,7 +7059,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
- "tracing",
  "uuid",
 ]
 
@@ -7191,7 +7133,6 @@ name = "medbrains-lms"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "chrono",
  "medbrains-core",
  "medbrains-db",
@@ -7212,7 +7153,6 @@ dependencies = [
  "chrono",
  "goose",
  "reqwest",
- "serde",
  "serde_json",
  "tokio",
 ]
@@ -7222,15 +7162,12 @@ name = "medbrains-mail-provisioning"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "medbrains-core",
  "medbrains-kernel",
  "medbrains-server-core",
  "reqwest",
  "serde",
  "serde_json",
- "sqlx",
- "uuid",
 ]
 
 [[package]]
@@ -7258,7 +7195,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-core",
  "medbrains-db",
  "medbrains-health-services",
@@ -7278,10 +7214,8 @@ name = "medbrains-mfa"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "getrandom 0.4.3",
  "hex",
- "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
  "serde",
@@ -7364,7 +7298,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-server-core",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -7431,7 +7364,6 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-clinical-scores",
  "medbrains-core",
@@ -7473,7 +7405,6 @@ dependencies = [
 name = "medbrains-offline-core"
 version = "3.35.6"
 dependencies = [
- "chrono",
  "ed25519-dalek",
  "lru",
  "redb",
@@ -7513,7 +7444,6 @@ name = "medbrains-opd"
 version = "0.1.0"
 dependencies = [
  "axum",
- "axum-extra",
  "chrono",
  "medbrains-core",
  "medbrains-forms",
@@ -7618,22 +7548,18 @@ name = "medbrains-ot"
 version = "0.1.0"
 dependencies = [
  "axum",
- "axum-extra",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
  "medbrains-db-migrations",
  "medbrains-server-core",
  "medbrains-server-services",
- "medbrains-workflow",
  "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
- "tracing",
  "uuid",
 ]
 
@@ -7652,7 +7578,6 @@ dependencies = [
  "medbrains-crypto",
  "rand 0.10.3",
  "reqwest",
- "rust_decimal",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -7660,7 +7585,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "urlencoding",
  "uuid",
  "wiremock",
 ]
@@ -7765,7 +7689,6 @@ name = "medbrains-pharmacy"
 version = "0.1.0"
 dependencies = [
  "axum",
- "axum-extra",
  "base64 0.22.1",
  "chrono",
  "hex",
@@ -7785,6 +7708,7 @@ dependencies = [
  "medbrains-telehealth",
  "medbrains-tokens",
  "medbrains-workflow",
+ "proptest",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -7829,7 +7753,6 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -7844,7 +7767,6 @@ dependencies = [
  "medbrains-server-core",
  "rust_decimal",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -7888,14 +7810,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
  "medbrains-kernel",
  "medbrains-pharmacy",
  "medbrains-server-core",
  "serde",
- "serde_json",
  "sqlx",
  "tracing",
  "uuid",
@@ -7912,7 +7832,6 @@ dependencies = [
  "medbrains-server-core",
  "rust_decimal",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -7928,7 +7847,6 @@ dependencies = [
  "medbrains-server-core",
  "rust_decimal",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -7944,7 +7862,6 @@ dependencies = [
  "medbrains-notifications",
  "medbrains-server-core",
  "serde",
- "serde_json",
  "sqlx",
  "uuid",
 ]
@@ -8000,7 +7917,6 @@ dependencies = [
  "tera",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -8050,7 +7966,6 @@ dependencies = [
  "pingora-proxy",
  "rustls",
  "serde",
- "serde_json",
  "tokio",
  "toml 0.8.2",
  "tracing",
@@ -8073,7 +7988,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -8113,12 +8027,9 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
- "medbrains-workflow",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -8137,12 +8048,10 @@ dependencies = [
  "medbrains-outbox",
  "medbrains-scheduling",
  "medbrains-server-core",
- "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
- "tracing",
  "uuid",
 ]
 
@@ -8235,7 +8144,6 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "rust_decimal",
- "serde",
  "serde_json",
  "sqlx",
  "tracing",
@@ -8265,7 +8173,6 @@ dependencies = [
  "getrandom 0.4.3",
  "hex",
  "hmac 0.13.0",
- "http-body",
  "ipnet",
  "jsonwebtoken",
  "medbrains-abdm",
@@ -8350,7 +8257,6 @@ dependencies = [
  "medbrains-mfa",
  "medbrains-microsite",
  "medbrains-mrd",
- "medbrains-nabh",
  "medbrains-news",
  "medbrains-nhcx-callback",
  "medbrains-notes",
@@ -8456,7 +8362,6 @@ dependencies = [
  "medbrains-api-keys",
  "medbrains-authz",
  "medbrains-core",
- "medbrains-crypto",
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
@@ -8482,7 +8387,6 @@ dependencies = [
 name = "medbrains-server-services"
 version = "0.1.0"
 dependencies = [
- "bytes",
  "chrono",
  "medbrains-anthropic-auth",
  "medbrains-core",
@@ -8571,7 +8475,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -8603,7 +8506,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-clinical-scores",
  "medbrains-core",
@@ -8648,7 +8550,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -8706,7 +8607,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -8777,13 +8677,9 @@ dependencies = [
  "axum",
  "chrono",
  "medbrains-core",
- "medbrains-db",
  "medbrains-server-core",
  "serde",
- "serde_json",
- "sqlx",
  "tracing",
- "uuid",
 ]
 
 [[package]]
@@ -8791,7 +8687,6 @@ name = "medbrains-vpn"
 version = "0.1.0"
 dependencies = [
  "axum",
- "axum-extra",
  "chrono",
  "medbrains-core",
  "medbrains-db",
@@ -8800,7 +8695,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "tracing",
  "uuid",
 ]
 
@@ -8819,7 +8713,6 @@ dependencies = [
  "medbrains-outbox",
  "medbrains-server-core",
  "serde",
- "serde_json",
  "sqlx",
  "tokio",
  "uuid",
@@ -8830,7 +8723,6 @@ name = "medbrains-ward-stock"
 version = "0.1.0"
 dependencies = [
  "axum",
- "chrono",
  "medbrains-core",
  "medbrains-db",
  "medbrains-health-services",
@@ -8860,7 +8752,6 @@ dependencies = [
  "mlua",
  "reqwest",
  "rust_decimal",
- "serde",
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
@@ -10761,6 +10652,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "proptest"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0"
+dependencies = [
+ "bitflags 2.13.2",
+ "chacha20",
+ "core_detect",
+ "num-traits",
+ "rand 0.10.3",
+ "rand_xorshift",
+ "regex-syntax",
+ "unarray",
+]
+
+[[package]]
 name = "prost"
 version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11032,6 +10939,15 @@ name = "rand_pcg"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
+dependencies = [
+ "rand_core 0.10.1",
+]
+
+[[package]]
+name = "rand_xorshift"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf"
 dependencies = [
  "rand_core 0.10.1",
 ]
@@ -14167,6 +14083,12 @@ checksum = "b72f89f0ca32e4db1c04e2a72f5345d59796d4866a1ee0609084569f73683dc8"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "unarray"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94"
 
 [[package]]
 name = "uncased"

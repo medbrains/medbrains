@@ -13,7 +13,6 @@ rust-version.workspace = true
 [dependencies]
 medbrains-approvals = { path = "../medbrains-approvals" }
 medbrains-approvals-core = { path = "../medbrains-approvals-core" }
-medbrains-approvals-store = { path = "../medbrains-approvals-store" }
 medbrains-core = { path = "../medbrains-core" }
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-db = { path = "../medbrains-db" }

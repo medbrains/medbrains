@@ -17,7 +17,6 @@ medbrains-seed = { path = "../medbrains-seed" }
 medbrains-authz-gate = { path = "../medbrains-authz-gate" }
 medbrains-kernel = { path = "../medbrains-kernel" }
 medbrains-health-services = { path = "../medbrains-health-services" }
-medbrains-nabh = { path = "../medbrains-nabh" }
 medbrains-signing = { path = "../medbrains-signing" }
 medbrains-notifications = { path = "../medbrains-notifications" }
 medbrains-server-core = { path = "../medbrains-server-core" }
@@ -142,7 +141,6 @@ medbrains-scheduling = { path = "../medbrains-scheduling" }
 medbrains-ancillary = { path = "../medbrains-ancillary" }
 medbrains-community-health = { path = "../medbrains-community-health" }
 # Body::size_hint for the dev payload-size logger (middleware::payload_size_log).
-http-body = "1"
 # jemalloc global allocator — better multithreaded heap behaviour + lower
 # fragmentation tail-latency under concurrent load than the system allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]

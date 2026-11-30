@@ -59,4 +59,28 @@ mod tests {
         }
         assert_eq!(wrong, 0, "lines whose GST halves do not add up to the tax");
     }
+
+    proptest::proptest! {
+        /// Any GST amount to a ten-thousandth of a rupee, a sale or a return: the halves add up
+        /// to the tax rounded once, sit within half a paisa of it, differ by at most a paisa,
+        /// and a return splits as the sale negated (half away from zero is symmetric).
+        #[test]
+        fn any_gst_splits_into_halves_that_add_up(units in -10_000_000_000_i64..10_000_000_000) {
+            let gst = Decimal::new(units, 4);
+            let g = split_gst(gst);
+            let tax = g.cgst + g.sgst;
+            proptest::prop_assert!((tax - gst).abs() <= Decimal::new(5, 3));
+            proptest::prop_assert!((g.cgst - g.sgst).abs() <= Decimal::new(1, 2));
+            let r = split_gst(-gst);
+            proptest::prop_assert_eq!((r.cgst, r.sgst), (-g.cgst, -g.sgst));
+        }
+
+        /// An amount exactly half a paisa past a paisa rounds away from zero, both signs.
+        #[test]
+        fn half_a_paisa_rounds_away_from_zero(paise in -1_000_000_000_i64..1_000_000_000) {
+            let midpoint = Decimal::new(paise * 10 + paise.signum() * 5, 3);
+            let g = split_gst(midpoint);
+            proptest::prop_assert!((g.cgst + g.sgst).abs() > midpoint.abs() || paise == 0);
+        }
+    }
 }

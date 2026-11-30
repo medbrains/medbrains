@@ -1,0 +1,83 @@
+# Nightly mutation testing on the safety code (MB-173). Never on a pull request, never blocking.
+#
+# cargo-mutants changes the code (a `>` to `>=`, a return to its default) and reruns the unit
+# tests; a change no test notices is a gap in the tests of code that doses, bills or decides
+# who may see a record. The report is an artifact to read, not a gate: missed mutants become
+# tests one by one. Each target is capped so one slow crate cannot hold the runner.
+
+name: Mutation testing (nightly)
+
+on:
+  schedule:
+    - cron: "30 21 * * *" # 03:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: true
+
+jobs:
+  mutants:
+    name: Mutants (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: dose and CDS checks
+            package: medbrains-telehealth
+            files: -f crates/medbrains-telehealth/src/cds.rs -f crates/medbrains-telehealth/src/allergy_check.rs -f crates/medbrains-telehealth/src/renal_check.rs
+          - name: payer split
+            package: medbrains-billing
+            files: -f crates/medbrains-billing/src/payer_split.rs
+          - name: GST split
+            package: medbrains-pharmacy
+            files: -f crates/medbrains-pharmacy/src/pos_gst.rs
+          - name: NEWS2
+            package: medbrains-clinical-scores
+            files: -f crates/medbrains-clinical-scores/src/news2.rs
+          - name: authorization decisions
+            package: medbrains-authz
+            files: -f crates/medbrains-authz/src/decision.rs -f crates/medbrains-authz/src/field_class.rs -f crates/medbrains-authz/src/classification.rs
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Install cargo-mutants
+        env:
+          MUTANTS_VERSION: 27.1.0
+          # sha256 of cargo-mutants-x86_64-unknown-linux-gnu.tar.gz (the release publishes none; taken 2026-11-30).
+          MUTANTS_SHA256: dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e
+        run: |
+          tgz=cargo-mutants-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSLO "https://github.com/sourcefrog/cargo-mutants/releases/download/v$MUTANTS_VERSION/$tgz"
+          echo "$MUTANTS_SHA256  $tgz" | sha256sum -c -
+          tar -xzf "$tgz" -C "$HOME/.cargo/bin" cargo-mutants
+          rm "$tgz"
+      # Unit tests only (`--lib`): the integration suites need PostgreSQL and are not what a
+      # mutant of a pure function should wait for. Missed mutants (2), a mutant that hangs (3)
+      # and the time cap (124) still pass with a report; a usage error or a red baseline fails.
+      - name: Run cargo-mutants
+        env:
+          PACKAGE: ${{ matrix.package }}
+          FILES: ${{ matrix.files }}
+        run: |
+          rc=0
+          # shellcheck disable=SC2086 # FILES is a list of -f flags
+          timeout 130m cargo mutants --package "$PACKAGE" $FILES --cargo-arg=--locked \
+            --timeout 300 --output "$RUNNER_TEMP/mutants-$PACKAGE" -- --lib || rc=$?
+          case $rc in 0 | 2 | 3 | 124) ;; *) exit "$rc" ;; esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mutants-${{ matrix.package }}
+          path: ${{ runner.temp }}/mutants-${{ matrix.package }}/mutants.out
+          retention-days: 30

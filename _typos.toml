@@ -1,0 +1,51 @@
+# typos (crate-ci/typos) for the whole repository. CI runs it on the files a pull request
+# changes, and scripts/lint_ratchet.py fails only on findings not in its baseline (MB-177).
+#
+# Hospital, Indian and standards vocabulary that a general dictionary reads as a typo.
+# Add a word here, with what it means, rather than bending the spelling.
+
+[files]
+extend-exclude = [
+    "*.lock",
+    "pnpm-lock.yaml",
+    "medbrains/.sqlx/",
+    "medbrains/vendor/",
+    "data/geo/",
+    "*.svg",
+    "*.min.js",
+    "medbrains/scripts/lint_baselines/",
+    "medbrains/crates/medbrains-db/oracle/",  # generated schema dump
+    "medbrains/crates/medbrains-loadtest/src/generated.rs",
+    "common_passwords.txt",  # a list of bad passwords, misspelt on purpose
+    "OFL-*.txt",  # font licences, upstream text
+]
+
+[default.extend-words]
+# Clinical abbreviations
+ot = "ot"          # operation theatre
+anc = "anc"        # antenatal care
+ect = "ect"        # electroconvulsive therapy
+ehr = "ehr"        # electronic health record
+alos = "alos"      # average length of stay
+abd = "abd"        # abdomen
+puls = "puls"      # pulse (vitals field)
+aso = "aso"        # anti-streptolysin O (lab test)
+abl = "abl"        # blood-gas analyser / ABL gene
+nin = "nin"        # national identification number (facility registry)
+ba = "ba"          # barium (radiology) / BA degree
+als = "als"        # advanced life support (ambulance)
+eto = "eto"        # ethylene oxide sterilisation (CSSD)
+desig = "desig"    # designation (HR column)
+# Interop and messaging
+oru = "oru"        # HL7 v2 ORU (observation result) message
+udid = "udid"      # unique disability ID (India)
+evn = "evn"        # HL7 v2 EVN (event type) segment
+certin = "certin"  # CERT-In, the Indian computer emergency response team
+neet = "neet"      # NEET, the Indian medical entrance exam
+grap = "grap"      # Graded Response Action Plan (Delhi air quality)
+# Operations
+ist = "ist"        # Indian Standard Time
+mis = "mis"        # management information system
+rto = "rto"        # recovery time objective / regional transport office
+fo = "fo"          # front office
+gitar = "gitar"    # Gitar, the pull-request review bot

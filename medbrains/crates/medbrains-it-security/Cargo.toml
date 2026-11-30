@@ -12,14 +12,12 @@ medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-kernel = { path = "../medbrains-kernel" }
 axum = { workspace = true }
-axum-extra = { version = "0.10", features = ["cookie"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 rust_decimal = { workspace = true }
 sqlx = { workspace = true }
-tracing = { workspace = true }
 
 [dev-dependencies]
 medbrains-db-migrations = { path = "../medbrains-db-migrations", features = ["testing"] }

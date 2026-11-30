@@ -217,3 +217,97 @@ mod tests {
         assert_eq!(r.risk, "high");
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use super::{
+        News2Request, compute_news2, score_pulse, score_resp_rate, score_sbp, score_spo2,
+        score_temp,
+    };
+    use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq};
+
+    /// Bedside readings across and beyond every NEWS2 band, including impossible ones.
+    fn reading() -> impl Strategy<Value = News2Request> {
+        (
+            0..80_i32,
+            50..=100_i32,
+            any::<bool>(),
+            300..=430_i32,
+            40..300_i32,
+            10..260_i32,
+            any::<bool>(),
+        )
+            .prop_map(
+                |(rr, spo2, o2, temp_tenths, sbp, pulse, acvpu)| News2Request {
+                    respiratory_rate: rr,
+                    spo2,
+                    on_oxygen: o2,
+                    temperature: f64::from(temp_tenths) / 10.0,
+                    systolic_bp: sbp,
+                    pulse,
+                    confused_or_worse: acvpu,
+                },
+            )
+    }
+
+    /// For two readings on the same side of `normal`, the one further away scores no less.
+    fn worsens_away<T: PartialOrd + Copy>(score: fn(T) -> i32, normal: T, lo: T, hi: T) -> bool {
+        if lo >= normal {
+            score(lo) <= score(hi)
+        } else if hi <= normal {
+            score(lo) >= score(hi)
+        } else {
+            true
+        }
+    }
+
+    /// The escalation bands in order, lowest first.
+    fn rank(risk: &str) -> Option<usize> {
+        ["low", "low-medium", "medium", "high"]
+            .iter()
+            .position(|b| *b == risk)
+    }
+
+    proptest::proptest! {
+        /// Every reading lands in exactly one known band, each parameter scores 0 to 3, and
+        /// the total is the sum of the parameter scores.
+        #[test]
+        fn every_reading_has_one_band_and_adds_up(r in reading()) {
+            let s = compute_news2(&r);
+            prop_assert!(rank(s.risk).is_some(), "unknown band {}", s.risk);
+            let parts = [s.respiratory_rate, s.spo2, s.supplemental_o2, s.temperature, s.systolic_bp, s.pulse, s.consciousness];
+            prop_assert!(parts.iter().all(|p| (0..=3).contains(p)));
+            prop_assert_eq!(s.total, parts.iter().sum::<i32>());
+        }
+
+        /// A sicker patient never lands in a lower band: a higher total, with a single-3
+        /// parameter whenever the other has one, is at least the other's band.
+        #[test]
+        fn the_band_never_falls_as_the_score_rises(a in reading(), b in reading()) {
+            let (a, b) = (compute_news2(&a), compute_news2(&b));
+            if a.total <= b.total && (!a.any_param_three || b.any_param_three) {
+                prop_assert!(rank(a.risk) <= rank(b.risk), "{} {} vs {} {}", a.total, a.risk, b.total, b.risk);
+            }
+        }
+
+        /// Each parameter's score only grows moving away from its normal range. Pairs are drawn
+        /// within each parameter's clinical span so the band edges are hit often.
+        #[test]
+        fn each_parameter_worsens_away_from_normal(
+            rr in (0..40_i32, 0..40_i32),
+            sbp in (50..250_i32, 50..250_i32),
+            pulse in (20..160_i32, 20..160_i32),
+            spo2 in (80..=100_i32, 80..=100_i32),
+            temp in (300..=420_i32, 300..=420_i32),
+        ) {
+            let pair = |(x, y): (i32, i32)| (x.min(y), x.max(y));
+            let ((rl, rh), (sl, sh), (pl, ph), (ol, oh), (tl, th)) = (pair(rr), pair(sbp), pair(pulse), pair(spo2), pair(temp));
+            prop_assert!(worsens_away(score_resp_rate, 16, rl, rh));
+            prop_assert!(worsens_away(score_sbp, 150, sl, sh));
+            prop_assert!(worsens_away(score_pulse, 70, pl, ph));
+            prop_assert!(worsens_away(score_spo2, 101, ol, oh));
+            let celsius = |tenths: i32| f64::from(tenths) / 10.0;
+            prop_assert!(worsens_away(score_temp, 37.0, celsius(tl), celsius(th)));
+        }
+    }
+}

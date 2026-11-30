@@ -17,7 +17,6 @@ async-trait = "0.1.92"
 chrono = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
-rust_decimal = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
@@ -30,7 +29,6 @@ base64.workspace = true
 sha2 = { workspace = true }
 hmac = { workspace = true }
 hex = { workspace = true }
-urlencoding = "2"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

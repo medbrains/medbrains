@@ -1,0 +1,24 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [],
+      "project": []
+    },
+    "apps/web": {},
+    "packages/*": {}
+  },
+  "ignoreWorkspaces": [
+    "apps/desktop",
+    "apps/docs",
+    "apps/edge",
+    "apps/simulator-admin",
+    "apps/storybook",
+    "apps/android",
+    "apps/ios",
+    "packages/e2e-mobile"
+  ],
+  "ignoreBinaries": [
+    "psql"
+  ]
+}

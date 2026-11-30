@@ -12,7 +12,6 @@ medbrains-health-services = { path = "../medbrains-health-services" }
 medbrains-kernel = { path = "../medbrains-kernel" }
 axum = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 uuid = { workspace = true }
 sqlx = { workspace = true }
 chrono = { workspace = true }
