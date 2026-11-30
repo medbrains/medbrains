@@ -104,6 +104,7 @@ fn given(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|t| !t.is_empty())
 }
 
+/// The flagged medicines' names, comma-separated, for the refusal message.
 fn drug_list(findings: &[&PolicyFinding]) -> String {
     findings
         .iter()
