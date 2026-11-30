@@ -27,7 +27,6 @@ brick-brick runtime medbrains-order-basket medbrains-diet
 brick-brick runtime medbrains-order-basket medbrains-lab
 brick-brick runtime medbrains-order-basket medbrains-pharmacy
 brick-brick runtime medbrains-order-basket medbrains-radiology
-brick-brick runtime medbrains-payment-gateway medbrains-pharmacy-delivery
 brick-brick runtime medbrains-pharmacy medbrains-billing
 brick-brick runtime medbrains-pharmacy medbrains-payment-gateway
 brick-brick runtime medbrains-pharmacy medbrains-telehealth
