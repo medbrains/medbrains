@@ -2,7 +2,7 @@ import { useAuthStore } from "@medbrains/stores";
 import type { BrowserOptions } from "@sentry/react";
 import type { ErrorInfo } from "react";
 import { errorTrackingService } from "@/services/errorTracking.service";
-import { hashUserId, scrubBreadcrumb, scrubEvent } from "./error-tracking-scrub";
+import { filterEvent, hashUserId, scrubBreadcrumb } from "./error-tracking-scrub";
 
 /**
  * Browser error reports, to the hospital's own Rustrak through the server's
@@ -44,7 +44,7 @@ export async function startErrorTracking(): Promise<void> {
     // and the server's own traces cover request timing.
     sampleRate: 1,
     beforeBreadcrumb: scrubBreadcrumb,
-    beforeSend: scrubEvent,
+    beforeSend: (event) => filterEvent(event, Sentry.addBreadcrumb),
   });
   sentry = Sentry;
   void tagUser(useAuthStore.getState().user);
