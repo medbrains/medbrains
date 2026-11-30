@@ -32,7 +32,7 @@ use medbrains_server::{
         system_state::SystemStateCache,
     },
     orchestration, routes,
-    s3_presign::S3PresignClient,
+    s3_presign::S3Presign,
     state::{AppState, CookieConfig},
 };
 
@@ -348,7 +348,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Build shared state
     let state_secret_resolver = medbrains_server::secret_backend::build_secret_resolver().await;
 
-    let s3_client = S3PresignClient::from_config(&config).await.map(Arc::new);
+    let s3_client = medbrains_s3::S3PresignClient::from_config(&config)
+        .await
+        .map(|c| Arc::new(c) as Arc<dyn S3Presign>);
 
     // Generated-document storage: MEDBRAINS_OBJECTS_HOT (deploy kit
     // convention) else a dev-local directory.

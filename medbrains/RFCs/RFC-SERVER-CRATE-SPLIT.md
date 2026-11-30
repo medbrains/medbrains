@@ -149,6 +149,7 @@ genuinely everything needs; those stay put.
 | `medbrains-seed` | all of `server/src/seed/` (camp_fixtures, demo_patients, pharmacy_catalog, role_dashboards…) | 12.3k boot-only code off the request hot path; huge server-crate reduction, rarely edited. |
 | `medbrains-orchestration` | `server/src/orchestration/` (scheduler, jobs, registry, connectors, lifecycle, code_executor, default_pipelines) | self-contained workflow engine. |
 | → `medbrains-server-core` | `middleware/`, top-level infra (`config`, `error`, `validation`, `signing`, `s3_presign`, `authz_patient`, `events`, `oauth`), + `core::permissions`/`access` | the shared framework glue every domain imports. |
+| `medbrains-s3` | the AWS-SDK `S3PresignClient` behind server-core's `s3_presign::S3Presign` trait; only `medbrains-server` depends on it | keeps the AWS SDK out of every crate that imports server-core (2026-11-30). |
 | → `medbrains-server-services` | `server/src/services/` + the cross-domain billing/nabh/token helpers | shared logic, breaks `super::billing`. |
 
 **Revised end-state:** `medbrains-server` = `main.rs` + `routes/mod.rs` (mount every `router()`) + health/debug/access only;

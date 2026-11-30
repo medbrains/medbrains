@@ -8172,6 +8172,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-s3"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "aws-sdk-s3",
+ "medbrains-server-core",
+ "tracing",
+]
+
+[[package]]
 name = "medbrains-scheduling"
 version = "0.1.0"
 dependencies = [
@@ -8386,6 +8397,7 @@ dependencies = [
  "medbrains-regulatory",
  "medbrains-reports",
  "medbrains-research",
+ "medbrains-s3",
  "medbrains-scheduling",
  "medbrains-security",
  "medbrains-security-intel",
@@ -8440,8 +8452,7 @@ name = "medbrains-server-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
- "aws-config",
- "aws-sdk-s3",
+ "async-trait",
  "axum",
  "axum-extra",
  "base64 0.22.1",

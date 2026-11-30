@@ -113,7 +113,7 @@ pub async fn presign_upload(
     let expires_secs = body.expires_in.unwrap_or(900).clamp(60, 3600);
     let expires = Duration::from_secs(expires_secs);
 
-    let key = medbrains_server_core::s3_presign::S3PresignClient::make_key(
+    let key = medbrains_server_core::s3_presign::make_key(
         claims.tenant_id,
         &body.category,
         &body.filename,

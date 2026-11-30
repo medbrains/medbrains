@@ -41,8 +41,7 @@ base64 = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
 ed25519-dalek = { workspace = true }
-aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio"] }
-aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
+async-trait = { workspace = true }
 
 [lints]
 workspace = true
