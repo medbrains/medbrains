@@ -12,7 +12,6 @@ medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-kernel = { path = "../medbrains-kernel" }
 medbrains-notifications = { path = "../medbrains-notifications" }
-medbrains-pharmacy = { path = "../medbrains-pharmacy" }
 medbrains-workflow = { path = "../medbrains-workflow" }
 axum = { workspace = true }
 serde = { workspace = true }

@@ -7088,7 +7088,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-pharmacy",
  "medbrains-server-core",
  "medbrains-workflow",
  "rust_decimal",

@@ -1,15 +1,66 @@
 //! Discharge take-home medicines: bagging them into a pharmacy order when
 //! the `rx_dispensed` step is stamped, and refusing the step when that fails
 //! (#5953). Split from `lib.rs` to keep it inside its size budget.
+//!
+//! The order itself is the pharmacy's to make: the server installs that call
+//! with [`install_order_raiser`], so this crate does not build the pharmacy
+//! brick (docs/decisions/2026-11-30-pharmacy-cluster-prescribing.md).
 
 // The workspace denies `unreachable_pub`, which wants these `pub(crate)`;
 // clippy's nursery `redundant_pub_crate` asks for the opposite.
 #![allow(clippy::redundant_pub_crate)]
 
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::OnceLock;
+
+use rust_decimal::Decimal;
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use medbrains_core::permissions;
 use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
+
+/// One take-home line, as the pharmacy order receives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DischargeLine {
+    /// `None` for a typed line or one bought outside: nothing here sells it.
+    pub catalog_item_id: Option<Uuid>,
+    pub drug_name: String,
+    pub quantity: i32,
+    pub unit_price: Decimal,
+    pub buy_outside: bool,
+}
+
+/// The take-home medicines of one discharge summary, to become one order.
+#[derive(Debug)]
+pub struct DischargeOrder {
+    pub patient_id: Uuid,
+    pub encounter_id: Option<Uuid>,
+    pub summary_id: Uuid,
+    pub items: Vec<DischargeLine>,
+}
+
+/// Makes the pharmacy order in the step's transaction; its id.
+pub type RaiseOrder =
+    for<'a, 't> fn(
+        &'a mut Transaction<'t, Postgres>,
+        &'a Claims,
+        &'a DischargeOrder,
+    ) -> Pin<Box<dyn Future<Output = Result<Uuid, AppError>> + Send + 'a>>;
+
+/// The server's order maker; unset in a binary built without the pharmacy.
+static RAISE_ORDER: OnceLock<RaiseOrder> = OnceLock::new();
+
+/// The refusal when no pharmacy is installed to make the order.
+const NO_PHARMACY: &str = "This server has no pharmacy module to make the take-home order.";
+
+/// Installs the pharmacy's order maker once, when the router is built; a
+/// second call keeps the first.
+pub fn install_order_raiser(raise: RaiseOrder) {
+    // ponytail: first install wins; there is one pharmacy.
+    let _ = RAISE_ORDER.set(raise);
+}
 
 /// Bags the discharge medicines and hands the order to the pharmacy, the way
 /// an order raised at its counter is, so its staff can open it. Routing runs
@@ -20,12 +71,22 @@ use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::Ap
 /// heals one bagged before routing existed).
 pub(crate) async fn bag_and_route(
     state: &AppState,
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
     admission_id: Uuid,
 ) -> Result<(), AppError> {
     if let Some(order_id) = autobag_discharge_meds(tx, claims, admission_id).await? {
-        medbrains_pharmacy::hand_order_to_pharmacy(state, claims, order_id).await?;
+        // The pharmacy's department reaches the order, whoever raised it.
+        medbrains_authz_gate::hand_off(
+            state,
+            claims,
+            medbrains_authz_gate::HandOff {
+                object_type: "pharmacy_order",
+                object_id: order_id,
+                department_code: medbrains_authz_gate::PHARMACY,
+            },
+        )
+        .await?;
     }
     Ok(())
 }
@@ -141,7 +202,7 @@ struct DischargeMedItem {
     drug_name: Option<String>,
     catalog_item_id: Option<Uuid>,
     quantity: Option<i32>,
-    unit_price: Option<rust_decimal::Decimal>,
+    unit_price: Option<Decimal>,
     #[serde(default)]
     buy_outside: bool,
 }
@@ -149,9 +210,10 @@ struct DischargeMedItem {
 /// Builds the discharge pharmacy order from the summary's medicines list.
 /// `Ok(Some(order))` when it made one or one already exists for the
 /// summary, `Ok(None)` when there was nothing to make (no summary, nothing
-/// sold here).
+/// sold here). With something to make and no pharmacy installed, a refusal
+/// the nurse reads: the step is never stamped with no order behind it.
 async fn autobag_discharge_meds(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
     admission_id: Uuid,
 ) -> Result<Option<Uuid>, AppError> {
@@ -190,21 +252,6 @@ async fn autobag_discharge_meds(
         return Ok(None);
     }
 
-    let req = medbrains_pharmacy::CreateOrderRequest {
-        prescription_id: None,
-        patient_id: claims.tenant_id, // overridden below from admission
-        encounter_id,
-        notes: Some("Auto-generated from discharge summary".to_owned()),
-        items,
-        dispensing_type: Some("discharge".to_owned()),
-        discharge_summary_id: Some(summary_id),
-        billing_package_id: None,
-        store_location_id: None,
-        safety_override_reason: None,
-        allergy_override_reason: None,
-        is_dummy: None,
-    };
-
     // Resolve patient_id from the admission since we didn't carry it
     // through the summary join.
     let patient_id: Option<Uuid> =
@@ -218,17 +265,21 @@ async fn autobag_discharge_meds(
         return Ok(None);
     };
 
-    let req = medbrains_pharmacy::CreateOrderRequest { patient_id, ..req };
-
-    let made = medbrains_pharmacy::create_order_in_tx(tx, claims, &req).await?;
-    Ok(Some(made.order.id))
+    let raise = RAISE_ORDER
+        .get()
+        .ok_or_else(|| AppError::Conflict(NO_PHARMACY.to_owned()))?;
+    let order = DischargeOrder {
+        patient_id,
+        encounter_id,
+        summary_id,
+        items,
+    };
+    Ok(Some(raise(tx, claims, &order).await?))
 }
 
 /// Reads the summary's medicines list into order lines. A medicine bought
 /// outside, or typed without a catalogue item, carries no price.
-fn order_items(
-    meds_json: serde_json::Value,
-) -> Result<Vec<medbrains_pharmacy::OrderItemInput>, AppError> {
+fn order_items(meds_json: serde_json::Value) -> Result<Vec<DischargeLine>, AppError> {
     // An unreadable list is a failure, not "nothing to bag": reading it as
     // empty sent patients home with no order and no word (#5953).
     let meds: Vec<DischargeMedItem> = if meds_json.is_null() {
@@ -247,14 +298,11 @@ fn order_items(
         .into_iter()
         .filter_map(|m| {
             let sold_here = m.catalog_item_id.is_some() && !m.buy_outside;
-            Some(medbrains_pharmacy::OrderItemInput {
+            Some(DischargeLine {
                 catalog_item_id: m.catalog_item_id.filter(|_| sold_here),
                 drug_name: m.drug_name?,
                 quantity: m.quantity.unwrap_or(1).max(1),
-                unit_price: m
-                    .unit_price
-                    .filter(|_| sold_here)
-                    .unwrap_or(rust_decimal::Decimal::ZERO),
+                unit_price: m.unit_price.filter(|_| sold_here).unwrap_or(Decimal::ZERO),
                 buy_outside: m.buy_outside,
             })
         })
