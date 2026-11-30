@@ -25,29 +25,13 @@ use medbrains_server_core::{
 
 pub mod delivery;
 mod templates;
-pub(crate) use templates::{SYSTEM_TEMPLATES, SystemTemplate};
+pub(crate) use templates::{SYSTEM_TEMPLATES, SystemTemplate, error_chain};
 
 #[derive(Debug, Deserialize)]
 pub struct RenderRequest {
     pub template_code: String,
     pub source_id: Uuid,
     pub watermark: Option<String>,
-}
-
-/// An error with every cause behind it. Tera's own message ("Failed to
-/// render 'doc.html'") names no field; the cause under it does, and
-/// `AppError::Internal` logs whatever it is given.
-fn error_chain(e: &dyn std::error::Error) -> String {
-    const MAX_DEPTH: usize = 8;
-    let mut out = e.to_string();
-    let mut cause = e.source();
-    for _ in 0..MAX_DEPTH {
-        let Some(c) = cause else { break };
-        out.push_str(": ");
-        out.push_str(&c.to_string());
-        cause = c.source();
-    }
-    out
 }
 
 /// The Gotenberg client for the configured renderer; 503 when none is set.
