@@ -28,6 +28,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+pub mod departments;
+
+pub use departments::Departments;
+
 use medbrains_server_core::{
     error::AppError,
     middleware::{
@@ -282,6 +286,7 @@ pub async fn check_basket(
 pub async fn sign_basket(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    Extension(departments): Extension<Departments>,
     proof: medbrains_server_core::step_up::StepUpProof,
     Json(body): Json<SignBasketRequest>,
 ) -> Result<Json<SignBasketResponse>, AppError> {
@@ -351,6 +356,7 @@ pub async fn sign_basket(
     for (idx, item) in body.items.iter().enumerate() {
         let r = dispatch_item_with_savepoint(
             &mut tx,
+            &departments,
             &claims,
             &body.encounter_id,
             &body.patient_id,
@@ -419,14 +425,10 @@ pub async fn sign_basket(
 
     tx.commit().await?;
 
-    for created_order in created.iter().filter(|item| item.order_type == "lab") {
-        medbrains_lab::grant_lab_order_access(
-            &state,
-            &claims,
-            created_order.order_id,
-            "order_basket_lab_order_created",
-        )
-        .await?;
+    if let Some(lab) = departments.lab {
+        for created_order in created.iter().filter(|item| item.order_type == "lab") {
+            (lab.grant_access)(&state, &claims, created_order.order_id).await?;
+        }
     }
     // A prescription from the basket reaches the pharmacy's queue, which its
     // permission scopes; the visit is not handed to the Pharmacy department
@@ -984,8 +986,11 @@ struct ItemResult {
     order_id: Uuid,
 }
 
+/// Places one item inside its own savepoint, so a failed item leaves the
+/// transaction usable for the error to be reported.
 async fn dispatch_item_with_savepoint(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    departments: &Departments,
     claims: &Claims,
     encounter_id: &Uuid,
     patient_id: &Uuid,
@@ -995,7 +1000,7 @@ async fn dispatch_item_with_savepoint(
         .execute(&mut **tx)
         .await?;
 
-    match dispatch_item(tx, claims, encounter_id, patient_id, item).await {
+    match dispatch_item(tx, departments, claims, encounter_id, patient_id, item).await {
         Ok(result) => {
             sqlx::query("RELEASE SAVEPOINT order_basket_item")
                 .execute(&mut **tx)
@@ -1032,35 +1037,29 @@ async fn dispatch_item_with_savepoint(
     }
 }
 
+/// Places one item: through the department that takes it, or, for a drug, as
+/// a prescription on the visit.
 async fn dispatch_item(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    departments: &Departments,
     claims: &Claims,
     encounter_id: &Uuid,
     patient_id: &Uuid,
     item: &BasketItem,
 ) -> Result<ItemResult, AppError> {
+    let at = departments::OrderFor {
+        claims,
+        encounter_id: *encounter_id,
+        patient_id: *patient_id,
+    };
+    if let Some(placed) = departments.place(tx, at, item).await {
+        let (order_type, order_id) = placed?;
+        return Ok(ItemResult {
+            order_type: order_type.to_owned(),
+            order_id,
+        });
+    }
     match item {
-        BasketItem::Lab(it) => {
-            let req = medbrains_lab::CreateOrderRequest {
-                encounter_id: *encounter_id,
-                patient_id: *patient_id,
-                test_id: it.test_id,
-                priority: it.priority.clone(),
-                notes: it.notes.clone().or_else(|| it.indication.clone()),
-                is_dummy: None,
-            };
-            let order = medbrains_lab::create_order_in_tx_with_options(
-                tx,
-                claims,
-                &req,
-                medbrains_lab::CreateOrderOptions { auto_bill: false },
-            )
-            .await?;
-            Ok(ItemResult {
-                order_type: "lab".to_owned(),
-                order_id: order.id,
-            })
-        }
         BasketItem::Radiology(it) => {
             let req = medbrains_radiology::CreateOrderRequest {
                 patient_id: *patient_id,
@@ -1135,6 +1134,9 @@ async fn dispatch_item(
         )),
         BasketItem::Referral(_) => Err(AppError::BadRequest(
             "referral orders via basket — Phase 2".to_owned(),
+        )),
+        BasketItem::Lab(_) => Err(AppError::Internal(
+            "a department order was not placed".to_owned(),
         )),
     }
 }
@@ -1538,8 +1540,9 @@ async fn queue_post_sign_side_effects(
     Ok(())
 }
 
-/// order_basket routes.
-pub fn router() -> axum::Router<AppState> {
+/// order_basket routes, sending orders to the `departments` the server is
+/// built with.
+pub fn router(departments: Departments) -> axum::Router<AppState> {
     axum::Router::new()
         .route("/api/orders/basket/check", post(check_basket))
         .route("/api/orders/basket/sign", post(sign_basket))
@@ -1552,4 +1555,5 @@ pub fn router() -> axum::Router<AppState> {
             "/api/orders/basket/previous/{patient_id}",
             get(carry_forward),
         )
+        .layer(Extension(departments))
 }
