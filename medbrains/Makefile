@@ -507,6 +507,13 @@ check-brick-edges: ## Ratchet: no new crate edge brick -> brick, base -> domain,
 	python3 scripts/check_brick_edges.py --self-test
 	python3 scripts/check_brick_edges.py
 
+# Added to check-all here, not on its long line above, so two PRs adding a check do not conflict.
+.PHONY: check-server-core-deps
+check-all: check-server-core-deps
+check-server-core-deps: ## server-core deps stay on their allowlist and its tree under a ceiling
+	python3 scripts/check_server_core_deps.py --self-test
+	python3 scripts/check_server_core_deps.py
+
 check-ai-label: ## Every screen that shows AI output carries the AiLabel (#4895)
 	python3 scripts/check_ai_label.py
 
