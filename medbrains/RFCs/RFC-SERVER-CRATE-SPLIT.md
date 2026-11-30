@@ -148,6 +148,7 @@ genuinely everything needs; those stay put.
 |-------|----------|-----|
 | `medbrains-seed` | all of `server/src/seed/` (camp_fixtures, demo_patients, pharmacy_catalog, role_dashboards…) | 12.3k boot-only code off the request hot path; huge server-crate reduction, rarely edited. |
 | `medbrains-orchestration` | `server/src/orchestration/` (scheduler, jobs, registry, connectors, lifecycle, code_executor, default_pipelines) | self-contained workflow engine. |
+| `medbrains-outbox` (not via server-core) | the outbox worker and its handlers; `AppState` carries no registry, `medbrains-server`'s `main.rs` builds one and hands it to the worker | keeps the outbox handlers out of every crate that imports server-core; only crates that enqueue depend on it (2026-11-30). |
 | → `medbrains-server-core` | `middleware/`, top-level infra (`config`, `error`, `validation`, `signing`, `s3_presign`, `authz_patient`, `events`, `oauth`), + `core::permissions`/`access` | the shared framework glue every domain imports. |
 | → `medbrains-server-services` | `server/src/services/` + the cross-domain billing/nabh/token helpers | shared logic, breaks `super::billing`. |
 
