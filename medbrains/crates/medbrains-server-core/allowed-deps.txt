@@ -1,0 +1,41 @@
+# What medbrains-server-core may depend on. Checked by scripts/check_server_core_deps.py.
+# Most workspace crates import server-core, so every line here is compiled by all of them.
+# A new line needs a reason and the owner; "moving out" lines are leaving (see ENGINEERING.md).
+closure_ceiling = 474
+medbrains-api-keys: API-key authentication in the request extractor
+medbrains-core: domain types and permission constants
+medbrains-db: pool, tenant context and RLS transactions
+medbrains-kernel: shared OS services reached through the kernel seam
+medbrains-crypto: no use in src/ today; candidate to drop
+medbrains-authz: authorization outcomes and checks every handler calls
+medbrains-db-topology: read/write pool routing in AppState
+medbrains-outbox: event delivery; moving out
+medbrains-print: PDF/print; moving out
+argon2: password hashing for login
+axum: HTTP router, extractors and responses
+axum-extra: cookie jar for the session cookie
+http-body: body sizing in middleware
+tower: middleware layers
+tower-http: request-id layer
+jsonwebtoken: JWT signing and verification
+time: cookie and presign durations
+tokio: async runtime
+futures: graceful shutdown
+sqlx: compile-checked queries
+url: URL validation and payload-log redaction
+getrandom: OS randomness for secrets
+ipnet: trusted proxies and client-IP resolution
+serde: serialization
+serde_json: JSON bodies and JSONB columns
+uuid: ids
+chrono: timestamps
+tracing: structured logs
+figment: layered configuration
+thiserror: typed errors
+sha2: step-up token hashing
+base64: key material in config
+regex: input validation and log scrubbing
+reqwest: Kanidm identity client (os_identity)
+ed25519-dalek: Ed25519 JWT keys
+aws-sdk-s3: S3 storage; moving out (#6348)
+aws-config: S3 storage; moving out (#6348)
