@@ -881,6 +881,11 @@ export interface BmwScheduleEntry {
   total_containers: number | null;
 }
 
+/** `GET /housekeeping/bmw/schedule` answers its rows inside `schedule`. */
+export interface BmwScheduleResponse {
+  schedule: BmwScheduleEntry[];
+}
+
 export interface SharpReplacementRequest {
   location_id: string;
   container_type?: string;

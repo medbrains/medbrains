@@ -1,6 +1,6 @@
 /** The `/housekeeping` API area. Moved from `client.ts`; one module per first path segment. */
 import type {
-  BmwScheduleEntry,
+  BmwScheduleResponse,
   CleaningSchedule,
   CleaningTask,
   CreateCleaningScheduleRequest,
@@ -184,7 +184,7 @@ export const housekeepingApi = {
 
   getBmwSchedule: (params?: { ward_id?: string }) => {
     const qs = params?.ward_id ? `?ward_id=${params.ward_id}` : "";
-    return request<{ schedule: BmwScheduleEntry[] }>(`/housekeeping/bmw/schedule${qs}`);
+    return request<BmwScheduleResponse>(`/housekeeping/bmw/schedule${qs}`);
   },
   createSharpReplacement: (data: SharpReplacementRequest) =>
     request<Record<string, unknown>>("/housekeeping/bmw/sharp-replacement", {

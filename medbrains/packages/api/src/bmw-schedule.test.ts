@@ -5,7 +5,7 @@ vi.stubGlobal("fetch", mockFetch);
 vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 vi.stubGlobal("document", { cookie: "" });
 
-import { api, setApiBase } from "../index.js";
+import { api, setApiBase } from "./index.js";
 
 beforeEach(() => {
   mockFetch.mockReset();
