@@ -21,8 +21,9 @@ For every app crate this counts:
 The result is compared with `crates/medbrains-kernel/boundary.txt`:
 
 - a crate that got worse, or a new crate with any direct access, FAILS;
-- a crate that got better, or a new clean crate, fails until `--update`
-  records it — so the file always matches the code;
+- a crate that got better, or a new clean crate, passes; after the merge
+  `scripts/lower_baselines.py` (workflow lower-baselines.yml) opens a PR recording the
+  drop, so the freed room cannot be refilled for long. A new crate's row is added by hand;
 - `--update` refuses to record a regression.
 
 The same file is the single source for Admin → Kernel: `medbrains-admin` embeds
@@ -224,13 +225,11 @@ def main() -> int:
         write_baseline(live)
         print(f"✓ baseline updated ({summary})")
         return 0
+    print(f"✓ kernel boundary holds ({summary})")
     if better:
-        print("✗ kernel boundary improved but the baseline still holds the old numbers:")
+        print("  improved; the baseline is lowered after merge (or run --update):")
         for b in better:
             print(f"  {b}")
-        print("  run: python3 scripts/check_kernel_boundary.py --update")
-        return 1
-    print(f"✓ kernel boundary holds ({summary})")
     return 0
 
 
