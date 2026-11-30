@@ -45,6 +45,11 @@ jobs:
           # Stage only the baseline files, whatever else a script may have touched.
           python3 -c 'import sys; sys.path.insert(0, "medbrains/scripts"); import lower_baselines as l; print("\n".join("medbrains/" + b for b, _, _ in l.RATCHETS))' |
             xargs git add --
+          # Close older lowering PRs on every run, drop or not: the newest run measures the
+          # newest main, and an old PR would put back numbers main no longer meets.
+          gh pr list --state open --search 'in:title "Lower check baselines"' --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("ci/lower-baselines-")) | .number' |
+            xargs -r -I{} gh pr close {} --delete-branch --comment "Superseded by run $RUN_ID."
           if git diff --cached --quiet; then
             echo "No baseline fell."
             exit "$rc"
@@ -55,10 +60,6 @@ jobs:
           git switch -c "$branch"
           git commit -m "Lower check baselines to what main now measures"
           git push origin "$branch"
-          # One open PR at a time: the newest run measures the newest main.
-          gh pr list --state open --search 'in:title "Lower check baselines"' --json number,headRefName \
-            --jq '.[] | select(.headRefName | startswith("ci/lower-baselines-")) | .number' |
-            xargs -r -I{} gh pr close {} --delete-branch --comment "Superseded by run $RUN_ID."
           {
             echo "## Not verified"
             echo "Opened by .github/workflows/lower-baselines.yml; only counts that fell are in it."

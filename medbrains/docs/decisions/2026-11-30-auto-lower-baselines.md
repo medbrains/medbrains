@@ -16,7 +16,10 @@ without the owner. `--self-test` proves a drop is kept and a rise or a new entry
 Covered now: kernel boundary (`crates/medbrains-kernel/boundary.txt`), size budgets
 (`scripts/size_budgets.json`), shell size, web brick imports and Rust size (`--tighten`).
 `check_kernel_boundary.py` and `check_size_budgets.py` used to fail on an improvement until
-someone ran `--update`; they now pass and print the drop.
+someone ran `--update`; they now pass and print the drop. A new crate with no row in `boundary.txt`
+still fails until `--update` records it in the same PR, because the lowerer refuses a new entry and
+would otherwise block every later lowering. Each run closes the older lowering PRs first, drop or
+not, so a PR measured against an older main never lingers to put back numbers main no longer meets.
 
 Not done yet, still failing on an improvement: `check_ui_slop.py`, `check_raw_key_bytes.py`,
 `check_clippy_tests.py` (needs clippy output), `check_soft_delete_filter.py` (fixed entries),
