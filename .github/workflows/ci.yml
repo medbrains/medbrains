@@ -333,6 +333,11 @@ jobs:
         run: |
           python3 medbrains/scripts/check_size_budgets.py --self-test
           python3 medbrains/scripts/check_size_budgets.py
+      # Most crates import server-core and compile all it depends on; it only gets leaner.
+      - name: server-core stays lean
+        run: |
+          python3 medbrains/scripts/check_server_core_deps.py --self-test
+          python3 medbrains/scripts/check_server_core_deps.py
       # The server is to end as a thin shell; code and routes move out to the crates
       # that own them, so its line count and its own .route( calls have a ceiling.
       - name: Server shell only shrinks
