@@ -5,7 +5,8 @@
 //! (category `ai`, key `config` → `{ provider, model, api_key_secret }`),
 //! then the `AI_PROVIDER` / `AI_MODEL` environment. Anthropic has no API key:
 //! its access token comes from workload identity federation with this
-//! machine's AWS identity ([`medbrains_anthropic_auth`], see [`anthropic`]).
+//! machine's AWS identity (`medbrains_anthropic_auth`, installed by the server
+//! binary, see [`anthropic`]).
 //! Other providers' keys resolve through the configured
 //! [`SecretResolver`](medbrains_core::secrets::SecretResolver) when an
 //! `api_key_secret` short name is set (always inside the hospital's own

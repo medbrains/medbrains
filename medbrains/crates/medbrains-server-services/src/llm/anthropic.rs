@@ -4,8 +4,16 @@
 //!
 //! Production AI is Bedrock in ap-south-1; this provider is for dev/eval on
 //! synthetic data, which is why preflight warns when it is the default.
+//!
+//! The sign-in itself (`medbrains_anthropic_auth`, which carries the AWS SDK)
+//! is installed by the server binary with [`install_sign_in`], so the crates
+//! that only import this one do not build the SDK
+//! (docs/decisions/2026-11-30-anthropic-auth-out-of-server-services.md).
 
-use medbrains_anthropic_auth::FederationConfig;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::OnceLock;
+
 use medbrains_server_core::error::AppError;
 use rig::Model;
 use rig::http_client::{self, Exchange, HeaderMap, HeaderValue, HttpMiddleware};
@@ -50,20 +58,31 @@ fn authorize(
     Ok(())
 }
 
+/// Signs in to Anthropic and returns a usable access token, or why it could
+/// not; the error text must never hold a token.
+pub type SignIn = fn() -> Pin<Box<dyn Future<Output = Result<String, String>> + Send>>;
+
+/// The binary's sign-in; unset in a binary that never talks to Anthropic.
+static SIGN_IN: OnceLock<SignIn> = OnceLock::new();
+
+/// Installs the sign-in once at boot; a second call keeps the first.
+pub fn install_sign_in(sign_in: SignIn) {
+    // ponytail: first install wins; there is one binary and one sign-in.
+    let _ = SIGN_IN.set(sign_in);
+}
+
 /// A usable access token (cached in-process until two minutes before expiry).
 ///
 /// # Errors
-/// `ServiceUnavailable` when federation is not configured or the exchange
-/// failed. The message never holds a token.
+/// `ServiceUnavailable` when no sign-in is installed, federation is not
+/// configured or the exchange failed. The message never holds a token.
 pub async fn access_token() -> Result<String, AppError> {
-    let unavailable = |e: medbrains_anthropic_auth::AuthError| {
-        AppError::ServiceUnavailable(format!("AI provider sign-in failed: {e}"))
-    };
-    let cfg = FederationConfig::from_env().map_err(unavailable)?;
-    let token = medbrains_anthropic_auth::access_token(&cfg)
-        .await
-        .map_err(unavailable)?;
-    Ok(token.expose().to_owned())
+    let unavailable =
+        |e: &str| AppError::ServiceUnavailable(format!("AI provider sign-in failed: {e}"));
+    let sign_in = SIGN_IN
+        .get()
+        .ok_or_else(|| unavailable("this binary has no Anthropic sign-in"))?;
+    sign_in().await.map_err(|e| unavailable(&e))
 }
 
 /// The Messages model `model`, authenticated with `token` as a bearer. The

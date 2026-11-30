@@ -150,6 +150,7 @@ genuinely everything needs; those stay put.
 | `medbrains-orchestration` | `server/src/orchestration/` (scheduler, jobs, registry, connectors, lifecycle, code_executor, default_pipelines) | self-contained workflow engine. |
 | → `medbrains-server-core` | `middleware/`, top-level infra (`config`, `error`, `validation`, `signing`, `s3_presign`, `authz_patient`, `events`, `oauth`), + `core::permissions`/`access` | the shared framework glue every domain imports. |
 | → `medbrains-server-services` | `server/src/services/` + the cross-domain billing/nabh/token helpers | shared logic, breaks `super::billing`. |
+| `medbrains-anthropic-auth` (binary only) | federated Anthropic sign-in (AWS STS); `server-services` keeps `llm::anthropic::install_sign_in`, and `medbrains-server` installs it at boot | keeps aws-config/aws-sdk-sts out of the ~40 crates that import server-services (2026-11-30). |
 
 **Revised end-state:** `medbrains-server` = `main.rs` + `routes/mod.rs` (mount every `router()`) + health/debug/access only;
 ~29 domain crates each a vertical slice; `core`=primitives; `seed`/`orchestration` separate; `server-core`+`server-services` shared.

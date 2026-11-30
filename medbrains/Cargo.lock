@@ -8484,7 +8484,6 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "chrono",
- "medbrains-anthropic-auth",
  "medbrains-core",
  "medbrains-db",
  "medbrains-db-migrations",
