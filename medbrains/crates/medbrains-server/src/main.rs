@@ -24,7 +24,7 @@ const RIG_AT_MOST_INFO: [&str; 4] = [
 ];
 
 use medbrains_server::{
-    config::AppConfig,
+    config::{AppConfig, ConfigError},
     middleware::{
         authz_write_guard::authz_write_guard,
         payload_size_log::payload_size_log,
@@ -85,7 +85,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _error_tracking = medbrains_error_tracking::init();
 
     // Load configuration
-    let config = AppConfig::from_env()?;
+    let config = load_config()?;
 
     // Sub-commands run via the same binary so we share code/config:
     //   medbrains-server audit verify-chain [--tenant=<uuid>|--all]
@@ -1166,8 +1166,37 @@ async fn run_verify_chain(
     Ok(())
 }
 
+/// Reads the configuration: `config.toml` (if present), then the environment,
+/// later wins; a key in neither takes its serde default. Figment is used here
+/// only, so server-core does not carry it.
+fn load_config() -> Result<AppConfig, ConfigError> {
+    use figment::providers::{Env, Format, Toml};
+    let raw = figment::Figment::new()
+        .merge(Toml::file("config.toml"))
+        .merge(Env::raw())
+        .extract()
+        .map_err(|e| ConfigError::Figment(e.to_string()))?;
+    AppConfig::from_raw(raw)
+}
+
 #[cfg(test)]
 mod tests {
+    /// With the explicit defaults layer gone, a key in no source still takes
+    /// the value it had: the serde default on `RawConfig`.
+    #[test]
+    fn a_key_in_no_source_takes_its_default() -> Result<(), Box<dyn std::error::Error>> {
+        let raw = figment::Figment::new()
+            .merge(("database_url", "postgres://localhost/x"))
+            .extract()?;
+        let cfg = medbrains_server::config::AppConfig::from_raw(raw)?;
+        assert_eq!(cfg.bind_addr(), "0.0.0.0:3000");
+        assert_eq!(cfg.cors_origin, "https://medbrains.localhost");
+        assert_eq!(cfg.db_pool_max_connections, 20);
+        assert_eq!(cfg.db_pool_min_connections, 5);
+        assert!(cfg.gotenberg_url.is_none() && cfg.s3_bucket.is_none());
+        Ok(())
+    }
+
     /// The token-call SMS was enqueued by its pipeline from the start, but no
     /// typed handler was registered, so the outbox handed it to the
     /// user-pipeline fallback and it was never sent.
