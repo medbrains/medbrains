@@ -15,7 +15,7 @@ clinical changes never go over.
 Input on stdin, one file per line, as `git diff --numstat` prints it: added<TAB>removed<TAB>path
 ("-" for a binary file). Environment: PR_BODY (optional).
 
-    git diff --numstat origin/release/3.35.3...HEAD | check_pr_size.py
+    git diff --numstat origin/main...HEAD | check_pr_size.py
     check_pr_size.py --self-test
 """
 
