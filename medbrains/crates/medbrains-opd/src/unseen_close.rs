@@ -12,7 +12,10 @@
 //! the system has no record of; no fee is charged, no bill finalised, the
 //! appointment is left as it is. Its queue row goes to `expired`, as the
 //! rollover would, and an audit row names the system. A visit called or started
-//! is never touched here: somebody saw that patient.
+//! is never touched here: somebody saw that patient. Nor is one with anything
+//! clinical written on it (vitals, a note, a diagnosis, a prescription, an
+//! order), since those can be recorded without pressing Call: it waits for a
+//! person to close it.
 
 use medbrains_kernel as kernel;
 
@@ -54,6 +57,16 @@ pub async fn close_unseen_for_tenant(
                 AND e.status = 'open'::encounter_status
                 AND q.queue_date < $2 AND q.called_at IS NULL
                 AND q.status IN ('waiting'::queue_status, 'expired'::queue_status)
+                AND NOT EXISTS (SELECT 1 FROM (
+                  SELECT encounter_id, deleted_at FROM vitals
+                  UNION ALL SELECT encounter_id, deleted_at FROM consultations
+                  UNION ALL SELECT encounter_id, deleted_at FROM clinical_notes
+                  UNION ALL SELECT encounter_id, deleted_at FROM diagnoses
+                  UNION ALL SELECT encounter_id, deleted_at FROM prescriptions
+                  UNION ALL SELECT encounter_id, deleted_at FROM lab_orders
+                  UNION ALL SELECT encounter_id, deleted_at FROM radiology_orders
+                  UNION ALL SELECT encounter_id, deleted_at FROM procedure_orders
+                ) c WHERE c.encounter_id = e.id AND c.deleted_at IS NULL)
               ORDER BY e.id LIMIT $3
               FOR UPDATE OF e SKIP LOCKED
            )

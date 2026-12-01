@@ -2,8 +2,8 @@
 //! visit registered on a clinic day that has ended (the hospital's own clock,
 //! not UTC) and never called closes as `cancelled`, reason `unseen_day_end`,
 //! no fee, its queue row `expired`, audited as the system. Today's visits,
-//! visits a doctor called or started, and a hospital with auto-close off are
-//! left alone; a second pass closes nothing.
+//! visits a doctor called or started or wrote a diagnosis on, and a hospital
+//! with auto-close off are left alone; a second pass closes nothing.
 //!
 //! ```text
 //! DATABASE_URL=… cargo test -p medbrains-opd --test auto_close_unseen -- --ignored
@@ -168,6 +168,16 @@ async fn a_visit_nobody_called_closes_as_not_seen_once_its_day_ends() {
     let today = visit(&db, &h, ("open", "waiting"), h.today, false).await;
     let started = visit(&db, &h, ("in_progress", "in_consultation"), yesterday, true).await;
     let called = visit(&db, &h, ("open", "expired"), yesterday, true).await;
+    let diagnosed = visit(&db, &h, ("open", "expired"), yesterday, false).await;
+    sqlx::query(
+        "INSERT INTO diagnoses (tenant_id, encounter_id, description) \
+         VALUES ($1, $2, 'Recorded without pressing Call')",
+    )
+    .bind(h.tenant)
+    .bind(diagnosed)
+    .execute(&db)
+    .await
+    .unwrap();
     let off = hospital(&db, zone, None).await;
     let off_waiting = visit(
         &db,
@@ -208,6 +218,11 @@ async fn a_visit_nobody_called_closes_as_not_seen_once_its_day_ends() {
         state_of(&db, called).await,
         still("open", "expired"),
         "a called patient was seen"
+    );
+    assert_eq!(
+        state_of(&db, diagnosed).await,
+        still("open", "expired"),
+        "a visit with a diagnosis on it was seen, called or not"
     );
 
     let audit: (Option<Uuid>, serde_json::Value) = sqlx::query_as(

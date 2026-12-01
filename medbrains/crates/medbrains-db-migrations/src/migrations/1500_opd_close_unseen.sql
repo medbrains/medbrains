@@ -11,7 +11,11 @@
 -- day has ended, as `cancelled` with close_reason 'unseen_day_end', so no
 -- screen or report reads it as a consultation that happened.
 
+-- NOT VALID: no scan of the big table under ACCESS EXCLUSIVE; 1501 validates.
+
+SET LOCAL lock_timeout = '5s';
+
 ALTER TABLE public.encounters
     DROP CONSTRAINT IF EXISTS encounters_close_reason_check,
     ADD CONSTRAINT encounters_close_reason_check
-        CHECK (close_reason IN ('auto_inactivity', 'unseen_day_end'));
+        CHECK (close_reason IN ('auto_inactivity', 'unseen_day_end')) NOT VALID;

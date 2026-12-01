@@ -15,9 +15,12 @@ Refs #6289.
 - Which visits: OPD encounter still `open` (never started), its own (`primary`) queue row
   `waiting` or already `expired` by the day rollover, `called_at` empty, `queue_date` before the
   hospital's today. A visit that was called or started is not touched here: somebody saw that
-  patient, and the existing minutes-after-called close (or the doctor) owns it.
+  patient, and the existing minutes-after-called close (or the doctor) owns it. Nor is a visit with
+  anything clinical recorded on it (vitals, a consultation or clinical note, a diagnosis, a
+  prescription, a lab, radiology or procedure order not deleted): those screens do not require
+  Call, so a visit can be seen without it, and such a visit waits for a person to close it.
 - What happens: the visit goes to `cancelled` with `encounters.close_reason = 'unseen_day_end'`
-  (migration 1500 widens the check), its waiting queue row to `expired`, and an audit row
+  (migration 1500 widens the check NOT VALID, 1501 validates it without blocking writes), its waiting queue row to `expired`, and an audit row
   `opd.visit.closed_unseen` by the system. No consultation charge, no bill finalised, no
   `opd.consultation.completed` event, the appointment left as it is.
 - Where: `medbrains_opd::unseen_close`, run by the same five-minute pass as auto-close, its own

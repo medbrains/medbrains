@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH due AS (\n             SELECT e.id FROM encounters e\n               JOIN opd_queues q ON q.encounter_id = e.id AND q.kind = 'primary'\n                AND q.deleted_at IS NULL\n              WHERE e.tenant_id = $1 AND e.deleted_at IS NULL\n                AND e.encounter_type = 'opd'::encounter_type\n                AND e.status = 'open'::encounter_status\n                AND q.queue_date < $2 AND q.called_at IS NULL\n                AND q.status IN ('waiting'::queue_status, 'expired'::queue_status)\n                AND NOT EXISTS (SELECT 1 FROM (\n                  SELECT encounter_id, deleted_at FROM vitals\n                  UNION ALL SELECT encounter_id, deleted_at FROM consultations\n                  UNION ALL SELECT encounter_id, deleted_at FROM clinical_notes\n                  UNION ALL SELECT encounter_id, deleted_at FROM diagnoses\n                  UNION ALL SELECT encounter_id, deleted_at FROM prescriptions\n                  UNION ALL SELECT encounter_id, deleted_at FROM lab_orders\n                  UNION ALL SELECT encounter_id, deleted_at FROM radiology_orders\n                  UNION ALL SELECT encounter_id, deleted_at FROM procedure_orders\n                ) c WHERE c.encounter_id = e.id AND c.deleted_at IS NULL)\n              ORDER BY e.id LIMIT $3\n              FOR UPDATE OF e SKIP LOCKED\n           )\n           UPDATE encounters e SET status = 'cancelled'::encounter_status,\n                  close_reason = $4, updated_at = now()\n             FROM due WHERE e.id = due.id\n           RETURNING e.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "624068409f647a11f70bee7fe9e1f31ebe4c5b09069b267c8864db3e68837afe"
+}
