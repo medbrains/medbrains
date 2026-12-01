@@ -69,6 +69,7 @@ jobs:
       web: ${{ steps.diff.outputs.web }}
       docker: ${{ steps.diff.outputs.docker }}
       os: ${{ steps.diff.outputs.os }}
+      ai: ${{ steps.diff.outputs.ai }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,7 +83,7 @@ jobs:
           set -u
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
              || ! files=$(git diff --name-only "$BASE" "$HEAD"); then
-            printf 'rust=true\nweb=true\ndocker=true\nos=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'rust=true\nweb=true\ndocker=true\nos=true\nai=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
@@ -90,11 +91,13 @@ jobs:
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
+          ai='^medbrains/crates/(medbrains-ai[^/]*/|medbrains-dictation/|medbrains-core/src/ai_|medbrains-server-services/src/llm)'
           {
             echo "rust=$(grep -qE "$rust|$ci" <<<"$files" && echo true || echo false)"
             echo "web=$(grep -qE "$web|$ci" <<<"$files" && echo true || echo false)"
             echo "docker=$(grep -qE "$docker|$ci" <<<"$files" && echo true || echo false)"
             echo "os=$(grep -qE "$os|$ci" <<<"$files" && echo true || echo false)"
+            echo "ai=$(grep -qE "$ai|$ci" <<<"$files" && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
   # ── Blocking: run against master and verified green ──────────────
@@ -758,3 +761,33 @@ jobs:
           name: rust-junit
           path: medbrains/target/nextest/ci/junit.xml
           retention-days: 30
+
+  # The AI golden cases are the AI features' test cases (medbrains/docs/AI-EVALS.md): offline,
+  # from the recorded answers, so no key and no network. Runs when AI code changes, and on
+  # every push to main. Not a required check: that is the owner's call.
+  eval-ai:
+    needs: changes
+    if: needs.changes.outputs.ai == 'true' || github.event_name == 'push'
+    name: "AI evals (golden cases, offline)"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # No cache on a release or hotfix push (see `no-cache` at the top).
+        if: inputs.no-cache != true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-cargo-eval-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-eval-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      - run: make eval-ai
