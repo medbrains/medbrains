@@ -16,7 +16,7 @@ use medbrains_server_core::error::AppError;
 use medbrains_server_core::state::AppState;
 use sqlx::{Postgres, Transaction};
 
-/// What `routes::build_router` installs into the storefront's refunds.
+/// What [`crate::install_all`] installs into the storefront's refunds.
 pub(super) const PORTS: RefundPorts = RefundPorts { online, cash };
 
 /// An online refund through the payment brick's exactly-once refund; a
