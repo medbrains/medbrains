@@ -26,7 +26,7 @@ medbrains-billing partial 381 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-blood-bank not_yet 102 medbrains-db,medbrains-authz-gate
 medbrains-bme not_yet 55 medbrains-db
 medbrains-bridge not_yet 0 -
-medbrains-camp not_yet 111 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-camp partial 111 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-care-mgmt not_yet 179 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-case-sheet-scan partial 15 medbrains-db
 medbrains-catalog-import not_yet 13 medbrains-db
@@ -149,7 +149,7 @@ medbrains-specialty-interventional not_yet 75 medbrains-db,medbrains-authz-gate
 medbrains-specialty-other not_yet 139 medbrains-db,medbrains-authz-gate
 medbrains-spicedb-proto not_yet 0 -
 medbrains-sso-login not_yet 11 medbrains-db
-medbrains-telehealth not_yet 119 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-telehealth partial 119 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-terminology not_yet 24 medbrains-db
 medbrains-tokens partial 56 medbrains-db
 medbrains-tv not_yet 12 medbrains-db

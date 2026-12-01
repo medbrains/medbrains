@@ -56,7 +56,8 @@ export const housekeepingService = {
     infectionControlApi.listBiowasteRecords(params),
   createBiowasteRecord: (data: CreateBiowasteRecordInput) =>
     infectionControlApi.createBiowasteRecord(data),
-  getBmwSchedule: () => housekeepingApi.getBmwSchedule(),
+  // The server answers `{ schedule: [...] }`; screens get the list itself.
+  getBmwSchedule: () => housekeepingApi.getBmwSchedule().then((r) => r.schedule),
   createSharpReplacement: (data: SharpReplacementInput) =>
     housekeepingApi.createSharpReplacement(data),
 };

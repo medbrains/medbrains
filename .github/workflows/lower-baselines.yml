@@ -1,0 +1,76 @@
+# Lower check baselines after every merge, so nobody runs `--update` by hand for a drop.
+#
+# medbrains/scripts/lower_baselines.py runs each ratchet's own update and keeps only
+# baselines that fell; one that would rise or gain an entry is put back and the run
+# fails. Whatever fell goes to a "Lower check baselines" PR for the owner to review;
+# nothing here merges. Decision: medbrains/docs/decisions/2026-11-30-auto-lower-baselines.md
+
+name: Lower check baselines
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: lower-baselines
+  cancel-in-progress: true
+
+jobs:
+  lower:
+    name: Lower check baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # zizmor: ignore[artipacked] the job pushes the PR branch
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Lower baselines and open a PR with the drops
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -u
+          python3 medbrains/scripts/lower_baselines.py --self-test
+          rc=0
+          python3 medbrains/scripts/lower_baselines.py || rc=$?
+          # Stage only the baseline files, whatever else a script may have touched.
+          python3 -c 'import sys; sys.path.insert(0, "medbrains/scripts"); import lower_baselines as l; print("\n".join("medbrains/" + b for b, _, _ in l.RATCHETS))' |
+            xargs git add --
+          # Close older lowering PRs on every run, drop or not: the newest run measures the
+          # newest main, and an old PR would put back numbers main no longer meets.
+          gh pr list --state open --search 'in:title "Lower check baselines"' --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("ci/lower-baselines-")) | .number' |
+            xargs -r -I{} gh pr close {} --delete-branch --comment "Superseded by run $RUN_ID."
+          if git diff --cached --quiet; then
+            echo "No baseline fell."
+            exit "$rc"
+          fi
+          branch="ci/lower-baselines-$RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "Lower check baselines to what main now measures"
+          git push origin "$branch"
+          {
+            echo "## Not verified"
+            echo "Opened by .github/workflows/lower-baselines.yml; only counts that fell are in it."
+            echo "CI may not run on a PR opened with the workflow token: push an empty commit or re-run checks."
+            echo
+            echo "Risk class: low (baseline files only; lower_baselines.py refuses any rise or new entry)"
+            echo
+            echo '```'
+            git diff --stat HEAD~1
+            echo '```'
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base main --head "$branch" --title "Lower check baselines" \
+            --label ai-authored --label needs-owner-review --body-file "$RUNNER_TEMP/body.md"
+          exit "$rc"

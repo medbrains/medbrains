@@ -382,7 +382,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         notifications: medbrains_server::services::notification_hub::NotificationHub::new(),
         trusted_proxies: Arc::new(config.trusted_proxies.clone()),
         system_state_cache: SystemStateCache::new(),
-        outbox: Arc::clone(&outbox_registry),
         topology: topology_router,
         authz,
         secret_resolver: state_secret_resolver,

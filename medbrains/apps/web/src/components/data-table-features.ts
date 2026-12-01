@@ -60,3 +60,18 @@ export function downloadCsv(fileName: string, content: string): void {
   anchor.remove();
   URL.revokeObjectURL(url);
 }
+
+const NO_ROWS: never[] = [];
+
+/**
+ * The rows of a list response. A response that is not a list (an envelope, an
+ * error body) must show as "didn't load", never crash the page: that is how a
+ * wrapped BMW schedule broke Housekeeping (Sentry MEDBRAINS-8).
+ */
+export function listRows<T>(data: unknown): { rows: T[]; shapeError?: Error } {
+  if (Array.isArray(data)) return { rows: data as T[] };
+  return {
+    rows: NO_ROWS,
+    shapeError: new Error("The server sent this list in an unexpected shape."),
+  };
+}
