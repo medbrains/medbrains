@@ -7,6 +7,7 @@ pub mod audit;
 pub mod bill_verify;
 pub mod coverage;
 pub mod debug;
+mod discharge_order;
 pub mod health;
 pub mod immunizations;
 pub mod message_simulator;
@@ -946,6 +947,8 @@ pub fn build_router(state: AppState) -> Router {
         // The hospital's own "contact us" form. Off unless the tenant turns it
         // on, and 404 either way so this cannot enumerate who runs MedBrains.
         .merge(medbrains_marketing::public_router());
+
+    medbrains_ipd_post_discharge::discharge_meds::install_order_raiser(discharge_order::raise);
 
     // ── Patient portal — behind require_patient, never the staff auth stack.
     //    A staff token cannot satisfy this extractor and a patient token cannot
