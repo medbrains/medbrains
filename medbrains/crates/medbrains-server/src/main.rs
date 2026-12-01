@@ -5,6 +5,7 @@ use axum::{
     Router,
     http::{HeaderName, HeaderValue, Method, header::CONTENT_TYPE},
 };
+use figment::providers::{Env, Format, Toml};
 use tower_http::{
     compression::CompressionLayer,
     cors::{AllowOrigin, CorsLayer},
@@ -24,7 +25,7 @@ const RIG_AT_MOST_INFO: [&str; 4] = [
 ];
 
 use medbrains_server::{
-    config::AppConfig,
+    config::{AppConfig, ConfigError},
     middleware::{
         authz_write_guard::authz_write_guard,
         payload_size_log::payload_size_log,
@@ -84,8 +85,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // guard flushes pending reports on shutdown, so it lives as long as main.
     let _error_tracking = medbrains_error_tracking::init();
 
-    // Load configuration
-    let config = medbrains_server::config_loader::load_config()?;
+    // config.toml if present, then the environment (later wins); a key in neither
+    // takes its serde default. Read here so server-core does not carry figment.
+    let raw = figment::Figment::new()
+        .merge(Toml::file("config.toml"))
+        .merge(Env::raw())
+        .extract()
+        .map_err(|e| ConfigError::Figment(e.to_string()))?;
+    let config = AppConfig::from_raw(raw)?;
 
     // Sub-commands run via the same binary so we share code/config:
     //   medbrains-server audit verify-chain [--tenant=<uuid>|--all]

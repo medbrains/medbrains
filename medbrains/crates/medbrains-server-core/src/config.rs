@@ -329,7 +329,22 @@ fn generate_dev_keypair() -> Result<(String, String), ConfigError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConfigError, jwt_pair};
+    use super::{AppConfig, ConfigError, RawConfig, jwt_pair};
+
+    /// With the explicit defaults layer gone, a key in no source still takes
+    /// the value it had: the serde default on `RawConfig`.
+    #[test]
+    fn a_key_in_no_source_takes_its_default() -> Result<(), Box<dyn std::error::Error>> {
+        let raw: RawConfig =
+            serde_json::from_value(serde_json::json!({"database_url": "postgres://localhost/x"}))?;
+        let cfg = AppConfig::from_raw(raw)?;
+        assert_eq!(cfg.bind_addr(), "0.0.0.0:3000");
+        assert_eq!(cfg.cors_origin, "https://medbrains.localhost");
+        assert_eq!(cfg.db_pool_max_connections, 20);
+        assert_eq!(cfg.db_pool_min_connections, 5);
+        assert!(cfg.gotenberg_url.is_none() && cfg.s3_bucket.is_none());
+        Ok(())
+    }
 
     fn some(v: &str) -> Option<String> {
         Some(v.to_owned())

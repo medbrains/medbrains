@@ -6,7 +6,7 @@ area: server
 ---
 ## What
 
-`medbrains-server-core` no longer depends on `figment`. It keeps `AppConfig`, `ConfigError` and `RawConfig` (now public, deserialize-only) and turns a read `RawConfig` into an `AppConfig` with `AppConfig::from_raw`: the same checks, JWT pair and trusted-proxy parsing as before. The reading, `config.toml` then the environment with the environment winning, is `config_loader::load_config` in `medbrains-server` (called from `main.rs`, the only caller). The explicit defaults layer is gone: every `RawConfig` field already had the same serde default, so a key in neither source resolves to the same value. Step 4 of the "lean server-core" plan, refs #6289.
+`medbrains-server-core` no longer depends on `figment`. It keeps `AppConfig`, `ConfigError` and `RawConfig` (now public, deserialize-only) and turns a read `RawConfig` into an `AppConfig` with `AppConfig::from_raw`: the same checks, JWT pair and trusted-proxy parsing as before. The reading, `config.toml` then the environment with the environment winning, is a few lines in `medbrains-server`'s `main.rs`, its only caller, kept there rather than in a module because the server shell may only shrink (`scripts/check_shell_size.py`). The explicit defaults layer is gone: every `RawConfig` field already had the same serde default, so a key in neither source resolves to the same value. Step 4 of the "lean server-core" plan, refs #6289.
 
 Checked and kept in server-core: `medbrains-db-topology` (`AppState.topology` serves per-tenant reader and writer pools on the request path, and admin invalidates it; 7 packages, mostly `moka`), `medbrains-api-keys` (the auth middleware verifies API keys; adds only itself) and `axum-extra` with `cookie` (the auth cookies and step-up; adds only itself).
 

@@ -1,29 +1,11 @@
 //! # medbrains-server
 //!
-//! Axum HTTP server for the hospital management system.
-//! Handles routing, authentication middleware, request validation,
-//! and database seeding.
-//!
-//! ## Architecture
-//!
-//! - **Axum 0.8** with Tower middleware stack
-//! - **Ed25519 JWT** authentication (dev keypair auto-generated)
-//! - **argon2** password hashing
-//! - **figment** layered configuration (defaults → TOML → env vars)
-//! - Per-request tenant context via RLS middleware
-//!
-//! ## Modules
-//!
-//! - [`config`] — Application configuration (figment-based)
-//! - [`routes`] — HTTP route handlers for all modules
-//! - [`middleware`] — Auth extraction, tenant context, CORS
-//! - [`state`] — Shared application state (`AppState`)
-//! - [`seed`] — Database seeding (default tenant + admin user)
-//! - [`error`] — Unified error types and responses
-//! - [`validation`] — Request validation helpers
+//! The server shell: `main.rs` reads the configuration (figment, `config.toml`
+//! then the environment), builds `AppState` and mounts the routers. Config,
+//! state, errors and middleware live in `medbrains-server-core`, re-exported
+//! below. The shell only shrinks (docs/architecture/MODULE-BRICKS.md).
 
 pub mod actions;
-pub mod config_loader;
 pub mod event_tokens;
 pub mod preflight;
 pub mod preflight_ai;
