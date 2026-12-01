@@ -23,8 +23,6 @@ brick-brick runtime medbrains-order-basket medbrains-diet
 brick-brick runtime medbrains-order-basket medbrains-lab
 brick-brick runtime medbrains-order-basket medbrains-pharmacy
 brick-brick runtime medbrains-order-basket medbrains-radiology
-brick-brick runtime medbrains-pharmacy medbrains-billing
-brick-brick runtime medbrains-pharmacy medbrains-payment-gateway
 brick-brick runtime medbrains-reports medbrains-scheduling
 brick-brick runtime medbrains-sop-flows medbrains-ipd
 shared-brick dev medbrains-knowledge medbrains-telehealth
