@@ -37,4 +37,4 @@ base64: key material in config
 regex: input validation and log scrubbing
 reqwest: Kanidm identity client (os_identity)
 ed25519-dalek: Ed25519 JWT keys
-async-trait:
+async-trait: dyn-safe async trait for the S3 presign seam (#6348); proc-macro already in the workspace, adds no package
