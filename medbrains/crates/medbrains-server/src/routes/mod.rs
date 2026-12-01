@@ -10,6 +10,7 @@ pub mod debug;
 mod discharge_order;
 pub mod health;
 pub mod immunizations;
+mod invoice_paid_hook;
 pub mod message_simulator;
 pub mod portal;
 pub mod portal_deliveries;
@@ -47,6 +48,7 @@ use axum::{
     middleware::{from_fn, from_fn_with_state},
     routing::{delete, get, post, put},
 };
+use medbrains_payment_gateway::settle::install_on_invoice_paid;
 
 use crate::{
     middleware::{
@@ -858,6 +860,8 @@ pub fn build_router(state: AppState) -> Router {
         .layer(from_fn_with_state(state.clone(), ip_restrict_middleware))
         .layer(from_fn(csrf_middleware))
         .layer(from_fn_with_state(state.clone(), auth_middleware));
+
+    install_on_invoice_paid(invoice_paid_hook::release_paid_deliveries);
 
     // ── Bridge Agent Registration (no JWT auth — uses API key) ──
     let bridge_routes = medbrains_devices::bridge_router();
