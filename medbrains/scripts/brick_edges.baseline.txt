@@ -19,9 +19,7 @@ brick-brick dev medbrains-mrd medbrains-opd
 brick-brick runtime medbrains-emergency medbrains-nursing
 brick-brick runtime medbrains-lab medbrains-doctor-payouts
 brick-brick runtime medbrains-marketing medbrains-patients
-brick-brick runtime medbrains-order-basket medbrains-diet
 brick-brick runtime medbrains-order-basket medbrains-pharmacy
-brick-brick runtime medbrains-order-basket medbrains-radiology
 brick-brick runtime medbrains-reports medbrains-scheduling
 brick-brick runtime medbrains-sop-flows medbrains-ipd
 shared-brick dev medbrains-knowledge medbrains-telehealth

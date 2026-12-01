@@ -12,6 +12,7 @@ rust-version.workspace = true
 medbrains-anthropic-auth = { path = "../medbrains-anthropic-auth" }
 medbrains-billing = { path = "../medbrains-billing" }
 medbrains-camp = { path = "../medbrains-camp" }
+medbrains-diet = { path = "../medbrains-diet" }
 medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
 medbrains-lab = { path = "../medbrains-lab" }
 medbrains-opd = { path = "../medbrains-opd" }
@@ -19,6 +20,7 @@ medbrains-order-basket = { path = "../medbrains-order-basket" }
 medbrains-payment-gateway = { path = "../medbrains-payment-gateway" }
 medbrains-pharmacy = { path = "../medbrains-pharmacy" }
 medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }
+medbrains-radiology = { path = "../medbrains-radiology" }
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-server-services = { path = "../medbrains-server-services" }
 axum = { workspace = true }
