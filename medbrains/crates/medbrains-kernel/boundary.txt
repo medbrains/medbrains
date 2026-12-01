@@ -132,6 +132,7 @@ medbrains-radiology not_yet 130 medbrains-db,medbrains-authz,medbrains-authz-gat
 medbrains-regulatory not_yet 124 medbrains-db,medbrains-authz-gate
 medbrains-reports not_yet 5 medbrains-db
 medbrains-research on_facade 0 -
+medbrains-s3 not_yet 0 -
 medbrains-scheduling not_yet 48 medbrains-db,medbrains-authz-gate
 medbrains-security not_yet 74 medbrains-db
 medbrains-security-intel on_facade 0 -

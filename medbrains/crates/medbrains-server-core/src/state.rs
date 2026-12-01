@@ -7,7 +7,7 @@ use sqlx::PgPool;
 
 use crate::middleware::system_state::SystemStateCache;
 use crate::queue_broadcast::QueueBroadcaster;
-use crate::s3_presign::S3PresignClient;
+use crate::s3_presign::S3Presign;
 
 /// Cookie configuration for `HttpOnly` cookie-based auth.
 #[derive(Debug, Clone)]
@@ -50,7 +50,7 @@ pub struct AppState {
     pub secret_resolver: Arc<dyn medbrains_core::secrets::SecretResolver>,
     /// S3-compatible presigned URL generator. None when S3_BUCKET is not configured
     /// (dev/on-prem deployments that use local file storage).
-    pub s3: Option<Arc<S3PresignClient>>,
+    pub s3: Option<Arc<dyn S3Presign>>,
     /// Headless-Chrome PDF renderer (None = documents API disabled).
     pub gotenberg: Option<medbrains_print::gotenberg::GotenbergClient>,
     /// Object storage for generated documents (LocalFs by default —
