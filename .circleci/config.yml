@@ -44,6 +44,7 @@ jobs:
       - run:
           name: Clippy
           working_directory: medbrains
+          no_output_timeout: 20m
           command: cargo clippy --locked --workspace --exclude medbrains-desktop
       - run:
           name: Clippy on test targets (ratchet)
@@ -82,9 +83,14 @@ jobs:
           working_directory: medbrains
           no_output_timeout: 30m
           command: cargo nextest run --locked --workspace --exclude medbrains-desktop --profile ci
+      - store_test_results:
+          # nextest CI profile writes junit.xml (medbrains/.config/nextest.toml §[profile.ci.junit]);
+          # CircleCI parses this for per-test timings, flaky-test detection, and test insights.
+          path: medbrains/junit.xml
       - run:
           name: Doc tests
           working_directory: medbrains
+          no_output_timeout: 15m
           command: cargo test --locked --workspace --exclude medbrains-desktop --doc --no-fail-fast
       - rust-save: { cache: test }
 
