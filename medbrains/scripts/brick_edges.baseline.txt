@@ -12,7 +12,6 @@ base-domain runtime medbrains-dashboard medbrains-reports
 base-domain runtime medbrains-devices medbrains-lab
 base-domain runtime medbrains-infra-utils medbrains-print
 base-domain runtime medbrains-platform medbrains-terminology
-base-domain runtime medbrains-server-core medbrains-print
 brick-brick dev medbrains-billing medbrains-indent
 brick-brick dev medbrains-billing medbrains-ipd
 brick-brick dev medbrains-billing medbrains-ward-stock

@@ -8462,7 +8462,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
- "medbrains-print",
  "regex",
  "reqwest",
  "serde",
