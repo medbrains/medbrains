@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE opd_queues SET status = 'expired'::queue_status, updated_at = now() WHERE tenant_id = $1 AND encounter_id = ANY($2) AND kind = 'primary' AND status = 'waiting'::queue_status",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0cc02152f971e5e075ba7a511a32871c9752f1a2c34bc6eaf565ea3e8c44e8c9"
+}

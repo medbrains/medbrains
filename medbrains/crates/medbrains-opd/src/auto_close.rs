@@ -13,6 +13,9 @@
 //! Notes are not signed or changed. The visit carries
 //! `close_reason = 'auto_inactivity'` and an audit row by the system.
 //!
+//! The same pass also closes, as not seen, visits nobody called whose clinic
+//! day has ended (`unseen_close`); off with this setting.
+//!
 //! Every five minutes, per hospital: one bounded `UPDATE … RETURNING` under the
 //! hospital's tenant context, the side effects, one commit. A row closes once:
 //! the update only takes rows still open, and a failed pass rolls back whole.
@@ -89,6 +92,15 @@ async fn run_pass(state: &AppState) -> Result<(), AppError> {
                 tracing::error!(%tenant_id, %error, "OPD auto-close failed for hospital");
             }
         }
+        match crate::unseen_close::close_unseen_for_tenant(pool, tenant_id).await {
+            Ok(closed) if !closed.is_empty() => {
+                tracing::info!(%tenant_id, closed = closed.len(), "OPD visits closed as not seen");
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::error!(%tenant_id, %error, "OPD unseen close failed for hospital");
+            }
+        }
     }
     Ok(())
 }
@@ -158,7 +170,10 @@ pub async fn close_due_for_tenant(
 }
 
 /// The hospital's setting, read in the pass's transaction.
-async fn read_minutes(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Option<i32>, AppError> {
+pub(crate) async fn read_minutes(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+) -> Result<Option<i32>, AppError> {
     let value = sqlx::query_scalar!(
         "SELECT value FROM tenant_settings \
          WHERE tenant_id = $1 AND category = 'opd' AND key = 'auto_close_after_minutes' \

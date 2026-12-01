@@ -19,6 +19,7 @@ mod routes;
 pub mod rx_policy;
 pub mod rx_terms;
 pub mod transfer;
+pub mod unseen_close;
 mod visit_number;
 
 pub use routes::{opd_only_router, router};
