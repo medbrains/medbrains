@@ -7655,7 +7655,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "urlencoding",
  "uuid",
  "wiremock",
 ]
@@ -8461,7 +8460,6 @@ dependencies = [
  "medbrains-api-keys",
  "medbrains-authz",
  "medbrains-core",
- "medbrains-crypto",
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
