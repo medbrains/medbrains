@@ -23,7 +23,6 @@ tracing = { workspace = true }
 medbrains-authz = { path = "../medbrains-authz" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }
 medbrains-kernel = { path = "../medbrains-kernel" }
-medbrains-outbox = { path = "../medbrains-outbox" }
 jsonwebtoken = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

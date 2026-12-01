@@ -3,7 +3,6 @@ use std::sync::Arc;
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use medbrains_authz::AuthzBackend;
 use medbrains_db_topology::TopologyDispatcher;
-use medbrains_outbox::Registry as OutboxRegistry;
 use sqlx::PgPool;
 
 use crate::middleware::system_state::SystemStateCache;
@@ -35,8 +34,6 @@ pub struct AppState {
     pub trusted_proxies: Arc<Vec<ipnet::IpNet>>,
     /// Sprint A.6: per-tenant system_state cache (normal/degraded/read_only).
     pub system_state_cache: Arc<SystemStateCache>,
-    /// Sprint A.8: outbox handler registry for the worker.
-    pub outbox: Arc<OutboxRegistry>,
     /// Sprint B.4.4: per-tenant DB topology router (Aurora vs Patroni).
     /// Routes that need a tenant-specific pool call
     /// `state.topology.writer_pool(tenant_id).await?` instead of
@@ -75,7 +72,6 @@ impl std::fmt::Debug for AppState {
             .field("queue_broadcaster", &self.queue_broadcaster)
             .field("trusted_proxies", &self.trusted_proxies.len())
             .field("system_state_cache", &"Arc<SystemStateCache>")
-            .field("outbox", &"Arc<OutboxRegistry>")
             .field("topology", &"Arc<dyn TopologyDispatcher>")
             .field("authz", &"Arc<dyn AuthzBackend>")
             .field("s3", &self.s3.is_some())
