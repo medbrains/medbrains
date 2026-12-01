@@ -9,6 +9,7 @@ mod anthropic_sign_in;
 mod camp_dispense_gate;
 mod discharge_order;
 mod invoice_paid_hook;
+mod order_departments;
 mod pharmacy_refund_ports;
 mod rx_policy_lookup;
 
@@ -23,4 +24,5 @@ pub fn install_all() {
     medbrains_ipd_post_discharge::discharge_meds::install_order_raiser(discharge_order::raise);
     medbrains_camp::pharmacy_sync::install_dispense_gate(camp_dispense_gate::gate);
     medbrains_pharmacy::storefront::refunds::install_refund_ports(pharmacy_refund_ports::PORTS);
+    medbrains_order_basket::departments::install(order_departments::all());
 }
