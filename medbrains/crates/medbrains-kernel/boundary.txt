@@ -158,3 +158,4 @@ medbrains-upload not_yet 2 medbrains-db
 medbrains-vpn not_yet 11 medbrains-db
 medbrains-vte on_facade 0 -
 medbrains-ward-stock partial 7 medbrains-db
+medbrains-wiring not_yet 0 -

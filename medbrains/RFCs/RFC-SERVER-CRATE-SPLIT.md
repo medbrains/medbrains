@@ -151,6 +151,7 @@ genuinely everything needs; those stay put.
 | `medbrains-orchestration` | `server/src/orchestration/` (scheduler, jobs, registry, connectors, lifecycle, code_executor, default_pipelines) | self-contained workflow engine. |
 | `medbrains-outbox` (not via server-core) | the outbox worker and its handlers; `AppState` carries no registry, `medbrains-server`'s `main.rs` builds one and hands it to the worker | keeps the outbox handlers out of every crate that imports server-core; only crates that enqueue depend on it (2026-11-30). |
 | → `medbrains-server-core` | `middleware/`, top-level infra (`config`, `error`, `validation`, `signing`, `s3_presign`, `authz_patient`, `events`, `oauth`), + `core::permissions`/`access` | the shared framework glue every domain imports. |
+| `medbrains-wiring` (class `shell`) | the adapters that fill one brick's `install_*` hook with another brick's code (OPD Rx policy lookup, invoice-paid delivery release, discharge pharmacy order, camp dispense gate); `install_all()` called once by `build_router` | joins bricks that must not depend on each other without growing the server shell (2026-12-01). |
 | `medbrains-s3` | the AWS-SDK `S3PresignClient` behind server-core's `s3_presign::S3Presign` trait; only `medbrains-server` depends on it | keeps the AWS SDK out of every crate that imports server-core (2026-11-30). |
 | → `medbrains-server-services` | `server/src/services/` + the cross-domain billing/nabh/token helpers | shared logic, breaks `super::billing`. |
 
