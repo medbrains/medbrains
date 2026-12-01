@@ -5504,18 +5504,28 @@ export interface StartupCheck {
   fix: string | null;
 }
 
+/** What a hospital's admin may choose; "" follows the server's AI_PROVIDER. */
+export type AiProviderChoice = "" | "off" | "ollama" | "bedrock" | "anthropic";
+
 export interface AiSettings {
-  provider: string;
+  /** The provider this hospital's admin chose; null follows the server. */
+  provider: string | null;
+  /** Where AI calls actually go, and who chose that. */
+  effective_provider: string;
+  provider_source: "hospital" | "server" | "default";
   model: string;
   /** The assistant reads registration and OPD through typed actions (default on). */
   typed_actions: boolean;
   /** The hospital's AI switch: off stops the assistant and dictation drafts. */
   assistant_enabled: boolean;
+  /** The hospital's own model machine, for "ollama". */
+  ollama_url: string;
 }
 
 /** A save changes only the fields it sends; every other stored key is kept. */
 export interface UpdateAiSettingsRequest {
-  provider?: string;
+  provider?: AiProviderChoice;
+  ollama_url?: string;
   model?: string;
   typed_actions?: boolean;
   assistant_enabled?: boolean;

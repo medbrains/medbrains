@@ -5,8 +5,8 @@
 //! The AI settings card (`PUT /api/admin/ai-settings`) saves only what it sends:
 //! - Given AI was turned off, When the admin saves only the model, Then it stays
 //!   off and every other stored key (the API key's name) is kept.
-//! - Given a provider this build does not offer, When saved, Then 400 and
-//!   nothing changes.
+//! - Given a provider this build does not offer, or an on-prem model address missing
+//!   or off the hospital's network, When saved, Then 400; a local address is saved.
 //! - Given a user without the settings permission, When they save, Then 403.
 
 use crate::common::{self, TestApp};
@@ -149,19 +149,41 @@ async fn saving_the_ai_model_keeps_ai_off_and_every_other_key() {
 }
 
 #[tokio::test]
-async fn an_ai_provider_this_build_does_not_offer_is_refused() {
+async fn an_ai_provider_or_model_address_outside_the_rules_is_refused() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, previous) = stored_ai(&app).await;
     let before = json!({ "model": "m" });
     store_ai(&app, tenant, &before).await;
 
-    let status = save_ai(&app, &app.client, &csrf, json!({ "provider": "openai" })).await;
+    let mut refused = Vec::new();
+    for body in [
+        json!({ "provider": "openai" }),
+        json!({ "provider": "ollama" }),
+        json!({ "provider": "ollama", "ollama_url": "http://169.254.169.254" }),
+        json!({ "provider": "ollama", "ollama_url": "https://models.example.com" }),
+    ] {
+        refused.push(save_ai(&app, &app.client, &csrf, body).await);
+    }
     let (_, unchanged) = stored_ai(&app).await;
+    let local = json!({ "provider": "ollama", "ollama_url": "http://10.0.0.7:11434" });
+    let local_status = save_ai(&app, &app.client, &csrf, local).await;
+    let saved: Value = app
+        .get(&app.client, "/api/admin/ai-settings")
+        .await
+        .json()
+        .await
+        .expect("json");
     store_ai(&app, tenant, &previous.unwrap_or_else(|| json!({}))).await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        refused.iter().all(|s| *s == StatusCode::BAD_REQUEST),
+        "{refused:?}"
+    );
     assert_eq!(unchanged, Some(before));
+    assert_eq!(local_status, StatusCode::OK);
+    assert_eq!(saved["effective_provider"], "ollama", "{saved}");
+    assert_eq!(saved["provider_source"], "hospital", "{saved}");
 }
 
 #[tokio::test]

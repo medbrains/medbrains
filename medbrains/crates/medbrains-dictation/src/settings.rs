@@ -11,7 +11,7 @@ use medbrains_server_core::state::AppState;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::address::is_local_url;
+use medbrains_server_services::llm::local_address::is_local_url;
 
 /// whisper.cpp's `whisper-server`, started on this port by the setup guide.
 const DEFAULT_STT_URL: &str = "http://127.0.0.1:8178";

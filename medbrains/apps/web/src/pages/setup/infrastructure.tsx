@@ -2,14 +2,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Card, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { adminApi } from "@medbrains/api/modules/admin";
-import { P } from "@medbrains/types";
+import { type AiSettings, P, type UpdateAiSettingsRequest } from "@medbrains/types";
 import { IconKey, IconServerCog } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type Control, Controller, useForm } from "react-hook-form";
+import { type Control, Controller, type UseFormRegister, useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeader } from "@/components";
 import { StartupChecksCard } from "@/components/admin/StartupChecksCard";
-import { AiLabel, Badge, Button, Input, Select, Switch } from "@/components/ui";
+import { AiLabel, Alert, Badge, Button, Input, Select, Switch } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 
 const SECRETS_LABEL: Record<string, string> = {
@@ -18,8 +18,26 @@ const SECRETS_LABEL: Record<string, string> = {
   "aws-secrets-manager": "AWS Secrets Manager",
 };
 
+/** The card's "follow the server" choice: a Select option cannot be empty. */
+const SERVER_DEFAULT = "default";
+
+const PROVIDER_OPTIONS = [
+  { value: SERVER_DEFAULT, label: "Server default (AI_PROVIDER)" },
+  { value: "off", label: "Off: no AI calls" },
+  { value: "ollama", label: "On-prem model (Ollama, the hospital's own network)" },
+  { value: "bedrock", label: "Amazon Bedrock in India (Mumbai / Hyderabad)" },
+  { value: "anthropic", label: "Anthropic: outside India, synthetic or test data only" },
+];
+
+const SOURCE_LABEL: Record<AiSettings["provider_source"], string> = {
+  hospital: "chosen on this screen",
+  server: "set by this server (AI_PROVIDER)",
+  default: "the built-in default: nobody chose a provider",
+};
+
 const aiFormSchema = z.object({
-  provider: z.string().min(1),
+  provider: z.enum([SERVER_DEFAULT, "off", "ollama", "bedrock", "anthropic"]),
+  ollama_url: z.string(),
   model: z.string(),
   typed_actions: z.boolean(),
   assistant_enabled: z.boolean(),
@@ -60,6 +78,81 @@ function AiSwitches({ control }: { control: Control<AiFormInput> }) {
   ));
 }
 
+/** Where this hospital's AI calls go now, and who chose that. */
+function EffectiveProvider({ ai }: { ai: AiSettings | undefined }) {
+  if (!ai) return null;
+  return (
+    <Group gap="xs" mb="md">
+      <Text size="sm">AI calls now go to</Text>
+      <Badge tone={ai.effective_provider === "off" ? "neutral" : "primary"} size="sm">
+        {PROVIDER_OPTIONS.find((o) => o.value === ai.effective_provider)?.label ??
+          ai.effective_provider}
+      </Badge>
+      <Text size="sm" c="dimmed">
+        {SOURCE_LABEL[ai.provider_source]}
+      </Text>
+    </Group>
+  );
+}
+
+interface ProviderFieldsProps {
+  control: Control<AiFormInput>;
+  register: UseFormRegister<AiFormInput>;
+  provider: AiFormInput["provider"];
+}
+
+/** The provider choice, with the address an on-prem model needs and Anthropic's warning. */
+function ProviderFields({ control, register, provider }: ProviderFieldsProps) {
+  return (
+    <>
+      <Controller
+        control={control}
+        name="provider"
+        render={({ field }) => (
+          <Select
+            label="Provider"
+            data={PROVIDER_OPTIONS}
+            value={field.value}
+            onChange={(v) => field.onChange(v ?? SERVER_DEFAULT)}
+            allowDeselect={false}
+          />
+        )}
+      />
+      {provider === "anthropic" && (
+        <Alert tone="warning" title="Outside India">
+          Use Anthropic only with synthetic or test data, never with real patients.
+        </Alert>
+      )}
+      {provider === "ollama" && (
+        <Input
+          label="Model machine address"
+          placeholder="http://127.0.0.1:11434"
+          description="An IP address or localhost on the hospital's own network."
+          {...register("ollama_url")}
+        />
+      )}
+    </>
+  );
+}
+
+/** The form's values from the stored settings (or the defaults before they load). */
+function toAiForm(ai: AiSettings | undefined): AiFormInput {
+  const chosen = aiFormSchema.shape.provider.safeParse(ai?.provider);
+  return {
+    provider: chosen.success ? chosen.data : SERVER_DEFAULT,
+    ollama_url: ai?.ollama_url ?? "",
+    model: ai?.model ?? "",
+    typed_actions: ai?.typed_actions ?? true,
+    assistant_enabled: ai?.assistant_enabled ?? true,
+  };
+}
+
+/** The save request: "server default" is sent as an empty provider. */
+function fromAiForm(data: AiFormInput): UpdateAiSettingsRequest {
+  const provider = data.provider === SERVER_DEFAULT ? "" : data.provider;
+  return { ...data, provider, model: data.model.trim(), ollama_url: data.ollama_url.trim() };
+}
+
 export function InfrastructurePage() {
   useRequirePermission(P.ADMIN.SETTINGS.GENERAL.MANAGE);
   const queryClient = useQueryClient();
@@ -73,19 +166,13 @@ export function InfrastructurePage() {
     queryFn: () => adminApi.getAiSettings(),
   });
 
-  const { control, register, handleSubmit } = useForm<AiFormInput>({
+  const { control, register, handleSubmit, watch } = useForm<AiFormInput>({
     resolver: zodResolver(aiFormSchema),
-    values: {
-      provider: ai?.provider ?? "anthropic",
-      model: ai?.model ?? "",
-      typed_actions: ai?.typed_actions ?? true,
-      assistant_enabled: ai?.assistant_enabled ?? true,
-    },
+    values: toAiForm(ai),
   });
 
   const saveMutation = useMutation({
-    mutationFn: (data: AiFormInput) =>
-      adminApi.updateAiSettings({ ...data, model: data.model.trim() }),
+    mutationFn: (data: AiFormInput) => adminApi.updateAiSettings(fromAiForm(data)),
     onSuccess: () => {
       notifications.show({ title: "AI settings saved", message: "Updated.", color: "success" });
       void queryClient.invalidateQueries({ queryKey: ["ai-settings"] });
@@ -144,35 +231,24 @@ export function InfrastructurePage() {
             explainer={{
               title: "AI-assisted features",
               description:
-                "Powers AI code generation and AI course authoring. The model below applies to this hospital only. There is no API key: the server signs in to Anthropic with its own AWS identity.",
-              model: ai?.model || "claude-sonnet-4-6 (default)",
+                "The assistant, dictation drafts, AI code generation and AI course authoring use the provider below, for this hospital only.",
+              model: ai?.model || "provider default",
             }}
           />
         </Group>
-        <Text size="sm" c="dimmed" mb="md">
-          Anthropic is reached with the server&apos;s AWS identity (workload identity federation),
-          so there is no API key to enter. Whether federation is set up on this server is shown
-          under Startup checks above (ai.anthropic_federation).
+        <Text size="sm" c="dimmed" mb="xs">
+          Patient data stays in India: use Off, an on-prem model or Bedrock in India for real
+          patients. Anthropic has no API key (the server&apos;s AWS identity signs in); whether that
+          is set up is under Startup checks above.
         </Text>
+        <EffectiveProvider ai={ai} />
 
         <Stack gap="sm" maw={520}>
-          <Controller
-            control={control}
-            name="provider"
-            render={({ field }) => (
-              <Select
-                label="Provider"
-                data={[{ value: "anthropic", label: "Anthropic (Claude)" }]}
-                value={field.value}
-                onChange={(v) => field.onChange(v ?? "anthropic")}
-                allowDeselect={false}
-              />
-            )}
-          />
+          <ProviderFields control={control} register={register} provider={watch("provider")} />
           <Input
             label="Model"
-            placeholder="claude-sonnet-4-6"
-            description="Leave blank to use the platform default."
+            placeholder="Provider default"
+            description="Leave blank to use the provider's default model."
             {...register("model")}
           />
           <AiSwitches control={control} />
