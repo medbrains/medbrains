@@ -179,15 +179,20 @@ async fn patient(app: &common::TestApp, tenant: Uuid, group: &str) -> (Uuid, Str
     (id, uhid)
 }
 
-async fn two_verifiers(app: &common::TestApp, tenant: Uuid, admin: Uuid) -> Uuid {
+/// A second verifier made for this test, in the admin's tenant. Borrowing "any other
+/// active user" made the test depend on which tests ran first on the shared database.
+async fn two_verifiers(app: &common::TestApp, admin: Uuid) -> Uuid {
+    let t = tag();
     sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active AND id <> $2 LIMIT 1",
+        "INSERT INTO users (tenant_id, username, email, password_hash, full_name, role) \
+         SELECT tenant_id, 'bbs_' || $2, 'bbs_' || $2 || '@e2e.medbrains.localhost', password_hash, \
+                'Second Verifier', 'doctor' FROM users WHERE id = $1 RETURNING id",
     )
-    .bind(tenant)
     .bind(admin)
+    .bind(&t)
     .fetch_one(&app.db)
     .await
-    .expect("a second active user")
+    .expect("a second verifier")
 }
 
 fn issue_body(patient: Uuid, unit: &str, a: Uuid, b: Uuid) -> Value {
@@ -385,7 +390,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, tenant, admin).await;
+    let other = two_verifiers(&app, admin).await;
     let (pt, _) = patient(&app, tenant, "a_positive").await;
 
     let o_pos = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
@@ -544,7 +549,7 @@ async fn the_wristband_must_be_the_unit_patients_before_the_unit_is_hung() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, tenant, admin).await;
+    let other = two_verifiers(&app, admin).await;
     let (pt, uhid) = patient(&app, tenant, "a_positive").await;
     let encounter: Uuid = sqlx::query_scalar(
         "INSERT INTO encounters (tenant_id, patient_id, encounter_type) VALUES ($1, $2, 'ipd') RETURNING id",
@@ -710,7 +715,7 @@ async fn red_cells_are_not_issued_on_a_group_discrepancy() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, tenant, admin).await;
+    let other = two_verifiers(&app, admin).await;
     let (pt, _) = patient(&app, tenant, "a_positive").await;
     let unit = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
     // The sample groups as B+, the record says A+.
