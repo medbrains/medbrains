@@ -188,8 +188,13 @@ The kernel holds mechanism, not medicine (`make check-kernel-no-domain` bans wor
 patient, consent, clinical, opd). So the interface is generic and the domain parts are passed in
 by the brick above it.
 
+> **Amended 2026-12-01 (owner, D6 of `RFC-AI-GATEWAY.md`):** the gateway takes a pool and claims,
+> not `&mut tx`. Admission and settlement are short units of work of their own; the model call runs
+> outside any database transaction, so a 45 s draft holds no pool connection. The signatures below
+> are kept as the original sketch; `RFC-AI-GATEWAY.md` §2.3 has the current ones.
+
 ```rust
-// sketch, not code to merge
+// sketch, not code to merge (superseded in its first argument: see the amendment above)
 kernel::ai::transcribe(&mut tx, &Capability, Audio)            -> Outcome<Draft<Transcript>>
 kernel::ai::extract::<T: JsonSchema>(&mut tx, &Capability, Redacted<Text>) -> Outcome<Draft<T>>
 kernel::ai::summarise(&mut tx, &Capability, Redacted<Text>)   -> Outcome<Draft<Text>>
@@ -693,6 +698,9 @@ The owner answered every open question by standard operating practice. These are
   enforcement and `check-ai-seam`. Recorded in `docs/DECISIONS.md` (Clinical safety).
 - 2026-11-13, owner, per standard practice: the 13 answers in §13. Recorded in
   `docs/DECISIONS.md` (Clinical safety).
+- 2026-12-01, owner: the kernel AI gateway (`RFC-AI-GATEWAY.md`, D1–D10), which amends §5.2 (D6:
+  pool and claims, no model call inside a transaction). Recorded in
+  `docs/decisions/2026-12-01-kernel-ai-gateway.md`.
 
 The rest of the RFC (architecture, guards, permissions, phases) is the agreed plan; details change
 only through a new decision row.

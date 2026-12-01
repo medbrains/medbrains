@@ -6,7 +6,7 @@
 #   brick:<id>              one brick's crate (ids from medbrains-core bricks.rs)
 #   multi-brick:<ids>       one crate serving several bricks, until it is split
 #   not-yet-brick:<id>      domain code with no brick switch yet
-#   shell                   the server binary
+#   shell                   the server binary, and the wiring crate it links to join bricks
 #   tooling                 test and load tools, never in the production binary
 #   native-os               device, desktop, edge and OS programs
 #
@@ -178,5 +178,6 @@ medbrains-upload                    base
 medbrains-vpn                       base
 medbrains-vte                       brick:ipd
 medbrains-ward-stock                brick:pharmacy
+medbrains-wiring                    shell
 medbrains-workflow                  base
 svc-activator                       native-os
