@@ -24,7 +24,6 @@
 
 pub mod actions;
 pub mod event_tokens;
-pub mod order_departments;
 pub mod preflight;
 pub mod preflight_ai;
 pub mod preflight_error_tracking;

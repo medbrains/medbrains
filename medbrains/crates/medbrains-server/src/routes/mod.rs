@@ -636,7 +636,7 @@ pub fn build_router(state: AppState) -> Router {
         // ── Specialty Clinical: Other Specialties ──
         .merge(medbrains_documents::router())
         // ── Order Basket ────────────────────────────────────
-        .merge(medbrains_order_basket::router(crate::order_departments::all()))
+        .merge(medbrains_order_basket::router())
         // ── Doctor Packages (admin) ─────────────────────────
         .merge(medbrains_doctor_packages::router())
         .merge(gated("billing", medbrains_doctor_payouts::router(), &state))

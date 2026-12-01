@@ -1,21 +1,19 @@
-//! The departments the order basket sends to, built from the bricks this
-//! server is compiled with (docs/decisions/2026-11-30-order-basket-without-bricks.md).
+//! The departments the order basket sends to, built from the department
+//! bricks (docs/decisions/2026-11-30-order-basket-without-bricks.md).
 //!
 //! `medbrains-order-basket` does not depend on the department bricks; it names
-//! what it needs in [`medbrains_order_basket::departments`] and this binary
-//! fills it in. A build without one of them leaves its slot empty and the
-//! basket refuses those orders.
+//! what it needs in [`medbrains_order_basket::departments`] and this crate
+//! fills it in, installed by `install_all()`. A build without one of them
+//! leaves its slot empty and the basket refuses those orders.
 
 use medbrains_order_basket::departments::{Lab, OrderFor, Pending, Tx};
 use medbrains_order_basket::{BasketLabItem, Departments};
+use medbrains_server_core::middleware::auth::Claims;
+use medbrains_server_core::state::AppState;
 use uuid::Uuid;
 
-use crate::middleware::auth::Claims;
-use crate::state::AppState;
-
-/// Every department this server has, for the basket's router.
-#[must_use]
-pub fn all() -> Departments {
+/// Every department this server has, for the basket.
+pub(super) fn all() -> Departments {
     Departments {
         lab: Some(Lab {
             place: place_lab,

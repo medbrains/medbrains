@@ -8850,7 +8850,9 @@ version = "0.1.0"
 dependencies = [
  "medbrains-camp",
  "medbrains-ipd-post-discharge",
+ "medbrains-lab",
  "medbrains-opd",
+ "medbrains-order-basket",
  "medbrains-payment-gateway",
  "medbrains-pharmacy",
  "medbrains-pharmacy-delivery",

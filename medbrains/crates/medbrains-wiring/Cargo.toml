@@ -11,7 +11,9 @@ rust-version.workspace = true
 [dependencies]
 medbrains-camp = { path = "../medbrains-camp" }
 medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
+medbrains-lab = { path = "../medbrains-lab" }
 medbrains-opd = { path = "../medbrains-opd" }
+medbrains-order-basket = { path = "../medbrains-order-basket" }
 medbrains-payment-gateway = { path = "../medbrains-payment-gateway" }
 medbrains-pharmacy = { path = "../medbrains-pharmacy" }
 medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }

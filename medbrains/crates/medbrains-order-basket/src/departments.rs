@@ -2,12 +2,13 @@
 //!
 //! The basket does not build against the department bricks
 //! (docs/decisions/2026-11-30-order-basket-without-bricks.md). Each is a slot
-//! of [`Departments`] that the server binary fills when it builds the router;
+//! of [`Departments`] that `medbrains-wiring` fills and installs with [`install`];
 //! an empty slot means the department is not in this build, and its orders are
 //! refused.
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::OnceLock;
 
 use uuid::Uuid;
 
@@ -48,6 +49,21 @@ pub struct Lab {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Departments {
     pub lab: Option<Lab>,
+}
+
+/// The departments the server installed; unset in a binary built without them.
+static INSTALLED: OnceLock<Departments> = OnceLock::new();
+
+/// Installs the departments the basket sends to, once, when the router is
+/// built; a second call keeps the first.
+pub fn install(departments: Departments) {
+    let _ = INSTALLED.set(departments);
+}
+
+/// The installed departments; with none installed every slot is empty and
+/// those orders are refused.
+pub(crate) fn installed() -> Departments {
+    INSTALLED.get().copied().unwrap_or_default()
 }
 
 /// The refusal for an order whose department this build does not have.
