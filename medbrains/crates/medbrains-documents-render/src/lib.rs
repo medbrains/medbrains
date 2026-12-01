@@ -25,7 +25,7 @@ use medbrains_server_core::{
 
 pub mod delivery;
 mod templates;
-pub(crate) use templates::{SYSTEM_TEMPLATES, SystemTemplate};
+pub(crate) use templates::{SYSTEM_TEMPLATES, SystemTemplate, error_chain};
 
 #[derive(Debug, Deserialize)]
 pub struct RenderRequest {
@@ -34,24 +34,21 @@ pub struct RenderRequest {
     pub watermark: Option<String>,
 }
 
-/// An error with every cause behind it. Tera's own message ("Failed to
-/// render 'doc.html'") names no field; the cause under it does, and
-/// `AppError::Internal` logs whatever it is given.
-fn error_chain(e: &dyn std::error::Error) -> String {
-    const MAX_DEPTH: usize = 8;
-    let mut out = e.to_string();
-    let mut cause = e.source();
-    for _ in 0..MAX_DEPTH {
-        let Some(c) = cause else { break };
-        out.push_str(": ");
-        out.push_str(&c.to_string());
-        cause = c.source();
-    }
-    out
+/// The Gotenberg client for the configured renderer, or `None` when
+/// `GOTENBERG_URL` is unset. Built here, not in `AppState`, so the print
+/// engine stays out of server-core.
+#[must_use]
+pub fn pdf_client(state: &AppState) -> Option<medbrains_print::gotenberg::GotenbergClient> {
+    let r = state.gotenberg.as_ref()?;
+    Some(medbrains_print::gotenberg::GotenbergClient::new(
+        &r.url,
+        r.http.clone(),
+    ))
 }
 
-fn renderer(state: &AppState) -> Result<&medbrains_print::gotenberg::GotenbergClient, AppError> {
-    state.gotenberg.as_ref().ok_or_else(|| {
+/// The Gotenberg client for the configured renderer; 503 when none is set.
+fn renderer(state: &AppState) -> Result<medbrains_print::gotenberg::GotenbergClient, AppError> {
+    pdf_client(state).ok_or_else(|| {
         AppError::ServiceUnavailable(
             "PDF rendering is not configured (GOTENBERG_URL unset)".to_owned(),
         )

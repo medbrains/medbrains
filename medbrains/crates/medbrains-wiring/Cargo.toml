@@ -9,6 +9,7 @@ rust-version.workspace = true
 # exposes is filled here with another brick's code. Linked only by the server
 # (docs/decisions/2026-12-01-brick-wiring-crate.md).
 [dependencies]
+medbrains-billing = { path = "../medbrains-billing" }
 medbrains-camp = { path = "../medbrains-camp" }
 medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
 medbrains-opd = { path = "../medbrains-opd" }
@@ -16,6 +17,7 @@ medbrains-payment-gateway = { path = "../medbrains-payment-gateway" }
 medbrains-pharmacy = { path = "../medbrains-pharmacy" }
 medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }
 medbrains-server-core = { path = "../medbrains-server-core" }
+axum = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
 

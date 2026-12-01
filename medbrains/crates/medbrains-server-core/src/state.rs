@@ -17,6 +17,29 @@ pub struct CookieConfig {
     pub cors_origin: String,
 }
 
+/// Where the Gotenberg PDF renderer listens, with the pooled HTTP client to reach it.
+///
+/// Only the address lives here: the client itself is
+/// `medbrains_print::gotenberg::GotenbergClient`, built from this by the few
+/// crates that print, so the print engine stays out of every crate that sees
+/// `AppState` (docs/decisions/2026-11-30-print-out-of-server-core.md).
+#[derive(Debug, Clone)]
+pub struct PdfRenderer {
+    pub url: String,
+    pub http: reqwest::Client,
+}
+
+impl PdfRenderer {
+    /// A renderer at `url`, reached through the given pooled client.
+    #[must_use]
+    pub fn new(url: &str, http: reqwest::Client) -> Self {
+        Self {
+            url: url.to_owned(),
+            http,
+        }
+    }
+}
+
 /// Shared application state — available to all route handlers via Axum's `State` extractor.
 #[derive(Clone)]
 pub struct AppState {
@@ -52,7 +75,7 @@ pub struct AppState {
     /// (dev/on-prem deployments that use local file storage).
     pub s3: Option<Arc<dyn S3Presign>>,
     /// Headless-Chrome PDF renderer (None = documents API disabled).
-    pub gotenberg: Option<medbrains_print::gotenberg::GotenbergClient>,
+    pub gotenberg: Option<PdfRenderer>,
     /// Object storage for generated documents (LocalFs by default —
     /// zero-cost and on-prem native; S3-compatible adapter is a
     /// follow-up). Downloads stream through the authenticated API.

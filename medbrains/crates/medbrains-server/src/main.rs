@@ -370,7 +370,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let gotenberg_client = config.gotenberg_url.as_deref().map(|url| {
         tracing::info!(%url, "gotenberg PDF renderer configured");
-        medbrains_print::gotenberg::GotenbergClient::new(url, reqwest::Client::new())
+        medbrains_server::state::PdfRenderer::new(url, reqwest::Client::new())
     });
     if gotenberg_client.is_none() {
         tracing::info!("GOTENBERG_URL unset — document PDF rendering disabled");
