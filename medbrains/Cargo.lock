@@ -6999,6 +6999,7 @@ dependencies = [
  "medbrains-db",
  "medbrains-outbox",
  "medbrains-server-core",
+ "medbrains-server-services",
  "serde",
  "serde_json",
  "sqlx",

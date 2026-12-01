@@ -1,5 +1,6 @@
-//! Which addresses the "local" services may name. The speech server and the
-//! model are on the hospital's own machine or its own network, so their
+//! Which addresses the "local" services may name. Dictation's speech server and
+//! model, and an on-prem (`ollama`) AI provider, are on the hospital's own
+//! machine or its own network, so their
 //! addresses must be loopback or private (RFC 1918 / IPv6 unique-local),
 //! written as an IP literal or `localhost`. A host name is refused: what it
 //! resolves to can change after it was checked. Link-local addresses are

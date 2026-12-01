@@ -10,6 +10,7 @@ medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-outbox = { path = "../medbrains-outbox" }
+medbrains-server-services = { path = "../medbrains-server-services" }
 hickory-resolver = { version = "0.26", default-features = false, features = ["tokio"] }
 axum = { workspace = true }
 serde = { workspace = true }

@@ -1,9 +1,10 @@
 //! Shared LLM access for the AI-assisted routes (custom-code generation,
 //! LMS course generation, the clinical chat assistant).
 //!
-//! Resolves the AI provider per tenant from `tenant_settings`
-//! (category `ai`, key `config` → `{ provider, model, api_key_secret }`),
-//! then the `AI_PROVIDER` / `AI_MODEL` environment. Anthropic has no API key:
+//! Resolves the AI provider per tenant (see [`provider_from`] for the order):
+//! the hospital's own choice in `tenant_settings` (category `ai`, key `config`
+//! → `{ provider, model, api_key_secret, ollama_url }`), then the
+//! `AI_PROVIDER` / `AI_MODEL` environment. Anthropic has no API key:
 //! its access token comes from workload identity federation with this
 //! machine's AWS identity (`medbrains_anthropic_auth`, installed by the server
 //! binary, see [`anthropic`]).
@@ -26,6 +27,7 @@ use medbrains_server_core::state::AppState;
 const DEFAULT_MODEL: &str = rig::providers::anthropic::CLAUDE_SONNET_4_6;
 
 pub mod anthropic;
+pub mod local_address;
 
 /// Resolved per-tenant AI provider settings.
 pub struct AiConfig {
@@ -77,19 +79,10 @@ pub async fn resolve_config(state: &AppState, tenant_id: &Uuid) -> Result<AiConf
             .filter(|s| !s.is_empty())
     };
 
-    // Provider precedence: tenant config > AI_PROVIDER env > (openrouter if its
-    // key is set, else anthropic). Set AI_PROVIDER=ollama for local/private
-    // inference (no PHI egress).
-    let provider = match str_field("provider") {
-        Some(p) => p.to_owned(),
-        None => std::env::var("AI_PROVIDER").ok().unwrap_or_else(|| {
-            if std::env::var("OPENROUTER_API_KEY").is_ok() {
-                "openrouter".to_owned()
-            } else {
-                "anthropic".to_owned()
-            }
-        }),
-    };
+    let (provider, _) = effective_provider(&cfg);
+    if provider == "off" {
+        return Err(not_available("AI is off for this hospital"));
+    }
     let default_model = match provider.as_str() {
         "openrouter" => "openai/gpt-4o-mini",
         "bedrock" => "openai.gpt-oss-120b-1:0",
@@ -103,6 +96,12 @@ pub async fn resolve_config(state: &AppState, tenant_id: &Uuid) -> Result<AiConf
     let enabled = switch_on(&cfg, "assistant_enabled");
     let typed_actions = switch_on(&cfg, "typed_actions");
 
+    // The hospital's own model machine; refused unless it is on its own network.
+    let base_url = match str_field("ollama_url").filter(|_| provider == "ollama") {
+        Some(url) if local_address::is_local_url(url) => Some(url.to_owned()),
+        Some(_) => return Err(not_available("ai.config.ollama_url is not a local address")),
+        None => None,
+    };
     // Ollama is keyless (local); Anthropic is federated (no key exists).
     // Others resolve a key from the secret store or env.
     let api_key = match provider.as_str() {
@@ -130,8 +129,56 @@ pub async fn resolve_config(state: &AppState, tenant_id: &Uuid) -> Result<AiConf
         api_key,
         enabled,
         typed_actions,
-        base_url: None,
+        base_url,
     })
+}
+
+/// Who chose the provider a hospital's AI calls go to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderSource {
+    /// The hospital's admin picked it on the AI settings card.
+    Hospital,
+    /// The server's `AI_PROVIDER` (or an `OpenRouter` key) set it for the node.
+    Server,
+    /// Nobody chose one: the built-in default.
+    Default,
+}
+
+/// The provider a hospital's AI calls go to, and who chose it, from its
+/// stored `ai.config` and this server's environment. Shown on the AI
+/// settings card so a hospital never runs a provider it cannot see.
+#[must_use]
+pub fn effective_provider(cfg: &serde_json::Value) -> (String, ProviderSource) {
+    let stored = cfg.get("provider").and_then(serde_json::Value::as_str);
+    let env = std::env::var("AI_PROVIDER").ok();
+    let has_openrouter_key = std::env::var("OPENROUTER_API_KEY").is_ok();
+    provider_from(stored, env.as_deref(), has_openrouter_key)
+}
+
+/// [`effective_provider`] without the environment. The order: the provider the
+/// hospital's admin chose (`off` included), else the server's `AI_PROVIDER`,
+/// else `openrouter` when its key is set (dev), else `anthropic`.
+#[must_use]
+pub fn provider_from(
+    stored: Option<&str>,
+    env: Option<&str>,
+    has_openrouter_key: bool,
+) -> (String, ProviderSource) {
+    let chosen = |v: Option<&str>| {
+        v.map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    if let Some(p) = chosen(stored) {
+        (p, ProviderSource::Hospital)
+    } else if let Some(p) = chosen(env) {
+        (p, ProviderSource::Server)
+    } else if has_openrouter_key {
+        ("openrouter".to_owned(), ProviderSource::Server)
+    } else {
+        ("anthropic".to_owned(), ProviderSource::Default)
+    }
 }
 
 /// Whether the `ai.config` switch `key` is on: on unless stored as `false`. The AI
@@ -387,7 +434,21 @@ pub fn completion_model(cfg: &AiConfig) -> Result<DynModel<Completion>, AppError
 
 #[cfg(test)]
 mod tests {
-    use super::bedrock_url_from;
+    use super::{ProviderSource, bedrock_url_from, provider_from};
+
+    #[test]
+    fn the_hospitals_choice_wins_then_the_server() {
+        use ProviderSource::{Default, Hospital, Server};
+        for (stored, env, key, want, source) in [
+            (Some("ollama"), Some("bedrock"), true, "ollama", Hospital),
+            (Some("off"), Some("bedrock"), false, "off", Hospital),
+            (Some(" "), Some("bedrock"), false, "bedrock", Server),
+            (None, None, true, "openrouter", Server),
+            (None, Some(""), false, "anthropic", Default),
+        ] {
+            assert_eq!(provider_from(stored, env, key), (want.to_owned(), source));
+        }
+    }
 
     #[test]
     fn bedrock_defaults_to_mumbai() {
