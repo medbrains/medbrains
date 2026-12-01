@@ -1,0 +1,26 @@
+---
+// The newest blog posts on the landing page, so new writing is seen without visiting /blog.
+import PostGrid from "./blog/PostGrid.astro";
+import { getAuthorNames, getPosts } from "../lib/blog";
+
+const posts = (await getPosts()).slice(0, 3);
+const authorNames = await getAuthorNames();
+---
+
+{posts.length > 0 && (
+  <section id="latest-blog" class="section latest-blog" aria-labelledby="latest-blog-title">
+    <div class="wrap">
+      <p class="eyebrow">From the blog</p>
+      <h2 id="latest-blog-title" class="section-title">Latest writing.</h2>
+      <div class="grid-wrap">
+        <PostGrid posts={posts} authorNames={authorNames} />
+      </div>
+      <p class="all"><a href="/blog">All posts →</a></p>
+    </div>
+  </section>
+)}
+
+<style lang="scss">
+  .grid-wrap { margin-top: 40px; }
+  .all { margin-top: 32px; }
+</style>
