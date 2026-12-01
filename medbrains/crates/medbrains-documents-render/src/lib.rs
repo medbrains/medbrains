@@ -24,6 +24,7 @@ use medbrains_server_core::{
 };
 
 pub mod delivery;
+pub mod sources;
 mod templates;
 pub(crate) use templates::{SYSTEM_TEMPLATES, SystemTemplate};
 
@@ -286,15 +287,11 @@ pub async fn render_stored(
         &mut tx, claims, template, source_id, patient_id, &file_key, &pdf, &context, watermark,
     )
     .await?;
-    // The printed case sheet is the visit's record: file it to MRD as it is made.
-    let filed_to_mrd = template.code == "clinical_notes"
-        && medbrains_clinical_notes::print::file_to_mrd(
-            &mut tx,
-            claims.tenant_id,
-            source_id,
-            document_output_id,
-        )
-        .await?;
+    // A brick may file its print as it is made (the case sheet goes to MRD).
+    let filed_to_mrd = match sources::find(template.code).and_then(|s| s.on_stored) {
+        Some(file) => file(&mut tx, claims.tenant_id, source_id, document_output_id).await?,
+        None => false,
+    };
     tx.commit().await?;
 
     Ok(StoredPdf {
