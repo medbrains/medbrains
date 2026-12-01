@@ -1,0 +1,15 @@
+# Places that reach an AI model outside the provider layer, as `<path> <count>`.
+# Read by scripts/check_ai_gateway.py. Only goes down: delete or lower a line when a site moves
+# onto the gateway (RFC-AI-GATEWAY.md §3). Never add one; a new site goes through llm.rs.
+#
+# G3c: simulator posts to /chat/completions with its own reqwest client (F5).
+crates/medbrains-server/src/services/simulator/decision.rs 2
+# G4b: speech to text, whisper.cpp /inference and CloudStt /audio/transcriptions (F4, D3).
+crates/medbrains-dictation/src/stt.rs 2
+# G6: OCR spawns tesseract with no timeout or bound (F6).
+crates/medbrains-documents/src/document_ingestion.rs 1
+# Permanent: operator eval CLI, synthetic cases only, no tenant or database (RFC-AI-GATEWAY §3).
+crates/medbrains-ai-eval/src/live.rs 2
+# Permanent: Anthropic OAuth token exchange, no model input; check_llm_redaction.py holds it
+# to the token endpoint.
+crates/medbrains-anthropic-auth/src/lib.rs 2
