@@ -3,12 +3,11 @@ use std::sync::Arc;
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use medbrains_authz::AuthzBackend;
 use medbrains_db_topology::TopologyDispatcher;
-use medbrains_outbox::Registry as OutboxRegistry;
 use sqlx::PgPool;
 
 use crate::middleware::system_state::SystemStateCache;
 use crate::queue_broadcast::QueueBroadcaster;
-use crate::s3_presign::S3PresignClient;
+use crate::s3_presign::S3Presign;
 
 /// Cookie configuration for `HttpOnly` cookie-based auth.
 #[derive(Debug, Clone)]
@@ -35,8 +34,6 @@ pub struct AppState {
     pub trusted_proxies: Arc<Vec<ipnet::IpNet>>,
     /// Sprint A.6: per-tenant system_state cache (normal/degraded/read_only).
     pub system_state_cache: Arc<SystemStateCache>,
-    /// Sprint A.8: outbox handler registry for the worker.
-    pub outbox: Arc<OutboxRegistry>,
     /// Sprint B.4.4: per-tenant DB topology router (Aurora vs Patroni).
     /// Routes that need a tenant-specific pool call
     /// `state.topology.writer_pool(tenant_id).await?` instead of
@@ -53,7 +50,7 @@ pub struct AppState {
     pub secret_resolver: Arc<dyn medbrains_core::secrets::SecretResolver>,
     /// S3-compatible presigned URL generator. None when S3_BUCKET is not configured
     /// (dev/on-prem deployments that use local file storage).
-    pub s3: Option<Arc<S3PresignClient>>,
+    pub s3: Option<Arc<dyn S3Presign>>,
     /// Headless-Chrome PDF renderer (None = documents API disabled).
     pub gotenberg: Option<medbrains_print::gotenberg::GotenbergClient>,
     /// Object storage for generated documents (LocalFs by default —
@@ -75,7 +72,6 @@ impl std::fmt::Debug for AppState {
             .field("queue_broadcaster", &self.queue_broadcaster)
             .field("trusted_proxies", &self.trusted_proxies.len())
             .field("system_state_cache", &"Arc<SystemStateCache>")
-            .field("outbox", &"Arc<OutboxRegistry>")
             .field("topology", &"Arc<dyn TopologyDispatcher>")
             .field("authz", &"Arc<dyn AuthzBackend>")
             .field("s3", &self.s3.is_some())

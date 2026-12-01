@@ -258,6 +258,11 @@ jobs:
           python3 medbrains/scripts/check_query_fallbacks.py
       - name: Pages build from the @/components/ui seam
         run: python3 medbrains/scripts/check_ui_seam.py
+      # Carbon icon grid (16/20/24/32, stroke 1.5-2): literal off-grid sizes per file only fall.
+      - name: Icon sizes off the Carbon grid only ever go down
+        run: |
+          python3 medbrains/scripts/check_icon_sizes.py --self-test
+          python3 medbrains/scripts/check_icon_sizes.py
       # A brick's pages and components import no other brick's (apps/web/brick-units.json);
       # the imports that exist are counted per brick pair and each count only falls.
       - name: No new web import from one brick into another
@@ -309,6 +314,9 @@ jobs:
         run: |
           python3 medbrains/scripts/check_kernel_boundary.py --self-test
           python3 medbrains/scripts/check_kernel_boundary.py
+      # The after-merge baseline lowerer (lower-baselines.yml) keeps drops and refuses rises.
+      - name: Baseline lowerer never raises
+        run: python3 medbrains/scripts/lower_baselines.py --self-test
       # The kernel is technical only (RFC-HOSPITAL-OS §3a): patients, consent and
       # billing live above it, in its dependencies and its words alike.
       - name: Kernel has no domain crates or words
@@ -531,6 +539,72 @@ jobs:
           cache-dependency-path: medbrains/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run lint --filter=@medbrains/web...
+
+  web-layout:
+    # Every routed screen against the mock API (no server): reflow at 320px, overflow,
+    # clipped and overlapping text, 200% zoom, text spacing, icon sizes, target sizes,
+    # names and focus. Today's findings are in apps/web/e2e/ui-layout-baseline.json;
+    # only a finding not listed there fails (docs/decisions/2026-11-30-ui-overflow-and-icon-ratchets.md).
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    name: Web layout ratchet (mock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Until the owner regenerates the baseline from this job's Linux artifact (font
+    # rasterising differs from the macOS run that made it), a new finding shows red on
+    # the step and in the summary but does not fail the run. Remove to make it blocking.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: medbrains/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: medbrains/.nvmrc
+          # Only the explicit `cache:` below, which is empty on a release or hotfix push.
+          package-manager-cache: false
+          cache: ${{ inputs.no-cache != true && 'pnpm' || '' }}
+          cache-dependency-path: medbrains/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@medbrains/web^...
+      - run: pnpm --filter @medbrains/web exec playwright install --with-deps chromium
+      - name: Start the web app
+        working-directory: medbrains/apps/web
+        run: |
+          nohup pnpm exec vite --host 127.0.0.1 --port 5173 > ../../vite.log 2>&1 &
+          for _ in $(seq 1 90); do
+            curl -fsS http://localhost:5173/login > /dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -sS http://localhost:5173/src/main.tsx > /dev/null || true
+      - name: No new layout finding
+        working-directory: medbrains/apps/web
+        env:
+          E2E_BASE_URL: http://localhost:5173
+          E2E_WORKERS: "3"
+        # CI retries twice (playwright.config.ts), so a finding must reproduce to fail.
+        run: pnpm exec playwright test --project mock-chromium --no-deps --global-timeout=2100000 e2e/mock/ui-layout-ratchet.spec.ts
+      - name: Report grouped by screen
+        if: ${{ !cancelled() }}
+        run: |
+          python3 scripts/ui_layout_ratchet.py --self-test
+          python3 scripts/ui_layout_ratchet.py report > ui-layout-report.txt || true
+          python3 scripts/ui_layout_ratchet.py report --markdown | head -c 900000 >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ui-layout-report
+          path: |
+            medbrains/ui-layout-report.txt
+            medbrains/apps/web/test-results/ui-layout
+            medbrains/vite.log
+          retention-days: 14
 
   rust-clippy:
     # A draft PR spends no build; marking it ready for review runs everything.

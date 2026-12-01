@@ -52,3 +52,11 @@ describe("DataTable when its load fails", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 });
+
+describe("DataTable given something that is not a list", () => {
+  it("says it did not load instead of crashing the page (Sentry MEDBRAINS-8)", () => {
+    const notAList = { schedule: [{ id: "x" }] } as unknown as { id: string }[];
+    render(<DataTable columns={columns} data={notAList} rowKey={(r) => r.id} />);
+    expect(screen.getByText("This didn't load")).toBeInTheDocument();
+  });
+});

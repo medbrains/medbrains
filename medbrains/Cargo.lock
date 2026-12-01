@@ -5936,7 +5936,6 @@ dependencies = [
  "medbrains-ipd",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-outbox",
  "medbrains-server-core",
  "medbrains-server-services",
  "medbrains-tokens",
@@ -6028,7 +6027,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
- "medbrains-pharmacy",
+ "medbrains-health-services",
  "medbrains-server-core",
  "medbrains-server-services",
  "medbrains-tokens",
@@ -6155,7 +6154,6 @@ dependencies = [
  "medbrains-db-topology",
  "medbrains-health-services",
  "medbrains-kernel",
- "medbrains-outbox",
  "medbrains-server-core",
  "serde",
  "serde_json",
@@ -6709,7 +6707,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-error-tracking"
-version = "0.1.0"
+version = "3.35.6"
 dependencies = [
  "axum",
  "chrono",
@@ -6826,7 +6824,6 @@ dependencies = [
  "medbrains-core",
  "medbrains-db-topology",
  "medbrains-kernel",
- "medbrains-outbox",
  "medbrains-server-core",
  "reqwest",
  "serde",
@@ -7086,9 +7083,9 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-pharmacy",
  "medbrains-server-core",
  "medbrains-workflow",
  "rust_decimal",
@@ -7150,7 +7147,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-lab",
- "medbrains-outbox",
  "medbrains-server-core",
  "medbrains-sop-flows",
  "medbrains-telehealth",
@@ -7327,7 +7323,6 @@ dependencies = [
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-opd",
- "medbrains-outbox",
  "medbrains-platform",
  "medbrains-server-core",
  "medbrains-server-services",
@@ -7520,7 +7515,6 @@ dependencies = [
  "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-pharmacy",
  "medbrains-platform",
  "medbrains-server-core",
  "medbrains-server-services",
@@ -7660,7 +7654,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "urlencoding",
  "uuid",
  "wiremock",
 ]
@@ -7730,7 +7723,6 @@ dependencies = [
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
- "medbrains-pharmacy-delivery",
  "medbrains-server-core",
  "medbrains-workflow",
  "reqwest",
@@ -7773,6 +7765,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
@@ -7780,7 +7773,6 @@ dependencies = [
  "medbrains-pharmacy-finance",
  "medbrains-server-core",
  "medbrains-server-services",
- "medbrains-telehealth",
  "medbrains-tokens",
  "medbrains-workflow",
  "rust_decimal",
@@ -8132,7 +8124,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
- "medbrains-outbox",
  "medbrains-scheduling",
  "medbrains-server-core",
  "rust_decimal",
@@ -8167,6 +8158,17 @@ dependencies = [
  "tokio",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "medbrains-s3"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "aws-sdk-s3",
+ "medbrains-server-core",
+ "tracing",
 ]
 
 [[package]]
@@ -8384,6 +8386,7 @@ dependencies = [
  "medbrains-regulatory",
  "medbrains-reports",
  "medbrains-research",
+ "medbrains-s3",
  "medbrains-scheduling",
  "medbrains-security",
  "medbrains-security-intel",
@@ -8438,8 +8441,7 @@ name = "medbrains-server-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
- "aws-config",
- "aws-sdk-s3",
+ "async-trait",
  "axum",
  "axum-extra",
  "base64 0.22.1",
@@ -8454,11 +8456,9 @@ dependencies = [
  "medbrains-api-keys",
  "medbrains-authz",
  "medbrains-core",
- "medbrains-crypto",
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
- "medbrains-outbox",
  "medbrains-print",
  "regex",
  "reqwest",
@@ -8586,7 +8586,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-ipd",
- "medbrains-outbox",
  "medbrains-server-core",
  "serde",
  "serde_json",
@@ -8697,6 +8696,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-outbox",
  "medbrains-server-core",
  "medbrains-server-services",
@@ -8814,7 +8814,6 @@ dependencies = [
  "medbrains-db-topology",
  "medbrains-health-services",
  "medbrains-kernel",
- "medbrains-outbox",
  "medbrains-server-core",
  "serde",
  "serde_json",

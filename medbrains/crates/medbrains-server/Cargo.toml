@@ -21,6 +21,7 @@ medbrains-nabh = { path = "../medbrains-nabh" }
 medbrains-signing = { path = "../medbrains-signing" }
 medbrains-notifications = { path = "../medbrains-notifications" }
 medbrains-server-core = { path = "../medbrains-server-core" }
+medbrains-s3 = { path = "../medbrains-s3" }
 medbrains-server-services = { path = "../medbrains-server-services" }
 medbrains-anthropic-auth = { path = "../medbrains-anthropic-auth" }
 medbrains-custom-code = { path = "../medbrains-custom-code" }
@@ -147,7 +148,7 @@ http-body = "1"
 # fragmentation tail-latency under concurrent load than the system allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 tikv-jemallocator = "0.6"
-medbrains-outbox = { path = "../medbrains-outbox" }
+medbrains-outbox = { path = "../medbrains-outbox", features = ["nhcx"] }
 medbrains-fhir = { path = "../medbrains-fhir" }
 medbrains-crypto = { path = "../medbrains-crypto" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }

@@ -340,8 +340,6 @@ async fn spawn(secrets: TestSecrets, request_url: Option<String>) -> TestApp {
         medbrains_db_topology::TopologyRouter::new(db.clone(), db.clone(), topology_resolver),
     );
 
-    let outbox_registry = Arc::new(medbrains_outbox::Registry::new());
-
     // Postgres-native ReBAC backend keeps tests self-contained (no SpiceDB
     // sidecar). Mirrors `main.rs` test/dev default.
     let authz: Arc<dyn medbrains_authz::AuthzBackend> =
@@ -367,7 +365,6 @@ async fn spawn(secrets: TestSecrets, request_url: Option<String>) -> TestApp {
         notifications: medbrains_server::services::notification_hub::NotificationHub::new(),
         trusted_proxies: Arc::new(vec!["127.0.0.1/32".parse().expect("loopback network")]),
         system_state_cache: SystemStateCache::new(),
-        outbox: outbox_registry,
         topology: topology_router,
         authz,
         secret_resolver,

@@ -65,7 +65,7 @@
 // in-progress scaffolding doesn't block CI.
 #![allow(dead_code)]
 
-mod pharmacy_sync;
+pub mod pharmacy_sync;
 mod registration_filter;
 pub mod route;
 
@@ -4159,12 +4159,12 @@ async fn apply_camp_sync_event(
             // order's lines count as released (`quantity_dispensed` above). A
             // camp dispense already happened, so a refusal is filed for review
             // and the dispense stands.
-            let subject = medbrains_pharmacy::rx_safety::Subject {
+            let dispense = pharmacy_sync::CampDispense {
                 patient_id,
                 encounter_id: body.encounter_id,
-                record_id: Some(order_id),
+                order_id,
             };
-            let note = pharmacy_sync::gate_camp_dispense(tx, claims, &subject).await?;
+            let note = pharmacy_sync::gate_camp_dispense(tx, claims, dispense).await?;
 
             Ok(AppliedSyncEvent {
                 server_entity_type: "pharmacy_order".to_owned(),
@@ -5446,7 +5446,7 @@ pub async fn sync_camp_inbound(
             if existing.server_entity_type.as_deref() == Some("pharmacy_order")
                 && let Some(order_id) = existing.server_entity_id
             {
-                medbrains_pharmacy::hand_order_to_pharmacy(&state, &claims, order_id).await?;
+                pharmacy_sync::hand_order_to_pharmacy(&state, &claims, order_id).await?;
             }
             results.push(CampSyncEventResult {
                 idempotency_key: event.idempotency_key.clone(),
@@ -5535,7 +5535,7 @@ pub async fn sync_camp_inbound(
                 // from the duplicate path above.
                 if applied_event.server_entity_type == "pharmacy_order" {
                     let order_id = applied_event.server_entity_id;
-                    medbrains_pharmacy::hand_order_to_pharmacy(&state, &claims, order_id).await?;
+                    pharmacy_sync::hand_order_to_pharmacy(&state, &claims, order_id).await?;
                 }
 
                 if let Some(patient_id) = patient_grant_id {

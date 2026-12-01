@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::response::sse::Event;
-use futures::StreamExt as _;
 use medbrains_core::ai_guard::{AnswerGuard, MAX_ANSWER_TOKENS};
 use medbrains_core::ai_redact::{PLACEHOLDER_NOTE, Redacted};
 use medbrains_core::permissions;
@@ -247,8 +246,8 @@ fn run_turn(
             .history(history)
             .max_turns(MAX_MODEL_CALLS)
             .stream();
-        while let Some(item) = chunks.next().await {
-            for frame in emit.item(item) {
+        while let Some(frames) = emit.next_item(&mut chunks).await {
+            for frame in frames {
                 yield frame;
             }
             if emit.failed() {

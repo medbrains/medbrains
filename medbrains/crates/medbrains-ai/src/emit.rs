@@ -22,6 +22,10 @@ use super::agui::{Agui, CUSTOM_GUARD, CUSTOM_RESET, CUSTOM_WIDGET};
 use super::kept::Kept;
 use super::{redaction, show, sse};
 
+/// The longest wait for the provider's next chunk. Heartbeats keep the
+/// connection open meanwhile; past this the provider is treated as down.
+const PROVIDER_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// One AG-UI event as an SSE frame.
 pub(super) fn ag(event: &Agui<'_>) -> Result<Event, std::convert::Infallible> {
     sse(&serde_json::to_value(event).unwrap_or_default())
@@ -195,6 +199,22 @@ impl Emitter {
             delta: text,
         }));
         out
+    }
+
+    /// The frames for the next item of rig's stream, `None` once it ends. A
+    /// provider that stops answering ends the turn with `RUN_ERROR` instead
+    /// of holding the stream open on heartbeats for ever.
+    pub(super) async fn next_item<S, E>(&mut self, chunks: &mut S) -> Option<Frames>
+    where
+        S: futures::Stream<Item = Result<MultiTurnStreamItem, E>> + Unpin,
+        E: std::fmt::Display,
+    {
+        use futures::StreamExt as _;
+        match tokio::time::timeout(PROVIDER_IDLE_TIMEOUT, chunks.next()).await {
+            Ok(Some(item)) => Some(self.item(item)),
+            Ok(None) => None,
+            Err(_) => Some(self.item::<&str>(Err("no reply from the AI provider in time"))),
+        }
     }
 
     /// The frames for one item of rig's stream.

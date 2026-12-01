@@ -7,8 +7,10 @@ pub mod audit;
 pub mod bill_verify;
 pub mod coverage;
 pub mod debug;
+mod discharge_order;
 pub mod health;
 pub mod immunizations;
+mod invoice_paid_hook;
 pub mod message_simulator;
 mod pharmacy_refund_ports;
 pub mod portal;
@@ -19,6 +21,7 @@ pub mod portal_privacy;
 pub mod portal_refills;
 pub mod portal_store;
 pub mod portal_tele;
+mod rx_policy_lookup;
 pub mod rx_verify;
 pub mod store_public;
 pub mod uhi;
@@ -38,6 +41,7 @@ pub use medbrains_setup as setup;
 pub use medbrains_tokens as tokens;
 pub mod orchestration;
 
+mod camp_dispense_gate;
 pub mod ws;
 
 use axum::{
@@ -45,6 +49,7 @@ use axum::{
     middleware::{from_fn, from_fn_with_state},
     routing::{delete, get, post, put},
 };
+use medbrains_payment_gateway::settle::install_on_invoice_paid;
 
 use crate::{
     middleware::{
@@ -68,9 +73,17 @@ use crate::{
 /// 11 MB on the wire.
 const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
 
+/// Installs the hooks lower crates call back through, kept out of
+/// `build_router` so that function does not grow with each one.
+fn install_hooks() {
+    medbrains_opd::rx_policy::install_policy_lookup(rx_policy_lookup::lookup);
+    medbrains_pharmacy::storefront::refunds::install_refund_ports(pharmacy_refund_ports::PORTS);
+}
+
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    install_hooks();
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 
@@ -153,8 +166,6 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/webhooks/phonepe", post(payment_gateway::phonepe_webhook))
         .route("/api/webhooks/payu", post(payment_gateway::payu_webhook))
         .route("/api/webhooks/ccavenue", post(payment_gateway::ccavenue_webhook));
-
-    medbrains_pharmacy::storefront::refunds::install_refund_ports(pharmacy_refund_ports::PORTS);
 
     // Protected routes (auth required)
     let protected = Router::new()
@@ -858,6 +869,8 @@ pub fn build_router(state: AppState) -> Router {
         .layer(from_fn(csrf_middleware))
         .layer(from_fn_with_state(state.clone(), auth_middleware));
 
+    install_on_invoice_paid(invoice_paid_hook::release_paid_deliveries);
+
     // ── Bridge Agent Registration (no JWT auth — uses API key) ──
     let bridge_routes = medbrains_devices::bridge_router();
 
@@ -950,6 +963,8 @@ pub fn build_router(state: AppState) -> Router {
         // on, and 404 either way so this cannot enumerate who runs MedBrains.
         .merge(medbrains_marketing::public_router());
 
+    medbrains_ipd_post_discharge::discharge_meds::install_order_raiser(discharge_order::raise);
+
     // ── Patient portal — behind require_patient, never the staff auth stack.
     //    A staff token cannot satisfy this extractor and a patient token cannot
     //    satisfy the staff one; the two shapes are mutually undecodable.
@@ -1032,6 +1047,8 @@ pub fn build_router(state: AppState) -> Router {
             post(portal_privacy::portal_create_request),
         )
         .layer(from_fn_with_state(state.clone(), portal::require_patient));
+
+    medbrains_camp::pharmacy_sync::install_dispense_gate(camp_dispense_gate::gate);
 
     // ── The storefront before sign-in: browse, and sign in with a mobile.
     //    Public, so bounded per IP; codes far more tightly than browsing.
