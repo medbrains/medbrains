@@ -317,6 +317,12 @@ jobs:
         run: |
           python3 medbrains/scripts/check_kernel_boundary.py --self-test
           python3 medbrains/scripts/check_kernel_boundary.py
+      # Every AI call is to go through one gateway (RFC-AI-GATEWAY.md); today's direct
+      # model and inference call sites are baselined per file and only fall.
+      - name: No new AI call site outside the gateway
+        run: |
+          python3 medbrains/scripts/check_ai_gateway.py --self-test
+          python3 medbrains/scripts/check_ai_gateway.py
       # The after-merge baseline lowerer (lower-baselines.yml) keeps drops and refuses rises.
       - name: Baseline lowerer never raises
         run: python3 medbrains/scripts/lower_baselines.py --self-test
