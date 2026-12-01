@@ -8482,7 +8482,6 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "chrono",
- "medbrains-anthropic-auth",
  "medbrains-core",
  "medbrains-db",
  "medbrains-db-migrations",
@@ -8847,6 +8846,7 @@ name = "medbrains-wiring"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "medbrains-anthropic-auth",
  "medbrains-billing",
  "medbrains-camp",
  "medbrains-ipd-post-discharge",
@@ -8855,6 +8855,7 @@ dependencies = [
  "medbrains-pharmacy",
  "medbrains-pharmacy-delivery",
  "medbrains-server-core",
+ "medbrains-server-services",
  "rust_decimal",
  "serde_json",
  "sqlx",
