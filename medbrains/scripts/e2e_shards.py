@@ -17,6 +17,12 @@ zero counts as unmeasured: a zero comes from a run that skipped it. #6102's timi
 such files, one of them 30 to 50 minutes long; free to the planner, they all landed on
 shard 2, which took 67 minutes while the others took 12 to 31.
 
+A parallel file's tests also carry their own time, keyed "file › title path". Their cost is
+uneven: in role-access.spec.ts 7 of 37 roles fail and retry for about eleven minutes, while the
+rest take one and a half. Weighed at the file's mean, the slow ones landed by luck, and one
+shard ran 41 to 49 minutes of tests against 20 to 35 for the others (December 2026). A test
+with no key of its own takes the file's mean.
+
   e2e_shards.py plan <list.json> <shard>/<total>   # prints a --test-list file on stdout
   e2e_shards.py timings <playwright.xml>           # rewrites timings.json from a run
   e2e_shards.py --self-test
@@ -55,21 +61,24 @@ def list_tests(listing: dict) -> list[tuple[str, str, str]]:
 def make_units(tests, timings: dict, parallel_files: set) -> list[tuple[float, str, list[str]]]:
     """Group tests into weighted units: one per (project, file), or per test for parallel files.
 
-    A file whose measured time is zero (or less) is weighed as unmeasured; see the module doc.
+    A file whose measured time is zero (or less) is weighed as unmeasured, and a parallel
+    file's test is weighed by its own key when it has one; see the module doc.
     """
     timings = {f: s for f, s in timings.items() if s > 0}
-    groups: dict[tuple[str, str], list[str]] = {}
+    groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for project, file, title in tests:
-        groups.setdefault((project, file), []).append(f"[{project}] › {file} › {title}")
+        groups.setdefault((project, file), []).append((f"[{project}] › {file} › {title}", title))
     per_test = [timings[f] / n for (p, f), ts in groups.items() if f in timings for n in [len(ts)]]
     default = statistics.median(per_test) if per_test else 5.0
     units = []
-    for (project, file), lines in sorted(groups.items()):
+    for (project, file), tests_here in sorted(groups.items()):
+        lines = [line for line, _ in tests_here]
         # A file's measured time is spread over the projects that run it.
         share = sum(1 for (_, f) in groups if f == file)
         weight = timings[file] / share if file in timings else default * len(lines)
         if file in parallel_files:
-            units += [(weight / len(lines), line, [line]) for line in lines]
+            mean = weight / len(lines)
+            units += [(timings.get(f"{file} › {title}", mean * share) / share, line, [line]) for line, title in tests_here]
         else:
             units.append((weight, f"[{project}] › {file}", lines))
     return units
@@ -92,11 +101,21 @@ def parallel_files_in(files) -> set:
 
 
 def timings_from_junit(xml_path: Path) -> dict:
-    """Seconds per spec file, summed over projects, from a merged Playwright JUnit file."""
+    """Seconds per spec file, and per test of a parallel file, summed over projects and retries.
+
+    Reads a merged Playwright JUnit file: a testsuite is one file in one project, and a
+    testcase's name is its title path, its time every attempt's.
+    """
+    suites = list(ET.parse(xml_path).getroot().iter("testsuite"))
+    parallel = parallel_files_in({suite.get("name", "") for suite in suites})
     times: dict[str, float] = {}
-    for suite in ET.parse(xml_path).getroot().iter("testsuite"):
+    for suite in suites:
         name = suite.get("name", "")
         times[name] = round(times.get(name, 0.0) + float(suite.get("time", 0)), 1)
+        if name in parallel:
+            for case in suite.iter("testcase"):
+                key = f"{name} › {case.get('name', '')}"
+                times[key] = round(times.get(key, 0.0) + float(case.get("time", 0)), 1)
     return dict(sorted(times.items()))
 
 
@@ -117,6 +136,14 @@ def self_test() -> None:
     assert unknown[0][0] == 6.0
     zeroed = make_units(listed, {"s.spec.ts": 3.0, "new.spec.ts": 0.0}, set())
     assert zeroed[0][0] == 6.0, "a zero measurement is weighed as unmeasured"
+    # A parallel file's own test keys win over its mean; a test without one takes the mean,
+    # and both are spread over the projects that run the file.
+    roles = [(p, "r.spec.ts", t) for p in ("p", "q") for t in ("slow", "fast", "new")]
+    keyed = {"r.spec.ts": 60.0, "r.spec.ts › slow": 40.0, "r.spec.ts › fast": 4.0}
+    weights = {u[1]: u[0] for u in make_units(roles, keyed, {"r.spec.ts"})}
+    assert weights["[p] › r.spec.ts › slow"] == 20.0, weights
+    assert weights["[q] › r.spec.ts › fast"] == 2.0, weights
+    assert weights["[p] › r.spec.ts › new"] == 10.0, weights
     print("self-test passed")
 
 
