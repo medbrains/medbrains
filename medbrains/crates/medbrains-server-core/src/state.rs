@@ -29,6 +29,17 @@ pub struct PdfRenderer {
     pub http: reqwest::Client,
 }
 
+impl PdfRenderer {
+    /// A renderer at `url`, reached through the given pooled client.
+    #[must_use]
+    pub fn new(url: &str, http: reqwest::Client) -> Self {
+        Self {
+            url: url.to_owned(),
+            http,
+        }
+    }
+}
+
 /// Shared application state — available to all route handlers via Axum's `State` extractor.
 #[derive(Clone)]
 pub struct AppState {

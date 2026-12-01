@@ -38,7 +38,7 @@ const RENDERS_IN_FLIGHT: usize = 4;
 pub struct Print<'a> {
     pub tenant_id: Uuid,
     /// rustenberg (`GOTENBERG_URL`); none configured means no PDFs.
-    pub renderer: Option<&'a GotenbergClient>,
+    pub renderer: Option<GotenbergClient>,
     /// Shown on the printed copy only; the FHIR Patient does not carry it.
     pub abha_address: Option<&'a str>,
 }
@@ -59,13 +59,9 @@ pub async fn printed_bundles(
     let files = super::bundle_records::document_files(state, tx, tenant_id, contexts).await?;
     let (mut out, abha_address) =
         super::bundles::build(tx, tenant_id, patient_id, contexts, &files).await?;
-    let renderer = state
-        .gotenberg
-        .as_ref()
-        .map(|r| GotenbergClient::new(&r.url, r.http.clone()));
     let print = Print {
         tenant_id,
-        renderer: renderer.as_ref(),
+        renderer: medbrains_documents_render::pdf_client(state),
         abha_address: abha_address.as_deref(),
     };
     attach(tx, &print, &mut out).await?;
@@ -93,7 +89,7 @@ pub async fn attach(
     if pages.is_empty() {
         return Ok(());
     }
-    let Some(renderer) = p.renderer else {
+    let Some(renderer) = p.renderer.as_ref() else {
         tracing::warn!("abdm: no PDF renderer configured, so records go without their PDF");
         return Ok(());
     };

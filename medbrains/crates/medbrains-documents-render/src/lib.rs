@@ -34,17 +34,25 @@ pub struct RenderRequest {
     pub watermark: Option<String>,
 }
 
-/// The Gotenberg client for the configured renderer; 503 when none is set.
-fn renderer(state: &AppState) -> Result<medbrains_print::gotenberg::GotenbergClient, AppError> {
-    let r = state.gotenberg.as_ref().ok_or_else(|| {
-        AppError::ServiceUnavailable(
-            "PDF rendering is not configured (GOTENBERG_URL unset)".to_owned(),
-        )
-    })?;
-    Ok(medbrains_print::gotenberg::GotenbergClient::new(
+/// The Gotenberg client for the configured renderer, or `None` when
+/// `GOTENBERG_URL` is unset. Built here, not in `AppState`, so the print
+/// engine stays out of server-core.
+#[must_use]
+pub fn pdf_client(state: &AppState) -> Option<medbrains_print::gotenberg::GotenbergClient> {
+    let r = state.gotenberg.as_ref()?;
+    Some(medbrains_print::gotenberg::GotenbergClient::new(
         &r.url,
         r.http.clone(),
     ))
+}
+
+/// The Gotenberg client for the configured renderer; 503 when none is set.
+fn renderer(state: &AppState) -> Result<medbrains_print::gotenberg::GotenbergClient, AppError> {
+    pdf_client(state).ok_or_else(|| {
+        AppError::ServiceUnavailable(
+            "PDF rendering is not configured (GOTENBERG_URL unset)".to_owned(),
+        )
+    })
 }
 
 /// Resolve template HTML + geometry: tenant override from
