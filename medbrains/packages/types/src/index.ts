@@ -5516,7 +5516,7 @@ export interface AiSettings {
   model: string;
   /** The assistant reads registration and OPD through typed actions (default on). */
   typed_actions: boolean;
-  /** The hospital's AI switch: off stops the assistant and dictation drafts. */
+  /** The hospital's AI switch: off unless an admin turned it on. */
   assistant_enabled: boolean;
   /** The hospital's own model machine, for "ollama". */
   ollama_url: string;

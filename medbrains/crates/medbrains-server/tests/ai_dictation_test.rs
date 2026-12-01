@@ -110,18 +110,25 @@ async fn admin_tenant(app: &common::TestApp) -> Uuid {
         .expect("tenant")
 }
 
-/// Point the hospital's dictation at these machines.
+/// Point the hospital's dictation at these machines, with its AI switched on.
 async fn configure(app: &common::TestApp, config: Value) {
-    sqlx::query(
-        "INSERT INTO tenant_settings (tenant_id, category, key, value) \
-         SELECT tenant_id, 'dictation', 'config', $1 FROM users WHERE username = 'admin' \
-         ON CONFLICT (tenant_id, category, key) \
-         DO UPDATE SET value = EXCLUDED.value, deleted_at = NULL",
-    )
-    .bind(config)
-    .execute(&app.db)
-    .await
-    .expect("dictation config");
+    for (category, value) in [
+        ("dictation", config),
+        ("ai", json!({ "assistant_enabled": true })),
+    ] {
+        sqlx::query(
+            "INSERT INTO tenant_settings (tenant_id, category, key, value) \
+             SELECT tenant_id, $1, 'config', $2 FROM users WHERE username = 'admin' \
+             ON CONFLICT (tenant_id, category, key) \
+             DO UPDATE SET deleted_at = NULL, value = CASE WHEN $1 = 'ai' \
+                 THEN tenant_settings.value || EXCLUDED.value ELSE EXCLUDED.value END",
+        )
+        .bind(category)
+        .bind(value)
+        .execute(&app.db)
+        .await
+        .expect("dictation config, and the hospital's AI switched on");
+    }
 }
 
 /// A new patient and an OPD visit for them; (patient, encounter).
@@ -862,7 +869,7 @@ async fn ai_turned_off_transcribes_but_drafts_nothing() {
     let (_, encounter) = visit(&app, &csrf).await;
     let (_, session) = dictate(&app, &app.client, &csrf, &encounter).await;
     sqlx::query(
-        "UPDATE tenant_settings SET value = value - 'assistant_enabled' \
+        "UPDATE tenant_settings SET value = value || '{\"assistant_enabled\": true}' \
           WHERE category = 'ai' AND key = 'config'",
     )
     .execute(&app.db)

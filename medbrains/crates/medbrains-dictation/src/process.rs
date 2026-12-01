@@ -22,17 +22,14 @@ pub async fn begin(state: &AppState, claims: &Claims) -> Result<Tx, AppError> {
     Ok(medbrains_kernel::begin(&state.db, Actor::from_claims(claims)).await?)
 }
 
-/// Whether the tenant has turned AI off (`ai.config.assistant_enabled =
-/// false`): dictation still transcribes, but drafts nothing.
+/// Whether the hospital's AI is off (not switched on, read as the assistant
+/// reads it: `llm::ai_switched_on`): dictation still transcribes, but drafts nothing.
 ///
 /// # Errors
 /// The database read.
 pub async fn ai_turned_off(tx: &mut Tx) -> Result<bool, AppError> {
     let config = medbrains_kernel::config::get(tx, "ai/config").await?;
-    Ok(config.and_then(|c| {
-        c.get("assistant_enabled")
-            .and_then(serde_json::Value::as_bool)
-    }) == Some(false))
+    Ok(!config.is_some_and(|c| medbrains_server_services::llm::ai_switched_on(&c)))
 }
 
 /// Everything one pass needs.

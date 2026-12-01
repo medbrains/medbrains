@@ -58,7 +58,10 @@ fn provider_check(provider: &str) -> Finding {
             format!("AI_PROVIDER={provider} sends assistant prompts outside India"),
             "Set AI_PROVIDER=bedrock (ap-south-1) or ollama",
         ),
-        "" => Finding::ok("ai.provider_region", "AI_PROVIDER not set"),
+        "" => Finding::ok(
+            "ai.provider_region",
+            "AI_PROVIDER not set: the on-prem model only",
+        ),
         other => Finding::ok("ai.provider_region", format!("AI_PROVIDER={other}")),
     }
 }
