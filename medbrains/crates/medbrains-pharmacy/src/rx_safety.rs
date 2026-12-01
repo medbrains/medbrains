@@ -5,7 +5,8 @@
 //! - a documented drug allergy, including a cross-reactive class
 //!   (`patient_allergies`, via `medbrains_core::allergy`);
 //! - a drug–drug interaction between this order and the patient's other active
-//!   medicines (`drug_interactions`, via the CDS engine prescribing uses);
+//!   medicines (`drug_interactions`, via the reader prescribing uses,
+//!   `medbrains_health_services::interactions`);
 //! - a WHO AWaRe Reserve antibiotic with no approved antimicrobial stewardship
 //!   request for this patient (`antibiotic_stewardship_requests`);
 //! - a medicine that is not on the hospital formulary
@@ -22,6 +23,7 @@
 use std::collections::{HashMap, HashSet};
 
 use medbrains_core::permissions;
+use medbrains_health_services::interactions;
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::is_bypass_role;
@@ -388,8 +390,10 @@ async fn other_active_med_names(
         .collect())
 }
 
+/// One finding per interacting pair that involves a line of this order; a
+/// major or contraindicated pair blocks, the rest warn.
 fn interaction_findings(
-    alerts: &[medbrains_telehealth::cds::DrugInteractionAlert],
+    alerts: &[interactions::InteractionAlert],
     own: &HashMap<String, String>,
 ) -> Vec<MedicationSafetyWarning> {
     let mut seen = HashSet::new();
@@ -497,8 +501,7 @@ pub async fn check_rx_lines_in_tx(
     let mut all_names: HashSet<String> = own.keys().cloned().collect();
     all_names.extend(other_active_med_names(tx, tenant_id, patient_id, exclude_order_id).await?);
     let all_names: Vec<String> = all_names.into_iter().collect();
-    let alerts =
-        medbrains_telehealth::cds::interaction_alerts_for_drugs(tx, tenant_id, &all_names).await?;
+    let alerts = interactions::alerts_for_drugs(tx, tenant_id, &all_names).await?;
 
     let mut findings = allergy_findings(&conflicts, &own);
     findings.extend(interaction_findings(&alerts, &own));
