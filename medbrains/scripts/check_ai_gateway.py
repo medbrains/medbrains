@@ -12,8 +12,9 @@ provider host, a spawned tesseract / whisper / llama / ollama, or the AI service
 
 Sites are counted per file, in Rust sources and the web and native apps (tests and comment lines
 left out), and compared with `scripts/ai_gateway_baseline.txt`, today's known sites. A new file
-or a higher count fails. A file that dropped passes and says so, so its line is deleted or
-lowered in the same PR. The baseline only goes down; at G8 only the permanent exceptions are left.
+or a higher count fails. So does a count below its line, or a line whose file has none left: the
+PR that moves a site lowers or deletes its line, so no stale headroom lets a new call back in.
+The baseline only goes down; at G8 only the permanent exceptions are left.
 """
 
 from __future__ import annotations
@@ -71,19 +72,19 @@ def parse_baseline(text: str) -> dict[str, int]:
     return {path: int(count) for path, count in rows}
 
 
-def compare(now: dict[str, int], baseline: dict[str, int]) -> tuple[list[str], list[str]]:
-    """Failures (a new file, a higher count) and notes (what dropped and which line to change)."""
-    failures, notes = [], []
+def compare(now: dict[str, int], baseline: dict[str, int]) -> list[str]:
+    """Every difference from the baseline: a new file or higher count, or a line left too high."""
+    failures = []
     for path, n in sorted(now.items()):
         was = baseline.get(path, 0)
         if n > was:
             failures.append(f"{path}: {n} AI call site(s), baseline {was}. Call the model through "
                             "the provider layer (llm.rs), or kernel::ai once it lands, not directly")
         elif n < was:
-            notes.append(f"{path}: {was} -> {n}, lower the baseline line")
+            failures.append(f"{path}: {was} -> {n}, lower its baseline line in this PR")
     for path in sorted(baseline.keys() - now.keys()):
-        notes.append(f"{path}: dropped — delete the baseline line")
-    return failures, notes
+        failures.append(f"{path}: no sites left, delete its baseline line in this PR")
+    return failures
 
 
 def self_test() -> None:
@@ -96,27 +97,25 @@ def self_test() -> None:
     assert count_sites("/// posts to /chat/completions\n// api.anthropic.com\n * openrouter.ai") == 0
     assert count_sites('Command::new("git")\nlet s = "inference";') == 0
     assert parse_baseline("# why\na.rs 2\n\nb.rs 1\n") == {"a.rs": 2, "b.rs": 1}
-    fail, note = compare({"a.rs": 2, "new.rs": 1}, {"a.rs": 2})
-    assert len(fail) == 1 and "new.rs" in fail[0] and not note
-    fail, note = compare({"a.rs": 3}, {"a.rs": 2})
-    assert len(fail) == 1
-    fail, note = compare({"a.rs": 1}, {"a.rs": 2, "b.rs": 1})
-    assert not fail and "lower" in note[0] and "dropped — delete the baseline line" in note[1]
+    assert compare({"a.rs": 2}, {"a.rs": 2}) == []
+    fail = compare({"a.rs": 2, "new.rs": 1}, {"a.rs": 2})
+    assert len(fail) == 1 and "new.rs" in fail[0]
+    assert len(compare({"a.rs": 3}, {"a.rs": 2})) == 1
+    fail = compare({"a.rs": 1}, {"a.rs": 2, "b.rs": 1})
+    assert len(fail) == 2 and "lower" in fail[0] and "delete its baseline line" in fail[1]
     assert TEST_PATH.search("crates/x/tests/t.rs") and TEST_PATH.search("apps/web/src/a.test.ts")
     assert not TEST_PATH.search("crates/x/src/latest.rs")
     print("self-test passed")
 
 
 def main() -> int:
-    """Compare today's AI call sites with the baseline; exit 1 on any new one."""
+    """Compare today's AI call sites with the baseline; exit 1 on any difference."""
     if sys.argv[1:] == ["--self-test"]:
         self_test()
         return 0
-    failures, notes = compare(measure(), parse_baseline(BASELINE.read_text(encoding="utf-8")))
-    for note in notes:
-        print(f"note: {note}")
+    failures = compare(measure(), parse_baseline(BASELINE.read_text(encoding="utf-8")))
     if failures:
-        print("New AI call sites outside the gateway (RFC-AI-GATEWAY.md):")
+        print("AI call sites differ from the baseline (RFC-AI-GATEWAY.md):")
         for failure in failures:
             print(f"  {failure}")
         return 1

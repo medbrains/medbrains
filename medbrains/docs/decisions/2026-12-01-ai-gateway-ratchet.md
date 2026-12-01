@@ -16,8 +16,9 @@ lines and the provider layer itself (`medbrains-server-services/src/llm.rs`, `ll
 The counts are compared with `scripts/ai_gateway_baseline.txt`: the simulator (`decision.rs`),
 speech to text (`stt.rs`), OCR (`document_ingestion.rs`), plus two permanent exceptions, the eval
 CLI (`ai-eval/src/live.rs`, synthetic cases only, no tenant or database) and the Anthropic token
-exchange (no model input). A new file or a higher count fails; a drop passes with
-"dropped — delete the baseline line". It runs in `make check-all` and in CI's API + UI contracts
+exchange (no model input). A new file or a higher count fails, and so does a drop: a count below
+its line, or a line whose file has no sites left, fails until the same PR lowers or deletes the
+line, so a migrated site leaves no headroom for a new call. It runs in `make check-all` and in CI's API + UI contracts
 job beside the other ratchets.
 
 ## Why
@@ -31,6 +32,10 @@ left and the check stays a hard fail.
 - Widening `check_llm_redaction.py`'s `GATEWAYS`: that check is about redaction and allows the
   simulator as a second gateway; it does not see audio or images.
 - One entry per file with no count: a second call added to an already-listed file would pass.
+- Letting a drop pass with a note, or an `--update` for the after-merge lowerer
+  (`lower_baselines.py`): a PR that forgets the line leaves headroom until the lowerer's PR merges,
+  and a later PR could add a direct call into it with CI green. Failing makes the migrating PR fix
+  its own line, with no extra mode to keep comments intact.
 - Flagging `llm::completion_model` and `llm::extract` callers: those already go through the provider
   layer; they move to `kernel::ai` in G3 to G5, and flagging them now would baseline half the AI code.
 - Ollama's `/api/chat` and `/api/generate` paths and port 11434: too generic or only settings
