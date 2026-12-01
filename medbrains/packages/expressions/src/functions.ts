@@ -277,7 +277,7 @@ const IS_STRING: SafeFunction = (val: unknown) => typeof val === "string";
 const BMI: SafeFunction = (weightKg: unknown, heightCm: unknown) => {
   const w = Number(weightKg);
   const h = Number(heightCm);
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return 0;
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
   const heightM = h / 100;
   return w / (heightM * heightM);
 };
@@ -286,21 +286,25 @@ const BMI: SafeFunction = (weightKg: unknown, heightCm: unknown) => {
 const BSA: SafeFunction = (weightKg: unknown, heightCm: unknown) => {
   const w = Number(weightKg);
   const h = Number(heightCm);
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return 0;
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
   return Math.sqrt((w * h) / 3600);
 };
 
-/** Estimated GFR (CKD-EPI simplified for demonstration) */
+/**
+ * Estimated GFR in mL/min/1.73 m², by the race-free CKD-EPI 2021 creatinine equation
+ * (Inker et al., NEJM 2021;385:1737). Creatinine in mg/dL. Returns null, never 0, when an
+ * input is missing or invalid: 0 would read as kidney failure.
+ */
 const GFR: SafeFunction = (creatinine: unknown, age: unknown, isFemale: unknown) => {
   const cr = Number(creatinine);
   const a = Number(age);
-  const female = Boolean(isFemale);
-  if (!Number.isFinite(cr) || !Number.isFinite(a) || cr <= 0 || a <= 0) return 0;
-
-  // Simplified CKD-EPI: 186 * Cr^-1.154 * Age^-0.203 * [0.742 if female]
-  let gfr = 186 * cr ** -1.154 * a ** -0.203;
-  if (female) gfr *= 0.742;
-  return Math.max(0, gfr);
+  if (!Number.isFinite(cr) || !Number.isFinite(a) || cr <= 0 || a < 18) return null;
+  const female = isFemale === true;
+  const kappa = female ? 0.7 : 0.9;
+  const alpha = female ? -0.241 : -0.302;
+  const ratio = cr / kappa;
+  const gfr = 142 * Math.min(ratio, 1) ** alpha * Math.max(ratio, 1) ** -1.2 * 0.9938 ** a;
+  return female ? gfr * 1.012 : gfr;
 };
 
 /** APGAR score sum */
@@ -927,7 +931,7 @@ export const FUNCTION_REGISTRY: ReadonlyMap<string, FunctionMeta> = new Map<stri
     {
       name: "GFR",
       category: "medical",
-      description: "Estimated Glomerular Filtration Rate (CKD-EPI simplified)",
+      description: "Estimated GFR, CKD-EPI 2021 (creatinine mg/dL, adults); null if not computable",
       params: [
         { name: "creatinine", type: "number", required: true },
         { name: "age", type: "number", required: true },
