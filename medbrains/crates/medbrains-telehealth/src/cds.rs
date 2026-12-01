@@ -13,6 +13,7 @@ use medbrains_core::cds::{
     PreAuthorizationRequest, RestrictedDrugApproval,
 };
 use medbrains_core::permissions;
+use medbrains_health_services::interactions;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -87,6 +88,19 @@ pub struct DrugInteractionAlert {
     pub severity: String,
     pub description: String,
     pub management: Option<String>,
+}
+
+impl From<interactions::InteractionAlert> for DrugInteractionAlert {
+    /// The shared reader's alert, in the shape the CDS check answers with.
+    fn from(a: interactions::InteractionAlert) -> Self {
+        Self {
+            drug_a: a.drug_a,
+            drug_b: a.drug_b,
+            severity: a.severity,
+            description: a.description,
+            management: a.management,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -720,51 +734,26 @@ async fn weight_alerts_for_items(
     Ok(alerts)
 }
 
-/// Compute max-dose-per-day exceedances for the given prescription lines.
+/// Active drug-drug interaction alerts among the given drug names.
 ///
-/// Looks up each line's catalogue `max_dose_per_day`, derives doses/day from
-/// the frequency, and flags lines whose daily total exceeds the maximum.
-/// Shared by the CDS advisory check and the prescribe-time backstop.
-/// Active drug-drug interaction alerts for the given drug names (both members
-/// of the pair must be present). Shared by the CDS safety-check endpoint and
-/// the prescribing backstop in `opd::create_prescription`.
+/// Both members of a pair must be present. Shared by the CDS safety-check
+/// endpoint and the prescribing backstop in `opd::create_prescription`; the
+/// reader is `medbrains_health_services::interactions`, which the pharmacy's
+/// dispense gate uses too.
 pub async fn interaction_alerts_for_drugs(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
     drug_names: &[String],
 ) -> Result<Vec<DrugInteractionAlert>, AppError> {
-    let lowered: Vec<String> = drug_names.iter().map(|n| n.to_lowercase()).collect();
-    if lowered.len() < 2 {
-        return Ok(Vec::new());
-    }
-
-    let rows = sqlx::query_as::<_, DrugInteraction>(
-        "SELECT * FROM drug_interactions \
-         WHERE tenant_id = $1 AND is_active = true AND deleted_at IS NULL \
-         AND (lower(drug_a_name) = ANY($2) OR lower(drug_b_name) = ANY($2))",
-    )
-    .bind(tenant_id)
-    .bind(&lowered)
-    .fetch_all(&mut **tx)
-    .await?;
-
-    let mut alerts = Vec::new();
-    for row in &rows {
-        let a_lower = row.drug_a_name.to_lowercase();
-        let b_lower = row.drug_b_name.to_lowercase();
-        if lowered.contains(&a_lower) && lowered.contains(&b_lower) {
-            alerts.push(DrugInteractionAlert {
-                drug_a: row.drug_a_name.clone(),
-                drug_b: row.drug_b_name.clone(),
-                severity: row.severity.clone(),
-                description: row.description.clone(),
-                management: row.management.clone(),
-            });
-        }
-    }
-    Ok(alerts)
+    let alerts = interactions::alerts_for_drugs(tx, tenant_id, drug_names).await?;
+    Ok(alerts.into_iter().map(DrugInteractionAlert::from).collect())
 }
 
+/// Compute max-dose-per-day exceedances for the given prescription lines.
+///
+/// Looks up each line's catalogue `max_dose_per_day`, derives doses/day from
+/// the frequency, and flags lines whose daily total exceeds the maximum.
+/// Shared by the CDS advisory check and the prescribe-time backstop.
 pub async fn dose_alerts_for_items(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,

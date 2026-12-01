@@ -4,6 +4,11 @@ use uuid::Uuid;
 
 use crate::pharmacy_phase2::PharmacyDispensingType;
 
+/// What a line typed instead of picked is told, on every sale and dispense
+/// and by camp sync. Here so camp says it without building the pharmacy.
+pub const PICK_FROM_CATALOGUE: &str = "Pick the item from the catalogue. If it is not there, \
+                                       ask a pharmacist to add it with its schedule.";
+
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct PharmacyCatalog {
     pub id: Uuid,

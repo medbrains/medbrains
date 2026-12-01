@@ -7,6 +7,7 @@ pub mod audit;
 pub mod bill_verify;
 pub mod coverage;
 pub mod debug;
+mod discharge_order;
 pub mod health;
 pub mod immunizations;
 mod invoice_paid_hook;
@@ -38,6 +39,7 @@ pub use medbrains_setup as setup;
 pub use medbrains_tokens as tokens;
 pub mod orchestration;
 
+mod camp_dispense_gate;
 pub mod ws;
 
 use axum::{
@@ -952,6 +954,8 @@ pub fn build_router(state: AppState) -> Router {
         // on, and 404 either way so this cannot enumerate who runs MedBrains.
         .merge(medbrains_marketing::public_router());
 
+    medbrains_ipd_post_discharge::discharge_meds::install_order_raiser(discharge_order::raise);
+
     // ── Patient portal — behind require_patient, never the staff auth stack.
     //    A staff token cannot satisfy this extractor and a patient token cannot
     //    satisfy the staff one; the two shapes are mutually undecodable.
@@ -1034,6 +1038,8 @@ pub fn build_router(state: AppState) -> Router {
             post(portal_privacy::portal_create_request),
         )
         .layer(from_fn_with_state(state.clone(), portal::require_patient));
+
+    medbrains_camp::pharmacy_sync::install_dispense_gate(camp_dispense_gate::gate);
 
     // ── The storefront before sign-in: browse, and sign in with a mobile.
     //    Public, so bounded per IP; codes far more tightly than browsing.
