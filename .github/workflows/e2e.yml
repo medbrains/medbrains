@@ -18,7 +18,7 @@
 # A pull request or merge group runs only the projects its changed paths need (scripts/e2e_select.py,
 # apps/web/e2e/path-projects.json; an unknown path runs everything, a docs-only change runs
 # nothing). Pushes to main and release/**, the nightly and a manual run take every project.
-# The build restores the dependency cache ci.yml's "Rust tests" job saves (same key and dev
+# The build restores the dependency cache ci.yml's "Rust tests: build" job saves (same key and dev
 # profile), so a warm build compiles only the workspace crates.
 #
 # The server is a debug build, so the e2e seed route (/api/debug/e2e/canonical-fixtures) is
@@ -144,7 +144,7 @@ jobs:
         if: steps.built.outputs.cache-hit != 'true'
         # rust-toolchain.toml pins the version.
         run: rustup toolchain install
-      # Restore only: ci.yml's Rust tests job owns this cache and saves it. A release branch
+      # Restore only: ci.yml's Rust tests build job owns this cache and saves it. A release branch
       # push restores no cache another run wrote (ci-release.yml's rule).
       - if: ${{ steps.built.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/heads/release/') }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -153,7 +153,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             medbrains/target
-          # The same key as ci.yml's Rust tests job, so a hit is the cache that job saved.
+          # The same key as ci.yml's Rust tests build job, so a hit is the cache that job saved.
           key: ${{ runner.os }}-cargo-test-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-cargo-test-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
       # medbrains-printing links against CUPS.
