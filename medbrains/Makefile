@@ -530,6 +530,13 @@ check-server-core-deps: ## server-core deps stay on their allowlist and its tree
 check-ai-label: ## Every screen that shows AI output carries the AiLabel (#4895)
 	python3 scripts/check_ai_label.py
 
+# Added to check-all here, not on its long line above, so two PRs adding a check do not conflict.
+.PHONY: check-ai-gateway
+check-all: check-ai-gateway
+check-ai-gateway: ## Ratchet: places that reach an AI model outside the provider layer only fall
+	python3 scripts/check_ai_gateway.py --self-test
+	python3 scripts/check_ai_gateway.py
+
 check-llm-redaction: ## Every LLM call goes through redaction (ai_redact) — no raw text to a model
 	python3 scripts/check_llm_redaction.py
 

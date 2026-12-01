@@ -7764,14 +7764,12 @@ dependencies = [
  "hex",
  "medbrains-authz",
  "medbrains-authz-gate",
- "medbrains-billing",
  "medbrains-core",
  "medbrains-db",
  "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
- "medbrains-payment-gateway",
  "medbrains-pharmacy-delivery",
  "medbrains-pharmacy-finance",
  "medbrains-server-core",
@@ -8463,7 +8461,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
- "medbrains-print",
  "regex",
  "reqwest",
  "serde",
@@ -8486,7 +8483,6 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "chrono",
- "medbrains-anthropic-auth",
  "medbrains-core",
  "medbrains-db",
  "medbrains-db-migrations",
@@ -8850,6 +8846,9 @@ dependencies = [
 name = "medbrains-wiring"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "medbrains-anthropic-auth",
+ "medbrains-billing",
  "medbrains-camp",
  "medbrains-ipd-post-discharge",
  "medbrains-opd",
@@ -8857,6 +8856,7 @@ dependencies = [
  "medbrains-pharmacy",
  "medbrains-pharmacy-delivery",
  "medbrains-server-core",
+ "medbrains-server-services",
  "rust_decimal",
  "serde_json",
  "sqlx",

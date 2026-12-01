@@ -69,6 +69,7 @@ jobs:
       web: ${{ steps.diff.outputs.web }}
       docker: ${{ steps.diff.outputs.docker }}
       os: ${{ steps.diff.outputs.os }}
+      ai: ${{ steps.diff.outputs.ai }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,7 +83,7 @@ jobs:
           set -u
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
              || ! files=$(git diff --name-only "$BASE" "$HEAD"); then
-            printf 'rust=true\nweb=true\ndocker=true\nos=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'rust=true\nweb=true\ndocker=true\nos=true\nai=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
@@ -90,11 +91,13 @@ jobs:
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
+          ai='^medbrains/crates/(medbrains-ai[^/]*/|medbrains-dictation/|medbrains-core/src/ai_|medbrains-server-services/src/llm)'
           {
             echo "rust=$(grep -qE "$rust|$ci" <<<"$files" && echo true || echo false)"
             echo "web=$(grep -qE "$web|$ci" <<<"$files" && echo true || echo false)"
             echo "docker=$(grep -qE "$docker|$ci" <<<"$files" && echo true || echo false)"
             echo "os=$(grep -qE "$os|$ci" <<<"$files" && echo true || echo false)"
+            echo "ai=$(grep -qE "$ai|$ci" <<<"$files" && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
   # ── Blocking: run against master and verified green ──────────────
@@ -314,6 +317,12 @@ jobs:
         run: |
           python3 medbrains/scripts/check_kernel_boundary.py --self-test
           python3 medbrains/scripts/check_kernel_boundary.py
+      # Every AI call is to go through one gateway (RFC-AI-GATEWAY.md); today's direct
+      # model and inference call sites are baselined per file and only fall.
+      - name: No new AI call site outside the gateway
+        run: |
+          python3 medbrains/scripts/check_ai_gateway.py --self-test
+          python3 medbrains/scripts/check_ai_gateway.py
       # The after-merge baseline lowerer (lower-baselines.yml) keeps drops and refuses rises.
       - name: Baseline lowerer never raises
         run: python3 medbrains/scripts/lower_baselines.py --self-test
@@ -689,11 +698,14 @@ jobs:
       - name: Tracing spans
         run: python3 scripts/check_tracing_spans.py
 
-  rust-test:
+  # Rust tests: compile once here, run the same binaries in four shards (rust-test), and
+  # report one "Rust tests" result for branch protection (rust-tests). The archive is the
+  # build's test binaries; the shards never compile (docs/decisions/2026-12-01-ci-build-tests-once-run-sharded.md).
+  rust-test-build:
     # A draft PR spends no build; marking it ready for review runs everything.
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    name: "Rust tests"
+    name: "Rust tests: build"
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -718,30 +730,104 @@ jobs:
           key: ${{ runner.os }}-cargo-test-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-cargo-test-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
 
+      # CUPS headers: medbrains-printing links against them. No database here; the shards have it.
+      - name: System packages
+        run: sudo apt-get update && sudo apt-get install -y libcups2-dev
+      # Pinned binary + sha256, the same in the build and the shards.
+      - name: Install cargo-nextest
+        run: bash scripts/ci_install_nextest.sh
+      # Every test binary of the workspace, built once, for the four shards below.
+      - run: cargo nextest archive --locked --workspace --exclude medbrains-desktop --profile ci --archive-file nextest-archive.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nextest-archive
+          path: medbrains/nextest-archive.tar.zst
+          # Already zstd; compressing again only costs time.
+          compression-level: 0
+          retention-days: 1
+      # Doc tests compile as they run, so they stay with the compiler; nextest does not run them.
+      - run: cargo test --locked --workspace --exclude medbrains-desktop --doc --no-fail-fast
+
+  rust-test:
+    needs: rust-test-build
+    name: "Rust tests: shard ${{ matrix.shard }}/4"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      # Every shard runs to the end, so one run reports every failing test.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      # The source tree only: tests read fixtures and migrations next to their crate.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Blocking since #5978. A test that flakes is fixed, or quarantined by name in
       # .config/nextest.toml with its issue; never left to fail here.
-      # CUPS headers and PostgreSQL 17 for the integration suite (no Docker, per the OS rule).
+      # CUPS (the binaries link it) and PostgreSQL 17 for the integration suite (no Docker,
+      # per the OS rule). Sets MEDBRAINS_TEST_PG.
       - name: System packages and PostgreSQL
         run: bash scripts/ci_postgres.sh
-      # nextest for the JUnit file the PR's per-test summary reads; doc tests separately,
-      # since nextest does not run them. Pinned binary + sha256, as sonarqube.yml pins llvm-cov.
+      # Pinned binary + sha256, the same in the build and the shards.
       - name: Install cargo-nextest
-        env:
-          NEXTEST_VERSION: 0.9.150
-          # sha256 of cargo-nextest-0.9.150-x86_64-unknown-linux-gnu.tar.gz, from the release.
-          NEXTEST_SHA256: b0959bc64232974224cf9fb22c915845398c0e8668fa7831eb5b43fb1eef781f
-        run: |
-          tgz="cargo-nextest-$NEXTEST_VERSION-x86_64-unknown-linux-gnu.tar.gz"
-          curl -fsSLO "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$NEXTEST_VERSION/$tgz"
-          echo "$NEXTEST_SHA256  $tgz" | sha256sum -c -
-          tar -xzf "$tgz" -C "$HOME/.cargo/bin" cargo-nextest
-          rm "$tgz"
+        run: bash scripts/ci_install_nextest.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nextest-archive
+          path: medbrains
+      # The build job's binaries, no compile. Called as cargo-nextest, not `cargo nextest`, so
+      # rustup never installs the pinned toolchain on a runner that compiles nothing.
       # Report every failing test, not just the first binary's (profile in .config/nextest.toml).
-      - run: cargo nextest run --locked --workspace --exclude medbrains-desktop --profile ci
+      - run: >-
+          cargo-nextest nextest run --archive-file nextest-archive.tar.zst --workspace-remap .
+          --partition "hash:${{ matrix.shard }}/4" --profile ci
         env:
           DATABASE_URL: postgres://medbrains:ci_only@localhost:5432/medbrains
-      - if: ${{ !cancelled() }}
-        run: cargo test --locked --workspace --exclude medbrains-desktop --doc --no-fail-fast
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: rust-junit-${{ matrix.shard }}
+          # nextest writes it under the workspace's target/, not the extracted archive.
+          path: medbrains/target/nextest/ci/junit.xml
+          retention-days: 1
+
+  # The one result branch protection reads: the required check is named "Rust tests". It
+  # fails unless every shard passed, and is skipped (counts as passing) when no Rust changed.
+  rust-tests:
+    needs: [changes, rust-test]
+    if: ${{ always() && needs.changes.outputs.rust == 'true' }}
+    name: "Rust tests"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.rust-test.result }}
+        run: |
+          echo "Shards: $RESULT"
+          test "$RESULT" = success
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !cancelled() }}
+        with:
+          pattern: rust-junit-*
+          path: shards
+      # One junit.xml, as before: e2e.yml's report reads the rust-junit artifact's junit.xml.
+      - name: Merge the shards' JUnit files
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'EOF'
+          import glob, xml.etree.ElementTree as ET
+          root = ET.Element("testsuites")
+          for path in sorted(glob.glob("shards/*/junit.xml")):
+              root.extend(ET.parse(path).getroot())
+          ET.ElementTree(root).write("junit.xml", encoding="utf-8", xml_declaration=True)
+          EOF
       - name: Publish the per-test summary
         if: ${{ !cancelled() }}
         uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d # v2.25.0
@@ -749,12 +835,42 @@ jobs:
           check_name: Rust test results
           # Job summary only: the job itself fails on a failing test, so no checks: write.
           check_run: false
-          files: medbrains/target/nextest/ci/junit.xml
+          files: junit.xml
           # The check run lists every test; one PR comment (Playwright's) is enough noise.
           comment_mode: off
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: rust-junit
-          path: medbrains/target/nextest/ci/junit.xml
+          path: junit.xml
           retention-days: 30
+
+  # The AI golden cases are the AI features' test cases (medbrains/docs/AI-EVALS.md): offline,
+  # from the recorded answers, so no key and no network. Runs when AI code changes, and on
+  # every push to main. Not a required check: that is the owner's call.
+  eval-ai:
+    needs: changes
+    if: needs.changes.outputs.ai == 'true' || github.event_name == 'push'
+    name: "AI evals (golden cases, offline)"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # No cache on a release or hotfix push (see `no-cache` at the top).
+        if: inputs.no-cache != true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-cargo-eval-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-eval-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      - run: make eval-ai
