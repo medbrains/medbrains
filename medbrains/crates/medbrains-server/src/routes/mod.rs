@@ -38,6 +38,7 @@ pub use medbrains_setup as setup;
 pub use medbrains_tokens as tokens;
 pub mod orchestration;
 
+mod camp_dispense_gate;
 pub mod ws;
 
 use axum::{
@@ -1032,6 +1033,8 @@ pub fn build_router(state: AppState) -> Router {
             post(portal_privacy::portal_create_request),
         )
         .layer(from_fn_with_state(state.clone(), portal::require_patient));
+
+    medbrains_camp::pharmacy_sync::install_dispense_gate(camp_dispense_gate::gate);
 
     // ── The storefront before sign-in: browse, and sign in with a mobile.
     //    Public, so bounded per IP; codes far more tightly than browsing.

@@ -17,7 +17,6 @@ brick-brick dev medbrains-billing medbrains-indent
 brick-brick dev medbrains-billing medbrains-ipd
 brick-brick dev medbrains-billing medbrains-ward-stock
 brick-brick dev medbrains-mrd medbrains-opd
-brick-brick runtime medbrains-camp medbrains-pharmacy
 brick-brick runtime medbrains-emergency medbrains-nursing
 brick-brick runtime medbrains-lab medbrains-doctor-payouts
 brick-brick runtime medbrains-marketing medbrains-patients
