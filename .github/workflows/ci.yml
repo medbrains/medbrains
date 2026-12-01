@@ -314,6 +314,9 @@ jobs:
         run: |
           python3 medbrains/scripts/check_kernel_boundary.py --self-test
           python3 medbrains/scripts/check_kernel_boundary.py
+      # The after-merge baseline lowerer (lower-baselines.yml) keeps drops and refuses rises.
+      - name: Baseline lowerer never raises
+        run: python3 medbrains/scripts/lower_baselines.py --self-test
       # The kernel is technical only (RFC-HOSPITAL-OS §3a): patients, consent and
       # billing live above it, in its dependencies and its words alike.
       - name: Kernel has no domain crates or words
