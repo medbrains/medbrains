@@ -7515,7 +7515,6 @@ dependencies = [
  "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-pharmacy",
  "medbrains-platform",
  "medbrains-server-core",
  "medbrains-server-services",
