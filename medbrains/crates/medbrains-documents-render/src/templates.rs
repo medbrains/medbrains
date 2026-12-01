@@ -271,6 +271,22 @@ pub(crate) async fn build_context(
     Ok((context, patient_id))
 }
 
+/// An error with every cause behind it. Tera's own message ("Failed to
+/// render 'doc.html'") names no field; the cause under it does, and
+/// `AppError::Internal` logs whatever it is given.
+pub(crate) fn error_chain(e: &dyn std::error::Error) -> String {
+    const MAX_DEPTH: usize = 8;
+    let mut out = e.to_string();
+    let mut cause = e.source();
+    for _ in 0..MAX_DEPTH {
+        let Some(c) = cause else { break };
+        out.push_str(": ");
+        out.push_str(&c.to_string());
+        cause = c.source();
+    }
+    out
+}
+
 #[cfg(test)]
 mod render_tests {
     use medbrains_core::print_data::{

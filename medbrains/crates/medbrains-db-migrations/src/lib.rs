@@ -29,8 +29,19 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("src/migrations");
 /// Returns `MigrateError` rather than `medbrains-db`'s `DbError`: depending
 /// on that crate for an error type would re-couple the two and undo the
 /// point of the split.
+///
+/// The migrations run on a connection of their own, closed after and never
+/// handed back to `pool`: migration 0001 is a dump that `SET`s `row_security =
+/// off` for its session, and a pooled connection carrying that fails every
+/// later query row level security applies to ("query would be affected by
+/// row-level security policy"). Which caller drew it depended on who happened
+/// to migrate a fresh database first.
 pub async fn run(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    MIGRATOR.run(pool).await?;
+    let mut conn = pool.acquire().await?.detach();
+    let migrated = MIGRATOR.run(&mut conn).await;
+    // A failed close still drops the socket; the migrations' outcome is the answer.
+    let _ = sqlx::Connection::close(conn).await;
+    migrated?;
     tracing::info!("Database migrations applied");
     Ok(())
 }

@@ -12,7 +12,6 @@ medbrains-db = { path = "../medbrains-db" }
 medbrains-kernel = { path = "../medbrains-kernel" }
 medbrains-authz = { version = "0.1.0", path = "../medbrains-authz" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }
-medbrains-print = { version = "0.1.0", path = "../medbrains-print" }
 argon2 = { workspace = true }
 axum = { workspace = true }
 axum-extra = { version = "0.10", features = ["cookie"] }
