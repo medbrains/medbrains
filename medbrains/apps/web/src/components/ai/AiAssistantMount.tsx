@@ -1,5 +1,7 @@
 import { Group, Menu, Tooltip, UnstyledButton } from "@mantine/core";
 import { aiApi } from "@medbrains/api/modules/ai";
+import { useHasPermission } from "@medbrains/stores";
+import { P } from "@medbrains/types";
 import { IconHistory, IconMaximize, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
@@ -27,8 +29,12 @@ export interface AiAssistantMountProps {
  * The app-wide assistant, mounted ONCE in the shell. Renders a floating crab
  * launcher + a right-side drawer, and owns one shared conversation so it
  * persists across surfaces. Any component opens/asks it via `useAiAssistant()`.
+ * Shown only to users who hold `ai.assistant.use`, the permission every
+ * assistant call needs; without it nothing is fetched. The critical-alert
+ * stream (`useWhispers`) runs either way: it is gated on its own permission.
  */
 export function AiAssistantMount({ suggestions }: AiAssistantMountProps) {
+  const canUse = useHasPermission(P.AI.ASSISTANT.USE);
   const isOpen = useAiAssistantStore((state) => state.isOpen);
   const close = useAiAssistantStore((state) => state.close);
   const toggle = useAiAssistantStore((state) => state.toggle);
@@ -56,7 +62,7 @@ export function AiAssistantMount({ suggestions }: AiAssistantMountProps) {
   const { data: conversations = [] } = useQuery({
     queryKey: ["ai-conversations"],
     queryFn: () => aiApi.listAiConversations(),
-    enabled: isOpen,
+    enabled: isOpen && canUse,
   });
 
   const openConversation = async (id: string) => {
@@ -116,9 +122,7 @@ export function AiAssistantMount({ suggestions }: AiAssistantMountProps) {
   useWhispers();
 
   // The full-screen page owns the assistant — no floating FAB/drawer there.
-  if (location.pathname === "/assistant") {
-    return null;
-  }
+  if (!canUse || location.pathname === "/assistant") return null;
 
   return (
     <>

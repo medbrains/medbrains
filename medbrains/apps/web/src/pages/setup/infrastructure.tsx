@@ -22,25 +22,42 @@ const aiFormSchema = z.object({
   provider: z.string().min(1),
   model: z.string(),
   typed_actions: z.boolean(),
+  assistant_enabled: z.boolean(),
 });
 type AiFormInput = z.infer<typeof aiFormSchema>;
 
-/** The hospital's `ai.config.typed_actions` switch, inside the AI settings form. */
-function TypedActionsSwitch({ control }: { control: Control<AiFormInput> }) {
-  return (
+const SWITCHES = [
+  {
+    name: "assistant_enabled",
+    label: "AI for this hospital",
+    description:
+      "Turn off to stop the chat assistant and dictation drafts for this hospital. Saving the model keeps this as it is.",
+  },
+  {
+    name: "typed_actions",
+    label: "Assistant uses typed actions for Registration and OPD",
+    description:
+      "Patient lookup, a patient's summary and today's OPD queue go through the same checks as the screen, and every use is audited. Turn off to fall back to the older read path.",
+  },
+] as const;
+
+/** The hospital's `ai.config` on/off switches, inside the AI settings form. */
+function AiSwitches({ control }: { control: Control<AiFormInput> }) {
+  return SWITCHES.map(({ name, label, description }) => (
     <Controller
+      key={name}
       control={control}
-      name="typed_actions"
+      name={name}
       render={({ field }) => (
         <Switch
-          label="Assistant uses typed actions for Registration and OPD"
-          description="Patient lookup, a patient's summary and today's OPD queue go through the same checks as the screen, and every use is audited. Turn off to fall back to the older read path."
+          label={label}
+          description={description}
           checked={field.value}
           onChange={(e) => field.onChange(e.currentTarget.checked)}
         />
       )}
     />
-  );
+  ));
 }
 
 export function InfrastructurePage() {
@@ -62,6 +79,7 @@ export function InfrastructurePage() {
       provider: ai?.provider ?? "anthropic",
       model: ai?.model ?? "",
       typed_actions: ai?.typed_actions ?? true,
+      assistant_enabled: ai?.assistant_enabled ?? true,
     },
   });
 
@@ -157,7 +175,7 @@ export function InfrastructurePage() {
             description="Leave blank to use the platform default."
             {...register("model")}
           />
-          <TypedActionsSwitch control={control} />
+          <AiSwitches control={control} />
           <Group justify="flex-end">
             <Button tone="primary" onClick={() => void onSave()} loading={saveMutation.isPending}>
               Save AI settings

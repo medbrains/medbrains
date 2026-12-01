@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tenant_settings (tenant_id, category, key, value) VALUES ($1, 'ai', 'config', $2) ON CONFLICT (tenant_id, category, key) DO UPDATE SET value = CASE WHEN tenant_settings.deleted_at IS NULL AND jsonb_typeof(tenant_settings.value) = 'object' THEN tenant_settings.value ELSE '{}'::jsonb END || EXCLUDED.value, deleted_at = NULL, deleted_by = NULL, delete_reason = NULL, updated_at = now() RETURNING value",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d7359f02704984f3b55f7f89738cff33082a264088a8e1e9c9cf400ecce53dba"
+}
