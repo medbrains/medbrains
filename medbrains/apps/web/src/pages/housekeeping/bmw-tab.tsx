@@ -425,44 +425,41 @@ export function BmwTab({ canCreate }: { canCreate: boolean }) {
       <DataTable
         data={bmwScheduleQ.data ?? []}
         loading={bmwScheduleQ.isLoading}
-        rowKey={(r: BmwScheduleEntry) => `${r.ward}-${r.category}`}
+        rowKey={(r: BmwScheduleEntry) => `${r.department_id ?? "none"}-${r.waste_category}`}
         columns={[
           {
-            key: "category",
+            key: "waste_category",
             label: "Waste Category",
             render: (r: BmwScheduleEntry) => {
-              const bmwColorMap: Record<string, BadgeTone> = {
-                yellow: "warning",
-                red: "danger",
-                blue: "primary",
-                white_translucent: "neutral",
-                cytotoxic: "accent",
-                chemical: "warning",
-                radioactive: "accent",
-              };
+              // The schedule's category is a plain string; an unknown one reads neutral.
+              const meta = BMW_CATEGORY_META[r.waste_category as WasteCategoryType];
               return (
-                <Badge tone={bmwColorMap[r.category] ?? "neutral"} variant="filled">
-                  {r.category.replace(/_/g, " ")}
+                <Badge tone={meta?.mantineColor ?? "neutral"} variant="filled">
+                  {r.waste_category.replace(/_/g, " ")}
                 </Badge>
               );
             },
           },
-          { key: "ward", label: "Ward", render: (r: BmwScheduleEntry) => r.ward },
           {
-            key: "record_count",
-            label: "Records",
-            render: (r: BmwScheduleEntry) => String(r.record_count),
+            key: "department_name",
+            label: "Department",
+            render: (r: BmwScheduleEntry) => r.department_name ?? "Not set",
           },
           {
-            key: "latest_collection",
+            key: "total_records",
+            label: "Records",
+            render: (r: BmwScheduleEntry) => String(r.total_records),
+          },
+          {
+            key: "last_collection",
             label: "Last Collection",
             render: (r: BmwScheduleEntry) =>
-              r.latest_collection ? new Date(r.latest_collection).toLocaleDateString() : "Never",
+              r.last_collection ? new Date(r.last_collection).toLocaleDateString() : "Never",
           },
           {
-            key: "total_weight_kg",
+            key: "total_kg",
             label: "Total (kg)",
-            render: (r: BmwScheduleEntry) => r.total_weight_kg.toFixed(2),
+            render: (r: BmwScheduleEntry) => (r.total_kg ?? 0).toFixed(2),
           },
         ]}
       />

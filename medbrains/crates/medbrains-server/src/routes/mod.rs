@@ -36,7 +36,6 @@ pub use medbrains_setup as setup;
 // appointments reach token helpers via crate::routes::tokens
 pub use medbrains_tokens as tokens;
 pub mod orchestration;
-
 pub mod ws;
 
 use axum::{
@@ -70,6 +69,7 @@ const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    medbrains_wiring::install_all();
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 
@@ -636,7 +636,7 @@ pub fn build_router(state: AppState) -> Router {
         // ── Specialty Clinical: Other Specialties ──
         .merge(medbrains_documents::router())
         // ── Order Basket ────────────────────────────────────
-        .merge(medbrains_order_basket::router(crate::order_departments::all()))
+        .merge(medbrains_order_basket::router())
         // ── Doctor Packages (admin) ─────────────────────────
         .merge(medbrains_doctor_packages::router())
         .merge(gated("billing", medbrains_doctor_payouts::router(), &state))

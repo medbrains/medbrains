@@ -6,13 +6,13 @@ area: server
 ---
 ## What
 
-`medbrains-order-basket` no longer depends on `medbrains-lab`, `medbrains-radiology`, `medbrains-diet` or `medbrains-pharmacy` (MB-188). It names what it needs from them in `departments.rs`: a `Departments` value with one slot per department, each a plain function pointer (place a lab, radiology or diet order inside the basket's transaction; grant lab access after commit; run the pharmacy's medication safety checks and say which of its blocks can be overridden), and the plain types those need (`OrderFor`, `DrugToCheck`, `DrugWarning`). `medbrains-server` fills the slots in `order_departments.rs` and hands them to `medbrains_order_basket::router(...)`, which carries them as a request extension.
+`medbrains-order-basket` no longer depends on `medbrains-lab`, `medbrains-radiology`, `medbrains-diet` or `medbrains-pharmacy` (MB-188). It names what it needs from them in `departments.rs`: a `Departments` value with one slot per department, each a plain function pointer (place a lab, radiology or diet order inside the basket's transaction; grant lab access after commit; run the pharmacy's medication safety checks and say which of its blocks can be overridden), and the plain types those need (`OrderFor`, `DrugToCheck`, `DrugWarning`). `medbrains-wiring`, the crate that joins bricks for the server (docs/decisions/2026-12-01-brick-wiring-crate.md), fills the slots in `order_departments.rs` and installs them from `install_all()` with `departments::install`, a `OnceLock` set before any request is served, as the other cross-brick hooks are.
 
 For an enabled brick nothing changes: the same request reaches the same brick function, unbilled, in the same transaction and savepoint, and the same warnings come back in the same order. An order whose brick is not in the build, or that the hospital switched off in `module_config` (the check every gated route uses, a brick being off when one it needs is off), now gets a `DEPARTMENT_UNAVAILABLE` block on the check that cannot be overridden, so the sign is refused with the existing 400 and nothing is ordered. Before this, a basket wrote lab, radiology and diet orders for a hospital that had switched those departments off. Drugs are prescriptions on the visit (the OPD brick) and are not gated on the pharmacy module, so a Registration + OPD hospital prescribes from the basket as before; a build without the pharmacy's safety checks blocks every drug rather than sign one unchecked.
 
 ## Why
 
-A brick must build and ship on its own (scripts/brick_edges.baseline.txt only shrinks). The basket pulled four department bricks into every build of itself. The function pointers follow the Anthropic sign-in cut (#6352): no new crate and no `AppState` field.
+A brick must build and ship on its own (scripts/brick_edges.baseline.txt only shrinks). The basket pulled four department bricks into every build of itself. The function pointers follow the Anthropic sign-in cut (#6352): no new crate and no `AppState` field. The adapters live in `medbrains-wiring`, not the server, so the server shell does not grow.
 
 ## Rejected
 

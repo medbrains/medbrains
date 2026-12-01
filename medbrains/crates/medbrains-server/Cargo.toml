@@ -21,6 +21,7 @@ medbrains-nabh = { path = "../medbrains-nabh" }
 medbrains-signing = { path = "../medbrains-signing" }
 medbrains-notifications = { path = "../medbrains-notifications" }
 medbrains-server-core = { path = "../medbrains-server-core" }
+medbrains-s3 = { path = "../medbrains-s3" }
 medbrains-server-services = { path = "../medbrains-server-services" }
 medbrains-anthropic-auth = { path = "../medbrains-anthropic-auth" }
 medbrains-custom-code = { path = "../medbrains-custom-code" }
@@ -101,6 +102,7 @@ medbrains-nhcx-callback = { path = "../medbrains-nhcx-callback" }
 medbrains-patient-packages = { path = "../medbrains-patient-packages" }
 medbrains-pharmacy-dispense-ops = { path = "../medbrains-pharmacy-dispense-ops" }
 medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
+medbrains-wiring = { path = "../medbrains-wiring" }
 medbrains-client-errors = { path = "../medbrains-client-errors" }
 medbrains-error-tracking = { path = "../medbrains-error-tracking" }
 medbrains-vpn = { path = "../medbrains-vpn" }
@@ -147,7 +149,7 @@ http-body = "1"
 # fragmentation tail-latency under concurrent load than the system allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
 tikv-jemallocator = "0.6"
-medbrains-outbox = { path = "../medbrains-outbox" }
+medbrains-outbox = { path = "../medbrains-outbox", features = ["nhcx"] }
 medbrains-fhir = { path = "../medbrains-fhir" }
 medbrains-crypto = { path = "../medbrains-crypto" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }

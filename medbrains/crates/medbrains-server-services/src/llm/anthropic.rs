@@ -56,9 +56,7 @@ fn authorize(
 /// `ServiceUnavailable` when federation is not configured or the exchange
 /// failed. The message never holds a token.
 pub async fn access_token() -> Result<String, AppError> {
-    let unavailable = |e: medbrains_anthropic_auth::AuthError| {
-        AppError::ServiceUnavailable(format!("AI provider sign-in failed: {e}"))
-    };
+    let unavailable = |e| super::not_available(format_args!("AI provider sign-in failed: {e}"));
     let cfg = FederationConfig::from_env().map_err(unavailable)?;
     let token = medbrains_anthropic_auth::access_token(&cfg)
         .await
@@ -89,7 +87,8 @@ pub fn model(token: &str, model: &str) -> Result<Model<Messages>, AppError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{HOST, HeaderMap, HeaderValue, authorize};
+    use super::{AppError, HOST, HeaderMap, HeaderValue, authorize};
+    use crate::llm::AI_NOT_AVAILABLE;
 
     fn token() -> HeaderValue {
         let mut v = HeaderValue::from_static("Bearer t");
@@ -107,6 +106,18 @@ mod tests {
             headers
                 .get("authorization")
                 .is_some_and(|v| v.is_sensitive() && format!("{v:?}") == "Sensitive")
+        );
+    }
+
+    // Production MB-180: no federation set, so the default provider could not
+    // sign in. The user is told plainly; the sign-in error stays in the log.
+    #[tokio::test]
+    async fn an_unconfigured_provider_is_a_plain_503() {
+        let result = super::access_token().await;
+        assert!(
+            matches!(&result, Err(AppError::ServiceUnavailable(m)) if m == AI_NOT_AVAILABLE),
+            "{:?}",
+            result.err()
         );
     }
 

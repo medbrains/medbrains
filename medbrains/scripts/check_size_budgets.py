@@ -12,8 +12,8 @@ RFC-HOSPITAL-OS §3a, phase SM1. Reads files only, so no cargo build is needed.
 - Kernel direct dependencies: an allowlist in the baseline. `--update` drops
   entries that left, but never adds one: that takes a hand edit, seen in review.
 - Kernel package closure, workspace packages and crates: growth fails until `--update` is committed, so
-  it is always a visible choice. A drop also fails until recorded, or the room
-  it freed could be silently refilled.
+  it is always a visible choice. A drop passes; after the merge `scripts/lower_baselines.py`
+  opens a PR recording it, so the room it freed is not left open to refill.
 - Web first-load JS (gzip): a ceiling, checked only when a build output exists.
 
 Binary size per profile is not measured: profiles arrive with phase SM2.
@@ -308,12 +308,15 @@ def main() -> int:
         BASELINE.write_text(new, encoding="utf-8")
         print(f"✓ baseline updated ({summary})")
         return 0
-    if grown or dropped:
-        print("✗ size budgets differ from the baseline:")
-        print("\n".join(f"  {f}" for f in grown + dropped))
-        print("  run: python3 scripts/check_size_budgets.py --update (say why in the PR if it grew)")
+    if grown:
+        print("✗ size budgets grew past the baseline:")
+        print("\n".join(f"  {f}" for f in grown))
+        print("  run: python3 scripts/check_size_budgets.py --update (say why in the PR)")
         return 1
     print(f"✓ size budgets hold ({summary})")
+    if dropped:
+        print("  dropped; the baseline is lowered after merge (or run --update):")
+        print("\n".join(f"  {f}" for f in dropped))
     return 0
 
 

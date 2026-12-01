@@ -286,10 +286,10 @@ pub async fn check_basket(
 pub async fn sign_basket(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
-    Extension(departments): Extension<Departments>,
     proof: medbrains_server_core::step_up::StepUpProof,
     Json(body): Json<SignBasketRequest>,
 ) -> Result<Json<SignBasketResponse>, AppError> {
+    let departments = departments::installed();
     require_permission(&claims, permissions::order_basket::SIGN)?;
     // Signing a basket commits orders against the patient the body names.
     // require_basket_item_permissions below checks WHICH orders may be
@@ -1485,9 +1485,8 @@ async fn queue_post_sign_side_effects(
     Ok(())
 }
 
-/// order_basket routes, sending orders to the `departments` the server is
-/// built with.
-pub fn router(departments: Departments) -> axum::Router<AppState> {
+/// order_basket routes.
+pub fn router() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/api/orders/basket/check", post(check_basket))
         .route("/api/orders/basket/sign", post(sign_basket))
@@ -1500,5 +1499,4 @@ pub fn router(departments: Departments) -> axum::Router<AppState> {
             "/api/orders/basket/previous/{patient_id}",
             get(carry_forward),
         )
-        .layer(Extension(departments))
 }

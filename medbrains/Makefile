@@ -351,6 +351,19 @@ check-web-brick-imports: ## Ratchet: web imports from one brick's source into an
 check-ui-slop: ## Decorative effects in the web app only ever go down
 	python3 scripts/check_ui_slop.py
 
+.PHONY: check-icon-sizes ui-layout-ratchet ui-layout-report
+check-all: check-icon-sizes
+check-icon-sizes: ## Ratchet: tabler icon size/stroke literals off the 16/20/24/32 grid only fall
+	python3 scripts/check_icon_sizes.py --self-test
+	python3 scripts/check_icon_sizes.py
+
+ui-layout-ratchet: ## Overflow/reflow/target ratchet on every screen, mock API (needs vite on E2E_BASE_URL)
+	cd apps/web && pnpm exec playwright test --project mock-chromium --no-deps e2e/mock/ui-layout-ratchet.spec.ts
+	python3 scripts/ui_layout_ratchet.py report
+
+ui-layout-report: ## Print the last layout ratchet run grouped by screen
+	python3 scripts/ui_layout_ratchet.py report
+
 check-query-fallbacks: ## Query data defaulted to []/false only ever goes down (outage is not empty)
 	python3 scripts/check_query_fallbacks.py --self-test
 	python3 scripts/check_query_fallbacks.py
@@ -506,6 +519,13 @@ check-all: check-brick-edges
 check-brick-edges: ## Ratchet: no new crate edge brick -> brick, base -> domain, shared -> brick
 	python3 scripts/check_brick_edges.py --self-test
 	python3 scripts/check_brick_edges.py
+
+# Added to check-all here, not on its long line above, so two PRs adding a check do not conflict.
+.PHONY: check-server-core-deps
+check-all: check-server-core-deps
+check-server-core-deps: ## server-core deps stay on their allowlist and its tree under a ceiling
+	python3 scripts/check_server_core_deps.py --self-test
+	python3 scripts/check_server_core_deps.py
 
 check-ai-label: ## Every screen that shows AI output carries the AiLabel (#4895)
 	python3 scripts/check_ai_label.py
