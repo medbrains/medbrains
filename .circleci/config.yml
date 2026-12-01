@@ -89,11 +89,13 @@ jobs:
       - rust-save: { cache: test }
 
 workflows:
-  # Release branches only: PRs are checked by GitHub's ci.yml, so running the same heavy jobs
-  # here on every PR push duplicated them and spent credits (owner, 2026-11-29).
+  # main only, after each merge: PRs are checked by GitHub's ci.yml, so running the same heavy
+  # jobs on every PR push duplicated them and spent credits (owner, 2026-11-29). Since main-first
+  # (2026-11-30) release branches are gone, so a post-merge run on main is the independent check
+  # that catches PRs which pass alone but break together (owner, 2026-12-01).
   heavy-rust:
     jobs:
       - rust-clippy:
-          filters: { branches: { only: /^release\/.*/ } }
+          filters: { branches: { only: main } }
       - rust-test:
-          filters: { branches: { only: /^release\/.*/ } }
+          filters: { branches: { only: main } }
