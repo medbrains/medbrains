@@ -5509,12 +5509,16 @@ export interface AiSettings {
   model: string;
   /** The assistant reads registration and OPD through typed actions (default on). */
   typed_actions: boolean;
+  /** The hospital's AI switch: off stops the assistant and dictation drafts. */
+  assistant_enabled: boolean;
 }
 
+/** A save changes only the fields it sends; every other stored key is kept. */
 export interface UpdateAiSettingsRequest {
-  provider: string;
-  model: string;
-  typed_actions: boolean;
+  provider?: string;
+  model?: string;
+  typed_actions?: boolean;
+  assistant_enabled?: boolean;
 }
 
 export interface EmailSettings {
