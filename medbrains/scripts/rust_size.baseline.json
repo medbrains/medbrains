@@ -500,11 +500,11 @@
   "file_lines": 317
  },
  "crates/medbrains-documents-render/src/lib.rs": {
-  "function_lines": 11,
-  "file_lines": 529
+  "function_lines": 7,
+  "file_lines": 526
  },
  "crates/medbrains-documents-render/src/templates.rs": {
-  "function_lines": 143,
+  "function_lines": 126,
   "file_lines": 0
  },
  "crates/medbrains-documents/src/document_ingestion.rs": {
@@ -896,8 +896,8 @@
   "file_lines": 0
  },
  "crates/medbrains-order-basket/src/lib.rs": {
-  "function_lines": 294,
-  "file_lines": 1228
+  "function_lines": 262,
+  "file_lines": 1173
  },
  "crates/medbrains-order-sets/src/lib.rs": {
   "function_lines": 126,
