@@ -13,6 +13,9 @@
 //! amount other than the one asked for, more than the bill owes, a method
 //! with no payment mode) is never posted as something else and never
 //! dropped: it is parked in `payment_webhook_exceptions` for finance.
+//!
+//! What else waits on a bill being paid (a pharmacy home delivery paid in
+//! advance) runs through the hook installed with [`install_on_invoice_paid`].
 
 use medbrains_billing::posting::{PostPayment, PostRefund, Posted, post_payment, post_refund};
 use medbrains_core::payment::PaymentGatewayTransaction;
@@ -22,6 +25,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::razorpay::mode_for_method;
+
+mod invoice_paid;
+pub use invoice_paid::{OnInvoicePaid, install_on_invoice_paid};
 
 type Tx<'a> = sqlx::Transaction<'a, sqlx::Postgres>;
 
@@ -201,7 +207,7 @@ pub async fn record_invoice_payment(
     match posted {
         Posted::Done(_) => {
             // A home delivery the patient paid for in advance goes out once paid.
-            medbrains_pharmacy_delivery::pay::release_paid(tx, p.tenant_id, p.invoice_id).await?;
+            invoice_paid::run(tx, p.tenant_id, p.invoice_id).await?;
             Ok(true)
         }
         Posted::Refused(why) => {

@@ -142,9 +142,9 @@ pub async fn enforce_schedule_compliance(
     }
 }
 
-/// What a line typed instead of picked is told, on every sale and dispense.
-pub const PICK_FROM_CATALOGUE: &str = "Pick the item from the catalogue. If it is not there, \
-                                       ask a pharmacist to add it with its schedule.";
+/// What a line typed instead of picked is told; defined in core, where camp
+/// sync reads it too.
+pub use medbrains_core::pharmacy::PICK_FROM_CATALOGUE;
 
 /// Refuses a sale or dispense with any line that is not a catalogue item.
 ///

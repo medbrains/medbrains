@@ -10,10 +10,8 @@ medbrains-api-keys = { path = "../medbrains-api-keys" }
 medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-kernel = { path = "../medbrains-kernel" }
-medbrains-crypto = { path = "../medbrains-crypto" }
 medbrains-authz = { version = "0.1.0", path = "../medbrains-authz" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }
-medbrains-outbox = { path = "../medbrains-outbox" }
 medbrains-print = { version = "0.1.0", path = "../medbrains-print" }
 argon2 = { workspace = true }
 axum = { workspace = true }
@@ -41,8 +39,7 @@ base64 = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
 ed25519-dalek = { workspace = true }
-aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio"] }
-aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
+async-trait = { workspace = true }
 
 [lints]
 workspace = true

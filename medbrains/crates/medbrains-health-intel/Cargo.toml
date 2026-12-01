@@ -22,7 +22,6 @@ tokio = { workspace = true }
 [dev-dependencies]
 medbrains-authz = { path = "../medbrains-authz" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }
-medbrains-outbox = { path = "../medbrains-outbox" }
 jsonwebtoken = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

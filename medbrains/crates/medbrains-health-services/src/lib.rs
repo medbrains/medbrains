@@ -11,5 +11,6 @@ pub mod actions;
 pub mod beds;
 pub mod consent;
 pub mod egfr;
+pub mod interactions;
 pub mod kidney_settings;
 pub mod patient;

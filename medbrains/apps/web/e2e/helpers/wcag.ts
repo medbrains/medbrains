@@ -21,7 +21,7 @@ interface WcagAaaOptions {
   include?: string;
 }
 
-interface AxeViolationSummary {
+export interface AxeViolationSummary {
   id: string;
   impact?: string;
   help: string;
@@ -37,7 +37,9 @@ interface UiTargetGap {
   height: number;
 }
 
+/** Puts axe-core into the page once; later calls on the same document reuse it. */
 async function injectAxe(page: Page) {
+  if (await page.evaluate(() => typeof window.axe !== "undefined")) return;
   await page.addScriptTag({ content: axe.source });
 }
 
@@ -54,6 +56,23 @@ function formatAxeViolations(violations: AxeViolationSummary[]): string {
       return `${violation.id} [${violation.impact ?? "unknown"}]: ${violation.help}\n${nodes}\n    ${violation.helpUrl}`;
     })
     .join("\n\n");
+}
+
+/** Runs only the named axe rules on the page and returns their violations, for a ratchet. */
+export async function collectAxeViolations(
+  page: Page,
+  rules: string[],
+): Promise<AxeViolationSummary[]> {
+  await injectAxe(page);
+  const results = await page.evaluate(
+    (ids) =>
+      window.axe.run(document, {
+        runOnly: { type: "rule", values: ids },
+        resultTypes: ["violations"],
+      }),
+    rules,
+  );
+  return results.violations as AxeViolationSummary[];
 }
 
 export async function expectWcag2AaaMachineChecks(page: Page, options: WcagAaaOptions = {}) {
@@ -79,8 +98,9 @@ export async function expectWcag2AaaMachineChecks(page: Page, options: WcagAaaOp
   ).toEqual([]);
 }
 
-export async function expectNamedInteractiveControls(page: Page, include = "main") {
-  const unnamed = await page.evaluate((selector) => {
+/** The visible, enabled interactive controls under `include` that have no accessible name. */
+export async function collectUnnamedControls(page: Page, include = "main") {
+  return page.evaluate((selector) => {
     const root = document.querySelector(selector) ?? document;
     const candidates = [
       ...root.querySelectorAll<HTMLElement>(
@@ -123,7 +143,7 @@ export async function expectNamedInteractiveControls(page: Page, include = "main
         }
         const testId = current.getAttribute("data-testid");
         if (testId) part += `[data-testid="${testId}"]`;
-        const parent = current.parentElement;
+        const parent: Element | null = current.parentElement;
         if (parent) {
           const siblings = [...parent.children].filter((sibling) => sibling.tagName === current?.tagName);
           if (siblings.length > 1) part += `:nth-of-type(${siblings.indexOf(current) + 1})`;
@@ -134,12 +154,17 @@ export async function expectNamedInteractiveControls(page: Page, include = "main
       return parts.join(" > ");
     }
   }, include);
+}
 
+/** Fails when any interactive control under `include` has no accessible name (SC 4.1.2). */
+export async function expectNamedInteractiveControls(page: Page, include = "main") {
+  const unnamed = await collectUnnamedControls(page, include);
   expect(unnamed, "Interactive controls must have an accessible name").toEqual([]);
 }
 
-export async function expectEnhancedTargetSizes(page: Page, include = "main") {
-  const gaps = await page.evaluate((selector) => {
+/** The visible, enabled interactive controls under `include` smaller than 44x44 CSS px. */
+export async function collectTargetGaps(page: Page, include = "main"): Promise<UiTargetGap[]> {
+  return page.evaluate((selector) => {
     const root = document.querySelector(selector) ?? document;
     const candidates = [
       ...root.querySelectorAll<HTMLElement>(
@@ -175,7 +200,7 @@ export async function expectEnhancedTargetSizes(page: Page, include = "main") {
         let part = current.tagName.toLowerCase();
         const testId = current.getAttribute("data-testid");
         if (testId) part += `[data-testid="${testId}"]`;
-        const parent = current.parentElement;
+        const parent: Element | null = current.parentElement;
         if (parent) {
           const siblings = [...parent.children].filter((sibling) => sibling.tagName === current?.tagName);
           if (siblings.length > 1) part += `:nth-of-type(${siblings.indexOf(current) + 1})`;
@@ -186,9 +211,13 @@ export async function expectEnhancedTargetSizes(page: Page, include = "main") {
       return parts.join(" > ");
     }
   }, include);
+}
 
+/** Fails when any interactive control under `include` is under 44x44 CSS px (SC 2.5.5). */
+export async function expectEnhancedTargetSizes(page: Page, include = "main") {
+  const gaps = await collectTargetGaps(page, include);
   expect(
-    gaps as UiTargetGap[],
+    gaps,
     "WCAG 2 AAA target size check expects interactive controls to be at least 44x44 CSS px unless a documented exception applies",
   ).toEqual([]);
 }
@@ -199,8 +228,9 @@ export async function expectKeyboardFocusable(locator: Locator, name: string) {
   await expect(locator, `${name} must be keyboard focusable`).toBeFocused();
 }
 
-export async function expectCurrentFocusVisible(page: Page, name: string) {
-  const focus = await page.evaluate(() => {
+/** What the focused element draws to show focus: outline, box-shadow, `:focus-visible`. */
+export async function readCurrentFocus(page: Page) {
+  return page.evaluate(() => {
     const active = document.activeElement;
     if (!(active instanceof HTMLElement) || active === document.body) {
       return { ok: false, reason: "No active keyboard-focusable element" };
@@ -215,6 +245,9 @@ export async function expectCurrentFocusVisible(page: Page, name: string) {
 
     return {
       ok: rect.width > 0 && rect.height > 0 && (hasOutline || hasBoxShadow || hasFocusVisible),
+      // `:focus-visible` matches whenever the keyboard put focus there, drawn or not;
+      // only an outline or a box-shadow is something the user can see.
+      drawsIndicator: rect.width > 0 && rect.height > 0 && (hasOutline || hasBoxShadow),
       reason: `${active.tagName.toLowerCase()} ${active.textContent?.trim().slice(0, 60) ?? ""}`,
       width: Math.round(rect.width),
       height: Math.round(rect.height),
@@ -224,6 +257,11 @@ export async function expectCurrentFocusVisible(page: Page, name: string) {
       focusVisible: hasFocusVisible,
     };
   });
+}
+
+/** Fails when the focused element shows no visible focus indicator (SC 2.4.7 / 2.4.13). */
+export async function expectCurrentFocusVisible(page: Page, name: string) {
+  const focus = await readCurrentFocus(page);
 
   expect(focus, `${name} must show a visible keyboard focus indicator`).toMatchObject({
     ok: true,

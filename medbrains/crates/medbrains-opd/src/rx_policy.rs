@@ -3,9 +3,18 @@
 //! A WHO AWaRe Reserve antibiotic needs an antimicrobial stewardship request
 //! (NABH AMS, ICMR AMSP): the prescriber states the indication, the request is
 //! raised here as `pending`, and the pharmacy dispenses once the stewardship
-//! team approves it — `medbrains_pharmacy::rx_safety` holds that line. A
+//! team approves it — the pharmacy's dispense gate holds that line. A
 //! non-formulary medicine needs the prescriber's justification, filed to audit;
 //! the pharmacy then needs formulary approval to dispense it.
+//!
+//! Which lines are Reserve or non-formulary is the pharmacy catalogue's answer.
+//! The server installs that lookup with [`install_policy_lookup`], so this
+//! crate does not build the pharmacy brick
+//! (docs/decisions/2026-11-30-opd-without-pharmacy.md).
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::OnceLock;
 
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
@@ -13,8 +22,6 @@ use chrono::NaiveDate;
 use medbrains_core::permissions;
 use medbrains_health_services::patient as gate;
 use medbrains_kernel as kernel;
-use medbrains_pharmacy::MedicationSafetyWarning;
-use medbrains_pharmacy::rx_safety::{self, RxLine};
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::state::AppState;
@@ -24,8 +31,66 @@ use uuid::Uuid;
 
 use crate::PrescriptionItemInput;
 
+/// The prescribing rule a line falls under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PolicyRule {
+    /// WHO `AWaRe` Reserve antibiotic without an approved stewardship request.
+    ReserveAntibiotic,
+    /// Not on the hospital formulary.
+    NonFormulary,
+}
+
+/// One line the pharmacy catalogue says the prescriber must answer for.
+#[derive(Debug, Clone)]
+pub struct PolicyFinding {
+    pub rule: PolicyRule,
+    /// The line as written on the prescription.
+    pub drug_name: String,
+    /// Active ingredient, so the stewardship request matches whatever the brand.
+    pub ingredient: Option<String>,
+    /// A pending stewardship request already covers this Reserve line.
+    pub has_live_request: bool,
+}
+
+/// The catalogue lookup: Reserve and non-formulary findings for `items`, read
+/// in the prescription's transaction (tenant, patient, items).
+pub type PolicyLookup = for<'a, 't> fn(
+    &'a mut Transaction<'t, Postgres>,
+    Uuid,
+    Uuid,
+    &'a [PrescriptionItemInput],
+) -> Pin<
+    Box<dyn Future<Output = Result<Vec<PolicyFinding>, AppError>> + Send + 'a>,
+>;
+
+/// The server's lookup; unset in a binary built without the pharmacy brick.
+static POLICY_LOOKUP: OnceLock<PolicyLookup> = OnceLock::new();
+
+/// Installs the catalogue lookup once, when the router is built; a second
+/// call keeps the first.
+pub fn install_policy_lookup(lookup: PolicyLookup) {
+    // ponytail: first install wins; there is one pharmacy catalogue.
+    let _ = POLICY_LOOKUP.set(lookup);
+}
+
+/// Findings from the installed lookup. With none installed there is no
+/// pharmacy catalogue to mark a medicine Reserve or non-formulary, and nothing
+/// is dispensed in-house, so there is nothing to answer for.
+async fn policy_findings(
+    tx: &mut Transaction<'_, Postgres>,
+    claims: &Claims,
+    policy: &RxPolicy<'_>,
+) -> Result<Vec<PolicyFinding>, AppError> {
+    let Some(lookup) = POLICY_LOOKUP.get() else {
+        tracing::warn!("no pharmacy catalogue lookup installed; prescribing policy skipped");
+        return Ok(Vec::new());
+    };
+    lookup(tx, claims.tenant_id, policy.patient_id, policy.items).await
+}
+
 /// One prescription being written or edited, and the prescriber's answers.
 /// Shared by OPD prescribing and the CPOE order basket.
+#[derive(Debug)]
 pub struct RxPolicy<'a> {
     pub patient_id: Uuid,
     pub doctor_id: Uuid,
@@ -39,7 +104,8 @@ fn given(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|t| !t.is_empty())
 }
 
-fn drug_list(findings: &[&MedicationSafetyWarning]) -> String {
+/// The flagged medicines' names, comma-separated, for the refusal message.
+fn drug_list(findings: &[&PolicyFinding]) -> String {
     findings
         .iter()
         .map(|f| f.drug_name.as_str())
@@ -48,15 +114,10 @@ fn drug_list(findings: &[&MedicationSafetyWarning]) -> String {
 }
 
 /// Reserve lines with no live (pending or approved) request for this patient.
-fn unrequested_reserve(findings: &[MedicationSafetyWarning]) -> Vec<&MedicationSafetyWarning> {
+fn unrequested_reserve(findings: &[PolicyFinding]) -> Vec<&PolicyFinding> {
     findings
         .iter()
-        .filter(|f| {
-            f.code == rx_safety::RESERVE_ANTIBIOTIC
-                && f.detail
-                    .get("request_status")
-                    .is_none_or(serde_json::Value::is_null)
-        })
+        .filter(|f| f.rule == PolicyRule::ReserveAntibiotic && !f.has_live_request)
         .collect()
 }
 
@@ -69,20 +130,11 @@ pub async fn enforce_rx_policy(
     claims: &Claims,
     policy: &RxPolicy<'_>,
 ) -> Result<(), AppError> {
-    let lines: Vec<RxLine> = policy
-        .items
-        .iter()
-        .map(|i| RxLine {
-            drug_name: i.drug_name.clone(),
-            catalog_item_id: i.catalog_item_id,
-        })
-        .collect();
-    let findings =
-        rx_safety::policy_findings_in_tx(tx, claims.tenant_id, policy.patient_id, &lines).await?;
+    let findings = policy_findings(tx, claims, policy).await?;
     let reserve = unrequested_reserve(&findings);
-    let non_formulary: Vec<&MedicationSafetyWarning> = findings
+    let non_formulary: Vec<&PolicyFinding> = findings
         .iter()
-        .filter(|f| f.code == rx_safety::NON_FORMULARY)
+        .filter(|f| f.rule == PolicyRule::NonFormulary)
         .collect();
 
     let indication = given(policy.stewardship_indication);
@@ -146,7 +198,7 @@ async fn raise_stewardship_request(
     tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
     policy: &RxPolicy<'_>,
-    finding: &MedicationSafetyWarning,
+    finding: &PolicyFinding,
     indication: &str,
 ) -> Result<Uuid, AppError> {
     let line = policy
@@ -154,9 +206,8 @@ async fn raise_stewardship_request(
         .iter()
         .find(|i| i.drug_name == finding.drug_name);
     let antibiotic = finding
-        .detail
-        .get("ingredient")
-        .and_then(serde_json::Value::as_str)
+        .ingredient
+        .as_deref()
         .unwrap_or(finding.drug_name.as_str());
     let id = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO antibiotic_stewardship_requests \

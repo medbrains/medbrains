@@ -64,7 +64,6 @@ fn state(db: PgPool) -> AppState {
         trusted_proxies: Arc::new(vec![]),
         system_state_cache: medbrains_server_core::middleware::system_state::SystemStateCache::new(
         ),
-        outbox: Arc::new(medbrains_outbox::Registry::new()),
         topology: Arc::new(medbrains_db_topology::TopologyRouter::new(
             db.clone(),
             db.clone(),

@@ -8,6 +8,14 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["openssl"]
+# Everything that needs OpenSSL: NHCX JWE/JWS (josekit), ABDM Fidelius
+# (Curve25519 in Weierstrass form), ABHA RSA and the JWT pair check. Off, the
+# crate is `aead` + `beckn` only, so a brick that just seals a secret skips the
+# OpenSSL C build (≈45 s cold).
+openssl = ["dep:openssl", "dep:josekit", "dep:jsonwebtoken"]
+
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -16,12 +24,12 @@ thiserror = { workspace = true }
 # JOSE primitives — JWE (RSA-OAEP-256 / ECDH-ES + A256GCM) and
 # JWS (RS256 / ES256). NHCX requires JWE; ABDM HIE requires JWE+JWS
 # at message envelopes. josekit is a mature, audited Rust impl.
-josekit = "0.8"
+josekit = { version = "0.8", optional = true }
 
 # josekit pulls in openssl-sys; force `vendored` so cross-compiles
 # (mac arm64 → linux arm64 via cargo-zigbuild) build OpenSSL from
 # source instead of requiring a cross-arch libssl-dev sysroot.
-openssl = { version = "0.10", features = ["vendored"] }
+openssl = { version = "0.10", features = ["vendored"], optional = true }
 
 # Base64 + AES-GCM + HKDF for ABDM's Fidelius transfer encryption
 # (ECDH on Weierstrass Curve25519 runs on the openssl dependency above).
@@ -34,5 +42,5 @@ rand = { workspace = true }
 # UHI (Beckn) HTTP signatures: ed25519 over a BLAKE2b-512 body digest.
 ed25519-dalek = { workspace = true }
 # The JWT pair is proven at start-up by the library that uses it (`keys::jwt_keys`).
-jsonwebtoken = { workspace = true }
+jsonwebtoken = { workspace = true, optional = true }
 blake2 = "0.11"

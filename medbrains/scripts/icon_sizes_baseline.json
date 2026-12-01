@@ -1,0 +1,1758 @@
+{
+  "apps/web/src/components/AppErrorBoundary.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Assets/AssetMovements.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/components/BedSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Billing/PatientBillingModal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/DiagnosisPanel.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/ExamFindingsSection.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/MedicationTimingPicker.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/PatientConsumablesPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/PrescriptionItemsTable.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/PrescriptionTemplateModal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/PrescriptionViews.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/StructuredHistory.tsx": {
+    "size": 11,
+    "stroke": 0
+  },
+  "apps/web/src/components/Clinical/VitalsRecorder.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/components/ConfigTransferButtons.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Consent/ConsentGateNotice.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/CsvImportModal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/DataTable.stories.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/DataTableAdvancedFilter.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/DataTableHeader.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/DataTableToolbar.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/DepartmentSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Doctor/CriticalValueInbox.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Doctor/RefillDecision.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Doctor/SignWorkspace.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/components/Doctor/StoreSubstitutionDecision.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Doctor/VerbalOrderRegister.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/components/DoctorSearchSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/DocumentActions.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/DrugSearchSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/EarlyWarning/EwsCardSignals.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Emergency/ErBaysTab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Emergency/ErDischargeSummaryPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Emergency/ErObservationPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/EmployeeSearchSelect.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/EncounterSelect.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/GettingStartedWidget.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Handoff/StationHandoffPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/HeaderWidgets.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/HealthPulse/BlogSection.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/HealthTipsSlider.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/HelpButton.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/ActionNode.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/ConditionNode.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/ConnectorsTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/ControlRoom.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/DestinationPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/EventsTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/FieldMappingEditor.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/MapperToolbar.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/MappingCard.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/MappingRow.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/NodePalette.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/NodePropertyPanel.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/OperationPicker.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/PipelineLedger.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/PreviewPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/RecipeShelf.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/SourcePanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/StepConfigPopover.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/TransformChain.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/TransformNode.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/TriggerNode.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Integration/VisualFieldMapper.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Lab/LabOrderHistoryTable.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Lab/LabOrderResults.tsx": {
+    "size": 8,
+    "stroke": 0
+  },
+  "apps/web/src/components/Lab/LabReportPrint.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/LabTestSearchSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/LiveActivityIsland/LiveActivityIsland.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/LiveUpiQrPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Materials/InventoryView.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/Materials/RequisitionsInbox.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/Mrd/DigitizeTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Mrd/SignatureVerifyPanel.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/NewsMarquee.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/NotificationCenter.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Nurse/BedsideTransfusionsPanel.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/Nurse/InfusionsPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Nurse/MedicationRound.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Nurse/MyShiftWidget.tsx": {
+    "size": 8,
+    "stroke": 0
+  },
+  "apps/web/src/components/OnlineCheckoutPanel.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/components/OrderBasket/BasketItemRow.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/OrderBasket/OrderBasketChip.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/OrderBasket/OrderBasketWorkspace.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/OrderBasket/pickers/DrugPickerForm.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/Ot/OtImplantRegisterPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/PageHeader.stories.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/components/Patient/AbhaLinkPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Patient/ActivePackagesSection.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Patient/ClinicalTimelineTab.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/components/Patient/PatientContextSummary.tsx": {
+    "size": 8,
+    "stroke": 0
+  },
+  "apps/web/src/components/Patient/PatientFlowNavigator.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/components/Patient/PatientJourneyActions.tsx": {
+    "size": 14,
+    "stroke": 0
+  },
+  "apps/web/src/components/PatientNameCell.tsx": {
+    "size": 4,
+    "stroke": 4
+  },
+  "apps/web/src/components/PatientSearchSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/CreditNotesTab.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/MedicineOrderLineCard.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/PharmacyDispensingView.tsx": {
+    "size": 10,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/PharmacyLabel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/PharmacyRegistry.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/PharmacyStaffModal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/RepeatPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/RxTermsLine.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Pharmacy/StoreIndentsTab.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/components/PinCodeInput.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Print/PatientPrintMenu.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Print/PrintDocumentButton.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Print/PrintDocumentIconMenu.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Print/PrintRegisterButton.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Procurement/ConsignmentPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Radiology/RadiologyReportList.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/RadiologyExamSelect.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/Reports/NabhIndicatorMatrix.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/components/Reports/ReportChart.tsx": {
+    "size": 10,
+    "stroke": 0
+  },
+  "apps/web/src/components/RoomSelect.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/SearchOrCreate.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/Signatures/SignRecordButton.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/SpotlightProvider.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/components/StatCard.stories.tsx": {
+    "size": 11,
+    "stroke": 0
+  },
+  "apps/web/src/components/VendorSearchSelect.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/VirtualAccountPanel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/admin/KanidmLinkModal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/ai/CodeBlock.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/ai/UnifiedResponse.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/counter-display/CounterDisplayViews.tsx": {
+    "size": 3,
+    "stroke": 3
+  },
+  "apps/web/src/components/dashboard/KpiCompareMenu.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/dashboard/KpiDepartmentMenu.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/components/notes/NoteCard.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/notes/NotesButton.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/payments/collect/CollectBody.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/payments/collect/CollectScope.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/payments/collect/CustomerDisplayBar.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/payments/collect/DueChip.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/components/payments/collect/DuesByDepartment.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/payments/collect/TokenCollectButton.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/components/ui/AiOrb.tsx": {
+    "size": 0,
+    "stroke": 1
+  },
+  "apps/web/src/components/ui/Alert.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/components/ui/toast.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/features/prescription/RxCompose.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/features/prescription/RxDoctor.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/features/prescription/RxTable.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/layouts/FavouriteStar.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/InviteUsersPanel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/IssueApiKeyDrawer.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/RoleFieldAccessDrawer.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/access-requests.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/api-keys.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/coverage.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/devices.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/doctor-packages.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/doctor-schedules.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/doctors.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/document-templates.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/flows/station-node.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/roles.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/AccessMatrixSettings.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/BillingTaxSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/BrandMarkField.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/ClinicalConfigSettings.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/ClinicalMastersSettings.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/ClinicalProtocolsSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/ComplianceSettings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/ConsultationTemplatesSettings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/CriticalValueRulesSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/DepartmentsSettings.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/DeviceIntegrationsSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/DrugInteractionsSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/FacilitiesSettings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/LocationsSettings.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/MasterDataStatusSettings.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/OAuthIntegrationsSettings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/OnlinePaymentsSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/OperationsSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/PaymentExceptionsSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/PaymentTerminalsSettings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/ServicesSettings.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/SnomedSettings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/settings/StandardsSettings.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/admin/sso.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ambulance/fleet-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ambulance/maintenance-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ambulance/trips-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/analytics.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/appointments.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/assets.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/assistant.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/audit.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/audit/AccessLogTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/audit/AuditLogTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/audit/BreakGlassReviewTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/audit/EntityTimelineTab.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/pages/audit/UserActivityTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/bedside-portal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/bedside-portal/shared.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing-counter.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing-tpa-pipeline.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/advances.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/charge-master.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/corporate-detail.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/corporate.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/day-close.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/installments.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/insurance-claims.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/invoice-detail.tsx": {
+    "size": 22,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/lanes-settings.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/packages.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/page-inner.tsx": {
+    "size": 25,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/rate-plans.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/billing/refunds-credits.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/blood-bank/donors-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/blood-bank/inventory-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/bme/calibration-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/bme/contracts-tab.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/bme/pm-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/camp-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/camp-detail-page.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/camp-detail.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/camps-tab.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/clinical-route.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/followup-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/followups-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/lab-sample-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/registration-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/registrations-tab.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/screening-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/screenings-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/camp/team-member-add.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/care-view/EscalationsTab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/care-view/MyTasksTab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/care-view/PatientGridTab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/case-management/case-board-tab.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/case-management/discharge-barriers-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/case-management/referrals-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/chronic-care.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/chronic-care/enrollments-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/chronic-care/outcomes-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/chronic-care/programs-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/chronic-care/treatment-summary-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/clinical-kb.tsx": {
+    "size": 8,
+    "stroke": 0
+  },
+  "apps/web/src/pages/clinical-kb/notifiable-diseases-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/clinical-kb/state-list-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/command-center/alerts-thresholds-tab.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/command-center/bed-management-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/command-center/discharge-coordinator-tab.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/command-center/overview-tab.tsx": {
+    "size": 16,
+    "stroke": 0
+  },
+  "apps/web/src/pages/command-center/transport-tab.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/communications/alerts-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/communications/clinical-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/communications/complaints-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/communications/dlt-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/consent/audit-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/consent/signatures-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/consent/templates-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/consent/verification-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/cssd/LoadContentsDrawer.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/diet-kitchen/kitchen-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/directory.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/doctor-payouts/approvals-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/doctor-payouts/rate-calculator.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/doctor-payouts/rate-cards-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/doctor/SignoffCard.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/doctor/my-day.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/doctor/signoffs.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/documents/outputs-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/documents/print-queue-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/documents/print-routing-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/documents/printers-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/documents/templates-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/codes.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/mlc-case-detail.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/resuscitation-visit-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/visit-command-bar.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/visit-context-rail.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/visit-create-page.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/visit-detail-page.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/emergency/visits.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/front-office/enquiry-desk-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/front-office/patient-flow-hub.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/front-office/queue-config-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/front-office/visitor-management-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/health-pulse.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/housekeeping/bmw-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/icu/flowsheets-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/indent/create-indent-panel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/indent/flow-tracker-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/insurance/prior-auth-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/inter-hospital-stock.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/admission-detail.tsx": {
+    "size": 17,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/admission-risk-badges.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/assessments.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/attenders.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/bed-dashboard.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/checklist.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/clinical-docs.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/discharge-summary.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/investigations.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/ip-type-config.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/mar.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/nursing-assessment-section.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/nursing-care-plans.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/nursing.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/overview.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/print-admission-button.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/ward-beds-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ipd/wards.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/b2b-clients.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/b2b-rates.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/bench-worklist.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/calibrations.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/catalog.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/collection-centers.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/cytology.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/dispatch-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/dispatch.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/eqas.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/histopath.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/home-collections.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/molecular.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/nabl-documents.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/order-create.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/order-detail.tsx": {
+    "size": 8,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/outsourced.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/panels.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/proficiency-testing.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/qc-compliance.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/qc-results.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/reagent-lots.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lab/sample-archive.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lms.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/lms/quizzes-tab.tsx": {
+    "size": 1,
+    "stroke": 1
+  },
+  "apps/web/src/pages/marketing/callbacks-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/campaigns-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/camps-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/cohorts-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/consent-panel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/distributions-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/enquiries-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/enquiry-detail-drawer.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/screen-pop-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/suppression-list.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/marketing/touchpoint-strip.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/mfa-enroll.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/mrd.tsx": {
+    "size": 14,
+    "stroke": 0
+  },
+  "apps/web/src/pages/nurse-activities/io-tab.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/nurse-activities/safety-tab.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/nurse-activities/vitals-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/occupational-health/drug-screens-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/occupational-health/injuries-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/occupational-health/screenings-panel.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/AdminStep.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/BedConfigStep.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/BillingTaxStep.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/DepartmentsStep.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/ModulesStep.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/UsersStep.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/onboarding/index.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/NewConsentModal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/admit-to-ipd-button.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/encounter-detail.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/follow-up.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/group-appointment-modal.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/investigations.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/prescriptions.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/specialty-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/tabs/certificates-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/tabs/new-certificate-modal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/today-appointments-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/vitals.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/opd/workflow-tabs.tsx": {
+    "size": 20,
+    "stroke": 0
+  },
+  "apps/web/src/pages/order-sets/activations-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/order-sets/builder-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/order-sets/templates-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ot/checklist-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/ot/overview-tab.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/allergies-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/appointments-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/billing-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/camps-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/chronic-care-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/detail-tabs.tsx": {
+    "size": 18,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/documents-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/family-links-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patient-detail/page-inner.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patients.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/patients/register-page-inner.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pg-logbook.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/arrange-delivery-drawer.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/assign-delivery.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/catalog-duplicates.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/catalog.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/counter-patient-select.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/create-return-modal.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/delivery-actions.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/editable-quantity.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/ndps-register.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/online-line-actions.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/online-order-review.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/order-detail.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/order-form.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/orders.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/otc-sale.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/page-inner.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/pos-counter.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/returns.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/rx-billing-estimate.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/rx-detail-view.tsx": {
+    "size": 4,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/rx-queue.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/pharmacy/stock.tsx": {
+    "size": 5,
+    "stroke": 0
+  },
+  "apps/web/src/pages/portal/PortalHome.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/privacy-compliance/OfficersTab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/procurement/grn-scan-line.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/procurement/purchase-order-panel.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/quality/audits-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/quality/indicators-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/radiology/exams-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/regulatory/adr-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/regulatory/calendar-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/reports.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/reports/report-tile.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/retrospective.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/scheduling/overbooking-tab.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/scheduling/predictions-tab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/scheduling/waitlist-tab.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/security/medbrains-access/MedbrainsAccessPage.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/setup/deployment.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/setup/domain-ownership-card.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/setup/domains-email.tsx": {
+    "size": 6,
+    "stroke": 0
+  },
+  "apps/web/src/pages/setup/index.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/setup/infrastructure.tsx": {
+    "size": 2,
+    "stroke": 0
+  },
+  "apps/web/src/pages/specialty/pmr.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/store/store-order-actions.tsx": {
+    "size": 3,
+    "stroke": 0
+  },
+  "apps/web/src/pages/telemedicine.tsx": {
+    "size": 9,
+    "stroke": 0
+  },
+  "apps/web/src/pages/terminology/SnomedAnalyticsTab.tsx": {
+    "size": 1,
+    "stroke": 0
+  },
+  "apps/web/src/pages/tv-displays.tsx": {
+    "size": 7,
+    "stroke": 0
+  },
+  "apps/web/src/pages/verify-email.tsx": {
+    "size": 2,
+    "stroke": 0
+  }
+}
