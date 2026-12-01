@@ -36,8 +36,8 @@ pub struct AiConfig {
     /// The provider credential: an API key, or for Anthropic a short-lived
     /// federated access token. Never printed (see the `Debug` impl).
     pub api_key: String,
-    /// Tenant opt-out: `ai.config.assistant_enabled = false` disables the chat
-    /// assistant while leaving the extraction features (code/course-gen) working.
+    /// The hospital's AI switch ([`ai_switched_on`]): off unless turned on. Gates the
+    /// chat assistant (and dictation drafts); extraction features do not read it.
     pub enabled: bool,
     /// `ai.config.typed_actions` (default on): the assistant reads registration and
     /// OPD through the bricks' typed actions, not those bricks' GET endpoints.
@@ -93,7 +93,7 @@ pub async fn resolve_config(state: &AppState, tenant_id: &Uuid) -> Result<AiConf
         .map(str::to_owned)
         .or_else(|| std::env::var("AI_MODEL").ok())
         .unwrap_or_else(|| default_model.to_owned());
-    let enabled = switch_on(&cfg, "assistant_enabled");
+    let enabled = ai_switched_on(&cfg);
     let typed_actions = switch_on(&cfg, "typed_actions");
 
     // The hospital's own model machine; refused unless it is on its own network.
@@ -139,9 +139,9 @@ pub async fn resolve_config(state: &AppState, tenant_id: &Uuid) -> Result<AiConf
 pub enum ProviderSource {
     /// The hospital's admin picked it on the AI settings card.
     Hospital,
-    /// The server's `AI_PROVIDER` (or an `OpenRouter` key) set it for the node.
+    /// The server's `AI_PROVIDER` set it for the node.
     Server,
-    /// Nobody chose one: the built-in default.
+    /// Nobody chose one: the hospital's own on-prem model, never a cloud.
     Default,
 }
 
@@ -151,20 +151,15 @@ pub enum ProviderSource {
 #[must_use]
 pub fn effective_provider(cfg: &serde_json::Value) -> (String, ProviderSource) {
     let stored = cfg.get("provider").and_then(serde_json::Value::as_str);
-    let env = std::env::var("AI_PROVIDER").ok();
-    let has_openrouter_key = std::env::var("OPENROUTER_API_KEY").is_ok();
-    provider_from(stored, env.as_deref(), has_openrouter_key)
+    provider_from(stored, std::env::var("AI_PROVIDER").ok().as_deref())
 }
 
 /// [`effective_provider`] without the environment. The order: the provider the
 /// hospital's admin chose (`off` included), else the server's `AI_PROVIDER`,
-/// else `openrouter` when its key is set (dev), else `anthropic`.
+/// else the on-prem model (`ollama`): nothing configured never means a cloud
+/// (gateway decision D1).
 #[must_use]
-pub fn provider_from(
-    stored: Option<&str>,
-    env: Option<&str>,
-    has_openrouter_key: bool,
-) -> (String, ProviderSource) {
+pub fn provider_from(stored: Option<&str>, env: Option<&str>) -> (String, ProviderSource) {
     let chosen = |v: Option<&str>| {
         v.map(str::trim)
             .filter(|s| !s.is_empty())
@@ -174,11 +169,19 @@ pub fn provider_from(
         (p, ProviderSource::Hospital)
     } else if let Some(p) = chosen(env) {
         (p, ProviderSource::Server)
-    } else if has_openrouter_key {
-        ("openrouter".to_owned(), ProviderSource::Server)
     } else {
-        ("anthropic".to_owned(), ProviderSource::Default)
+        ("ollama".to_owned(), ProviderSource::Default)
     }
+}
+
+/// Whether the hospital's AI switch (`ai.config.assistant_enabled`) is on: only
+/// when stored as `true`, so a hospital nobody switched on has no AI (gateway
+/// decision D2). The one reading, for the assistant, dictation and the card.
+#[must_use]
+pub fn ai_switched_on(cfg: &serde_json::Value) -> bool {
+    cfg.get("assistant_enabled")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
 }
 
 /// Whether the `ai.config` switch `key` is on: on unless stored as `false`. The AI
@@ -439,14 +442,27 @@ mod tests {
     #[test]
     fn the_hospitals_choice_wins_then_the_server() {
         use ProviderSource::{Default, Hospital, Server};
-        for (stored, env, key, want, source) in [
-            (Some("ollama"), Some("bedrock"), true, "ollama", Hospital),
-            (Some("off"), Some("bedrock"), false, "off", Hospital),
-            (Some(" "), Some("bedrock"), false, "bedrock", Server),
-            (None, None, true, "openrouter", Server),
-            (None, Some(""), false, "anthropic", Default),
+        for (stored, env, want, source) in [
+            (Some("ollama"), Some("bedrock"), "ollama", Hospital),
+            (Some("off"), Some("bedrock"), "off", Hospital),
+            (Some(" "), Some("bedrock"), "bedrock", Server),
+            (None, None, "ollama", Default),
+            (None, Some(""), "ollama", Default),
         ] {
-            assert_eq!(provider_from(stored, env, key), (want.to_owned(), source));
+            assert_eq!(provider_from(stored, env), (want.to_owned(), source));
+        }
+    }
+
+    #[test]
+    fn ai_is_off_unless_switched_on() {
+        use serde_json::json;
+        assert!(super::ai_switched_on(&json!({ "assistant_enabled": true })));
+        for off in [
+            json!({}),
+            json!(null),
+            json!({ "assistant_enabled": false }),
+        ] {
+            assert!(!super::ai_switched_on(&off), "{off}");
         }
     }
 

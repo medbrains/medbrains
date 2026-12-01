@@ -280,7 +280,7 @@ async fn a_conversation_does_not_follow_the_clinician_to_another_patient() {
     // turns the DELETE below into that, and a dead row reads as no config.
     sqlx::query(
         "INSERT INTO tenant_settings (tenant_id, category, key, value) \
-         VALUES ($1, 'ai', 'config', '{\"provider\":\"ollama\"}') \
+         VALUES ($1, 'ai', 'config', '{\"provider\":\"ollama\",\"assistant_enabled\":true}') \
          ON CONFLICT (tenant_id, category, key) DO UPDATE \
          SET value = EXCLUDED.value, deleted_at = NULL, deleted_by = NULL, delete_reason = NULL",
     )

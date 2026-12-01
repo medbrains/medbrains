@@ -32,7 +32,7 @@ const PROVIDER_OPTIONS = [
 const SOURCE_LABEL: Record<AiSettings["provider_source"], string> = {
   hospital: "chosen on this screen",
   server: "set by this server (AI_PROVIDER)",
-  default: "the built-in default: nobody chose a provider",
+  default: "nobody chose a provider, so only the on-prem model is used",
 };
 
 const aiFormSchema = z.object({
@@ -49,7 +49,7 @@ const SWITCHES = [
     name: "assistant_enabled",
     label: "AI for this hospital",
     description:
-      "Turn off to stop the chat assistant and dictation drafts for this hospital. Saving the model keeps this as it is.",
+      "Off until an admin turns it on. Off stops the chat assistant and dictation drafts for this hospital; saving the model keeps it as it is.",
   },
   {
     name: "typed_actions",
@@ -143,7 +143,7 @@ function toAiForm(ai: AiSettings | undefined): AiFormInput {
     ollama_url: ai?.ollama_url ?? "",
     model: ai?.model ?? "",
     typed_actions: ai?.typed_actions ?? true,
-    assistant_enabled: ai?.assistant_enabled ?? true,
+    assistant_enabled: ai?.assistant_enabled ?? false,
   };
 }
 

@@ -29,14 +29,14 @@ pub struct AiSettings {
     pub model: String,
     /// The assistant reads registration and OPD through typed actions (default on).
     pub typed_actions: bool,
-    /// The hospital's AI switch (`false` turns the assistant and dictation drafts off).
+    /// The hospital's AI switch: off unless an admin switched it on.
     pub assistant_enabled: bool,
     /// The hospital's own model machine, for `ollama`.
     pub ollama_url: String,
 }
 
-/// The card's view of a stored config. Unset switches read as on, as
-/// `medbrains_server_services::llm::resolve_config` reads them.
+/// The card's view of a stored config, read as `llm::resolve_config` reads it:
+/// typed actions on unless turned off, AI off unless switched on.
 fn settings_view(cfg: &Value) -> AiSettings {
     let field = |name: &str| {
         cfg.get(name)
@@ -53,7 +53,7 @@ fn settings_view(cfg: &Value) -> AiSettings {
         provider_source,
         model: field("model").unwrap_or_default(),
         typed_actions: on("typed_actions"),
-        assistant_enabled: on("assistant_enabled"),
+        assistant_enabled: llm::ai_switched_on(cfg),
         ollama_url: field("ollama_url").unwrap_or_default(),
     }
 }
