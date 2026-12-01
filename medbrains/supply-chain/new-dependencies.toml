@@ -811,3 +811,9 @@ ecosystem = "cargo"
 name = "loro_fractional_index"
 version = "1.18.0"
 reason = "RUSTSEC-2023-0126, RUSTSEC-2026-0247, RUSTSEC-2026-0248, RUSTSEC-2026-0251, RUSTSEC-2026-0255: loro 1.18.0 (2026-11-16) is the release that drops im, bitmaps and sized-chunks for imbl; loro_fractional_index 1.18.0 moves with it (edge CRDT sync)"
+
+[[cooldown-exception]]
+ecosystem = "npm"
+name = "cross-spawn"
+version = "7.1.2"
+reason = "GHSA-ghv9-86vm-4v8m (critical) and GHSA-w3gc-668g-rf8f (high), both Windows-only command injection: 7.1.0 (2026-11-28) and 7.1.1 fix them, 7.1.2 (2026-11-29) fixes 7.1.0's batch-file %~dp0 regression. Dev tooling only (eslint, Docusaurus execa) on macOS/Linux; taken now so the critical alert closes, recorded 2026-12-01"
