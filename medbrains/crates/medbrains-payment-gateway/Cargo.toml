@@ -13,7 +13,6 @@ medbrains-kernel = { path = "../medbrains-kernel" }
 medbrains-notifications = { path = "../medbrains-notifications" }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-outbox = { path = "../medbrains-outbox" }
-medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }
 medbrains-authz-gate = { path = "../medbrains-authz-gate" }
 medbrains-billing = { path = "../medbrains-billing" }
 medbrains-doctor-payouts = { path = "../medbrains-doctor-payouts" }

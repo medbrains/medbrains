@@ -151,6 +151,7 @@ medbrains-radiology                 brick:radiology
 medbrains-regulatory                shared-health-service
 medbrains-reports                   brick:reports
 medbrains-research                  not-yet-brick:research
+medbrains-s3                        base
 medbrains-scheduling                brick:opd
 medbrains-security                  base
 medbrains-security-intel            base

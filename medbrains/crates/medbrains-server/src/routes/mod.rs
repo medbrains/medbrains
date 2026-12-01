@@ -10,6 +10,7 @@ pub mod debug;
 mod discharge_order;
 pub mod health;
 pub mod immunizations;
+mod invoice_paid_hook;
 pub mod message_simulator;
 pub mod portal;
 pub mod portal_deliveries;
@@ -19,6 +20,7 @@ pub mod portal_privacy;
 pub mod portal_refills;
 pub mod portal_store;
 pub mod portal_tele;
+mod rx_policy_lookup;
 pub mod rx_verify;
 pub mod store_public;
 pub mod uhi;
@@ -46,6 +48,7 @@ use axum::{
     middleware::{from_fn, from_fn_with_state},
     routing::{delete, get, post, put},
 };
+use medbrains_payment_gateway::settle::install_on_invoice_paid;
 
 use crate::{
     middleware::{
@@ -72,6 +75,7 @@ const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    medbrains_opd::rx_policy::install_policy_lookup(rx_policy_lookup::lookup);
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 
@@ -856,6 +860,8 @@ pub fn build_router(state: AppState) -> Router {
         .layer(from_fn_with_state(state.clone(), ip_restrict_middleware))
         .layer(from_fn(csrf_middleware))
         .layer(from_fn_with_state(state.clone(), auth_middleware));
+
+    install_on_invoice_paid(invoice_paid_hook::release_paid_deliveries);
 
     // ── Bridge Agent Registration (no JWT auth — uses API key) ──
     let bridge_routes = medbrains_devices::bridge_router();

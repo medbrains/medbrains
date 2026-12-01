@@ -151,6 +151,7 @@ genuinely everything needs; those stay put.
 | `medbrains-print` (not via server-core) | the print engine; `AppState.gotenberg` holds only `state::PdfRenderer` (URL + pooled client) and the printing crates build `GotenbergClient` from it | keeps tera/qrcode/barcoders out of every crate that imports server-core (2026-11-30). |
 | `medbrains-outbox` (not via server-core) | the outbox worker and its handlers; `AppState` carries no registry, `medbrains-server`'s `main.rs` builds one and hands it to the worker | keeps the outbox handlers out of every crate that imports server-core; only crates that enqueue depend on it (2026-11-30). |
 | → `medbrains-server-core` | `middleware/`, top-level infra (`config`, `error`, `validation`, `signing`, `s3_presign`, `authz_patient`, `events`, `oauth`), + `core::permissions`/`access` | the shared framework glue every domain imports. |
+| `medbrains-s3` | the AWS-SDK `S3PresignClient` behind server-core's `s3_presign::S3Presign` trait; only `medbrains-server` depends on it | keeps the AWS SDK out of every crate that imports server-core (2026-11-30). |
 | → `medbrains-server-services` | `server/src/services/` + the cross-domain billing/nabh/token helpers | shared logic, breaks `super::billing`. |
 
 **Revised end-state:** `medbrains-server` = `main.rs` + `routes/mod.rs` (mount every `router()`) + health/debug/access only;
