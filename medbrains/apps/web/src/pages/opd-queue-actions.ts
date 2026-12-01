@@ -36,7 +36,8 @@ export interface ResolvedOpdQueueRowAction extends Omit<OpdQueueRowActionDefinit
 const ENCOUNTER_CREATED: readonly ClinicalEventName[] = ["opd.encounter.created"];
 const WAITING: readonly QueueStatus[] = ["waiting"];
 const CALLED: readonly QueueStatus[] = ["called"];
-const IN_CONSULTATION: readonly QueueStatus[] = ["in_consultation"];
+// A doctor who saw the patient without calling them in the system marks the visit done.
+const OPEN_VISIT: readonly QueueStatus[] = ["waiting", "called", "in_consultation"];
 const CALLABLE: readonly QueueStatus[] = ["waiting", "called"];
 const VISIT_OPENABLE: readonly QueueStatus[] = ["called", "in_consultation", "completed"];
 const VITALS_ALLOWED: readonly QueueStatus[] = ["waiting", "called", "in_consultation"];
@@ -83,8 +84,8 @@ export const OPD_QUEUE_ROW_ACTIONS: readonly OpdQueueRowActionDefinition[] = [
   },
   {
     activatesAfter: ENCOUNTER_CREATED,
-    allowedStatuses: IN_CONSULTATION,
-    disabledStatusReason: "Start consultation before completing visit",
+    allowedStatuses: OPEN_VISIT,
+    disabledStatusReason: "Only an open visit can be marked done",
     id: "complete_visit",
     label: "Complete",
     permitted: (permissions) => permissions.canManageToken,

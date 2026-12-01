@@ -58,6 +58,7 @@ export function OpdAutoCloseSelect() {
   return (
     <Select
       label={t("autoClose.label", "Close OPD visits automatically after")}
+      description={t("autoClose.unseen", "Visits never called close as not seen when the day ends")}
       data={autoCloseOptions(
         current,
         (count) => t("autoClose.minutes", { count, defaultValue: `${count} minutes` }),

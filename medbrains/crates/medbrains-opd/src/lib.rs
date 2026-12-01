@@ -1701,7 +1701,10 @@ pub async fn start_consultation(
     Ok(Json(q))
 }
 
-/// `PUT /api/opd/queue/{id}/complete`: the doctor closes a called or started row.
+/// `PUT /api/opd/queue/{id}/complete`: the doctor closes an open row.
+///
+/// Waiting, called or started. Waiting is the doctor who saw the patient without
+/// calling them in the system marking the visit done: the same close, fee included.
 pub async fn complete_queue_entry(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -1715,7 +1718,8 @@ pub async fn complete_queue_entry(
         "UPDATE opd_queues SET status = 'completed'::queue_status, completed_at = now(), \
          updated_at = now() \
          WHERE id = $1 AND tenant_id = $2 \
-           AND status IN ('in_consultation'::queue_status, 'called'::queue_status) \
+           AND status IN ('in_consultation'::queue_status, 'called'::queue_status, \
+                        'waiting'::queue_status) \
          RETURNING *",
     )
     .bind(id)

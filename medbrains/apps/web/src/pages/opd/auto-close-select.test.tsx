@@ -62,5 +62,7 @@ describe("queueStatusLabel", () => {
     expect(queueStatusLabel(t, "completed", "auto_inactivity")).toBe("Closed automatically");
     expect(queueStatusLabel(t, "completed", null)).toBe("completed");
     expect(queueStatusLabel(t, "waiting", "auto_inactivity")).toBe("waiting");
+    expect(queueStatusLabel(t, "expired", "unseen_day_end")).toBe("Auto-closed — not seen");
+    expect(queueStatusLabel(t, "completed", "unseen_day_end")).toBe("Auto-closed — not seen");
   });
 });

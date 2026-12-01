@@ -18,11 +18,14 @@ export function humanizeWorkflowValue(value: string): string {
 
 /** The `close_reason` a visit carries when OPD closed it on its own (`auto_close`). */
 export const AUTO_CLOSE_REASON = "auto_inactivity";
+/** The `close_reason` of a visit nobody called, closed when its day ended (`unseen_close`). */
+export const UNSEEN_CLOSE_REASON = "unseen_day_end";
 
 /**
  * A queue row's status in words. A visit OPD closed on its own reads "Closed
  * automatically", not "Completed": nobody pressed complete, and the doctor
- * looking back at the day should see that.
+ * looking back at the day should see that. A visit nobody called, closed when
+ * its day ended, reads "Auto-closed — not seen": no consultation is on record.
  */
 export function queueStatusLabel(
   t: OpdTranslate,
@@ -32,11 +35,15 @@ export function queueStatusLabel(
   if (status === "completed" && closeReason === AUTO_CLOSE_REASON) {
     return t("queueStatus.closedAutomatically", { defaultValue: "Closed automatically" });
   }
+  if (closeReason === UNSEEN_CLOSE_REASON) {
+    return t("queueStatus.closedUnseen", { defaultValue: "Auto-closed — not seen" });
+  }
   return t(`queueStatus.${status}`, { defaultValue: humanizeWorkflowValue(status) });
 }
 
-/** A visit's status for the timeline: "closed automatically" when OPD closed it on its own. */
+/** A visit's status for the timeline: says when OPD closed it on its own, seen or not. */
 export function visitStatusWord(visit: { status: string; close_reason: string | null }): string {
+  if (visit.close_reason === UNSEEN_CLOSE_REASON) return "auto-closed, not seen";
   return visit.close_reason === AUTO_CLOSE_REASON ? "closed automatically" : visit.status;
 }
 

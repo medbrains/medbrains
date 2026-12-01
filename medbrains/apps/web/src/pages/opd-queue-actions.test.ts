@@ -49,6 +49,8 @@ describe("OPD queue row actions", () => {
     expect(action("called", "call_patient").visible).toBe(false);
     expect(action("in_consultation", "complete_visit").enabled).toBe(true);
     expect(action("completed", "complete_visit").visible).toBe(false);
+    expect(action("waiting", "complete_visit").enabled).toBe(true);
+    expect(action("called", "complete_visit").enabled).toBe(true);
   });
 
   it("hides permission-denied workflow actions", () => {
