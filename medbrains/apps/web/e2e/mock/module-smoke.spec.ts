@@ -1,40 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { NAV_GROUPS } from "@/config/navigation";
 import { installMockApi, seedMockSession } from "./mockApi";
+import { flattenModuleTargets } from "./screens";
 
 // Each test stands alone (its own page, sign-in and data), so workers and shards may split them.
 test.describe.configure({ mode: "parallel" });
-
-interface ModuleTarget {
-  label: string;
-  path: string;
-}
-
-function flattenModuleTargets(): ModuleTarget[] {
-  const targets: ModuleTarget[] = [];
-
-  for (const group of NAV_GROUPS) {
-    for (const item of group.items) {
-      if (item.children?.length) {
-        for (const child of item.children) {
-          targets.push({ label: child.i18nKey, path: child.path });
-        }
-        continue;
-      }
-
-      targets.push({ label: item.i18nKey, path: item.path });
-    }
-  }
-
-  const seen = new Set<string>();
-  return targets.filter((target) => {
-    if (seen.has(target.path)) {
-      return false;
-    }
-    seen.add(target.path);
-    return true;
-  });
-}
 
 const moduleTargets = flattenModuleTargets();
 

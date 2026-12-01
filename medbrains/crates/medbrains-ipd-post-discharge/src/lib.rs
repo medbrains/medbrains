@@ -28,7 +28,7 @@ use medbrains_server_core::{
     state::AppState,
 };
 
-mod discharge_meds;
+pub mod discharge_meds;
 use discharge_meds::{bag_and_route, refuse_unbagged_step};
 
 // ── Discharge workflow checklist ─────────────────────────────────

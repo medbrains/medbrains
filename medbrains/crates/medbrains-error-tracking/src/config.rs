@@ -29,11 +29,13 @@ pub struct Settings {
     pub public_url: Option<String>,
 }
 
-/// The commit `make ship-cold` builds, baked in at compile time; the crate
-/// version when built by hand.
+/// The release the build names, baked in at compile time; otherwise
+/// `medbrains@<workspace version>`, the name the web bundle and the release
+/// workflow use. (This crate's own version was once `0.1.0`, and production
+/// reported that.)
 const BUILD_RELEASE: &str = match option_env!("MEDBRAINS_RELEASE") {
     Some(release) => release,
-    None => env!("CARGO_PKG_VERSION"),
+    None => concat!("medbrains@", env!("CARGO_PKG_VERSION")),
 };
 
 impl Settings {
@@ -148,6 +150,22 @@ mod tests {
         assert_eq!(settings.environment, "prod");
         assert!((settings.traces_sample_rate - 0.05).abs() < f32::EPSILON);
         assert_eq!(settings.api_base(), "http://127.0.0.1:8180");
+        Ok(())
+    }
+
+    // Production reported release "0.1.0", this crate's own version (MB-180).
+    #[test]
+    fn a_build_without_a_release_name_reports_the_product_version() -> Result<(), String> {
+        let settings =
+            Settings::from_lookup(lookup(&[("SENTRY_DSN", "http://abc123@127.0.0.1:8180/1")]))?
+                .ok_or("expected settings")?;
+        if option_env!("MEDBRAINS_RELEASE").is_none() {
+            assert_eq!(
+                settings.release,
+                concat!("medbrains@", env!("CARGO_PKG_VERSION"))
+            );
+        }
+        assert_ne!(settings.release, "0.1.0");
         Ok(())
     }
 
