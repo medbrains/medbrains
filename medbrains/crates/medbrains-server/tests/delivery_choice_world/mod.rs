@@ -236,6 +236,11 @@ pub async fn delivery_of(
     .expect("delivery")
 }
 
+/// Signs the admin in (stepped up) and turns on home delivery and Razorpay for
+/// the slot's hospital. Razorpay is made the active provider here too: the
+/// hospital is shared with every test before this one in the slot, and one that
+/// left another provider active (online_providers_test ends on PayU) would turn
+/// online payment off for a pay-first patient.
 pub async fn setup(app: &common::TestApp) -> Setup {
     let csrf = app.login_admin().await;
     let (tenant, tenant_code): (Uuid, String) = sqlx::query_as(
@@ -268,6 +273,14 @@ pub async fn setup(app: &common::TestApp) -> Setup {
     .await;
     setting(app, &setup, "payments", "razorpay_config",
         json!({ "key_id": "rzp_test_choice", "key_secret": "secret", "webhook_secret": WEBHOOK_SECRET })).await;
+    setting(
+        app,
+        &setup,
+        "payments",
+        "active_provider",
+        json!("razorpay"),
+    )
+    .await;
     setup
 }
 

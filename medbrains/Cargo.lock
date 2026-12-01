@@ -7764,14 +7764,12 @@ dependencies = [
  "hex",
  "medbrains-authz",
  "medbrains-authz-gate",
- "medbrains-billing",
  "medbrains-core",
  "medbrains-db",
  "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
- "medbrains-payment-gateway",
  "medbrains-pharmacy-delivery",
  "medbrains-pharmacy-finance",
  "medbrains-server-core",
@@ -8463,7 +8461,6 @@ dependencies = [
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
- "medbrains-print",
  "regex",
  "reqwest",
  "serde",
@@ -8850,6 +8847,8 @@ dependencies = [
 name = "medbrains-wiring"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "medbrains-billing",
  "medbrains-camp",
  "medbrains-ipd-post-discharge",
  "medbrains-opd",
