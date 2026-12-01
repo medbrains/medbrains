@@ -116,8 +116,8 @@ pub async fn resolve_config(state: &AppState, tenant_id: &Uuid) -> Result<AiConf
                     _ => "OPENROUTER_API_KEY",
                 };
                 std::env::var(env_var).map_err(|_| {
-                    AppError::BadRequest(format!(
-                        "No AI provider configured: set tenant ai.config.api_key_secret or {env_var}"
+                    not_available(format!(
+                        "no AI provider key: set tenant ai.config.api_key_secret or {env_var}"
                     ))
                 })?
             }
@@ -247,6 +247,19 @@ pub fn unsafe_to_send(err: &medbrains_core::ai_redact::RedactError) -> AppError 
     // The error names only the kind of identifier, never its value; the
     // response's warn log records the refusal.
     AppError::ServiceUnavailable(format!("{AI_UNSAFE} ({err})"))
+}
+
+/// What the user is told when the AI provider is not set up or cannot be
+/// reached. Why is in the server log, never in the answer.
+pub const AI_NOT_AVAILABLE: &str = "The assistant is not available right now. Carry on without \
+                                    it, or ask your administrator to check the AI settings.";
+
+/// The 503 for an AI provider that is not set up or cannot be reached: the
+/// user gets [`AI_NOT_AVAILABLE`], the log gets `why` (configuration or
+/// sign-in detail only, never a prompt or patient data).
+pub fn not_available(why: impl std::fmt::Display) -> AppError {
+    tracing::warn!(target: "ai", %why, "AI provider not available");
+    AppError::ServiceUnavailable(AI_NOT_AVAILABLE.to_owned())
 }
 
 /// What the user is told when an AI call was refused for safety.

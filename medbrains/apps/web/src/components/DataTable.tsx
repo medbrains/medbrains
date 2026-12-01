@@ -26,7 +26,7 @@ import { DataTableHeader } from "./DataTableHeader";
 import { DataTableToolbar } from "./DataTableToolbar";
 import styles from "./data-table.module.scss";
 import { isColumnVisible, resolveColumnAccess } from "./data-table-access";
-import { buildCsv, downloadCsv } from "./data-table-features";
+import { buildCsv, downloadCsv, listRows } from "./data-table-features";
 import type {
   Column,
   ColumnAccessState,
@@ -213,10 +213,10 @@ export function DataTable<T>({
 
   // Opt-in advanced (AND/OR) filter — applied before search + basic filters.
   const [advancedState, setAdvancedState] = useState<AdvancedFilterState>(emptyAdvancedFilter);
-  const baseData = useMemo(
-    () => (advancedFilter ? applyAdvancedFilter(data, advancedState, columns) : data),
-    [advancedFilter, data, advancedState, columns],
-  );
+  const baseData = useMemo(() => {
+    const { rows } = listRows<T>(data);
+    return advancedFilter ? applyAdvancedFilter(rows, advancedState, columns) : rows;
+  }, [advancedFilter, data, advancedState, columns]);
 
   const {
     query,
@@ -413,7 +413,7 @@ export function DataTable<T>({
   // `emptyTitle` rendered an empty grid and swallowed its own message —
   // 126 of the 150 `emptyTitle` values in this app, across 97 files, never
   // reached a screen. The default title exists precisely to be shown.
-  const loadError = error ?? pageFailures.error;
+  const loadError = error ?? listRows(data).shapeError ?? pageFailures.error;
   if (sortedData.length === 0 && loadError) {
     return (
       <Card padding={0} className={styles.card}>
