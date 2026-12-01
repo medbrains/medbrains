@@ -1,0 +1,54 @@
+# Owner rule (2026-11-30): a pull request merges without the owner's review only when Gitar
+# approves it as low risk, its body says "Risk class: low", it touches no sensitive path, and
+# every check is green. Everything else waits for the owner. The rules live in
+# medbrains/scripts/auto_merge_eligible.py; a pull request that changes them (or any workflow,
+# hook or check) is itself sensitive, so it can never merge itself.
+name: Auto-merge low-risk PRs
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: auto-merge-low-risk
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # squash-merge an eligible pull request
+      pull-requests: write   # merge, and drop the needs-owner-review label
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Merge the pull requests that pass every rule
+        env:
+          # A token whose merges trigger the release branch's own CI. GITHUB_TOKEN merges do
+          # not start push workflows, so set MB_AUTOMERGE_TOKEN (a fine-grained token limited to
+          # this repository, contents + pull requests write) for that; without it the merge still
+          # happens and the next push runs CI.
+          GH_TOKEN: ${{ secrets.MB_AUTOMERGE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          for n in $(gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+              --json number,baseRefName,isDraft \
+              --jq '.[] | select(.isDraft | not) | select(.baseRefName == "main" or (.baseRefName | startswith("release/"))) | .number'); do
+            # Eligible prints the head SHA it checked as its last line; merging with
+            # --match-head-commit means a push after the check makes GitHub refuse the merge
+            # instead of merging code nobody checked. The release freeze is re-checked here
+            # because its check run is only as fresh as the PR's last push.
+            if out=$(python3 medbrains/scripts/auto_merge_eligible.py "$n") \
+                && python3 medbrains/scripts/check_release_freeze.py pr "$n"; then
+              printf '%s\n' "$out"
+              sha=$(printf '%s\n' "$out" | tail -n1)
+              gh pr merge "$n" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$sha" \
+                && gh pr edit "$n" --repo "$GITHUB_REPOSITORY" --remove-label needs-owner-review || true
+            else
+              printf '%s\n' "${out:-}"
+            fi
+          done

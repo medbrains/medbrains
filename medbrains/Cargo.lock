@@ -6027,7 +6027,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
- "medbrains-pharmacy",
+ "medbrains-health-services",
  "medbrains-server-core",
  "medbrains-server-services",
  "medbrains-tokens",
@@ -7083,9 +7083,9 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-pharmacy",
  "medbrains-server-core",
  "medbrains-workflow",
  "rust_decimal",
@@ -7515,7 +7515,6 @@ dependencies = [
  "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
- "medbrains-pharmacy",
  "medbrains-platform",
  "medbrains-server-core",
  "medbrains-server-services",
@@ -7655,7 +7654,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "urlencoding",
  "uuid",
  "wiremock",
 ]
@@ -7725,7 +7723,6 @@ dependencies = [
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
- "medbrains-pharmacy-delivery",
  "medbrains-server-core",
  "medbrains-workflow",
  "reqwest",
@@ -7769,6 +7766,7 @@ dependencies = [
  "medbrains-billing",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
@@ -7777,7 +7775,6 @@ dependencies = [
  "medbrains-pharmacy-finance",
  "medbrains-server-core",
  "medbrains-server-services",
- "medbrains-telehealth",
  "medbrains-tokens",
  "medbrains-workflow",
  "rust_decimal",
@@ -8166,6 +8163,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-s3"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-config",
+ "aws-sdk-s3",
+ "medbrains-server-core",
+ "tracing",
+]
+
+[[package]]
 name = "medbrains-scheduling"
 version = "0.1.0"
 dependencies = [
@@ -8380,6 +8388,7 @@ dependencies = [
  "medbrains-regulatory",
  "medbrains-reports",
  "medbrains-research",
+ "medbrains-s3",
  "medbrains-scheduling",
  "medbrains-security",
  "medbrains-security-intel",
@@ -8434,8 +8443,7 @@ name = "medbrains-server-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
- "aws-config",
- "aws-sdk-s3",
+ "async-trait",
  "axum",
  "axum-extra",
  "base64 0.22.1",
@@ -8450,7 +8458,6 @@ dependencies = [
  "medbrains-api-keys",
  "medbrains-authz",
  "medbrains-core",
- "medbrains-crypto",
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
@@ -8690,6 +8697,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-outbox",
  "medbrains-server-core",
  "medbrains-server-services",

@@ -1,0 +1,18 @@
+[package]
+name = "medbrains-s3"
+publish = false
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+
+# The AWS SDK lives here and nowhere else, so the crates that only carry
+# `AppState` do not compile it (docs/decisions/2026-11-30-aws-out-of-server-core.md).
+[dependencies]
+medbrains-server-core = { path = "../medbrains-server-core" }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio"] }
+aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
+
+[lints]
+workspace = true
