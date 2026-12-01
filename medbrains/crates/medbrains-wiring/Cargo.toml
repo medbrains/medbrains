@@ -1,0 +1,27 @@
+[package]
+name = "medbrains-wiring"
+publish = false
+version = "0.1.0"
+edition = "2024"
+rust-version.workspace = true
+
+# Connects bricks that must not depend on each other: each hook one brick
+# exposes is filled here with another brick's code. Linked only by the server
+# (docs/decisions/2026-12-01-brick-wiring-crate.md).
+[dependencies]
+medbrains-camp = { path = "../medbrains-camp" }
+medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
+medbrains-opd = { path = "../medbrains-opd" }
+medbrains-payment-gateway = { path = "../medbrains-payment-gateway" }
+medbrains-pharmacy = { path = "../medbrains-pharmacy" }
+medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }
+medbrains-server-core = { path = "../medbrains-server-core" }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+rust_decimal = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
