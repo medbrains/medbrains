@@ -896,8 +896,8 @@
   "file_lines": 0
  },
  "crates/medbrains-order-basket/src/lib.rs": {
-  "function_lines": 294,
-  "file_lines": 1228
+  "function_lines": 262,
+  "file_lines": 1173
  },
  "crates/medbrains-order-sets/src/lib.rs": {
   "function_lines": 126,
