@@ -25,8 +25,5 @@ brick-brick runtime medbrains-sop-flows medbrains-ipd
 shared-brick dev medbrains-knowledge medbrains-telehealth
 shared-brick runtime medbrains-ai medbrains-pharmacy
 shared-brick runtime medbrains-ai medbrains-research
-shared-brick runtime medbrains-documents-render medbrains-billing
-shared-brick runtime medbrains-documents-render medbrains-clinical-notes
-shared-brick runtime medbrains-documents-render medbrains-specialty
 shared-brick runtime medbrains-knowledge medbrains-lab
 shared-brick runtime medbrains-knowledge medbrains-sop-flows

@@ -12,7 +12,9 @@ rust-version.workspace = true
 medbrains-anthropic-auth = { path = "../medbrains-anthropic-auth" }
 medbrains-billing = { path = "../medbrains-billing" }
 medbrains-camp = { path = "../medbrains-camp" }
+medbrains-clinical-notes = { path = "../medbrains-clinical-notes" }
 medbrains-diet = { path = "../medbrains-diet" }
+medbrains-documents-render = { path = "../medbrains-documents-render" }
 medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
 medbrains-lab = { path = "../medbrains-lab" }
 medbrains-opd = { path = "../medbrains-opd" }
@@ -23,13 +25,15 @@ medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }
 medbrains-radiology = { path = "../medbrains-radiology" }
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-server-services = { path = "../medbrains-server-services" }
+medbrains-specialty = { path = "../medbrains-specialty" }
 axum = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+medbrains-print = { path = "../medbrains-print" }
 rust_decimal = { workspace = true }
-serde_json = { workspace = true }
 
 [lints]
 workspace = true
