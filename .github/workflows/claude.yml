@@ -129,13 +129,13 @@ jobs:
       - name: Skip until a Claude token is set
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::No Claude federation rule or token set; skipped."
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HAS_TOKEN == 'true'
         with:
           ref: ${{ needs.gate.outputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: anthropics/claude-code-action@925afb53776cf1a2b738c6bdbed37b4d4000ef13 # v1.0.262
+      - uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         id: agent
         if: env.HAS_TOKEN == 'true'
         with:
@@ -203,7 +203,7 @@ jobs:
       GIT_PAGER: cat
       PATCHES: ${{ github.workspace }}/../claude-patches
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.gate.outputs.head_sha }}
           persist-credentials: false
@@ -262,7 +262,7 @@ jobs:
       - name: Skip until Claude auth is set
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::No Claude federation rule or token set; skipped."
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.HAS_TOKEN == 'true'
         with:
           ref: main
@@ -290,7 +290,7 @@ jobs:
             | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([{k:i.get(k) for k in ("rule","severity","type","component","line","message")} for i in d.get("issues",[])]))' > review/new_sonar.json || echo "[]" > review/new_sonar.json
           gh issue list --repo "$GITHUB_REPOSITORY" --label daily-review --state open --limit 200 --json title > review/open_issues.json
           wc -c review/*
-      - uses: anthropics/claude-code-action@925afb53776cf1a2b738c6bdbed37b4d4000ef13 # v1.0.262
+      - uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         if: env.HAS_TOKEN == 'true' && steps.day.outputs.skip != 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
