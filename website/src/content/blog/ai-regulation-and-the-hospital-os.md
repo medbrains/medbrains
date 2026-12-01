@@ -1,6 +1,6 @@
 ---
 title: "AI in hospitals needs rules, not just models: why MedBrains is built as an OS"
-description: "Why healthcare AI is a trust problem, how Indian rules on data, consent and drugs belong in the code, and how MedBrains routes every AI call through one checked gateway."
+description: "Why healthcare AI is a trust problem, why Indian rules belong in the code, and how MedBrains routes every AI call through one checked gateway."
 summary: "AI in hospitals is a trust problem before it is an intelligence problem. MedBrains puts India's rules into the system itself and routes every AI call through one kernel gateway: permission, consent, redaction, the hospital's own model first, a budget, and an audit trail. AI drafts, a clinician decides. AI is off until a hospital switches it on."
 date: 2026-12-01
 category: technology
