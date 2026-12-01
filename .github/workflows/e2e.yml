@@ -367,8 +367,9 @@ jobs:
       # Exits 1 when any test failed; the reports are written either way, and a missing JUnit
       # file fails the publish step below.
       - run: pnpm exec playwright merge-reports --config playwright.merge.config.ts all-blob-reports || true
-      # This run's seconds per spec file. To rebalance the shards, download the artifact over
-      # apps/web/e2e/timings.json from a full run (push or nightly) and commit it.
+      # This run's seconds per spec file, and per test of a parallel file. To rebalance the
+      # shards, download the artifact over apps/web/e2e/timings.json from a full run (push or
+      # nightly) and commit it.
       - name: Measure the files
         run: python3 ../../scripts/e2e_shards.py timings test-results/junit/playwright.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
