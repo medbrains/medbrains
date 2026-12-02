@@ -247,6 +247,9 @@ pub async fn render_stored(
         .unwrap_or("none");
     let watermark = sign_or_mark_draft(&mut context, watermark);
     stamp_signature_qr(&mut context)?;
+    // The hospital's local time on the signatures and the footer, never UTC.
+    let generated_at =
+        medbrains_print_data::stamp_print_times(&mut tx, &claims.tenant_id, &mut context).await?;
 
     if let Some(obj) = context.as_object_mut() {
         obj.insert(
@@ -254,10 +257,7 @@ pub async fn render_stored(
             branding_context(&mut tx, claims.tenant_id).await?,
         );
         obj.insert("watermark".to_owned(), serde_json::json!(watermark));
-        obj.insert(
-            "generated_at".to_owned(),
-            serde_json::json!(chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string()),
-        );
+        obj.insert("generated_at".to_owned(), serde_json::json!(generated_at));
     }
 
     let html = medbrains_print::engine::render_html(&html_template, &context)

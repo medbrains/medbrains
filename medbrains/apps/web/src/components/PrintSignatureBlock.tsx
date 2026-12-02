@@ -26,8 +26,9 @@ const LEGAL_CLASS: Record<string, { label: string; tone: BadgeTone }> = {
   clinical: { label: "Clinical", tone: "info" },
 };
 
-// ponytail: UTC, named, as the server PDF prints it, until prints carry the
-// hospital's zone (next slice).
+// ponytail: UTC, named. Server PDFs print the hospital's zone; the web session
+// does not carry tenants.timezone yet (the locale store only defaults it), so a
+// browser print stays UTC until the session loads the tenant zone.
 /**
  * When a signature was made, with its zone named: "2026-06-12 09:30 UTC".
  * A payload without a readable time still prints (the generic sheet casts
