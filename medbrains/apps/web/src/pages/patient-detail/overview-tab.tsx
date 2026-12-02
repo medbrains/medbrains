@@ -1,20 +1,21 @@
 // PATIENT OverviewTab — split from patient-detail.tsx (pure move).
 
-import { Card, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Card, SimpleGrid, Stack, Title } from "@mantine/core";
 import { useFieldAccess, useHasPermission } from "@medbrains/stores";
-import { bloodGroupLabel, P, type Patient, type PatientAllergy } from "@medbrains/types";
+import { bloodGroupLabel, P, type Patient } from "@medbrains/types";
 import { fieldAccessText, snakeToTitle } from "@medbrains/utils";
-import { useQuery } from "@tanstack/react-query";
 import { PartErrorBoundary } from "@/components/PartErrorBoundary";
 import { ContactConsentCard } from "@/components/Patient/ContactConsentCard";
 import { DpdpConsentCard } from "@/components/Patient/DpdpConsentCard";
 import { PatientAcquisitionCard } from "@/components/Patient/PatientAcquisitionCard";
 import { PrivacyRequestsCard } from "@/components/Patient/PrivacyRequestsCard";
-import { Badge } from "@/components/ui";
-import { patientDetailService } from "@/services/patientDetail.service";
 import { age, formatDate, InfoRow } from "./shared";
 
-/** The record's summary; each consent and acquisition card fails on its own, never the page. */
+/**
+ * The record's summary; each consent and acquisition card fails on its own, never the page.
+ * Allergies and flags live in the safety strip above every tab, not here: a second copy
+ * could disagree, and the old card said "No allergies recorded" when its read failed.
+ */
 export function OverviewTab({ patient }: { patient: Patient }) {
   // Reads gate the query, not just the card: without the permission it never fetches.
   const canSeePrivacyRequests = useHasPermission(P.PATIENTS.PRIVACY_REQUESTS_LIST);
@@ -25,10 +26,6 @@ export function OverviewTab({ patient }: { patient: Patient }) {
   const phoneAccess = useFieldAccess("patients.phone");
   const emailAccess = useFieldAccess("patients.email");
   const dobAccess = useFieldAccess("patients.date_of_birth");
-  const { data: allergies } = useQuery({
-    queryKey: ["patient-allergies", patient.id],
-    queryFn: () => patientDetailService.listPatientAllergies(patient.id),
-  });
   const displayName =
     [
       fieldAccessText(firstNameAccess, patient.first_name, "name"),
@@ -92,61 +89,7 @@ export function OverviewTab({ patient }: { patient: Patient }) {
         <PartErrorBoundary label="Where the patient came from">
           <PatientAcquisitionCard patient={patient} />
         </PartErrorBoundary>
-
-        <Card withBorder>
-          <Title order={5} mb="sm">
-            Allergies
-          </Title>
-          {patient.no_known_allergies ? (
-            <Text size="sm" c="dimmed">
-              No known allergies (NKDA)
-            </Text>
-          ) : allergies && allergies.length > 0 ? (
-            <Stack gap="xs">
-              {allergies.map((a: PatientAllergy) => (
-                <Group key={a.id} gap="xs">
-                  <Badge
-                    tone={
-                      a.severity === "severe" || a.severity === "life_threatening"
-                        ? "danger"
-                        : "warning"
-                    }
-                    size="sm"
-                  >
-                    {a.severity}
-                  </Badge>
-                  <Text size="sm">
-                    {a.allergen_name} ({a.allergy_type})
-                  </Text>
-                </Group>
-              ))}
-            </Stack>
-          ) : (
-            <Text size="sm" c="dimmed">
-              No allergies recorded
-            </Text>
-          )}
-        </Card>
-
-        {(patient.is_vip || patient.is_medico_legal || patient.is_deceased) && (
-          <Card withBorder>
-            <Title order={5} mb="sm">
-              Flags
-            </Title>
-            <Group gap="xs">
-              {patient.is_vip && <Badge tone="accent">VIP</Badge>}
-              {patient.is_medico_legal && <Badge tone="danger">Medico-Legal</Badge>}
-              {patient.is_deceased && (
-                <Badge tone="neutral" variant="filled">
-                  Deceased
-                </Badge>
-              )}
-            </Group>
-          </Card>
-        )}
       </Stack>
     </SimpleGrid>
   );
 }
-
-// ── Allergies Tab ─────────────────────────────────────────
