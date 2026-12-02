@@ -142,7 +142,7 @@ test("a UPI QR paid at the pharmacy counter pays that sale and is linked to it",
 }) => {
   test.skip(mockUnavailable !== null, mockUnavailable ?? "");
   const mock = await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const drug = await receiveStock(hospital.admin, {
     generic: "Cetirizine",
     schedule: "OTC",

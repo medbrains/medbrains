@@ -41,6 +41,14 @@ export interface Hospital {
   ) => Promise<{ id: string; page: Page; username: string; password: string }>;
   /** Set a tenant setting for this test; the old value is restored after. */
   setting: (category: string, key: string, value: unknown) => Promise<void>;
+  /**
+   * The hospital's online provider and fallback for this test, through their own
+   * endpoint (the generic one refuses `payments`); the old choice is restored after.
+   * The chosen providers' keys must already be set.
+   */
+  onlineProviders: (active: string, fallback: string | null) => Promise<void>;
+  /** The billing screen's UPI ID for this test ("" clears it); the old one is restored after. */
+  upiVpa: (value: string) => Promise<void>;
   /** The doctor this run logs in as, by the name the desk picks them by. */
   doctor: () => Promise<{ id: string; fullName: string }>;
   /**
@@ -176,6 +184,25 @@ export const test = base.extend<{ hospital: Hospital }>({
         await api(admin, "PUT", "/api/setup/settings", { category, key, value });
         restore.push(async () => {
           await api(admin, "PUT", "/api/setup/settings", { category, key, value: previous });
+        });
+      },
+      onlineProviders: async (active, fallback) => {
+        const url = "/api/payments/online-settings";
+        const { active_provider, fallback_provider } = await api<{
+          active_provider: string;
+          fallback_provider: string | null;
+        }>(admin, "GET", url);
+        await api(admin, "PUT", url, { active_provider: active, fallback_provider: fallback });
+        restore.push(async () => {
+          await api(admin, "PUT", url, { active_provider, fallback_provider });
+        });
+      },
+      upiVpa: async (value) => {
+        const url = "/api/billing/payment-settings";
+        const { upi_vpa } = await api<{ upi_vpa: string | null }>(admin, "GET", url);
+        await api(admin, "PUT", url, { upi_vpa: value });
+        restore.push(async () => {
+          await api(admin, "PUT", url, { upi_vpa: upi_vpa ?? "" });
         });
       },
     });
