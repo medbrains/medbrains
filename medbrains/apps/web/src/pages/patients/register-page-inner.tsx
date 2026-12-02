@@ -1,13 +1,12 @@
 // Patients PatientRegisterPageInner — split from patients.tsx (pure move).
 
-import { Card, Divider, Grid, Group, Modal, Stack, Text } from "@mantine/core";
+import { Card, Divider, Grid, Group, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useHasPermission } from "@medbrains/stores";
 import type { CreatePatientRequest, MpiMatchResult, Patient } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import {
-  IconAlertTriangle,
   IconArrowLeft,
   IconClipboardCheck,
   IconShieldCheck,
@@ -36,7 +35,7 @@ import type { ScanShareRegistrationState } from "../front-office/scan-share-tab"
 import { patientRegistrationOpdHandoffRoute } from "../patient-registration-flow";
 import classes from "../patients.module.scss";
 import { campRegistrationValues } from "./campRegistration";
-import { DuplicateMatchTable } from "./DuplicateMatchTable";
+import { DuplicateCheckModal, logDuplicateOverride } from "./duplicate-check-modal";
 import { registeredNoticeText, showRegisteredNotice } from "./registered-notice";
 import { registrationQueueNotes, registrationVisitType } from "./registration-visit";
 import { registrationAction } from "./registrationGate";
@@ -363,13 +362,15 @@ export function PatientRegisterPageInner() {
     createMutation.mutate({ req, linkedServices, campContext });
   };
 
-  const handleCreateAnyway = () => {
-    if (pendingRegistrationRef.current) {
-      createMutation.mutate(pendingRegistrationRef.current);
-    }
-    dupModalHandlers.close();
+  /** Registers past the duplicate check, then logs the registrar's reason on the new patient. */
+  const handleCreateAnyway = async (reason: string) => {
+    const pending = pendingRegistrationRef.current;
     pendingRegistrationRef.current = null;
     setDuplicateMatches([]);
+    if (!pending) return;
+    // A failed create has already told the desk, through the mutation's onError.
+    const result = await createMutation.mutateAsync(pending).catch(() => null);
+    if (result) await logDuplicateOverride(result.patient.id, reason, t);
   };
 
   return (
@@ -499,41 +500,19 @@ export function PatientRegisterPageInner() {
         </Grid>
       </Stack>
 
-      <Modal
+      <DuplicateCheckModal
         opened={dupModalOpen}
+        matches={duplicateMatches}
         onClose={() => {
           dupModalHandlers.close();
           pendingRegistrationRef.current = null;
         }}
-        title={t("title.potentialDuplicatesFound")}
-        size="xl"
-      >
-        <Alert tone="warning" icon={<IconAlertTriangle size={16} />} mb="md">
-          {t("registrationPage.duplicateAlert")}
-        </Alert>
-        <DuplicateMatchTable
-          matches={duplicateMatches}
-          onCompleted={dupModalHandlers.close}
-          onOpen={(m) => {
-            dupModalHandlers.close();
-            void navigate(`/patients/${m.id}`);
-          }}
-        />
-        <Group justify="flex-end" mt="md">
-          <Button
-            tone="ghost"
-            onClick={() => {
-              dupModalHandlers.close();
-              pendingRegistrationRef.current = null;
-            }}
-          >
-            {t("cancel")}
-          </Button>
-          <Button tone="primary" onClick={handleCreateAnyway}>
-            {t("createAnyway")}
-          </Button>
-        </Group>
-      </Modal>
+        onOpenPatient={(m) => {
+          dupModalHandlers.close();
+          void navigate(`/patients/${m.id}`);
+        }}
+        onCreateAnyway={handleCreateAnyway}
+      />
     </Stack>
   );
 }

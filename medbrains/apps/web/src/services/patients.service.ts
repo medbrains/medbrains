@@ -29,6 +29,8 @@ export const patientsService = {
     patientsApi.updatePatient(...args),
   matchPatients: (...args: Parameters<typeof patientsApi.matchPatients>) =>
     patientsApi.matchPatients(...args),
+  recordPatientAccess: (...args: Parameters<typeof patientsApi.recordPatientAccess>) =>
+    patientsApi.recordPatientAccess(...args),
   completePatientRegistration: (id: string) => patientsApi.completePatientRegistration(id),
   listDepartments: () => setupApi.listDepartments(),
   listDoctors: () => setupApi.listDoctors(),

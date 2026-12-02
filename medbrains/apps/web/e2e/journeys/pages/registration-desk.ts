@@ -77,6 +77,8 @@ export class RegistrationDesk {
     const duplicates = page.getByRole("dialog", { name: "Potential Duplicates Found" });
     if (await duplicates.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) {
       await duplicates.getByRole("button", { name: "Create Anyway" }).click();
+      await duplicates.getByLabel("Why is this a different person?").fill("New patient, checked at the desk");
+      await duplicates.getByRole("button", { name: "Register as a new patient" }).click();
       await expect(duplicates).toBeHidden();
     }
   }
