@@ -50,6 +50,12 @@ off in one step. The screen holds no list of its own for this: a brick with no r
 it loads, so only the server can name it. Records are kept either way. The rule is `switch_plan`
 in `medbrains-server-core/src/middleware/entitlement.rs`.
 
+## Pharmacy and EMR only (owner focus to 2026-12-13)
+
+The test: a hospital that wants only Pharmacy and EMR gets only those. EMR is the `opd` brick, and both depend on `registration`. Since 2026-12-02 no crate of those three bricks depends, directly or through a base or shared crate, on any other brick's crate: the assistant's research request was the last such link (docs/decisions/2026-12-02-assistant-without-research.md). Measured from `cargo metadata`: take every `brick:registration`, `brick:opd` and `brick:pharmacy` crate in `bricks/crates.txt`, follow normal dependencies, and count crates of any other brick, multi-brick or not-yet-brick class; it is 0.
+
+Not done: nothing builds that set alone yet. `medbrains-server` and `medbrains-wiring` link every brick, so the binary still compiles all of them. Next: a per-brick selection when the shell is built (one cargo feature per brick in the server and the wiring crate), then a check that builds the Pharmacy + EMR selection.
+
 ## A brick's background jobs (2026-11-19)
 
 A job that serves only some bricks is a row in `BRICK_JOBS` (`medbrains-core/src/bricks.rs`): its

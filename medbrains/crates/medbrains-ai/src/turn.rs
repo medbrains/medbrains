@@ -139,8 +139,7 @@ pub(super) fn stream_answer(
     } else {
         agent
     };
-    let agent = if require_permission(&deps.claims, permissions::research::dataset::EXPORT).is_ok()
-    {
+    let agent = if research_tool::is_offered(&deps.claims) {
         agent.tool(research_tool::PrepareExportTool {
             session: Arc::clone(&deps.session),
             state: deps.state.clone(),
