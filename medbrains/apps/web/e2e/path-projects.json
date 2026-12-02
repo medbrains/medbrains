@@ -6,7 +6,7 @@
     { "glob": "medbrains/apps/web/e2e/crud/*", "projects": ["crud"] },
     { "glob": "medbrains/apps/web/e2e/forms/*", "projects": ["forms"] },
     { "glob": "medbrains/apps/web/e2e/identity/*", "projects": ["api", "chromium"] },
-    { "glob": "medbrains/apps/web/e2e/journeys/*", "projects": ["journeys"] },
+    { "glob": "medbrains/apps/web/e2e/journeys/*", "projects": ["journeys", "payments"] },
     { "glob": "medbrains/apps/web/e2e/scenarios/*", "projects": ["journeys"] },
     { "glob": "medbrains/apps/web/e2e/linkages/*", "projects": ["linkages"] },
     { "glob": "medbrains/apps/web/e2e/mock/*", "projects": ["mock-chromium"] },
@@ -36,7 +36,7 @@
     { "glob": ".github/*", "projects": [] }
   ],
   "groups": {
-    "server": ["api", "crud", "forms", "analytics", "rbac", "journeys", "robustness", "accessibility", "linkages", "screens", "chromium"],
-    "all": ["api", "crud", "forms", "analytics", "rbac", "journeys", "robustness", "accessibility", "linkages", "screens", "chromium", "mock-chromium"]
+    "server": ["api", "crud", "forms", "analytics", "rbac", "journeys", "payments", "robustness", "accessibility", "linkages", "screens", "chromium"],
+    "all": ["api", "crud", "forms", "analytics", "rbac", "journeys", "payments", "robustness", "accessibility", "linkages", "screens", "chromium", "mock-chromium"]
   }
 }

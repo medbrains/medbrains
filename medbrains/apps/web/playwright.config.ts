@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 import { authStatePath } from "./e2e/helpers/e2e-identities";
 import { E2E_WORKERS, slotForwardedFor, workerSlot } from "./e2e/helpers/worker-tenant";
 
+/** Journeys that start a payment provider stand-in on its fixed port (the `payments` project). */
+const PROVIDER_STAND_IN_SPECS =
+  /journeys\/(payments-(online|finance|guard|provider-switch)|payment-links|collect-money-bugs|customer-display)\.spec\.ts/;
+
 export default defineConfig({
   testDir: "./e2e",
   globalTeardown: "./e2e/global-teardown.ts",
@@ -95,7 +99,23 @@ export default defineConfig({
       // e2e/journeys/ used to fall through to the default project, which the
       // deploy gate never runs; four journey specs sat outside it.
       testMatch: /(scenarios|journeys)\/.*\.spec\.ts/,
+      testIgnore: PROVIDER_STAND_IN_SPECS,
       // Several roles on one dev server in parallel: screens take longer than 5s.
+      expect: { timeout: 10_000 },
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: authStatePath,
+      },
+      dependencies: ["setup"],
+    },
+
+    // The journeys that start the Razorpay or Cashfree stand-in (e2e/journeys/support/
+    // razorpay.ts, cashfree.ts). The server has one API base per provider, so a stand-in
+    // listens on one fixed port and only one worker at a time may run these files.
+    {
+      name: "payments",
+      testMatch: PROVIDER_STAND_IN_SPECS,
+      workers: 1,
       expect: { timeout: 10_000 },
       use: {
         ...devices["Desktop Chrome"],
