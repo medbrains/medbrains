@@ -11,10 +11,14 @@ teardown is reported, not failed). What is refused:
 - the `setup` project's test not passing on its last attempt: nothing after it is real;
 - no finished test at all.
 
+A payment journey skipped because its provider stand-in was not set up is not refused, but each
+is named in the log and the job summary: a silent skip hid a broken payment step for weeks (#6289).
+
 Usage: check_e2e_ran.py <blob-report-dir>
 """
 
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -66,13 +70,37 @@ def problems_in(events) -> tuple[int, list[str], list[str]]:
     return tests, refusals, reported
 
 
+STAND_IN_SETTINGS = ("E2E_RAZORPAY_MOCK_PORT", "E2E_CASHFREE_MOCK_PORT", "MEDBRAINS_POS_SIMULATOR")
+
+
+def stand_in_skips(events) -> dict[str, int]:
+    """Tests skipped for want of a payment stand-in, counted per "file: reason"."""
+    skips: dict[str, int] = {}
+    for event in events:
+        if event.get("method") != "onTestEnd":
+            continue
+        for note in event["params"].get("result", {}).get("annotations", []):
+            reason = note.get("description") or ""
+            if note.get("type") == "skip" and any(name in reason for name in STAND_IN_SETTINGS):
+                key = f"{note.get('location', {}).get('file', '?')}: {reason}"
+                skips[key] = skips.get(key, 0) + 1
+    return skips
+
+
 def main() -> int:
     """Print the shard's counts and exit 1 on any refusal."""
     if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
-    tests, refusals, reported = problems_in(read_events(Path(sys.argv[1])))
+    events = list(read_events(Path(sys.argv[1])))
+    tests, refusals, reported = problems_in(events)
     print(f"tests finished: {tests}, refusals: {len(refusals)}, errors during the run: {len(reported)}")
+    skips = stand_in_skips(events)
+    for key, count in sorted(skips.items()):
+        print(f"::warning::{count} payment journey test(s) skipped, no stand-in: {key}")
+    if skips and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"Payment journeys skipped (no stand-in): {sum(skips.values())}\n")
     for message in reported:
         print(f"::warning::Playwright error during the run: {message}")
     for message in refusals:

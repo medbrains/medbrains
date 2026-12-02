@@ -841,7 +841,7 @@ e2e-rbac: ## Layer 6 — RBAC matrix (REST, multi-role)
 	cd apps/web && pnpm exec playwright test --project=rbac
 
 e2e-journeys: ## Layer 5 — End-to-end journeys (hybrid UI + REST)
-	cd apps/web && pnpm exec playwright test --project=journeys
+	cd apps/web && pnpm exec playwright test --project=journeys --project=payments
 
 perf-web: ## Web startup JS, heap, CPU and a shift-long heap slope (needs the backend on :3000)
 	bash apps/web/e2e/perf/run.sh
@@ -856,7 +856,7 @@ e2e-ui-aaa: ## Accessibility — WCAG 2 AAA UI journey gates
 	cd apps/web && pnpm exec playwright test --project=accessibility
 
 e2e-full: ## Full E2E gate: smoke + CRUD + forms + analytics + RBAC + journeys + linkages + screens + accessibility
-	cd apps/web && pnpm exec playwright test --project=smoke --project=writes --project=crud --project=forms --project=analytics --project=rbac --project=journeys --project=linkages --project=screens --project=accessibility
+	cd apps/web && pnpm exec playwright test --project=smoke --project=writes --project=crud --project=forms --project=analytics --project=rbac --project=journeys --project=payments --project=linkages --project=screens --project=accessibility
 
 e2e-all: e2e-full ## Alias for the full E2E gate used before deploy
 

@@ -216,6 +216,11 @@ jobs:
       # Workers per shard, each in a hospital of its own. The runner has four cores and also
       # runs the server and Vite: with four workers, nine journeys timed out that pass locally.
       E2E_WORKERS: "3"
+      # The Razorpay and Cashfree stand-ins the payment journeys start on these ports
+      # (e2e/journeys/support/razorpay.ts, cashfree.ts); the server below is pointed at them.
+      # Unset, those journeys skip, and the skip hid a broken step one for weeks (#6289).
+      E2E_RAZORPAY_MOCK_PORT: "47111"
+      E2E_CASHFREE_MOCK_PORT: "47112"
       # Browser coverage (e2e/helpers/coverage.ts) for SonarCloud, which reads main's nightly;
       # a PR or merge-group run skips the cost.
       E2E_COVERAGE: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && '1' || '' }}
@@ -251,6 +256,11 @@ jobs:
         env:
           TRUSTED_PROXIES: 127.0.0.1/32,::1/128
           RUST_LOG: info
+          # Stand-ins only, never a real provider: the card machine simulator and the two
+          # online providers' API bases, so the payment journeys run here.
+          MEDBRAINS_POS_SIMULATOR: "true"
+          RAZORPAY_API_BASE_OVERRIDE: http://127.0.0.1:${{ env.E2E_RAZORPAY_MOCK_PORT }}/v1
+          CASHFREE_API_BASE_OVERRIDE: http://127.0.0.1:${{ env.E2E_CASHFREE_MOCK_PORT }}/pg
         run: |
           chmod +x bin/medbrains-server
           nohup bin/medbrains-server > server.log 2>&1 &
