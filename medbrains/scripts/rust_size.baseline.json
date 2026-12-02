@@ -888,8 +888,8 @@
   "file_lines": 1246
  },
  "crates/medbrains-opd/src/lib.rs": {
-  "function_lines": 1090,
-  "file_lines": 4911
+  "function_lines": 1082,
+  "file_lines": 4907
  },
  "crates/medbrains-opd/src/transfer.rs": {
   "function_lines": 4,
@@ -1384,7 +1384,7 @@
   "file_lines": 445
  },
  "crates/medbrains-server-core/src/config.rs": {
-  "function_lines": 36,
+  "function_lines": 5,
   "file_lines": 0
  },
  "crates/medbrains-server-core/src/error.rs": {
