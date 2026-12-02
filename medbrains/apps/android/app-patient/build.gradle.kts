@@ -89,7 +89,7 @@ dependencies {
         // Health Connect pulls kotlinx-coroutines-guava, whose guava is the -jre (server JVM)
         // flavour. Hold the Android flavour at a version that wins the conflict, and at or above
         // 33.7.2 for GHSA-xxph-c9ww-hj94.
-        implementation("com.google.guava:guava:33.7.2-android")
+        implementation("com.google.guava:guava:33.8.0-android")
     }
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
