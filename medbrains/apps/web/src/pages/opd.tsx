@@ -28,6 +28,7 @@ import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { safeReturnPath } from "@/lib/return-path";
 import { opdService } from "@/services/opd.service";
 import { EncounterDetail } from "./opd/lazy-parts";
+import { FinishVisitBar } from "./opd/open-visits";
 import { OpdPageInner } from "./opd/page-inner";
 import {
   protectedOpdQueueIdentity,
@@ -204,6 +205,7 @@ export function OpdEncounterPage() {
             canUpdate={canUpdate}
           />
         </Card>
+        <FinishVisitBar encounter={encounter} onFinished={() => navigate(backTo)} />
       </Stack>
     </ClinicalEventProvider>
   );

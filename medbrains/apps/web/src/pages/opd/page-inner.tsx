@@ -50,6 +50,7 @@ import type {
 } from "../opd-queue-actions";
 import { resolveOpdQueueRowActions } from "../opd-queue-actions";
 import { OpdHeaderPolicies } from "./auto-close-select";
+import { EarlierOpenVisits } from "./open-visits";
 import { isStaleRowError } from "./queue-action-error";
 import {
   QueueAppointmentMarker,
@@ -671,6 +672,7 @@ export function OpdPageInner() {
             virtualRowHeight={58}
             tableMaxHeight="calc(100vh - 410px)"
           />
+          <EarlierOpenVisits columns={columns} queueParams={queueParams} />
         </Tabs.Panel>
 
         <Tabs.Panel value="vitals-counter">
