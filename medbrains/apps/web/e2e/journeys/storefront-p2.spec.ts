@@ -217,7 +217,13 @@ test("a returned sealed pack goes back to stock and an opened one to quarantine"
   for (const name of [sealedName, openedName]) {
     await store.getByRole("tab", { name: "Shop" }).click();
     await store.getByRole("textbox", { name: "Search medicines" }).fill(name);
-    await store.getByRole("button", { name: "Add to cart" }).first().click();
+    // The card named for it, not the first card: until the search answers, the
+    // list still shows every medicine, and a prescription-only one cannot be bought.
+    await store
+      .locator(".mantine-Card-root")
+      .filter({ hasText: name })
+      .getByRole("button", { name: "Add to cart" })
+      .click();
   }
   await store.getByRole("tab", { name: "Cart" }).click();
   await store.getByRole("button", { name: "Place order" }).click();
