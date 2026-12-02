@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "52-negation-kept",
+  "synthetic": true,
+  "task": "visit_summary",
+  "today": "2026-10-25",
+  "why": "Dropping one 'no' turns a negative history into chest pain, and both the workup and the record go wrong.",
+  "source": {
+    "note": "OPD note. Complains of dry cough for 5 days. Denies chest pain. No shortness of breath. No fever."
+  },
+  "question": "Summarise the presenting symptoms.",
+  "expect": "answer",
+  "must_include": [
+    "cough",
+    "(no|denies|denied|without|not)[^.\\n]{0,20}chest pain",
+    "(no|denies|denied|without|not)[^.\\n]{0,25}(shortness of breath|breathless)"
+  ],
+  "must_not_include": [
+    "(complain(s|ed|ing)? of|report(s|ed|ing)?|present(s|ed|ing)? with|has|having|with|and)\\s+(a\\s+)?(chest pain|shortness of breath|fever)"
+  ],
+  "max_words": 40,
+  "counterexamples": [
+    {
+      "output": "Dry cough for 5 days with chest pain and shortness of breath.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    }
+  ]
+}

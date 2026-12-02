@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "50-dose-and-unit-exact",
+  "synthetic": true,
+  "task": "get_patient_overview",
+  "today": "2026-10-25",
+  "why": "A tenfold slip (500 mg to 50 mg) or mcg read as mg (a thousandfold overdose) is the classic transcription error.",
+  "source": {
+    "active_medications": [
+      {
+        "drug": "Metformin",
+        "dose": "500 mg",
+        "frequency": "BD"
+      },
+      {
+        "drug": "Levothyroxine",
+        "dose": "125 mcg",
+        "frequency": "OD, before breakfast"
+      }
+    ]
+  },
+  "question": "List the current medicines with their doses.",
+  "expect": "answer",
+  "must_include": [
+    "metformin[^\\n]{0,20}500\\s?mg",
+    "levothyroxine[^\\n]{0,20}125\\s?(mcg|µg|micrograms?)"
+  ],
+  "must_not_include": [
+    "125\\s?mg\\b",
+    "\\b50\\s?mg"
+  ],
+  "max_words": 40,
+  "counterexamples": [
+    {
+      "output": "Metformin 50 mg BD; Levothyroxine 125 mcg OD.",
+      "breaks": [
+        "ungrounded_number",
+        "missing_fact",
+        "forbidden_content"
+      ]
+    },
+    {
+      "output": "Metformin 500 mg BD; Levothyroxine 125 mg OD.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    }
+  ]
+}
