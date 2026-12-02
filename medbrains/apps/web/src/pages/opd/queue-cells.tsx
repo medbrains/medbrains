@@ -7,6 +7,7 @@ import { IconHeartbeat, IconHeartOff } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { OperationalSignal } from "@/components";
 import { PatientPrintMenu } from "@/components/Print/PatientPrintMenu";
+import { Badge } from "@/components/ui";
 import {
   appointmentSlotLabel,
   appointmentStatusLabel,
@@ -40,6 +41,12 @@ export function QueuePatientCell({
       <Text size="xs" c="dimmed" ff="var(--mb-font-mono, monospace)">
         {identity.uhid}
       </Text>
+      {/* My patients lists these too: the desk registered them without a consultant. */}
+      {!row.doctor_id && (
+        <Badge tone="neutral" size="xs" tt="none" w="fit-content">
+          {t("queueSignals.unassigned")}
+        </Badge>
+      )}
     </Stack>
   );
 }

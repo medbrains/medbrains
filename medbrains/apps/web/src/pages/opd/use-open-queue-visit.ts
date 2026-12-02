@@ -9,6 +9,7 @@ import { toast } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
 import { runOpenVisit, VisitNotOpenableError } from "./open-visit-steps";
 import { isStaleRowError } from "./queue-action-error";
+import { todayIsoDate } from "./shared";
 
 /** The clinical-event payload every queue transition emits, so workflow steps see one shape. */
 export function queueEntryEventPayload(row: QueueEntry) {
@@ -45,6 +46,11 @@ async function rereadStatus(row: QueueEntry): Promise<string | null> {
   return rows.find((r) => r.id === row.id)?.status ?? null;
 }
 
+/** The row as the open walk needs it: an earlier day's row is started without the call. */
+function openVisitRow(row: QueueEntry) {
+  return { status: row.status, isEarlierDay: row.queue_date < todayIsoDate() };
+}
+
 /**
  * Opens a queue row's visit. For a token manager a waiting patient is called and
  * started first (the desk's own endpoints, in order, emitting the same events), so
@@ -58,7 +64,7 @@ export function useOpenQueueVisit(canManageToken: boolean) {
   const queryClient = useQueryClient();
   const open = useMutation({
     mutationFn: (row: QueueEntry) =>
-      runOpenVisit(row.status, canManageToken, {
+      runOpenVisit(openVisitRow(row), canManageToken, {
         call: () =>
           opdService.callQueueEntry(row.id).then((r) => {
             emit("opd.queue.called", queueEntryEventPayload(row));
