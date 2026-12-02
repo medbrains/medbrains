@@ -44,8 +44,10 @@ type CardProps = Omit<RepeatLastRxProps, "state"> & { last: LastPrescription };
 function LastRxCard({ last, onRepeat }: CardProps) {
   // The ids ticked under Pick; null while not picking.
   const [picked, setPicked] = useState<string[] | null>(null);
+  /** Ticks or unticks one line under Pick. */
   const toggle = (id: string) =>
     setPicked((p) => (p?.includes(id) ? p.filter((x) => x !== id) : [...(p ?? []), id]));
+  /** Sends the lines `keep` accepts to the pad and leaves Pick. */
   const repeat = (keep: (it: RxItem) => boolean) => {
     onRepeat(last.items.filter(keep));
     setPicked(null);
