@@ -112,9 +112,10 @@ test("a doctor dictates by upload and only the accepted sections reach the note"
       timeout: 20_000,
     });
     await expect(panel.getByLabel("AI-drafted from your dictation")).toBeVisible();
-    await expect(panel.getByLabel("Assessment as drafted")).toHaveValue(
-      "Acute bronchitis (suggested ICD-10 J20.9, verify)",
-    );
+    // The fake model writes J20.9; codes come only from the terminology (MB-219).
+    const drafted = panel.getByLabel("Assessment as drafted");
+    await expect(drafted).toHaveValue(/^Acute bronchitis/);
+    await expect(drafted).not.toHaveValue(/J20\.9/);
     await expect(panel.getByRole("button", { name: "Save to note" })).toBeDisabled();
     // The review screen meets WCAG 2.2 AA (labelled controls, contrast, names).
     await expectScreenAccessible(page, "opd-dictation-review");

@@ -10,6 +10,7 @@
 //! decides, nothing is filed automatically, and drafted medicines reach a
 //! prescription only through the prescription screen and its safety checks.
 
+pub mod coding;
 pub mod process;
 pub mod purge;
 pub mod review;

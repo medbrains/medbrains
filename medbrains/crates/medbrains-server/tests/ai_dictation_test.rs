@@ -258,10 +258,10 @@ async fn dictation_drafts_the_note_and_saving_deletes_the_recording() {
     let codes: Vec<&str> = sections.iter().filter_map(|s| s["code"].as_str()).collect();
     assert_eq!(codes, ["subjective", "objective", "assessment", "plan"]);
     assert!(
-        sections[2]["text"]
+        !sections[2]["text"]
             .as_str()
             .unwrap_or_default()
-            .contains("suggested ICD-10 J02.9, verify")
+            .contains("J02.9") // the model's own code; codes come from the terminology
     );
     let id = session["id"].as_str().expect("id").to_owned();
     assert_eq!(

@@ -11,13 +11,14 @@ use medbrains_server_services::llm::{self, AiConfig};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::coding::Codes;
 use crate::settings::DictationConfig;
 
 /// A local model drafting a ten-minute consultation; beyond this the doctor
 /// is better served typing.
 const LLM_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_TEXT_CHARS: usize = 4000;
-const MAX_DIAGNOSES: usize = 10;
+pub const MAX_DIAGNOSES: usize = 10;
 const MAX_MEDICINES: usize = 20;
 
 const PREAMBLE: &str = "You turn a doctor's dictated outpatient consultation into a draft note \
@@ -25,7 +26,7 @@ for the doctor to review. Use only what the transcript says: never add a symptom
 diagnosis, medicine or dose that was not said. Leave a field empty when it was not dictated. \
 Placeholders such as [PATIENT_1] stand for real names and identifiers: keep them exactly. \
 List each medicine the doctor said to give, with dose, frequency, duration and route as spoken. \
-An ICD-10 code is a suggestion for the doctor to verify; leave it empty when unsure.";
+Write each diagnosis in words only, never a code: codes are looked up separately.";
 
 /// What the model fills. Field docs are the model's instructions.
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -50,13 +51,11 @@ pub struct ModelDraft {
     pub medicines: Vec<ModelMedicine>,
 }
 
-/// One diagnosis the doctor said.
+/// One diagnosis the doctor said, in words. No code: the model's codes are
+/// unreliable, so codes come from the terminology ([`crate::coding`]).
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 pub struct ModelDiagnosis {
     pub description: String,
-    /// A suggested ICD-10 code such as J06.9, or empty.
-    #[serde(default)]
-    pub icd10_code: String,
 }
 
 /// One medicine the doctor said to give.
@@ -133,35 +132,31 @@ pub fn local_model(config: &DictationConfig) -> AiConfig {
     }
 }
 
-/// Redact, ask the local model (bounded by [`LLM_TIMEOUT`]), re-hydrate,
-/// lay out. `redactor` knows this patient's identifiers.
+/// Redact, ask the local model (bounded by [`LLM_TIMEOUT`]); [`lay_out`]
+/// re-hydrates. `redactor` knows this patient's identifiers.
 ///
 /// # Errors
 /// An [`LlmFailure`] class; the transcript stays with the doctor either way.
-pub async fn draft_note(
+pub async fn ask_model(
     config: &DictationConfig,
     redactor: &mut Redactor,
     transcript: &str,
-) -> Result<Draft, LlmFailure> {
+) -> Result<ModelDraft, LlmFailure> {
     let prompt = redactor
         .redact(transcript)
         .map_err(|_| LlmFailure::Unsafe)?;
     let (model, preamble) = (local_model(config), Redacted::fixed(PREAMBLE));
     let call = llm::extract_with::<ModelDraft>(&model, &preamble, &prompt);
-    let answer = tokio::time::timeout(LLM_TIMEOUT, call)
+    tokio::time::timeout(LLM_TIMEOUT, call)
         .await
         .map_err(|_| LlmFailure::Timeout)?
-        .map_err(|_| LlmFailure::Unreachable)?;
-    let draft = lay_out(answer, |text| redactor.rehydrate(text));
-    if draft.is_empty() {
-        return Err(LlmFailure::Empty);
-    }
-    Ok(draft)
+        .map_err(|_| LlmFailure::Unreachable)
 }
 
 /// The model's fields as the consultation note's sections, each re-hydrated
-/// and bounded; empty ones are left out rather than offered blank.
-pub fn lay_out(answer: ModelDraft, rehydrate: impl Fn(&str) -> String) -> Draft {
+/// and bounded; empty ones are left out rather than offered blank. `codes[i]`
+/// are the terminology's codes for diagnosis `i`.
+pub fn lay_out(answer: ModelDraft, codes: &[Codes], rehydrate: impl Fn(&str) -> String) -> Draft {
     let clean = |text: &str| bounded(&rehydrate(text.trim()));
     let subjective = [
         ("Complaint", &answer.complaint),
@@ -177,12 +172,10 @@ pub fn lay_out(answer: ModelDraft, rehydrate: impl Fn(&str) -> String) -> Draft 
         .diagnoses
         .iter()
         .take(MAX_DIAGNOSES)
-        .map(|d| (clean(&d.description), suggested_code(&d.icd10_code)))
+        .zip(codes.iter().map(Some).chain(std::iter::repeat(None)))
+        .map(|(d, codes)| (clean(&d.description), codes))
         .filter(|(description, _)| !description.is_empty())
-        .map(|(description, code)| match code {
-            Some(code) => format!("{description} (suggested ICD-10 {code}, verify)"),
-            None => description,
-        })
+        .map(|(description, codes)| assessment_line(description, codes))
         .collect::<Vec<_>>()
         .join("\n");
     let sections = [
@@ -223,26 +216,36 @@ fn bounded(text: &str) -> String {
     text.chars().take(MAX_TEXT_CHARS).collect()
 }
 
-/// A code shaped like ICD-10 (`J06.9`), or none: a malformed code is dropped
-/// rather than shown as if it were one.
-fn suggested_code(code: &str) -> Option<String> {
-    let code = code.trim().to_ascii_uppercase();
-    let mut chars = code.chars();
-    let letter = chars.next().is_some_and(|c| c.is_ascii_uppercase());
-    let digits = code
-        .get(1..3)
-        .is_some_and(|d| d.chars().all(|c| c.is_ascii_digit()));
-    let rest = code.get(3..).unwrap_or_default();
-    let tail = rest.is_empty()
-        || (rest.starts_with('.')
-            && (2..=5).contains(&rest.len())
-            && rest[1..].chars().all(|c| c.is_ascii_alphanumeric()));
-    (letter && digits && tail).then_some(code)
+/// A diagnosis with the real codes found for it, to verify; an outage is
+/// said, never shown as "no code".
+fn assessment_line(description: String, codes: Option<&Codes>) -> String {
+    match codes {
+        Some(Codes::Found(list)) if !list.is_empty() => {
+            let label = |c: &crate::coding::Candidate| {
+                format!(
+                    "{} {} {}",
+                    c.system.replace("icd", "ICD-"),
+                    c.code,
+                    c.display
+                )
+            };
+            let labels: Vec<String> = list.iter().map(label).collect();
+            format!(
+                "{description} (suggested codes, verify: {})",
+                labels.join("; ")
+            )
+        }
+        Some(Codes::Unavailable) => {
+            format!("{description} (code search unavailable; code it in the diagnosis picker)")
+        }
+        _ => description,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ModelDiagnosis, ModelDraft, ModelMedicine, lay_out, suggested_code};
+    use super::{ModelDiagnosis, ModelDraft, ModelMedicine, lay_out};
+    use crate::coding::{Codes, candidate};
 
     #[test]
     fn sections_follow_the_consultation_note() {
@@ -251,10 +254,11 @@ mod tests {
                 complaint: "Fever for three days".to_owned(),
                 history: String::new(),
                 examination: "Throat congested".to_owned(),
-                diagnoses: vec![ModelDiagnosis {
-                    description: "Acute pharyngitis".to_owned(),
-                    icd10_code: "j02.9".to_owned(),
-                }],
+                diagnoses: ["Acute pharyngitis", "Fever", "Cough"]
+                    .map(|d| ModelDiagnosis {
+                        description: d.to_owned(),
+                    })
+                    .into(),
                 plan: "Review in five days".to_owned(),
                 medicines: vec![ModelMedicine {
                     name: "Paracetamol".to_owned(),
@@ -262,6 +266,7 @@ mod tests {
                     ..ModelMedicine::default()
                 }],
             },
+            &[Codes::Found(vec![candidate("J02.9")]), Codes::Unavailable],
             str::to_owned,
         );
         let codes: Vec<&str> = draft.sections.iter().map(|s| s.code.as_str()).collect();
@@ -269,14 +274,15 @@ mod tests {
         assert_eq!(draft.sections[0].text, "Complaint: Fever for three days");
         assert_eq!(
             draft.sections[2].text,
-            "Acute pharyngitis (suggested ICD-10 J02.9, verify)"
+            "Acute pharyngitis (suggested codes, verify: ICD-10 J02.9 title of J02.9)\n\
+             Fever (code search unavailable; code it in the diagnosis picker)\nCough"
         );
         assert_eq!(draft.medicines.len(), 1);
     }
 
     #[test]
     fn nothing_said_is_an_empty_draft_not_blank_sections() {
-        let draft = lay_out(ModelDraft::default(), str::to_owned);
+        let draft = lay_out(ModelDraft::default(), &[], str::to_owned);
         assert!(draft.is_empty());
     }
 
@@ -287,17 +293,9 @@ mod tests {
                 complaint: "[PATIENT_1] has a cough".to_owned(),
                 ..ModelDraft::default()
             },
+            &[],
             |t| t.replace("[PATIENT_1]", "Ravi"),
         );
         assert_eq!(draft.sections[0].text, "Complaint: Ravi has a cough");
-    }
-
-    #[test]
-    fn only_icd_shaped_codes_are_offered() {
-        assert_eq!(suggested_code("E11.9").as_deref(), Some("E11.9"));
-        assert_eq!(suggested_code("I10").as_deref(), Some("I10"));
-        assert_eq!(suggested_code("diabetes"), None);
-        assert_eq!(suggested_code(""), None);
-        assert_eq!(suggested_code("E1"), None);
     }
 }
