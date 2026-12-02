@@ -21,7 +21,7 @@ test("checkout.js will not load: the cashier is told, offered cash or UPI, and n
   hospital,
 }) => {
   await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 500);
   const person = freshPerson();
   const { page } = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);
@@ -48,7 +48,7 @@ test("Razorpay refuses the order: the reason is shown, no checkout opens, nothin
 }) => {
   const mock = await razorpayMock();
   mock.refuseOrders = true;
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 500);
   const person = freshPerson();
   const { page } = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);
@@ -74,7 +74,7 @@ test("a user who may not collect sees no collect control and the server refuses 
   browser,
 }) => {
   await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 500);
   // A receptionist whose hospital took collection away from them.
   const suffix = crypto.randomUUID().slice(0, 8).toLowerCase();

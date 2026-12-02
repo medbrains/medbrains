@@ -60,7 +60,7 @@ test("the counter's display mirrors the drawer: lines, QR, then Paid with the an
   test.skip(mockUnavailable !== null, mockUnavailable ?? "");
   // A live Razorpay UPI QR, stood in for at Razorpay's boundary only.
   const mock = await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const tag = crypto.randomUUID().slice(0, 6).toUpperCase();
   const counter = await api<{ id: string; name: string }>(hospital.admin, "POST", "/api/stations", {
     code: `CD-${tag}`,

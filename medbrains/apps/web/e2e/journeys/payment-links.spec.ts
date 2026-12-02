@@ -43,8 +43,7 @@ test("a link from the drawer, part paid by the patient, the rest in cash, then c
   request,
 }) => {
   const mock = await razorpayMock();
-  await useTestKeys(hospital.setting);
-  await hospital.setting("payments", "fallback_provider", null);
+  await useTestKeys(hospital);
 
   const invoiceId = await issuedBill(hospital.admin, 1000);
   const person = freshPerson();

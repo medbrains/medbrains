@@ -36,7 +36,7 @@ test("a cashier collects a whole bill online by card; the later webhook posts no
   request,
 }) => {
   const mock = await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 1000);
   const person = freshPerson();
   const { page } = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);
@@ -75,7 +75,7 @@ test("the webhook beats the browser: the bill is paid once, by UPI", async ({
 }) => {
   const mock = await razorpayMock();
   mock.method = "upi";
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 750);
   const person = freshPerson();
   const { page } = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);
@@ -108,7 +108,7 @@ test("the webhook beats the browser: the bill is paid once, by UPI", async ({
 
 test("part of the bill online, the rest in cash: partially paid, then paid", async ({ hospital }) => {
   await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 1000);
   const person = freshPerson();
   const { page } = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);

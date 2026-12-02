@@ -14,7 +14,8 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { E2E_BACKEND_URL } from "../../helpers/api";
+import { api, E2E_BACKEND_URL } from "../../helpers/api";
+import type { Hospital } from "./world";
 
 export const MOCK_PORT = Number(process.env.E2E_RAZORPAY_MOCK_PORT ?? 0);
 export const KEY_ID = "rzp_test_e2ejourney";
@@ -160,16 +161,19 @@ export async function razorpayMock(): Promise<RazorpayMock> {
   return state;
 }
 
-/** The hospital's Razorpay keys for this test (restored afterwards by `setting`). */
+/**
+ * The hospital's Razorpay test keys, chosen as its online provider with no
+ * fallback for this test. The choice is restored afterwards; the keys stay,
+ * because the keys endpoint is write-only and cannot unset them.
+ */
 export async function useTestKeys(
-  setting: (category: string, key: string, value: unknown) => Promise<void>,
+  hospital: Pick<Hospital, "admin" | "onlineProviders">,
 ): Promise<void> {
-  await setting("payments", "active_provider", "razorpay");
-  await setting("payments", "razorpay_config", {
-    key_id: KEY_ID,
-    key_secret: KEY_SECRET,
-    webhook_secret: WEBHOOK_SECRET,
+  // ponytail: the worker's hospital keeps these same stand-in keys between tests.
+  await api(hospital.admin, "PUT", "/api/payments/online-settings/keys/razorpay", {
+    values: { key_id: KEY_ID, key_secret: KEY_SECRET, webhook_secret: WEBHOOK_SECRET },
   });
+  await hospital.onlineProviders("razorpay", null);
 }
 
 /**
