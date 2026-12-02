@@ -14,7 +14,8 @@ import { render, screen, waitFor } from "@/test/test-utils";
  * stored in mock.results is reported as unhandled even when the component
  * handled it.
  */
-let listQueue: () => Promise<unknown[]> = async () => [];
+type QueueParams = Record<string, string> | undefined;
+let listQueue: (params: QueueParams) => Promise<unknown[]> = async () => [];
 
 vi.mock("@medbrains/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@medbrains/api")>();
@@ -22,7 +23,7 @@ vi.mock("@medbrains/api", async (importOriginal) => {
     ...actual,
     api: {
       ...actual.api,
-      listQueue: () => listQueue(),
+      listQueue: (params: QueueParams) => listQueue(params),
       listDepartments: async () => [],
       listAppointments: async () => [],
       // DoctorSearchSelect runs its own query inside this page and calls
@@ -92,7 +93,8 @@ describe("the OPD queue when the read fails", () => {
   });
 
   it("tells a withheld complaint and an unchecked one from one never written", async () => {
-    listQueue = async () => [row("1", "withheld"), row("2", "unknown"), row("3", "allowed")];
+    listQueue = async (params) =>
+      params?.earlier_open ? [] : [row("1", "withheld"), row("2", "unknown"), row("3", "allowed")];
 
     render(<OpdPageInner />, { queryClient: silentClient() });
 
@@ -101,5 +103,18 @@ describe("the OPD queue when the read fails", () => {
     expect(screen.getByText("Not recorded")).toBeInTheDocument();
     expect(screen.getByText("access.uncheckedNotice")).toBeInTheDocument();
     expect(screen.getByText("access.withheldNotice")).toBeInTheDocument();
+  });
+
+  it("says the earlier days' open visits could not be read, never that there are none", async () => {
+    listQueue = async (params) => {
+      if (params?.earlier_open) throw new Error("503 upstream");
+      return [];
+    };
+
+    render(<OpdPageInner />, { queryClient: silentClient() });
+
+    const earlier = await screen.findByTestId("earlier-open-visits");
+    await waitFor(() => expect(earlier).toHaveTextContent("Retry"));
+    expect(earlier).not.toHaveTextContent("No open visits from earlier days");
   });
 });

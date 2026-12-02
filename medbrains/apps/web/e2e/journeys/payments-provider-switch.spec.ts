@@ -22,6 +22,7 @@ import {
   serveSdk,
 } from "./support/cashfree";
 import { db } from "./support/collect";
+import { useTestKeys } from "./support/razorpay";
 import { expect, freshPerson, test } from "./support/world";
 
 test.skip(mockUnavailable !== null, mockUnavailable ?? "");
@@ -32,10 +33,8 @@ test("the hospital switches to Cashfree and a cashier collects online through it
   request,
 }) => {
   const mock = await cashfreeMock();
-  // Whatever the hospital had is put back after the test.
-  await hospital.setting("payments", "active_provider", "razorpay");
-  await hospital.setting("payments", "fallback_provider", null);
-  await hospital.setting("payments", "cashfree_config", null);
+  // Razorpay, no fallback; whatever the hospital had chosen is put back after the test.
+  await useTestKeys(hospital);
 
   // ── The administrator: keys, a test call, then the switch ──
   const admin = await hospital.asAdmin();

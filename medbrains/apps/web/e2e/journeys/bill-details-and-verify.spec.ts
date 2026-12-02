@@ -13,7 +13,7 @@ test("bill details are set on screen and a bill verifies publicly by its code", 
   const suffix = crypto.randomUUID().slice(0, 6).toUpperCase();
   const licence = `TN-20B-${suffix} / TN-21B-${suffix}`;
   await hospital.setting("billing", "drug_licence", null);
-  await hospital.setting("payments", "upi_vpa", null);
+  await hospital.upiVpa("");
 
   const admin = await hospital.asAdmin();
   await admin.goto("/billing");

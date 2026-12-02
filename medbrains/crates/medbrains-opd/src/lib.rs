@@ -11,6 +11,7 @@ use std::{
 pub mod auto_close;
 pub mod consult_pricing;
 pub mod last_visit;
+mod open_visits;
 pub mod record_access;
 mod referral_access;
 pub mod referral_lifecycle;
@@ -184,6 +185,9 @@ pub struct ListQueueQuery {
     /// staff record. Combined with `doctor_id` it acts as an AND
     /// (typical use is `mine=true` alone).
     pub mine: Option<bool>,
+    /// When true, the visits from before `date` (default today) that are still
+    /// open, oldest first, instead of `date`'s queue. See `open_visits`.
+    pub earlier_open: Option<bool>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -1277,15 +1281,11 @@ pub async fn queue_rows(
     // way, where quality_officer holds the code and not patients.view.
     let can_view_patient_identity = record_access::sees_patient_identity(claims);
 
-    let queue_date = if let Some(date) = params.date {
-        date
-    } else {
-        tenant_local_today(&mut *conn, claims.tenant_id).await?
-    };
+    let (queue_date, date_condition) = open_visits::queue_day(conn, claims, params).await?;
 
     let mut conditions = vec![
         "q.tenant_id = $1".to_owned(),
-        "q.queue_date = $2".to_owned(),
+        date_condition,
         // A deleted visit leaves the waiting room.
         "q.deleted_at IS NULL".to_owned(),
         "e.deleted_at IS NULL".to_owned(),
@@ -1417,7 +1417,7 @@ pub async fn queue_rows(
               ORDER BY t.created_at LIMIT 1 \
          ) tok ON TRUE \
          WHERE {where_clause} \
-         ORDER BY q.token_number ASC LIMIT 5000"
+         ORDER BY q.queue_date ASC, q.token_number ASC LIMIT 5000"
     );
 
     let mut query = sqlx::query_as::<_, QueueEntry>(&sql)

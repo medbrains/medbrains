@@ -1,4 +1,10 @@
-import type { ClinicalEventName, QueueEntry, QueueStatus } from "@medbrains/types";
+import type {
+  ClinicalEventName,
+  Diagnosis,
+  PrescriptionWithItems,
+  QueueEntry,
+  QueueStatus,
+} from "@medbrains/types";
 import { P } from "@medbrains/types";
 
 export type OpdQueueRowActionId =
@@ -36,7 +42,8 @@ export interface ResolvedOpdQueueRowAction extends Omit<OpdQueueRowActionDefinit
 const ENCOUNTER_CREATED: readonly ClinicalEventName[] = ["opd.encounter.created"];
 const WAITING: readonly QueueStatus[] = ["waiting"];
 const CALLED: readonly QueueStatus[] = ["called"];
-const IN_CONSULTATION: readonly QueueStatus[] = ["in_consultation"];
+// The server completes a called or started row (`complete_queue_entry`); one rule for every surface.
+const COMPLETABLE: readonly QueueStatus[] = ["called", "in_consultation"];
 const CALLABLE: readonly QueueStatus[] = ["waiting", "called"];
 const VISIT_OPENABLE: readonly QueueStatus[] = ["called", "in_consultation", "completed"];
 const VITALS_ALLOWED: readonly QueueStatus[] = ["waiting", "called", "in_consultation"];
@@ -83,7 +90,7 @@ export const OPD_QUEUE_ROW_ACTIONS: readonly OpdQueueRowActionDefinition[] = [
   },
   {
     activatesAfter: ENCOUNTER_CREATED,
-    allowedStatuses: IN_CONSULTATION,
+    allowedStatuses: COMPLETABLE,
     disabledStatusReason: "Start consultation before completing visit",
     id: "complete_visit",
     label: "Complete",
@@ -141,4 +148,34 @@ export function resolveOpdQueueRowActions(
       visible,
     };
   });
+}
+
+/**
+ * What to warn about before finishing (never a block), from data the visit page
+ * already holds. `undefined` is a read that did not answer: unchecked, not "none".
+ */
+export function finishVisitWarnings(
+  diagnoses: readonly Diagnosis[] | undefined,
+  prescriptions: readonly PrescriptionWithItems[] | undefined,
+): string[] {
+  return [
+    diagnoses === undefined && "Diagnoses could not be checked",
+    diagnoses?.length === 0 && "No diagnosis recorded",
+    prescriptions?.some((rx) => !rx.prescription.is_signed) && "Prescription not signed",
+  ].filter((warning): warning is string => typeof warning === "string");
+}
+
+/**
+ * The row "Finish visit" closes: the completable row the current doctor holds
+ * (a cross-consult closes only their opinion), else the visit's primary row.
+ */
+export function finishableQueueRow(
+  rows: readonly QueueEntry[],
+  encounterId: string,
+  userId: string | undefined,
+): QueueEntry | null {
+  const open = rows.filter(
+    (r) => r.encounter_id === encounterId && statusMatches(r.status, COMPLETABLE),
+  );
+  return open.find((r) => r.doctor_id === userId) ?? open.find((r) => r.kind === "primary") ?? null;
 }

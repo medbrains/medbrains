@@ -41,7 +41,7 @@ test("an over-capture is held for finance, who sees it and resolves it on screen
 }) => {
   const mock = await razorpayMock();
   mock.extraCaptured = 20_000; // Razorpay reports ₹200 more than the order asked
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 1000);
   const person = freshPerson();
   const cashier = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);
@@ -89,7 +89,7 @@ test("the cashier refunds part of an online payment; the bill goes from paid to 
   request,
 }) => {
   const mock = await razorpayMock();
-  await useTestKeys(hospital.setting);
+  await useTestKeys(hospital);
   const invoiceId = await issuedBill(hospital.admin, 1000);
   const person = freshPerson();
   const { page } = await hospital.newStaff("billing_clerk", `${person.firstName} Cashier`, undefined, [await billingDepartment(hospital.admin)]);
