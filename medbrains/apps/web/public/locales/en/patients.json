@@ -1,4 +1,5 @@
 {
+  "label.ageSex": "Age / sex",
   "label.dateOfBirth": "Date of Birth",
   "label.gender": "Gender",
   "label.maritalStatus": "Marital Status",
@@ -182,8 +183,6 @@
   "actions.save": "Save",
   "actions.saveNow": "Save now",
   "common.dash": "—",
-  "directory.badge.pacedSearch": "Paced search",
-  "directory.badge.permissionedFields": "Permissioned fields",
   "directory.column.nextActions": "Next Actions",
   "directory.column.payment": "Payment",
   "directory.commandTitle": "Patient directory",

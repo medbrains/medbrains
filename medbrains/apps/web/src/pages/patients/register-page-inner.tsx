@@ -506,7 +506,7 @@ export function PatientRegisterPageInner() {
           pendingRegistrationRef.current = null;
         }}
         title={t("title.potentialDuplicatesFound")}
-        size="lg"
+        size="xl"
       >
         <Alert tone="warning" icon={<IconAlertTriangle size={16} />} mb="md">
           {t("registrationPage.duplicateAlert")}

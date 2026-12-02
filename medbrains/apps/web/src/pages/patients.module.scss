@@ -17,6 +17,17 @@
   justify-content: flex-end;
 }
 
+/* UHIDs and amounts read as one token: never wrapped, never clipped. */
+.nowrap {
+  white-space: nowrap;
+}
+
+.amount {
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+}
+
 .directorySearch {
   width: min(420px, 100%);
 }
