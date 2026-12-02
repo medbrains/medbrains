@@ -116,6 +116,9 @@ export default defineConfig({
       name: "payments",
       testMatch: PROVIDER_STAND_IN_SPECS,
       workers: 1,
+      // Whole cashier journeys: two or three screens, a webhook and the outbox worker
+      // each. On a CI shard they ran past the 30s default with every step passing.
+      timeout: 90_000,
       expect: { timeout: 10_000 },
       use: {
         ...devices["Desktop Chrome"],
