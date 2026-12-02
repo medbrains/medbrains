@@ -1,26 +1,9 @@
 //! # medbrains-server
 //!
-//! Axum HTTP server for the hospital management system.
-//! Handles routing, authentication middleware, request validation,
-//! and database seeding.
-//!
-//! ## Architecture
-//!
-//! - **Axum 0.8** with Tower middleware stack
-//! - **Ed25519 JWT** authentication (dev keypair auto-generated)
-//! - **argon2** password hashing
-//! - **figment** layered configuration (defaults → TOML → env vars)
-//! - Per-request tenant context via RLS middleware
-//!
-//! ## Modules
-//!
-//! - [`config`] — Application configuration (figment-based)
-//! - [`routes`] — HTTP route handlers for all modules
-//! - [`middleware`] — Auth extraction, tenant context, CORS
-//! - [`state`] — Shared application state (`AppState`)
-//! - [`seed`] — Database seeding (default tenant + admin user)
-//! - [`error`] — Unified error types and responses
-//! - [`validation`] — Request validation helpers
+//! The server shell: [`read_config`] reads the configuration, `main.rs` builds
+//! `AppState` and mounts the routers. Config, state, errors and middleware live
+//! in `medbrains-server-core`, re-exported below. The shell only shrinks
+//! (docs/architecture/MODULE-BRICKS.md).
 
 pub mod actions;
 pub mod event_tokens;
@@ -44,3 +27,20 @@ pub use medbrains_server_core::{
 };
 pub use medbrains_signing::signing;
 pub use medbrains_workflow::{events, orchestration};
+
+/// Reads and validates the server configuration.
+///
+/// `config.toml` if present, then the environment (later wins); a key in
+/// neither takes its `RawConfig` serde default. Lives here so figment stays
+/// out of every crate that imports server-core.
+///
+/// # Errors
+/// An unreadable source, or a value [`config::AppConfig::from_raw`] refuses.
+pub fn read_config() -> Result<config::AppConfig, config::ConfigError> {
+    use figment::providers::{Env, Format, Toml};
+    let raw = figment::Figment::from(Toml::file("config.toml"))
+        .merge(Env::raw())
+        .extract()
+        .map_err(|e| config::ConfigError::Figment(e.to_string()))?;
+    config::AppConfig::from_raw(raw)
+}

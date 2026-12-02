@@ -147,6 +147,7 @@ genuinely everything needs; those stay put.
 | Crate | Contents | Why |
 |-------|----------|-----|
 | `medbrains-seed` | all of `server/src/seed/` (camp_fixtures, demo_patients, pharmacy_catalog, role_dashboards…) | 12.3k boot-only code off the request hot path; huge server-crate reduction, rarely edited. |
+| config reading (binary only) | Figment + TOML reading of `config.toml` and the environment moved to `medbrains_server::read_config`; server-core keeps `AppConfig`, `RawConfig` and the validation (`AppConfig::from_raw`) | keeps figment/toml out of every crate that imports server-core (2026-12-02). Checked and kept: `medbrains-db-topology` (request path), `medbrains-api-keys` and `axum-extra` (auth layer). |
 | `medbrains-orchestration` | `server/src/orchestration/` (scheduler, jobs, registry, connectors, lifecycle, code_executor, default_pipelines) | self-contained workflow engine. |
 | `medbrains-print` (not via server-core) | the print engine; `AppState.gotenberg` holds only `state::PdfRenderer` (URL + pooled client) and the printing crates build `GotenbergClient` from it | keeps tera/qrcode/barcoders out of every crate that imports server-core (2026-11-30). |
 | `medbrains-outbox` (not via server-core) | the outbox worker and its handlers; `AppState` carries no registry, `medbrains-server`'s `main.rs` builds one and hands it to the worker | keeps the outbox handlers out of every crate that imports server-core; only crates that enqueue depend on it (2026-11-30). |
