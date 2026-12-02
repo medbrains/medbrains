@@ -12,6 +12,7 @@ mod document_sources;
 mod invoice_paid_hook;
 mod order_departments;
 mod pharmacy_refund_ports;
+mod research_export;
 mod rx_policy_lookup;
 
 /// Installs every cross-brick hook; the server calls it once while it builds
@@ -27,4 +28,5 @@ pub fn install_all() {
     medbrains_pharmacy::storefront::refunds::install_refund_ports(pharmacy_refund_ports::PORTS);
     medbrains_order_basket::departments::install(order_departments::all());
     medbrains_documents_render::sources::install_sources(&document_sources::SOURCES);
+    medbrains_ai::research_tool::install_export_preparer(research_export::prepare);
 }

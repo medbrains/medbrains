@@ -5618,7 +5618,6 @@ dependencies = [
  "medbrains-health-services",
  "medbrains-kernel",
  "medbrains-pharmacy",
- "medbrains-research",
  "medbrains-server-core",
  "medbrains-server-services",
  "rig-agent",
@@ -8842,6 +8841,7 @@ name = "medbrains-wiring"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "medbrains-ai",
  "medbrains-anthropic-auth",
  "medbrains-billing",
  "medbrains-camp",
@@ -8857,6 +8857,7 @@ dependencies = [
  "medbrains-pharmacy-delivery",
  "medbrains-print",
  "medbrains-radiology",
+ "medbrains-research",
  "medbrains-server-core",
  "medbrains-server-services",
  "medbrains-specialty",

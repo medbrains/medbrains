@@ -5,18 +5,59 @@
 //! screen would, marked as prepared by the assistant. A second holder must
 //! approve it there, and only the requester and approver can download it.
 //! The model learns that the request exists; it never receives a row.
+//!
+//! Recording it is the research module's job. The server installs that call
+//! with [`install_export_preparer`], so the assistant does not build research
+//! (docs/decisions/2026-12-02-assistant-without-research.md); without it the
+//! tool is not offered.
 
-// `pub` here would trip the workspace's denied `unreachable_pub`; `pub(super)`
-// is the narrowest visibility the parent module can use.
-#![expect(
-    clippy::redundant_pub_crate,
-    reason = "unreachable_pub is denied workspace-wide"
-)]
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::OnceLock;
 
-use medbrains_research::NewExport;
-use medbrains_server_core::middleware::auth::Claims;
+use chrono::NaiveDate;
+use medbrains_core::permissions;
+use medbrains_kernel::{Claims, require_permission};
+use medbrains_server_core::error::AppError;
 use medbrains_server_core::state::AppState;
 use serde_json::{Value, json};
+
+/// A dataset request as the assistant prepares it, for research to record.
+#[derive(Debug)]
+pub struct ExportAsk {
+    pub dataset: String,
+    pub period_from: NaiveDate,
+    pub period_to: NaiveDate,
+    pub purpose: String,
+    pub iec_reference: String,
+}
+
+/// Records the request as the Data exports screen would, marked as prepared
+/// by the assistant; the dataset it recorded.
+pub type PrepareExport =
+    for<'a> fn(
+        &'a AppState,
+        &'a Claims,
+        ExportAsk,
+    ) -> Pin<Box<dyn Future<Output = Result<String, AppError>> + Send + 'a>>;
+
+/// The server's recorder; unset in a binary built without research.
+static PREPARE: OnceLock<PrepareExport> = OnceLock::new();
+
+/// Installs research's recorder once, when the router is built; a second
+/// call keeps the first.
+pub fn install_export_preparer(prepare: PrepareExport) {
+    // ponytail: first install wins; there is one research module.
+    let _ = PREPARE.set(prepare);
+}
+
+/// Whether the tool is given to the model: research is installed to record
+/// the request, and the caller holds `research.dataset.export`, so the model
+/// never plans around a request it would be refused.
+pub(super) fn is_offered(claims: &Claims) -> bool {
+    PREPARE.get().is_some()
+        && require_permission(claims, permissions::research::dataset::EXPORT).is_ok()
+}
 
 #[derive(serde::Deserialize)]
 pub(super) struct PrepareArgs {
@@ -34,20 +75,24 @@ pub(super) struct PrepareExportTool {
 }
 
 impl PrepareExportTool {
+    /// Records the request through the installed recorder and tells the model
+    /// where it waits; a refusal is returned as text for the model to relay.
     async fn answer(&self, args: PrepareArgs) -> String {
+        let Some(prepare) = PREPARE.get() else {
+            return "Not prepared: this server has no research module.".to_owned();
+        };
         let (period_from, period_to) = super::aggregate_tool::range(&args.range);
-        let new = NewExport {
+        let ask = ExportAsk {
             dataset: args.dataset,
             period_from,
             period_to,
             purpose: args.purpose,
             iec_reference: args.iec_reference,
         };
-        match medbrains_research::create_request(&self.state, &self.claims, &new, "assistant").await
-        {
-            Ok(row) => json!({
+        match prepare(&self.state, &self.claims, ask).await {
+            Ok(dataset) => json!({
                 "prepared": true,
-                "dataset": row.dataset,
+                "dataset": dataset,
                 "status": "waiting for a second approver",
                 "where": "Admin → Research → Data exports",
                 "note": "You will not see the data. A different holder of the permission must \
