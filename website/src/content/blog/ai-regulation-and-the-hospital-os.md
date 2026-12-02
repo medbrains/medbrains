@@ -73,7 +73,7 @@ The defaults follow the same thinking. **With nothing set up, AI is off.** When 
 
 ## Why open source
 
-MedBrains is open source under the Apache-2.0 licence:
+MedBrains is open source under the GNU AGPL-3.0 licence:
 
 - **No lock-in.** The hospital owns its system and its data.
 - **No black box.** Anyone, including auditors and regulators, can read exactly how patient data is protected.
