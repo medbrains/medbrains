@@ -3,8 +3,6 @@ import type { PatientContext } from "@medbrains/types";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { PartErrorBoundary } from "@/components/PartErrorBoundary";
 import { useProtectedFieldValue } from "@/components/PermissionedFieldValue";
-import { DueChip } from "@/components/payments/collect/DueChip";
-import { useCanCollect } from "@/components/payments/collect/use-dues";
 import { Alert, Badge, type BadgeTone, Button, Card } from "@/components/ui";
 import { usePatientContext } from "@/hooks/usePatientContext";
 
@@ -117,19 +115,17 @@ function ConsentPart({ context }: { context: PatientContext }) {
 }
 
 /**
- * What the patient owes. A user who collects here gets the Collect chip, which
- * reads its own dues and says so when that read fails; anyone else sees the
- * balance through the `billing.amount` field class.
+ * What the patient owes, from the context, through the `billing.amount` field
+ * class. Collecting stays on the ledger: the Collect chip belongs to the
+ * billing brick, and registration does not import its screens.
  */
 function DuesPart({ context }: { context: PatientContext }) {
-  const canCollect = useCanCollect();
   const balance = Number(context.outstanding_balance);
   const amount = useProtectedFieldValue({
     fieldCode: "billing.amount",
     value: balance,
     kind: "money",
   });
-  if (canCollect) return <DueChip patientId={context.patient_id} />;
   if (!Number.isFinite(balance) || balance <= 0) return null;
   return (
     <Badge tone="warning" size="lg" tt="none">
@@ -147,6 +143,7 @@ function DuesPart({ context }: { context: PatientContext }) {
  */
 export function PatientSafetyStrip({ patientId }: { patientId: string }) {
   const { data, isLoading, refetch } = usePatientContext(patientId);
+  /** Rereads the context; a boundary retry needs fresh data, not the same malformed answer. */
   const retry = () => void refetch();
   if (isLoading) return <Skeleton height={44} />;
   if (!data) {
