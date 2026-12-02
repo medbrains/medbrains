@@ -1,5 +1,7 @@
 import { useLocaleConfig } from "@medbrains/stores";
 import type { Vital, VitalHistoryPoint } from "@medbrains/types";
+import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui";
 import { getTemperatureConfig } from "@/lib/vital-units";
 import {
@@ -21,6 +23,20 @@ interface VitalChipsProps {
   vitals: GradedReadings;
   previous?: GradedReadings;
   size?: "sm" | "md";
+  /** Only the readings outside normal: the visit summary strip's view. */
+  abnormalOnly?: boolean;
+  /** Shown instead when no chip is left to show. */
+  empty?: ReactNode;
+}
+
+/** An arrow for the direction a reading is out of range, so the badge never relies on colour. */
+function gradeArrow(grade: VitalGrade): ReactNode {
+  if (grade === "normal") return null;
+  return grade.endsWith("high") ? (
+    <IconArrowUp size={16} aria-hidden="true" />
+  ) : (
+    <IconArrowDown size={16} aria-hidden="true" />
+  );
 }
 
 /** " ↑", " ↓" or " →" against the previous reading; nothing when either is missing. */
@@ -34,9 +50,10 @@ function trend(current: unknown, previous: unknown): string {
 /**
  * A visit's vitals as the doctor sees them: each reading as a chip and, when it
  * is outside normal, its grade in words beside the colour (LOW, CRITICAL
- * HIGH…), graded by the same rule and bands as the entry form.
+ * HIGH…) and an arrow, graded by the same rule and bands as the entry form.
  */
-export function VitalChips({ vitals: v, previous, size = "sm" }: VitalChipsProps) {
+export function VitalChips(props: VitalChipsProps) {
+  const { vitals: v, previous, size = "sm", abnormalOnly = false, empty = null } = props;
   const config = getTemperatureConfig(useLocaleConfig().temperature_unit);
   const temperature = { normal: config.normalRange, borderline: config.borderlineRange };
   const bands = ADULT_VITAL_BANDS;
@@ -62,8 +79,10 @@ export function VitalChips({ vitals: v, previous, size = "sm" }: VitalChipsProps
     const grade = gradeVital(v.respiratory_rate, bands.respiratory_rate);
     chips.push([`RR ${v.respiratory_rate} /min`, grade]);
   }
-  return chips.map(([reading, grade, words]) => (
-    <Badge key={reading} tone={gradeTone(grade)} size={size}>
+  const shown = abnormalOnly ? chips.filter(([, grade]) => grade !== "normal") : chips;
+  if (shown.length === 0) return empty;
+  return shown.map(([reading, grade, words]) => (
+    <Badge key={reading} tone={gradeTone(grade)} size={size} leftSection={gradeArrow(grade)}>
       {grade === "normal" ? reading : `${reading} · ${words ?? gradeLabel(grade)}`}
     </Badge>
   ));
