@@ -11,27 +11,40 @@ rust-version.workspace = true
 [dependencies]
 medbrains-ai = { path = "../medbrains-ai" }
 medbrains-anthropic-auth = { path = "../medbrains-anthropic-auth" }
-medbrains-billing = { path = "../medbrains-billing" }
-medbrains-camp = { path = "../medbrains-camp" }
+medbrains-billing = { path = "../medbrains-billing", optional = true }
+medbrains-camp = { path = "../medbrains-camp", optional = true }
 medbrains-clinical-notes = { path = "../medbrains-clinical-notes" }
-medbrains-diet = { path = "../medbrains-diet" }
+medbrains-diet = { path = "../medbrains-diet", optional = true }
 medbrains-documents-render = { path = "../medbrains-documents-render" }
-medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
-medbrains-lab = { path = "../medbrains-lab" }
+medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge", optional = true }
+medbrains-lab = { path = "../medbrains-lab", optional = true }
 medbrains-opd = { path = "../medbrains-opd" }
 medbrains-order-basket = { path = "../medbrains-order-basket" }
-medbrains-payment-gateway = { path = "../medbrains-payment-gateway" }
+medbrains-payment-gateway = { path = "../medbrains-payment-gateway", optional = true }
 medbrains-pharmacy = { path = "../medbrains-pharmacy" }
 medbrains-pharmacy-delivery = { path = "../medbrains-pharmacy-delivery" }
-medbrains-radiology = { path = "../medbrains-radiology" }
-medbrains-research = { path = "../medbrains-research" }
+medbrains-radiology = { path = "../medbrains-radiology", optional = true }
+medbrains-research = { path = "../medbrains-research", optional = true }
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-server-services = { path = "../medbrains-server-services" }
-medbrains-specialty = { path = "../medbrains-specialty" }
+medbrains-specialty = { path = "../medbrains-specialty", optional = true }
 axum = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
+
+[features]
+# A hook is filled only when the brick that fills it is built in; the server
+# picks them (docs/decisions/2026-12-02-brick-cargo-features.md).
+default = ["billing", "camp", "diet", "ipd", "lab", "radiology", "research", "specialty"]
+billing = ["dep:medbrains-billing", "dep:medbrains-payment-gateway"]
+camp = ["dep:medbrains-camp"]
+diet = ["dep:medbrains-diet"]
+ipd = ["dep:medbrains-ipd-post-discharge"]
+lab = ["dep:medbrains-lab"]
+radiology = ["dep:medbrains-radiology"]
+research = ["dep:medbrains-research"]
+specialty = ["dep:medbrains-specialty"]
 
 [dev-dependencies]
 medbrains-print = { path = "../medbrains-print" }
