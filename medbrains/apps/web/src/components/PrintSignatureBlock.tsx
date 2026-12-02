@@ -6,9 +6,10 @@
  * as signed to whoever is handed it:
  *   1. no signature → "Not signed", in words;
  *   2. signed with the signer's own image → that image;
- *   3. signed with no image → "Digitally signed by <name>, Reg. no. <no>,
+ *   3. signed with no image → "Signed in MedBrains by <name>, Reg. no. <no>,
  *      <date>", in words. Never the name drawn in a script font: that would
- *      be handwriting the system made up.
+ *      be handwriting the system made up. Not "Digitally signed": under the
+ *      IT Act that means a CA-issued DSC, which this is not.
  *
  * Per RFCs/sprints/SPRINT-doctor-activities.md §2.4.
  */
@@ -25,16 +26,23 @@ const LEGAL_CLASS: Record<string, { label: string; tone: BadgeTone }> = {
   clinical: { label: "Clinical", tone: "info" },
 };
 
-/** When a signature was made, in the reader's own date and time format. */
+// ponytail: UTC, named, as the server PDF prints it, until prints carry the
+// hospital's zone (next slice).
+/**
+ * When a signature was made, with its zone named: "2026-06-12 09:30 UTC".
+ * A payload without a readable time still prints (the generic sheet casts
+ * whatever it is given); it says so instead of throwing.
+ */
 function signedAt(sig: PrintSignatureData): string {
   const at = new Date(sig.signed_at);
-  return `${at.toLocaleDateString()} ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  if (Number.isNaN(at.getTime())) return "time not recorded";
+  return `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
 /** The words a signature with no image prints: who, their registration number, when. */
 export function signedInWords(sig: PrintSignatureData): string {
   const registration = sig.signer_registration ? `, Reg. no. ${sig.signer_registration}` : "";
-  return `Digitally signed by ${sig.signer_name ?? "the signer"}${registration}, ${signedAt(sig)}`;
+  return `Signed in MedBrains by ${sig.signer_name ?? "the signer"}${registration}, ${signedAt(sig)}`;
 }
 
 interface PrintSignatureBlockProps {

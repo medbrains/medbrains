@@ -42,7 +42,7 @@ export function SignaturePrintPreview({ image, isAwaitingImage }: SignaturePrint
         {image && <Image src={image} alt="Your signature" h={56} w="auto" fit="contain" />}
         {!image && (
           <Text size="sm" c="inherit">
-            {isAwaitingImage ? "Your signature will show here." : `Digitally signed by ${name}`}
+            {isAwaitingImage ? "Your signature will show here." : `Signed in MedBrains by ${name}`}
           </Text>
         )}
         <Text size="sm" fw={600} c="inherit">

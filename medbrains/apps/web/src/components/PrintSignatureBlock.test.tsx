@@ -25,18 +25,21 @@ describe("a printed signature area", () => {
 
   it("prints who signed, their registration number and when, in words, when there is no image", () => {
     render(<PrintSignatureBlock signatures={[signed]} />);
-    const words = screen.getByText(/^Digitally signed by Dr Meera Nair, Reg\. no\. TNMC 51234, /);
-    expect(words).toHaveTextContent(new Date(signed.signed_at).toLocaleDateString());
+    const words = screen.getByText(
+      /^Signed in MedBrains by Dr Meera Nair, Reg\. no\. TNMC 51234, /,
+    );
+    // The time names its zone, so nobody reads UTC as hospital time.
+    expect(words).toHaveTextContent(/, 2026-08-21 11:22 UTC$/);
     // The name is plain text: never drawn in a script font.
     expect(words).not.toHaveStyle({ fontFamily: "cursive" });
     expect(signedInWords({ ...signed, signer_registration: null })).not.toContain("Reg. no.");
-    expect(signatureArea([signed, signed]).match(/Digitally signed by/g)).toHaveLength(1);
+    expect(signatureArea([signed, signed]).match(/Signed in MedBrains by/g)).toHaveLength(1);
   });
 
   it("prints the signer's own image when they have one", () => {
     render(<PrintSignatureBlock signatures={[withImage]} />);
     expect(screen.getByRole("img", { name: "Signature of Dr Meera Nair" })).toBeVisible();
-    expect(screen.queryByText(/Digitally signed by/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Signed in MedBrains by/)).not.toBeInTheDocument();
     expect(signatureArea([withImage])).toContain(
       '<img class="sigimg" src="data:image/png;base64,AAAA"',
     );

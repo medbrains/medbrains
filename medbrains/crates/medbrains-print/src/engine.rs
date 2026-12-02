@@ -125,9 +125,16 @@ const BASE_TEMPLATE: &str = r##"<!doctype html>
 {% endblock letterhead %}
 {% block content %}{% endblock content %}
 {% if signature %}
+{# Who signed, in words a reader can check against the council register: the
+   stored display_block carries user and credential ids, not a name. "Signed in
+   MedBrains", not "Digitally signed": that is an IT Act term for a CA-issued
+   DSC. The time is UTC and says so until prints carry the hospital's zone. #}
+{% if signature.signer_name %}{% set signer = signature.signer_name %}{% else %}{% set signer = "the signer" %}{% endif %}
+{% set at = signature.signed_at | split(pat=":") %}
 <div class="signature-block">
-  {% if signature.display_image_url %}<img src="{{ signature.display_image_url }}" alt="">{% endif %}
-  <div>{{ signature.display_block }}</div>
+  {% if signature.display_image_url %}<img src="{{ signature.display_image_url }}" alt="Signature of {{ signer }}">{% endif %}
+  <div>Signed in MedBrains by <strong>{{ signer }}</strong>{% if signature.signer_registration %}, Reg. no. {{ signature.signer_registration }}{% endif %}</div>
+  <div>{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC</div>
   <div class="muted small">Verify: {{ signature.verify_ref }}</div>
   {% if signature.verify_qr_svg %}<div class="signature-qr"><div style="width:72px;margin-left:auto;">{{ signature.verify_qr_svg | safe }}</div><div class="muted small">Scan to check this document is unchanged</div></div>{% endif %}
 </div>
@@ -215,6 +222,48 @@ mod tests {
         assert!(html.contains("font-family: Georgia, serif;"));
         assert!(!html.contains(r#"font-family: "MedBrains Sans"; font-weight"#));
         assert!(html.contains(r#"font-family: "IBM Plex Mono"; font-weight"#));
+    }
+
+    /// A signed print names the signer, their registration number and when,
+    /// never the ids the stored `display_block` carries.
+    #[test]
+    fn signature_block_names_the_signer_not_their_ids() -> Result<(), PrintError> {
+        let template =
+            r#"{% extends "base.html" %}{% block content %}<p>x</p>{% endblock content %}"#;
+        let ctx = serde_json::json!({ "branding": {}, "signature": {
+            "signed_at": "2026-06-12T09:30:05.123+00:00",
+            "signer_name": "Dr. S. Ravi",
+            "signer_registration": "TNMC-12345",
+            "display_image_url": null,
+            "display_block": "Digitally signed by user 7f1c0000-0000 on ab12cd34",
+            "verify_ref": "9b2e",
+            "legal_class": "clinical",
+        }});
+        let html = render_html(template, &ctx)?;
+        assert!(
+            html.contains(
+                "Signed in MedBrains by <strong>Dr. S. Ravi</strong>, Reg. no. TNMC-12345"
+            )
+        );
+        assert!(html.contains("2026-06-12 09:30 UTC"));
+        assert!(!html.contains("user 7f1c0000"));
+        Ok(())
+    }
+
+    /// A signer with no resolvable name still prints words, not a blank line.
+    #[test]
+    fn signature_block_without_a_name_says_the_signer() -> Result<(), PrintError> {
+        let template =
+            r#"{% extends "base.html" %}{% block content %}<p>x</p>{% endblock content %}"#;
+        let ctx = serde_json::json!({ "branding": {}, "signature": {
+            "signed_at": "2026-06-12T09:30:05+00:00",
+            "signer_name": null,
+            "signer_registration": null,
+            "verify_ref": "9b2e",
+        }});
+        let html = render_html(template, &ctx)?;
+        assert!(html.contains("Signed in MedBrains by <strong>the signer</strong></div>"));
+        Ok(())
     }
 
     #[test]
