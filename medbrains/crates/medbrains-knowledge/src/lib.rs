@@ -25,9 +25,18 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 mod adapter;
+#[cfg(not(all(feature = "lab", feature = "flow")))]
+mod areas_off;
+#[cfg(not(feature = "lab"))]
+use areas_off as critical_values;
+#[cfg(not(feature = "flow"))]
+use areas_off as flow_switches;
+#[cfg(feature = "lab")]
 mod critical_impact;
+#[cfg(feature = "lab")]
 mod critical_values;
 pub mod engine;
+#[cfg(feature = "flow")]
 mod flow_switches;
 mod flows;
 mod interaction_impact;

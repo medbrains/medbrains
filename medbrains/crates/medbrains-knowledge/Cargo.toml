@@ -10,9 +10,9 @@ rust-version.workspace = true
 [dependencies]
 medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
-medbrains-lab = { path = "../medbrains-lab" }
+medbrains-lab = { path = "../medbrains-lab", optional = true }
 medbrains-server-core = { path = "../medbrains-server-core" }
-medbrains-sop-flows = { path = "../medbrains-sop-flows" }
+medbrains-sop-flows = { path = "../medbrains-sop-flows", optional = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 hex = { workspace = true }
@@ -21,6 +21,11 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 uuid = { workspace = true }
+
+[features]
+default = ["flow", "lab"]
+flow = ["dep:medbrains-sop-flows"]
+lab = ["dep:medbrains-lab"]
 
 [lints]
 workspace = true

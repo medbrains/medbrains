@@ -15,6 +15,7 @@ use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::state::AppState;
 
 pub mod analyzer_orders;
+mod lab_route;
 pub mod vitals;
 
 fn require_permission(claims: &Claims, perm: &str) -> Result<(), AppError> {
@@ -900,31 +901,8 @@ pub async fn ingest_device_data(
 
     if module == "lab" {
         let actor = (device.tenant_id, claims.sub);
-        match medbrains_lab::analyser::route_analyser_results(
-            &mut tx,
-            actor.0,
-            actor.1,
-            &body.mapped_data,
-            None,
-        )
-        .await?
-        {
-            medbrains_lab::analyser::Routed::Posted {
-                order_id,
-                posted,
-                skipped,
-            } => {
-                routed_entity_id = Some(order_id);
-                tracing::info!(results = posted, "lab results created from device data");
-                note = (!skipped.is_empty()).then(|| format!("not posted: {}", skipped.join("; ")));
-            }
-            medbrains_lab::analyser::Routed::Held(reason) => {
-                tracing::warn!(reason = %reason, "analyser results held for review");
-                route_status = "needs_review";
-                hold_for_review(&mut tx, actor, msg_id, &reason).await?;
-                note = Some(reason);
-            }
-        }
+        (routed_entity_id, route_status, note) =
+            lab_route::route_lab(&mut tx, actor, msg_id, &body.mapped_data).await?;
     }
     if module == "vitals" {
         match vitals::route(
@@ -1017,32 +995,6 @@ async fn refuse_locked_instrument(
             tenant_id,
             user_id: Some(actor),
             action: "lab.results_refused_instrument_locked",
-            entity_type: "device_messages",
-            entity_id: Some(msg_id),
-            old_values: None,
-            new_values: Some(&values),
-            ip_address: None,
-        },
-    )
-    .await?;
-    Ok(())
-}
-
-/// Log that a message's results were held for a technologist, so a held
-/// result is never only a status flag on a row.
-async fn hold_for_review(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    (tenant_id, actor): (Uuid, Uuid),
-    msg_id: Uuid,
-    reason: &str,
-) -> Result<(), AppError> {
-    let values = serde_json::json!({ "reason": reason });
-    medbrains_db::audit::AuditLogger::log(
-        tx,
-        &medbrains_db::audit::AuditEntry {
-            tenant_id,
-            user_id: Some(actor),
-            action: "lab.analyser_results_held",
             entity_type: "device_messages",
             entity_id: Some(msg_id),
             old_values: None,
