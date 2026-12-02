@@ -56,13 +56,12 @@ Contacts: [ORG: phone tree, out-of-hours numbers, a channel that works if Micros
 | `medbrains-host-check` (hourly) | disk < 15 %, TLS cert < 14 d, no backup in 26 h, WAL archiving failing | SNS via `ALERT_TOPIC_ARN` |
 | Backup units `OnFailure=` | nightly dump / file mirror / WAL-G base backup failed | SNS |
 | SES feedback (`mail.tf`) | bounce/complaint/reject | SNS `medbrains-in-ses-feedback` |
-| Application | `audit_log` hash chain + `audit_chain_verifications` (tamper); `access_log` (who read which patient); `users.failed_login_attempts` / `locked_until` (brute force) | database; [gap: no alert wired] |
+| Application | `audit_log` hash chain + `audit_chain_verifications` (tamper); `access_log` (who read which patient); `users.failed_login_attempts` / `locked_until` (brute force) | database |
 | CI `security.yml` | leaked verified secrets (TruffleHog), vulnerable dependencies | GitHub |
 | People | hospital staff, patients, researchers | [ORG: published security contact, e.g. security@medbrains.in] |
 
-Not in place (gaps): AWS CloudTrail/GuardDuty status unverified; no alert on audit-chain failure, mass record reads or
-repeated lockouts; no central log store. **Alarms deliver only after `ops.tf` is applied, the subscription emails are
-confirmed and `ALERT_TOPIC_ARN` is set on the host.**
+Known gaps for detection are tracked in the private ops space. **Alarms deliver only after `ops.tf` is applied, the
+subscription emails are confirmed and `ALERT_TOPIC_ARN` is set on the host.**
 
 ## 5. The response, step by step
 
@@ -96,9 +95,8 @@ confirmed and `ALERT_TOPIC_ARN` is set on the host.**
   current form in the incident kit.]
 - Related standing duties from the same Directions, which an investigation will need:
   - **Logs** of all ICT systems kept securely for a rolling **180 days within Indian jurisdiction** and provided to
-    CERT-In on request (direction (iv)). [Engineering status: unverified — journald/app logs on the host are not
-    configured for 180 days; CloudWatch log retention for prod not set up.]
-  - **Clock sync** to NTP of NIC or NPL, or traceable to them (direction (i)). [Status: unverified on the host.]
+    CERT-In on request (direction (iv)). [Engineering status: tracked in the private ops space.]
+  - **Clock sync** to NTP of NIC or NPL, or traceable to them (direction (i)). [Status: tracked in the private ops space.]
   - **Point of contact** registered with CERT-In (direction (vi)).
 
 ### DPDP Act 2023 — personal data breach

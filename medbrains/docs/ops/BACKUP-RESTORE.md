@@ -11,18 +11,18 @@ Last reviewed 2026-11-17 (quality matrix, point-in-time recovery on both tiers, 
 | Front | Caddy on the host (`TF_VAR_attach_reuse_tls=true`) |
 | Deploy | `deploy/standalone/install.sh`, driven by terraform (`envs/standalone/hospital-a`) |
 
-The attach tier deliberately creates **no AWS resources** (`modules/standalone-vm/existing-host`). That matters here: the
-S3 backup bucket, Object Lock, DLM snapshots and EC2 alarms in `modules/standalone-vm/aws-ec2/main.tf` belong to the
-`starter` tier and **do not exist for prod**.
+The attach tier deliberately creates **no AWS resources** (`modules/standalone-vm/existing-host`). The S3 backup
+bucket, Object Lock, DLM snapshots and EC2 alarms in `modules/standalone-vm/aws-ec2/main.tf` belong to the `starter`
+tier; prod's are defined in `infra/terraform/envs/medbrains-in/ops.tf` (below).
 
-## What is backed up today
+## The backup jobs
 
-| What | How | Where | Retention | Encryption | Offsite |
-|---|---|---|---|---|---|
-| Postgres (whole DB `medbrains`) | `medbrains-pg-backup.timer` → `/usr/local/bin/medbrains-pg-backup`: `pg_dump --format=custom --compress=9 --no-owner` over `DATABASE_URL` | `/var/backups/medbrains/<host>-<UTC>.dump` (dir 0700, file 0600) | 14 days (`BACKUP_KEEP_DAYS`) | **None** beyond the volume's (EBS encryption of this instance is unverified) | **No** — same disk |
-| Ad-hoc pre-deploy dump | manual `umask 077; pg_dump -Fc` before a prod change (`memory: reference_prod_deploy_attach`) | operator's choice | ad hoc | ad hoc | ad hoc |
-| EBS snapshots | not managed by us on the attach tier | — | — | — | unknown — check below |
-| Files (`/var/lib/medbrains`, `/var/lib/medbrains-edge`) | **not backed up** by any MedBrains job today | — | — | — | No |
+| What | How | Where | Retention |
+|---|---|---|---|
+| Postgres (whole DB `medbrains`) | `medbrains-pg-backup.timer` → `/usr/local/bin/medbrains-pg-backup`: `pg_dump --format=custom --compress=9 --no-owner` over `DATABASE_URL` | `BACKUP_BUCKET` (S3) if set, else `/var/backups/medbrains/<host>-<UTC>.dump` (dir 0700, file 0600) | 14 days locally (`BACKUP_KEEP_DAYS`); bucket lifecycle below |
+| Ad-hoc pre-deploy dump | manual `umask 077; pg_dump -Fc` before a prod change (`memory: reference_prod_deploy_attach`) | operator's choice | ad hoc |
+| EBS snapshots | not managed by us on the attach tier | — | check below |
+| Files (`/var/lib/medbrains`, `/var/lib/medbrains-edge`) | mirrored by the same job when `BACKUP_BUCKET` is set (below) | bucket `file-backups/` | lifecycle `file-mirror` |
 
 The files tree is what Postgres rows point at: generated documents and prints (`MEDBRAINS_OBJECTS_HOT`, read by
 `crates/medbrains-server/src/main.rs`), the cold and archive tiers moved there by `medbrains-archive`
@@ -31,14 +31,12 @@ Merkle chain (`/var/lib/medbrains-edge`). Patient uploads go to S3 via presigned
 otherwise those endpoints are disabled.
 
 Schedule: daily 02:30 UTC (08:00 IST), `Persistent=true` (a missed run fires at next boot).
-Failure: `OnFailure=medbrains-alert@` publishes to `ALERT_TOPIC_ARN` — **unset on prod**, so failures are currently
-logged to the journal only. `medbrains-host-check.timer` (hourly) also fails if no dump landed in 26 h, with the same
-(currently silent) notifier.
+Failure: `OnFailure=medbrains-alert@` publishes to `ALERT_TOPIC_ARN`; without it, failures reach the journal only.
+`medbrains-host-check.timer` (hourly) also fails if no dump landed in 26 h, with the same notifier.
 
-**Verdict: prod has an automated nightly backup, but it is on-host only, so it does not survive loss of the
-instance or its volume, and nobody is told when it fails.** That is not disaster recovery.
+Known gaps for this area are tracked in the private ops space.
 
-Check what the hospital host has besides (read-only, operator credentials):
+Check what the host has besides (read-only, operator credentials):
 
 ```sh
 aws ec2 describe-volumes --region <prod-region> \
@@ -51,7 +49,7 @@ aws ec2 describe-snapshots --owner-ids self --region <prod-region> \
 systemctl list-timers medbrains-pg-backup.timer; ls -lt /var/backups/medbrains | head
 ```
 
-## The fix, as code (not deployed)
+## Off-site backup, as code
 
 1. **`infra/terraform/envs/medbrains-in/ops.tf`** — an offsite bucket `medbrains-prod-pg-backups-<account>`:
    versioned, Object Lock COMPLIANCE 30 d (`company_backup_lock_days`), SSE-KMS with a dedicated rotating key
@@ -176,10 +174,9 @@ sudo -u postgres psql -c '\l'
 sudo -u postgres psql -XAtc 'SHOW archive_mode; SHOW archive_command'   # someone else archiving?
 ```
 
-A per-hospital server (its own Postgres, nothing else on it) passes. **The shared production host does not.** Its
-cluster also serves another client's ERP and HR databases, and that client archives the whole cluster with its own
-tooling. There, PITR for MedBrains first needs **its own Postgres cluster** on the same machine. Outline, not yet
-planned in detail:
+A per-hospital server (its own Postgres, nothing else on it) passes. A host whose cluster also serves another
+application's databases does not: PITR for MedBrains there first needs **its own Postgres cluster** on the same
+machine. Outline:
 
 1. `pg_createcluster 17 medbrains --port 5433` (its own data directory and unit, `postgresql@17-medbrains`).
 2. Roles with `db-roles.sh`, then `pg_dump -Fc` from 5432 and `pg_restore` into 5433. Compare row counts with
@@ -188,10 +185,10 @@ planned in detail:
    5433, start, verify.
 4. Rollback: point the URLs back. The 5432 database is untouched until the hospital confirms.
 5. Then `WAL_PGPORT=5433` and `PITR_ENABLED=1`.
-6. Drop the 5432 copy, so the other client's base backups stop carrying MedBrains' data. Their **existing** archives
-   still hold it until their retention passes.
+6. Drop the 5432 copy, so the other application's base backups stop carrying MedBrains' data. Their **existing**
+   archives still hold it until their retention passes.
 
-Until that is done, the shared host has dumps only.
+Until that is done, a shared host has dumps only.
 
 **Credentials.** The setup uses the instance role (prod EC2) or root's `~/.aws/credentials` beside the container
 (Lightsail has no instance role; the units run as root with `HOME=/root` so the SDK finds it). No static key is
@@ -602,9 +599,9 @@ fails, and the drill also runs in its own throwaway cluster and removes it. 15/1
 
 ## Known gaps
 
-- The files mirror and point-in-time recovery are code only — inert until the bucket grants are applied and the host
-  steps are run. PITR has not yet run against a real bucket: the setup's canary is the first proof, and the monthly
-  restore test the second.
+- The files mirror and point-in-time recovery are inert until the bucket grants are applied and the host steps are
+  run. PITR has not yet run against a real bucket: the setup's canary is the first proof, and the monthly restore test
+  the second.
 - The files mirror runs once a day: up to 24 h of generated documents can be lost even with WAL archiving on.
 - The age-dump restore drill is run by hand (it needs the offline key, so it cannot be scheduled on the host by
   design). Quarterly, and after any change to the backup script. The PITR archive is tested monthly by the server
@@ -613,4 +610,4 @@ fails, and the drill also runs in its own throwaway cluster and removes it. 15/1
 - Object Lock requires a checksum on every PUT. The backup script sends one. WAL-G's SDK sends one by default
   (`AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_SUPPORTED`), and the setup's canary upload proves it before anything
   depends on it.
-- The shared production host cannot have PITR until MedBrains has its own cluster there (see "Shared cluster").
+- Production-specific gaps are tracked in the private ops space.
