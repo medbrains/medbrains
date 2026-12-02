@@ -70,6 +70,8 @@ jobs:
       docker: ${{ steps.diff.outputs.docker }}
       os: ${{ steps.diff.outputs.os }}
       ai: ${{ steps.diff.outputs.ai }}
+      android: ${{ steps.diff.outputs.android }}
+      ios: ${{ steps.diff.outputs.ios }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,7 +85,7 @@ jobs:
           set -u
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
              || ! files=$(git diff --name-only "$BASE" "$HEAD"); then
-            printf 'rust=true\nweb=true\ndocker=true\nos=true\nai=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'rust=true\nweb=true\ndocker=true\nos=true\nai=true\nandroid=true\nios=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
@@ -92,12 +94,19 @@ jobs:
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
           ai='^medbrains/crates/(medbrains-ai[^/]*/|medbrains-dictation/|medbrains-core/src/ai_|medbrains-server-services/src/llm)'
+          # The native apps: their own tree, the shared assets they bundle, and the Rust core they
+          # bind (medbrains-edge-rn and the workspace crates it depends on, per `cargo metadata`).
+          native='^medbrains/(crates/medbrains-(edge-rn|offline-core|clinical-core)/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|packages/(anatomy|alert-sounds|privacy)/)'
+          android='^medbrains/apps/android/'
+          ios='^medbrains/(apps/ios/|scripts/app_version\.sh$)'
           {
             echo "rust=$(grep -qE "$rust|$ci" <<<"$files" && echo true || echo false)"
             echo "web=$(grep -qE "$web|$ci" <<<"$files" && echo true || echo false)"
             echo "docker=$(grep -qE "$docker|$ci" <<<"$files" && echo true || echo false)"
             echo "os=$(grep -qE "$os|$ci" <<<"$files" && echo true || echo false)"
             echo "ai=$(grep -qE "$ai|$ci" <<<"$files" && echo true || echo false)"
+            echo "android=$(grep -qE "$android|$native|$ci" <<<"$files" && echo true || echo false)"
+            echo "ios=$(grep -qE "$ios|$native|$ci" <<<"$files" && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
 
   # ── Blocking: run against master and verified green ──────────────
@@ -874,3 +883,109 @@ jobs:
           key: ${{ runner.os }}-cargo-eval-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/**/Cargo.toml') }}
           restore-keys: ${{ runner.os }}-cargo-eval-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
       - run: make eval-ai
+
+  # The native apps (#6424: a Dependabot bump broke every Android module while every required
+  # check stayed green, because nothing built them). Each job runs only when its app, the shared
+  # assets it bundles or the Rust core it binds changed; skipped, it counts as passing, so both
+  # can be required checks. The core is built in debug for the host (UniFFI reads its metadata
+  # from the library) and, for iOS, the simulator; release.yml builds the shipped artefacts.
+  android-build:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    name: "Android build"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          # No cache on a release or hotfix push (see `no-cache` at the top).
+          cache: ${{ inputs.no-cache != true && 'gradle' || '' }}
+          cache-dependency-path: |
+            medbrains/apps/android/**/*.gradle.kts
+            medbrains/apps/android/**/*.lockfile
+            medbrains/apps/android/gradle/libs.versions.toml
+            medbrains/apps/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.no-cache != true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-cargo-native-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-native-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      # The Kotlin bindings are generated, never committed (apps/android/.gitignore). The APKs
+      # carry no .so: this job proves the apps compile and their unit tests pass, not that they
+      # run on a device (release.yml cross-builds the core for each ABI).
+      - name: Generate the UniFFI Kotlin bindings
+        run: |
+          rustup toolchain install
+          cargo build --locked -p medbrains-edge-rn
+          cargo run --locked -q -p medbrains-edge-rn --bin uniffi-bindgen -- generate \
+            --library target/debug/libmedbrains_edge_rn.so --language kotlin \
+            --out-dir apps/android/core/src/main/kotlin
+      - name: Build every module and run the unit tests
+        working-directory: medbrains/apps/android
+        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+
+  ios-build:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    name: "iOS build"
+    # macOS minutes cost several times Linux ones: this runs only when the iOS inputs change.
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.no-cache != true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-cargo-native-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-native-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      # The simulator half of `make native-core`: Swift bindings and a simulator-only xcframework
+      # (apps/ios/.gitignore keeps both out of git).
+      - name: Build the Rust core and its Swift bindings
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-ios-sim
+          cargo build --locked -p medbrains-edge-rn
+          cargo build --locked -p medbrains-edge-rn --target aarch64-apple-ios-sim
+          core=apps/ios/Packages/MedBrainsCore hdr="$RUNNER_TEMP/edge-rn-headers"
+          mkdir -p "$core/Generated" "$hdr"
+          cargo run --locked -q -p medbrains-edge-rn --bin uniffi-bindgen -- generate \
+            --library target/debug/libmedbrains_edge_rn.dylib --language swift --out-dir "$core/Generated"
+          cp "$core/Generated/edge_rnFFI.h" "$hdr/"
+          cp "$core/Generated/edge_rnFFI.modulemap" "$hdr/module.modulemap"
+          xcodebuild -create-xcframework \
+            -library target/aarch64-apple-ios-sim/debug/libmedbrains_edge_rn.a -headers "$hdr" \
+            -output "$core/MedBrainsEdgeRn.xcframework"
+      # Unsigned simulator builds of every app scheme (arm64 only: the xcframework has no x86_64),
+      # then the MedBrainsKit tests, which run on macOS with no simulator.
+      - name: Build the apps and run the Kit tests
+        working-directory: medbrains/apps/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          for scheme in MedBrainsStaff MedBrainsPatient; do
+            xcodebuild -project MedBrains.xcodeproj -scheme "$scheme" -configuration Debug \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
+              ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+          done
+          cd Packages/MedBrainsKit && swift test
