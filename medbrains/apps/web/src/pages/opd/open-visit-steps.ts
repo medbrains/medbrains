@@ -18,12 +18,17 @@ export class VisitNotOpenableError extends Error {}
  * The next step for a doctor opening this row. Somebody who may manage tokens
  * (`opd.token.manage`, the permission `call` and `start` require) opens a waiting
  * patient in one click: call, then start, then open. Anybody else opens only a
- * visit the desk has already called, as before.
+ * visit the desk has already called, as before. An earlier day's patient is started
+ * uncalled (`/start` takes a waiting row): a call would announce yesterday's token.
  */
-export function nextOpenVisitStep(status: string, canManageToken: boolean): OpenVisitStep {
+export function nextOpenVisitStep(
+  status: string,
+  canManageToken: boolean,
+  isEarlierDay = false,
+): OpenVisitStep {
   if (status === "in_consultation" || status === "completed") return "open";
   if (status === "called") return canManageToken ? "start" : "open";
-  if (status === "waiting" && canManageToken) return "call";
+  if (status === "waiting" && canManageToken) return isEarlierDay ? "start" : "call";
   return "blocked";
 }
 
@@ -44,18 +49,18 @@ async function takeStep(step: "call" | "start", current: string, deps: OpenVisit
 }
 
 /**
- * Walks the row to "open": calls and starts in order, stopping on the first refusal
+ * Walks the row to "open": calls (today's rows) and starts in order, stopping on the first refusal
  * with its reason. A "not found" means somebody moved the row first, so it carries on
  * from the status the server has now.
  */
 export async function runOpenVisit(
-  status: string,
+  row: { status: string; isEarlierDay: boolean },
   canManageToken: boolean,
   deps: OpenVisitDeps,
 ): Promise<void> {
-  let current = status;
+  let current = row.status;
   for (let i = 0; i < MAX_STEPS; i += 1) {
-    const step = nextOpenVisitStep(current, canManageToken);
+    const step = nextOpenVisitStep(current, canManageToken, row.isEarlierDay);
     if (step === "open") return;
     if (step === "blocked") break;
     current = await takeStep(step, current, deps);
