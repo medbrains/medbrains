@@ -33,10 +33,16 @@ async fn stock_alerts_tile_names_an_expiring_batch() {
     .fetch_one(&app.db)
     .await
     .expect("catalogue item");
+    // Tomorrow in the hospital's timezone, which the request runs in
+    // (medbrains-db tenant_timezone.rs). This pool is on the server's zone, so
+    // its `CURRENT_DATE + 1` is the hospital's today from 18:30 UTC and the
+    // tile's `expiry_date > CURRENT_DATE` dropped the batch.
     sqlx::query(
         "INSERT INTO pharmacy_batches (tenant_id, catalog_item_id, batch_number, expiry_date, \
                                        quantity_received, quantity_on_hand) \
-         VALUES ($1, $2, $3, CURRENT_DATE + 1, 10, 10)",
+         SELECT $1, $2, $3, (now() AT TIME ZONE COALESCE(NULLIF(t.timezone, ''), \
+                                                         'Asia/Kolkata'))::date + 1, 10, 10 \
+           FROM tenants t WHERE t.id = $1",
     )
     .bind(tenant)
     .bind(item)
