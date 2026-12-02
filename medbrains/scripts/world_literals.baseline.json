@@ -1,0 +1,1507 @@
+{
+ "apps/android/app-patient/src/main/kotlin/com/medbrains/patient/DeliveryScreens.kt": {
+  "rupee": 2
+ },
+ "apps/android/app-patient/src/main/kotlin/com/medbrains/patient/HospitalScreens.kt": {
+  "rupee": 2
+ },
+ "apps/android/app-patient/src/main/kotlin/com/medbrains/patient/StoreScreens.kt": {
+  "rupee": 4
+ },
+ "apps/android/app-staff/src/main/kotlin/com/medbrains/staff/deliveries/DeliveriesModule.kt": {
+  "rupee": 1
+ },
+ "apps/android/app-staff/src/main/kotlin/com/medbrains/staff/deliveries/HandoverScreen.kt": {
+  "rupee": 1
+ },
+ "apps/android/app-staff/src/main/kotlin/com/medbrains/staff/reception/FindPatientScreens.kt": {
+  "rupee": 1
+ },
+ "apps/android/kit/src/main/kotlin/com/medbrains/kit/UhiRequests.kt": {
+  "rupee": 1
+ },
+ "apps/ios/MedBrainsPatient/Features/DeliveryViews.swift": {
+  "rupee": 2
+ },
+ "apps/ios/MedBrainsPatient/Features/HospitalViews.swift": {
+  "rupee": 3
+ },
+ "apps/ios/MedBrainsPatient/Features/StoreCartView.swift": {
+  "rupee": 2
+ },
+ "apps/ios/MedBrainsPatient/Features/StoreViews.swift": {
+  "rupee": 2
+ },
+ "apps/ios/MedBrainsStaff/Features/Deliveries/DeliveriesHomeView.swift": {
+  "rupee": 1
+ },
+ "apps/ios/MedBrainsStaff/Features/Deliveries/HandoverView.swift": {
+  "rupee": 1
+ },
+ "apps/ios/MedBrainsStaff/Features/Reception/FindPatientView.swift": {
+  "rupee": 1
+ },
+ "apps/ios/Packages/MedBrainsKit/Sources/MedBrainsKit/UhiRequests.swift": {
+  "rupee": 1
+ },
+ "apps/web/src/components/BuildVersion.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Clinical/PatientConsumablesPanel.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/Clinical/PrescriptionPrint.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/Clinical/VisitSummaryPrint.tsx": {
+  "locale_in": 2
+ },
+ "apps/web/src/components/DataTable.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/DataTableBulkBar.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Devices/BindingQrSheet.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Doctor/SignWorkspace.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/components/Doctor/StoreSubstitutionDecision.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/Doctor/VerbalOrderRegister.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/DocumentPreview/DocumentRenderer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/EarlyWarning/EwsResultCard.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Emergency/ErObservationPanel.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/Emergency/ErTriageAssessmentPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/EncounterSelect.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/FrontOffice/GateCheck.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Handoff/StationHandoffPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Integration/ConnectorsTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Integration/ControlRoom.tsx": {
+  "bare_to_locale_string": 1,
+  "locale_in": 1
+ },
+ "apps/web/src/components/Integration/ExecutionPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Integration/JobsTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Integration/PipelineLedger.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Integration/RecipeShelf.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/components/Ipd/DischargeWorkflowWizard.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Ipd/TransferOutModal.tsx": {
+  "bare_to_locale_string": 1,
+  "phone_91": 1
+ },
+ "apps/web/src/components/Lab/LabOrderHistoryTable.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/MedReconciliationPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/MessageSimulator/MessageBubble.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Mrd/RoiTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Mrd/SignatureVerifyPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Mrd/file-requests/BackscanTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Nhcx/NhcxEligibilityCard.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Nhcx/NhcxExchangeCard.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/Nhcx/NhcxTaskList.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Nhcx/PayerQueryList.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Nhcx/PreauthNhcxDrawer.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 2
+ },
+ "apps/web/src/components/Nhcx/claimNhcx.ts": {
+  "rupee": 2
+ },
+ "apps/web/src/components/Nhcx/eligibilitySummary.ts": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/Nurse/BedsideTransfusionsPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Nurse/MonitorReadingsPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/OnlineCheckoutPanel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/components/OrderBasket/BasketItemRow.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/components/OrderBasket/OrderBasketWorkspace.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/components/Ot/OtImplantRegisterPanel.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/Patient/ActivePackagesSection.tsx": {
+  "locale_in": 1,
+  "rupee": 2
+ },
+ "apps/web/src/components/Patient/ClinicalTimelineTab.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/Patient/PatientAccessLogSection.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Patient/abdm/AbdmSmsLinkPanel.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/Pharmacy/CreditNotesTab.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/Pharmacy/MedicineOrderLineCard.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/components/Pharmacy/OutsidePrintSheet.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/Procurement/ConsignmentPanel.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/Radiology/ShareStudyModal.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/components/Reports/report-export.ts": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/SepsisBundlePanel.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/components/Sharing/ShareDrawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/StatCard.stories.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/components/VteAssessmentPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/ai/MessageMeta.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/ai/widgets/format.ts": {
+  "locale_in": 2
+ },
+ "apps/web/src/components/counter-display/display-machine.ts": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/crdt/HandoffPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/crdt/NursingNotesPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/crdt/TriagePanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/components/dashboard/chart-format.ts": {
+  "locale_in": 2,
+  "rupee": 4
+ },
+ "apps/web/src/components/field-access-display.ts": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/inputs/CountryPhoneInput.tsx": {
+  "phone_91": 2
+ },
+ "apps/web/src/components/notes/NoteCard.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/payments/CardTerminalPanel.tsx": {
+  "locale_in": 1,
+  "rupee": 2
+ },
+ "apps/web/src/components/payments/ResolveCardSaleModal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/components/payments/collect/CashTender.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/components/payments/collect/CollectBody.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/components/payments/collect/collect-math.ts": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/components/payments/collect/tender-tiles.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/components/payments/links/LinkStatusCard.tsx": {
+  "locale_in": 2
+ },
+ "apps/web/src/components/payments/links/link-status.ts": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/features/prescription/RxPrint.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/layouts/AppNavbar.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/lib/abdm-dashboard.ts": {
+  "locale_in": 3,
+  "rupee": 1
+ },
+ "apps/web/src/lib/board-voice.ts": {
+  "locale_in": 3
+ },
+ "apps/web/src/lib/print/print-registry.ts": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/lib/radiology-exams.ts": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/admin/DeviceMessagesDrawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/access-requests.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/admin/api-keys.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/coverage.tsx": {
+  "bare_to_locale_string": 4
+ },
+ "apps/web/src/pages/admin/doctor-packages.tsx": {
+  "locale_in": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/admin/doctors.tsx": {
+  "bare_to_locale_string": 3
+ },
+ "apps/web/src/pages/admin/flows/switch-line.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/groups.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/history-import.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/history-import/batches-table.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/hospital-binding.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/kernel/status.ts": {
+  "bare_to_locale_string": 3
+ },
+ "apps/web/src/pages/admin/knowledge-changes/change-sets-table.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/knowledge-changes/diff.ts": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/knowledge-changes/impact-panel.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/admin/machines.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/admin/message-simulator.tsx": {
+  "phone_91": 1
+ },
+ "apps/web/src/pages/admin/paired-devices.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/admin/queues.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/admin/research-exports/exports-table.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/admin/settings/AbdmSharingSettings.tsx": {
+  "locale_in": 2,
+  "rupee": 2
+ },
+ "apps/web/src/pages/admin/settings/BackupStatusCard.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/admin/settings/BedTypesSettings.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/admin/settings/ErrorTrackingSettings.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/settings/FacilitiesSettings.tsx": {
+  "phone_91": 1
+ },
+ "apps/web/src/pages/admin/settings/FacilityHfrModal.tsx": {
+  "pincode_regex": 1
+ },
+ "apps/web/src/pages/admin/settings/GeneralSettings.tsx": {
+  "ist": 2,
+  "phone_91": 1
+ },
+ "apps/web/src/pages/admin/settings/Icd10CatalogueSection.tsx": {
+  "bare_to_locale_string": 3
+ },
+ "apps/web/src/pages/admin/settings/PaymentExceptionsSettings.tsx": {
+  "locale_in": 2,
+  "rupee": 1
+ },
+ "apps/web/src/pages/admin/settings/PaymentTerminalsSettings.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/admin/settings/PrintTemplateSettings.tsx": {
+  "phone_91": 1
+ },
+ "apps/web/src/pages/admin/settings/ServicesSettings.tsx": {
+  "locale_in": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/admin/settings/SimulatedSaleRow.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/pages/admin/settings/SnomedSettings.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/admin/settings/TokenCallSmsCard.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/settings/UhiFeesCard.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/admin/settings/operations-number-settings.ts": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/admin/simulator.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/storage.tsx": {
+  "bare_to_locale_string": 4
+ },
+ "apps/web/src/pages/admin/test-cycles/CycleProgress.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/admin/test-cycles/index.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ambulance/maintenance-tab.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/analytics/IpdCensusTab.tsx": {
+  "bare_to_locale_string": 4
+ },
+ "apps/web/src/pages/analytics/LabTatTab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/analytics/OpdBedTab.tsx": {
+  "bare_to_locale_string": 6
+ },
+ "apps/web/src/pages/analytics/RevenueTab.tsx": {
+  "bare_to_locale_string": 3,
+  "locale_in": 1
+ },
+ "apps/web/src/pages/audit/AccessAlertsTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/audit/AccessLogTab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/audit/AuditLogTab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/audit/AuditStatsTab.tsx": {
+  "bare_to_locale_string": 5
+ },
+ "apps/web/src/pages/audit/ChainIntegrityTab.tsx": {
+  "bare_to_locale_string": 4
+ },
+ "apps/web/src/pages/audit/EntityTimelineTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/bedside-portal/operations-panel.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/billing-tpa-pipeline.tsx": {
+  "locale_in": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing-worklist.tsx": {
+  "locale_in": 1,
+  "rupee": 4
+ },
+ "apps/web/src/pages/billing/PayerSplitPanel.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/billing/PaymentLinkSettingsCard.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/accounting-tabs.tsx": {
+  "bare_to_locale_string": 33,
+  "gst_label": 6,
+  "rupee": 36
+ },
+ "apps/web/src/pages/billing/advances.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/apply-credit-note-modal.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/audit-log.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/billing-entity-modal.tsx": {
+  "gst_label": 3
+ },
+ "apps/web/src/pages/billing/billing-lane-modal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/charge-attention/ChargeAttentionTotal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/charge-attention/charge-attention-columns.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/billing/charge-attention/charge-attention-labels.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/billing/charge-master.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/claim-detail-drawer.tsx": {
+  "bare_to_locale_string": 2,
+  "rupee": 3
+ },
+ "apps/web/src/pages/billing/corporate-detail.tsx": {
+  "gst_label": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/corporate.tsx": {
+  "gst_label": 2,
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/credit-patients.tsx": {
+  "bare_to_locale_string": 4,
+  "rupee": 5
+ },
+ "apps/web/src/pages/billing/day-close.tsx": {
+  "rupee": 8
+ },
+ "apps/web/src/pages/billing/gateway-refund-modal.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/installment-pay-modal.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/installments.tsx": {
+  "bare_to_locale_string": 6,
+  "rupee": 6
+ },
+ "apps/web/src/pages/billing/insurance-claims.tsx": {
+  "rupee": 7
+ },
+ "apps/web/src/pages/billing/invoice-detail.tsx": {
+  "bare_to_locale_string": 2,
+  "gst_label": 3,
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/lanes-settings.tsx": {
+  "gst_label": 3,
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/packages.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/billing/page-inner.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/pages/billing/rate-plans.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/refunds-credits.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/pages/billing/reports.tsx": {
+  "locale_in": 1,
+  "rupee": 3
+ },
+ "apps/web/src/pages/billing/revenue-alerts/EnhancementModal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/billing/revenue-alerts/revenue-alerts-labels.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/billing/settings.tsx": {
+  "gst_label": 5
+ },
+ "apps/web/src/pages/billing/shared.tsx": {
+  "gst_label": 2,
+  "locale_in": 2,
+  "rupee": 1
+ },
+ "apps/web/src/pages/blood-bank/TransfusionMonitorDrawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/blood-bank/TtiResultsDrawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/blood-bank/cold-chain-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/blood-bank/transfusions-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/bme/breakdowns-tab.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/bme/contracts-tab.tsx": {
+  "bare_to_locale_string": 3,
+  "rupee": 2
+ },
+ "apps/web/src/pages/camp/analytics-tab.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/camp/camp-detail.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/care-view/HypoglycemiaTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/care-view/NutritionTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/case-sheet-review.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/clinical-kb/nikshay-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/clinical-kb/reports-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/command-center/shared.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/communications/feedback-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/communications/messages-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/components-inputs.tsx": {
+  "phone_91": 1
+ },
+ "apps/web/src/pages/consent/audit-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/consent/signatures-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/cssd/LoadRecallPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/cssd/issuance-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/cssd/sterilization-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/doctor-payouts/policy-tab.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/doctor-payouts/shared.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/doctor/SignoffCard.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/doctor/my-day.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/documents/outputs-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/documents/print-queue-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/emergency/codes.tsx": {
+  "bare_to_locale_string": 4
+ },
+ "apps/web/src/pages/emergency/mass-casualty.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/emergency/mlc-case-detail.tsx": {
+  "bare_to_locale_string": 7
+ },
+ "apps/web/src/pages/emergency/mlc.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/emergency/police-contact-settings.tsx": {
+  "phone_91": 1
+ },
+ "apps/web/src/pages/emergency/resuscitation-visit-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/emergency/resuscitation.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/emergency/visit-context-rail.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/emergency/visits.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/errors/access-denied.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/facilities/energy-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/facilities/mgps-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/flow/flow-board.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/flow/flow-state.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/flow/live-tab.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/flow/zone-detail.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/front-office/enquiry-desk-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/front-office/visitor-management-tab.tsx": {
+  "bare_to_locale_string": 3
+ },
+ "apps/web/src/pages/health-packages.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/home-healthcare.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/home-healthcare/billing-panel.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/home-healthcare/escalations-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/home-healthcare/remote-vitals-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/hospital-groups.tsx": {
+  "locale_in": 3,
+  "rupee": 1
+ },
+ "apps/web/src/pages/housekeeping/linen-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/housekeeping/room-bed-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/hr/payroll.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/icu/devices-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/icu/flowsheets-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/icu/neonatal-tab.tsx": {
+  "bare_to_locale_string": 3
+ },
+ "apps/web/src/pages/icu/nutrition-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/icu/scores-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/icu/ventilator-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/indent/catalog-panel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/indent/flow-tracker-panel.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/indent/indent-list-panel.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/pages/indent/stock-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/insurance/prior-auth-tab.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/insurance/rules-tab.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/insurance/verification-tab.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/pages/inter-hospital-stock.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/inter-hospital-transfers.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/admission-detail.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/assessments.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/bed-dashboard.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/ipd/bed-turnaround.tsx": {
+  "bare_to_locale_string": 3
+ },
+ "apps/web/src/pages/ipd/billing.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/ipd/checklist.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/clinical-docs.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/ipd/discharge-summary.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/discharge-tat.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/expected-discharges.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/insurance-pa.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/io-chart.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/mar.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/nursing-assessment-section.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/overview.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/patient-scores.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/print-admission-button.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ipd/room-above-limit.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/ipd/room-limit-modal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/ipd/transfer-log.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/lab/AnalyserReviewTab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/lab/b2b-clients.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/b2b-rates.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/bench-worklist.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/lab/catalog.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/cumulative-drawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/lab/dispatch.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/lab/order-create.form.ts": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/order-detail.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/lab/outsourced.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/panels.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/referral-credit.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/lab/shared.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/lab/tat-analytics.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/long-term-care/family-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/marketing/attribution-panel.tsx": {
+  "locale_in": 2,
+  "rupee": 2
+ },
+ "apps/web/src/pages/marketing/campaigns-tab.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/marketing/camps-panel.tsx": {
+  "locale_in": 2,
+  "rupee": 2
+ },
+ "apps/web/src/pages/marketing/catchment-map.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/marketing/channels-tab.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/marketing/distribution-form.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/marketing/distributions-tab.tsx": {
+  "locale_in": 5,
+  "rupee": 3
+ },
+ "apps/web/src/pages/marketing/enquiry-detail-drawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/marketing/funnel-tab.tsx": {
+  "locale_in": 3,
+  "rupee": 3
+ },
+ "apps/web/src/pages/marketing/run-detail-drawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/marketing/screen-pop-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/microsite-settings.tsx": {
+  "phone_91": 1
+ },
+ "apps/web/src/pages/nurse-activities/equipment-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/nurse-activities/shared.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/occupational-health/ExposuresPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/onboarding/BedConfigStep.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/onboarding/HospitalStep.tsx": {
+  "ist": 3,
+  "phone_91": 1
+ },
+ "apps/web/src/pages/onboarding/ReviewStep.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/onboarding/UsersStep.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/opd/investigations.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/opd/prescriptions.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/opd/vitals.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/opd/workflow-tabs.tsx": {
+  "bare_to_locale_string": 3,
+  "rupee": 2
+ },
+ "apps/web/src/pages/ot/BookingConsentPanel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ot/EmergencyConsentCard.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ot/checklist-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ot/handoff-cards.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ot/preop-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/paperless/labels.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/paperless/paper-card.tsx": {
+  "locale_in": 2
+ },
+ "apps/web/src/pages/patient-detail/billing-tab.tsx": {
+  "gst_label": 1
+ },
+ "apps/web/src/pages/patient-detail/chronic-care-tab.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/patient-detail/print-card.ts": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/patient-detail/shared.tsx": {
+  "locale_in": 2,
+  "rupee": 1
+ },
+ "apps/web/src/pages/patients.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/pg-logbook.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy-finance/cash-drawer-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy-finance/close-drawer-modal.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/pharmacy-finance/day-close-form.tsx": {
+  "rupee": 6
+ },
+ "apps/web/src/pages/pharmacy-finance/day-close-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy-finance/open-drawer-modal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy-finance/shared.ts": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/arrange-delivery-drawer.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/deliveries.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/delivery-actions.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/delivery-settings.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/formulary-picker.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/h1-register.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy/nppa-ceilings.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/pharmacy/online-refunds.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/online-returns.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy/order-detail.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy/order-safety-record.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy/pos-checkout.ts": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/prescription-audit-trail.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/pharmacy/returns.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/pharmacy/rx-billing-estimate.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/shared.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/pharmacy/storefront-rules.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/pharmacy/substitute-panel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/portal/PortalHome.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/portal/portal-deliveries.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/portal/portal-pay.tsx": {
+  "locale_in": 1,
+  "rupee": 2
+ },
+ "apps/web/src/pages/portal/portal-refill-choice.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/procurement/batch-stock-panel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/procurement/grn-create-form.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/procurement/grn-detail.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/procurement/grn-panel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/procurement/grn-scan-line.tsx": {
+  "rupee": 3
+ },
+ "apps/web/src/pages/procurement/grn-scan-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/procurement/grn-scan-review.tsx": {
+  "gst_label": 1,
+  "rupee": 3
+ },
+ "apps/web/src/pages/procurement/purchase-order-panel.tsx": {
+  "rupee": 7
+ },
+ "apps/web/src/pages/procurement/supplier-payments-panel.tsx": {
+  "rupee": 4
+ },
+ "apps/web/src/pages/procurement/vendor-panel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/procurement/vendor-performance-panel.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/radiology/appointments-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/radiology/dose-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/radiology/order-detail-drawer.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/radiology/pregnancy-check-card.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/radiology/shared.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/radiology/unmatched-studies-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/remote-access.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/reports/report-helpers.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/scheduling/analytics-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/scheduling/conflicts-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/access-control-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/breach-drawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/breach-notices.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/code-debriefs-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/incidents-tab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/intelligence/checks-panel.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/medbrains-access/grant-events.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/security/patient-safety-tab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/setup/deployment.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/setup/domains-email.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/shared-images.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/specialty/cath-lab.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/specialty/maternity.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/specialty/ophtho/ExamDrawer.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/specialty/palliative.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/specialty/psychiatry/labels.ts": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/store/store-cart.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/store/store-footer.tsx": {
+  "gst_label": 1
+ },
+ "apps/web/src/pages/store/store-item-card.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/store/store-item-modal.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/store/store-orders.tsx": {
+  "bare_to_locale_string": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/store/storefront-p2.ts": {
+  "pincode_regex": 1
+ },
+ "apps/web/src/pages/telemedicine.tsx": {
+  "locale_in": 1
+ },
+ "apps/web/src/pages/terminology/SnomedAnalyticsTab.tsx": {
+  "bare_to_locale_string": 4
+ },
+ "apps/web/src/pages/terminology/SnomedBrowseTab.tsx": {
+  "bare_to_locale_string": 2
+ },
+ "apps/web/src/pages/trial/sizing-preview.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "apps/web/src/pages/uhi-payment-cell.tsx": {
+  "rupee": 1
+ },
+ "apps/web/src/pages/verify-bill.tsx": {
+  "rupee": 2
+ },
+ "apps/web/src/pages/verify-signature.tsx": {
+  "bare_to_locale_string": 1
+ },
+ "apps/web/src/pages/ward-stock.tsx": {
+  "locale_in": 1,
+  "rupee": 1
+ },
+ "crates/medbrains-admin/src/multi_hospital.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-ai/src/revenue.rs": {
+  "round_dp_2": 4
+ },
+ "crates/medbrains-billing/src/accounting.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-billing/src/adjustments.rs": {
+  "round_dp_2": 2
+ },
+ "crates/medbrains-billing/src/advances.rs": {
+  "round_dp_2": 6
+ },
+ "crates/medbrains-billing/src/claim_settlement_post.rs": {
+  "round_dp_2": 2
+ },
+ "crates/medbrains-billing/src/collect/settings.rs": {
+  "gst_label": 1
+ },
+ "crates/medbrains-billing/src/collect/tender.rs": {
+  "round_dp_2": 2
+ },
+ "crates/medbrains-billing/src/credit.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-billing/src/insurance.rs": {
+  "round_dp_2": 3
+ },
+ "crates/medbrains-billing/src/lib.rs": {
+  "round_dp_2": 4
+ },
+ "crates/medbrains-billing/src/posting.rs": {
+  "round_dp_2": 3
+ },
+ "crates/medbrains-billing/src/reports.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-billing/src/revenue_alerts.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-billing/src/room_limit.rs": {
+  "round_dp_2": 2
+ },
+ "crates/medbrains-camp/src/lib.rs": {
+  "round_dp_2": 23
+ },
+ "crates/medbrains-core/src/ai_redact/mod.rs": {
+  "gst_label": 1
+ },
+ "crates/medbrains-core/src/ai_redact/patterns.rs": {
+  "phone_91": 1,
+  "pincode_regex": 1,
+  "rupee": 1
+ },
+ "crates/medbrains-core/src/print_data.rs": {
+  "gst_label": 1
+ },
+ "crates/medbrains-db-migrations/src/migrations/0110_core.sql": {
+  "ist": 2,
+  "locale_in": 1
+ },
+ "crates/medbrains-db-migrations/src/migrations/0260_multi_hospital.sql": {
+  "ist": 1
+ },
+ "crates/medbrains-db-migrations/src/migrations/0950_reference_data.sql": {
+  "ist": 1,
+  "phone_91": 1
+ },
+ "crates/medbrains-db-migrations/src/migrations/0996_marketing_consent.sql": {
+  "ist": 1
+ },
+ "crates/medbrains-db-migrations/src/migrations/1110_abdm_care_contexts.sql": {
+  "ist": 1
+ },
+ "crates/medbrains-db-migrations/src/migrations/1315_crs_birth_death_registration.sql": {
+  "ist": 2
+ },
+ "crates/medbrains-db-migrations/src/migrations/1340_storefront_stores_and_holds.sql": {
+  "pincode_regex": 1
+ },
+ "crates/medbrains-db/src/tenant_timezone.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-devices/src/vitals.rs": {
+  "ist": 2
+ },
+ "crates/medbrains-doctor-payouts/src/payout_ops.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-emergency/src/alerts.rs": {
+  "ist": 3
+ },
+ "crates/medbrains-flow/src/lib.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-marketing/src/camp_acquisition.rs": {
+  "phone_91": 4
+ },
+ "crates/medbrains-marketing/src/consent.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-marketing/src/phone.rs": {
+  "phone_91": 2
+ },
+ "crates/medbrains-materials/src/grn_post.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-materials/src/grn_scan_contract.rs": {
+  "gst_label": 1,
+  "rupee": 1
+ },
+ "crates/medbrains-materials/src/grn_validate.rs": {
+  "round_dp_2": 2,
+  "rupee": 2
+ },
+ "crates/medbrains-mrd/src/crs.rs": {
+  "ist": 3
+ },
+ "crates/medbrains-nursing/src/code_blue_routing.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-outbox/src/handlers/hl7_adt/build.rs": {
+  "ist": 2
+ },
+ "crates/medbrains-outbox/src/handlers/twilio.rs": {
+  "phone_91": 1
+ },
+ "crates/medbrains-patients/src/search.rs": {
+  "phone_91": 3
+ },
+ "crates/medbrains-payment-gateway/src/balance_link/issue.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-payment-gateway/src/balance_link/message.rs": {
+  "round_dp_2": 2
+ },
+ "crates/medbrains-payment-gateway/src/balance_link/settings.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-payment-gateway/src/payment_settings.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-payment-gateway/src/payment_settings_notice.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-payment-gateway/src/pos/start.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-payment-gateway/src/pos/view.rs": {
+  "rupee": 3
+ },
+ "crates/medbrains-payroll/src/lib.rs": {
+  "round_dp_2": 6
+ },
+ "crates/medbrains-pharmacy-cash-drawer/src/day_close_rules.rs": {
+  "rupee": 3
+ },
+ "crates/medbrains-pharmacy-delivery/src/door.rs": {
+  "rupee": 2
+ },
+ "crates/medbrains-pharmacy-delivery/src/facts.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-pharmacy/src/lib.rs": {
+  "round_dp_2": 5
+ },
+ "crates/medbrains-pharmacy/src/return_rules.rs": {
+  "round_dp_2": 2
+ },
+ "crates/medbrains-pharmacy/src/storefront/checkout.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-pharmacy/src/storefront/limits.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-pharmacy/src/storefront/refunds.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-print-data/src/academic.rs": {
+  "gst_label": 1
+ },
+ "crates/medbrains-print-data/src/amount_words.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-print/examples/render_samples.rs": {
+  "phone_91": 1
+ },
+ "crates/medbrains-print/src/templates.rs": {
+  "gst_label": 4,
+  "phone_91": 1,
+  "rupee": 7
+ },
+ "crates/medbrains-print/src/thermal.rs": {
+  "rupee": 1
+ },
+ "crates/medbrains-regulatory/src/dpdp_templates.rs": {
+  "gst_label": 1
+ },
+ "crates/medbrains-server-services/src/room_eligibility.rs": {
+  "round_dp_2": 1
+ },
+ "crates/medbrains-server/src/services/crs_registration_escalation.rs": {
+  "ist": 1
+ },
+ "crates/medbrains-workflow/src/orchestration/default_pipelines.rs": {
+  "ist": 1,
+  "phone_91": 1
+ },
+ "crates/medbrains-workflow/src/orchestration/notice_pipelines.rs": {
+  "round_dp_2": 1
+ },
+ "packages/expressions/src/functions.ts": {
+  "locale_in": 2,
+  "phone_91": 2
+ },
+ "packages/schemas/src/primitives.ts": {
+  "phone_91": 1,
+  "pincode_regex": 1
+ },
+ "packages/stores/src/locale-store.ts": {
+  "ist": 1
+ },
+ "packages/types/src/permission-catalog.ts": {
+  "gst_label": 1
+ },
+ "packages/utils/src/index.ts": {
+  "locale_in": 2
+ }
+}

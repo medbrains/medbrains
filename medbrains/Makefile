@@ -444,6 +444,12 @@ check-utc-today: ## "Today" is the hospital's date (hospital_time), never Utc::n
 	python3 scripts/check_utc_today.py --self-test
 	python3 scripts/check_utc_today.py
 
+.PHONY: check-world-literals
+check-all: check-world-literals
+check-world-literals: ## No new India literal (₹, +91, en-IN, Asia/Kolkata, GST labels, PIN regex, bare toLocaleString, round_dp(2)) outside an India adapter
+	python3 scripts/check_world_literals.py --self-test
+	python3 scripts/check_world_literals.py
+
 check-raw-key-bytes: ## Ban building keys from raw bytes, new in-repo dev keys and MEDBRAINS_ENV literals outside medbrains-crypto/src/keys*
 	python3 scripts/check_raw_key_bytes.py
 	bash deploy/standalone/test-jwt-keys.sh

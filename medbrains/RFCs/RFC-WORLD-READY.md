@@ -301,6 +301,11 @@ uses it, with goldens for India and at least one other pack (Every Change Ships 
   Adding an entry needs a DECISIONS.md row in the same PR. Tests and fixtures are excluded by path,
   not by allow-list.
 - `--count` prints the live total outside the allow-list; the meter shows it beside its baseline.
+- **Built (MB-203).** Patterns as landed: `₹`, `+91` / `"91"`, `en-IN` / `hi-IN`, `Asia/Kolkata` /
+  `+05:30` / IST offset constants, uppercase `CGST|SGST|IGST|UTGST|GSTIN`, PIN-code regexes (`[1-9][0-9]{5}`,
+  or `\d{6}` beside "pin"), bare `toLocaleString()` (TS) and `round_dp(2)` (Rust). Comment lines are not
+  counted. `--update` only lowers, and `lower_baselines.py` runs it after each merge. Noisy rows of §5.1
+  (`INR`, Aadhaar, NABH, Schedule H, state names, `new Intl.`) wait for their own sweep.
 
 ### 5.4 The world meter (#5937)
 
