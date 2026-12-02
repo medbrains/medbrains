@@ -6,7 +6,7 @@ Last reviewed 2026-11-17 (quality matrix, point-in-time recovery on both tiers, 
 
 | | |
 |---|---|
-| Host | one EC2, `i-08e9496a3e110ebdc`, ap-south-1 (`TF_VAR_tier=attach` in `infra/.env`) |
+| Host | one EC2 (instance ID and region in the private ops runbook; `TF_VAR_tier=attach` in `infra/.env`) |
 | Database | the host's own **native Postgres 17** (`TF_VAR_attach_reuse_postgres=true`), not a container |
 | Front | Caddy on the host (`TF_VAR_attach_reuse_tls=true`) |
 | Deploy | `deploy/standalone/install.sh`, driven by terraform (`envs/standalone/hospital-a`) |
@@ -41,11 +41,11 @@ instance or its volume, and nobody is told when it fails.** That is not disaster
 Check what the hospital host has besides (read-only, operator credentials):
 
 ```sh
-aws ec2 describe-volumes --region ap-south-1 \
-  --filters Name=attachment.instance-id,Values=i-08e9496a3e110ebdc \
+aws ec2 describe-volumes --region <prod-region> \
+  --filters Name=attachment.instance-id,Values=<prod-instance-id> \
   --query 'Volumes[].{id:VolumeId,encrypted:Encrypted,kms:KmsKeyId,size:Size}'
-aws dlm get-lifecycle-policies --region ap-south-1
-aws ec2 describe-snapshots --owner-ids self --region ap-south-1 \
+aws dlm get-lifecycle-policies --region <prod-region>
+aws ec2 describe-snapshots --owner-ids self --region <prod-region> \
   --filters Name=volume-id,Values=<vol-id> --query 'reverse(sort_by(Snapshots,&StartTime))[:3]'
 # on the host
 systemctl list-timers medbrains-pg-backup.timer; ls -lt /var/backups/medbrains | head
