@@ -47,13 +47,7 @@ import { StepUpGate } from "@/components/StepUpGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Breadcrumb, ModuleBadge } from "@/components/ui";
 import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
-import {
-  buildPathLabels,
-  getModuleBadge,
-  NAV_GROUPS,
-  type NavItemConfig,
-  resolveIcon,
-} from "@/config/navigation";
+import { getModuleBadge, type NavItemConfig, resolveIcon } from "@/config/navigation";
 import { usePanelFavourites } from "@/features/launcher/usePanelFavourites";
 import { preloadRoute } from "@/lib/route-preload";
 import { sessionService } from "@/services/session.service";
@@ -65,6 +59,7 @@ import { HospitalMarks, useBrandingMarks } from "./HospitalMarks";
 import { OnDemandOverlays } from "./OnDemandOverlays";
 import { PanelHeader } from "./PanelHeader";
 import { PanelPages } from "./PanelPages";
+import { useBreadcrumbItems } from "./use-breadcrumb-items";
 
 // ── Resolved nav item (with ReactNode icon + label string) ──
 
@@ -86,16 +81,6 @@ interface ResolvedNavItem {
 // Carbon UI Shell side-nav widths: 48px icon rail, 256px expanded.
 const RAIL_WIDTH = 48;
 const EXPANDED_WIDTH = 256;
-const UUID_SEGMENT_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function routeObjectLabel(previousSegment: string | undefined, nextSegment: string | undefined) {
-  if (previousSegment === "patients") return "Patient";
-  if (previousSegment === "encounters") return "OPD Visit";
-  if (previousSegment === "queue") return nextSegment === "vitals" ? "Queue Token" : "Queue";
-  if (previousSegment === "camp") return "Camp";
-  return "Record";
-}
-
 /** The signed-in shell: header (with the hospital's marks), side panel and page. */
 export function AppLayout() {
   const [mobileOpened, { toggle: toggleMobile, close: closeMobile }] = useDisclosure();
@@ -244,21 +229,7 @@ export function AppLayout() {
     [hasPermission],
   );
 
-  // Breadcrumbs
-  const pathLabelMap = useMemo(() => buildPathLabels(NAV_GROUPS, t), [t]);
-  const pathSegments = location.pathname.split("/").filter(Boolean);
-  const breadcrumbItems = pathSegments.map((_, index) => {
-    const href = `/${pathSegments.slice(0, index + 1).join("/")}`;
-    const segment = pathSegments[index] ?? "";
-    const previousSegment = pathSegments[index - 1];
-    const nextSegment = pathSegments[index + 1];
-    const title =
-      pathLabelMap[href] ??
-      (UUID_SEGMENT_PATTERN.test(segment)
-        ? routeObjectLabel(previousSegment, nextSegment)
-        : segment.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()));
-    return { title, href };
-  });
+  const breadcrumbItems = useBreadcrumbItems(location.pathname);
 
   const isActive = useCallback(
     (path: string) => {
