@@ -174,14 +174,14 @@ export function RxSuiteWriter({
     staleTime: 600_000,
   });
   const nlemGenerics = useMemo(() => new Set(nlemList), [nlemList]);
-
-  const lastRx = useLastPrescription(
+  const lastRx = useLastPrescription({
     patientId,
     encounterId,
     catalog,
     formularyById,
-    canUpdate && prescriber === "doctor",
-  );
+    allergies,
+    enabled: canUpdate && prescriber === "doctor",
+  });
 
   // Medicines accepted from a dictation: loaded only when the doctor asks,
   // then prescribed through the same checks as any other line.

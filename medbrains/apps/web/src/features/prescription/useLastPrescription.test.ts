@@ -9,7 +9,7 @@ const item = (id: string, name: string, extra: object = {}) => ({
   prescription_id: "rx",
   drug_name: name,
   dosage: "500 mg",
-  frequency: "1-0-1",
+  frequency: "BD",
   duration: "5 days",
   route: "oral",
   instructions: null,
@@ -60,7 +60,10 @@ describe("repeat last prescription", () => {
     ];
     const last = pickLastPrescription(history, "today", catalog, formulary);
     expect(last?.items.map((i) => i.name)).toEqual(["Metformin"]);
-    expect(last?.skipped).toEqual(["Ranitidine", "Free-text tonic"]);
+    expect(last?.held).toEqual([
+      { name: "Ranitidine", reason: "Not in the formulary" },
+      { name: "Free-text tonic", reason: "Not in the formulary" },
+    ]);
   });
 
   it("keeps the frequency of a line saved as a bare code", () => {
@@ -72,6 +75,15 @@ describe("repeat last prescription", () => {
     ];
     const last = pickLastPrescription(history, "today", catalog, formulary);
     expect(last?.items.map((i) => i.doses.length)).toEqual([2, 3]);
+  });
+
+  it("holds back a line whose dose times cannot be read rather than copy it with none", () => {
+    const history = [
+      visit("sept", "2026-09-12", [item("metf", "Metformin", { frequency: "1-0-1" })]),
+    ];
+    const last = pickLastPrescription(history, "today", catalog, formulary);
+    expect(last?.items).toEqual([]);
+    expect(last?.held[0]?.reason).toMatch(/could not be read/);
   });
 
   it("offers nothing when the patient has no earlier prescription", () => {

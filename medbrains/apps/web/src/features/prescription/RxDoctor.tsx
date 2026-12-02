@@ -18,7 +18,6 @@ import {
   IconCheck,
   IconExclamationCircle,
   IconMicrophone,
-  IconRepeat,
   IconShieldCheck,
   IconTemplate,
 } from "@tabler/icons-react";
@@ -29,6 +28,7 @@ import { allergyScreenDetail } from "@/utils/allergyMatch";
 import { BuyOutsideModal } from "./BuyOutsideModal";
 import { FormularySearch } from "./FormularySearch";
 import classes from "./prescription.module.scss";
+import { RepeatLastRx } from "./RepeatLastRx";
 import { type ComposeValues, type Prescriber, RxCompose } from "./RxCompose";
 import { RxTable } from "./RxTable";
 import { buyOutsideItem } from "./rxBuyOutside";
@@ -39,7 +39,7 @@ import {
   quickRxDefaults,
   type RxItem,
 } from "./rxModel";
-import type { LastPrescription } from "./useLastPrescription";
+import type { LastRxState } from "./useLastPrescription";
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -110,8 +110,8 @@ interface Props {
   /** Convert a saved set into rx-suite rows (uses the live formulary). */
   templateToItems: (tpl: PrescriptionTemplate) => RxItem[];
   onSaveTemplate: (name: string, items: RxItem[]) => void;
-  /** The patient's last prescription from another visit, if any. */
-  lastRx?: LastPrescription | null;
+  /** The patient's last OPD prescription, offered for repeat; null hides it (no permission). */
+  lastRx?: LastRxState | null;
   /** Medicines the doctor accepted from a dictation, waiting to be loaded. */
   dictated?: { items: RxItem[]; waiting: string[]; onLoaded: () => void } | null;
   /** Digital-sign control rendered in the card footer (provided when a saved Rx exists). */
@@ -219,17 +219,6 @@ export function RxDoctor({
     commit([...items, ...fresh]);
   };
   const loadTemplate = (tpl: PrescriptionTemplate) => loadItems(templateToItems(tpl));
-  const repeatLast = () => {
-    if (!lastRx) return;
-    loadItems(lastRx.items);
-    if (lastRx.skipped.length > 0) {
-      notifications.show({
-        title: "Not repeated",
-        message: `No longer in the formulary: ${lastRx.skipped.join(", ")}`,
-        color: "yellow",
-      });
-    }
-  };
   /** Load the dictated lines onto the pad, saying which still need a drug picked. */
   const loadDictated = () => {
     if (!dictated) return;
@@ -347,16 +336,6 @@ export function RxDoctor({
                 Add dictated medicines ({dictated.items.length})
               </Button>
             )}
-            {lastRx && lastRx.items.length > 0 && (
-              <Button
-                tone="ghost"
-                leftSection={<IconRepeat size={15} />}
-                title={`Last prescription: ${lastRx.label}`}
-                onClick={repeatLast}
-              >
-                Repeat last prescription
-              </Button>
-            )}
             <Menu shadow="md" width={240} position="bottom-end">
               <Menu.Target>
                 <Button tone="ghost" leftSection={<IconTemplate size={15} />}>
@@ -393,6 +372,7 @@ export function RxDoctor({
           </Group>
         </Group>
 
+        {lastRx && <RepeatLastRx state={lastRx} onRepeat={loadItems} />}
         <Box className={classes.rxSheet}>
           <Group gap="sm" wrap="nowrap" className={classes.rxSheetHead}>
             <span className={classes.rxSymbol}>℞</span>
