@@ -34,13 +34,10 @@ pub(super) async fn route_lab(
     }
 }
 
+#[cfg(not(feature = "lab"))]
+#[expect(clippy::unused_async, reason = "same call as the lab version")]
 /// A server built without the lab brick has no order to post analyser
 /// results to: the message is kept and marked rejected, never dropped.
-#[cfg(not(feature = "lab"))]
-#[expect(
-    clippy::unused_async,
-    reason = "the same call as the lab-built version"
-)]
 pub(super) async fn route_lab(
     _tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     _actor: (Uuid, Uuid),
