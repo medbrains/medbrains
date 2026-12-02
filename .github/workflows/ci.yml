@@ -136,6 +136,12 @@ jobs:
       - run: python3 medbrains/scripts/check_android_stable_versions.py --self-test && python3 medbrains/scripts/check_android_stable_versions.py
       # The server tarball carries every binary install.sh installs.
       - run: python3 medbrains/scripts/check_release_bins.py --self-test && python3 medbrains/scripts/check_release_bins.py
+      # Country literals (₹, +91, en-IN, Asia/Kolkata, ...) move into country packs; existing
+      # sites are baselined per file and pattern and only fall (RFC-WORLD-READY §5.3).
+      - name: No new India literal outside an India adapter
+        run: |
+          python3 medbrains/scripts/check_world_literals.py --self-test
+          python3 medbrains/scripts/check_world_literals.py
 
   readiness:
     # A draft PR spends no build; marking it ready for review runs everything.

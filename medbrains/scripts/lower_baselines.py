@@ -72,6 +72,7 @@ RATCHETS = (
     ("scripts/shell_size.baseline.txt", ["scripts/check_shell_size.py", "--update"], pair_entries),
     ("scripts/web_brick_imports.baseline.txt", ["scripts/check_web_brick_imports.py", "--update"], pair_entries),
     ("scripts/rust_size.baseline.json", ["scripts/check_rust_size.py", "--tighten"], json_entries),
+    ("scripts/world_literals.baseline.json", ["scripts/check_world_literals.py", "--update"], json_entries),
 )
 
 

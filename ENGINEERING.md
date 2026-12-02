@@ -202,6 +202,10 @@ medbrains/
 
 ## Coding Standards
 
+- **No country literal outside a pack or an India adapter** (`₹`, `+91`, `en-IN`, `Asia/Kolkata`,
+  GST labels, PIN-code regexes, bare `toLocaleString()`, `round_dp(2)`): `make check-world-literals`.
+  A genuine case says `world-ok: <reason>` on the line or the line before.
+
 ### Rust
 
 - **Edition 2024**, minimum Rust version **1.97.1** (workspace `rust-version`; toolchain pinned to 1.100.0)
