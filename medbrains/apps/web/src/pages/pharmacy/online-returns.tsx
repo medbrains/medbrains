@@ -144,6 +144,10 @@ function ReceiveReturn({ row, onClose }: { row: StoreReturnRow | null; onClose: 
   );
 }
 
+/**
+ * Records, pack by pack, whether the seal is unbroken, then receives or refuses
+ * the return. The server turns each answer into restock or quarantine.
+ */
 function ReceiveBody({ row, onDone }: { row: StoreReturnRow; onDone: () => void }) {
   const queryClient = useQueryClient();
   const [sealed, setSealed] = useState<Record<string, boolean>>({});
@@ -187,7 +191,11 @@ function ReceiveBody({ row, onDone }: { row: StoreReturnRow; onDone: () => void 
           key={l.id}
           label={`${l.drug_name} × ${l.quantity}: seal unbroken`}
           checked={sealed[l.id] ?? false}
-          onChange={(e) => setSealed((s) => ({ ...s, [l.id]: e.currentTarget.checked }))}
+          onChange={(e) => {
+            // Read now: React clears currentTarget before a deferred updater runs.
+            const isSealed = e.currentTarget.checked;
+            setSealed((s) => ({ ...s, [l.id]: isSealed }));
+          }}
         />
       ))}
       <TextArea

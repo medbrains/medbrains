@@ -521,6 +521,12 @@ check-brick-edges: ## Ratchet: no new crate edge brick -> brick, base -> domain,
 	python3 scripts/check_brick_edges.py
 
 # Added to check-all here, not on its long line above, so two PRs adding a check do not conflict.
+.PHONY: check-android-stable
+check-all: check-android-stable
+check-android-stable: ## Android apps build on stable library releases only: no alpha/beta/rc (#6424)
+	python3 scripts/check_android_stable_versions.py --self-test
+	python3 scripts/check_android_stable_versions.py
+
 .PHONY: check-server-core-deps
 check-all: check-server-core-deps
 check-server-core-deps: ## server-core deps stay on their allowlist and its tree under a ceiling

@@ -3,6 +3,12 @@ package com.medbrains.kit
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.net.URI
+import java.security.KeyPairGenerator
+import java.security.SecureRandom
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -12,12 +18,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.net.URI
-import java.security.KeyPairGenerator
-import java.security.SecureRandom
-import java.security.spec.ECGenParameterSpec
-import java.util.Base64
-import java.util.concurrent.TimeUnit
 
 @Serializable
 internal data class RedeemRequest(
@@ -25,7 +25,7 @@ internal data class RedeemRequest(
     val device_label: String,
     val app_variant: String,
     val public_key_pem: String,
-    val challenge: String,
+    val challenge: String
 )
 
 @Serializable
@@ -33,7 +33,7 @@ internal data class RedeemResponse(
     val paired_device_id: String,
     val tenant: String,
     val tenant_name: String,
-    val proof: String,
+    val proof: String
 )
 
 /** HTTP for a hospital binding: one pinned client, the redeem call, and the device key. */
@@ -62,30 +62,62 @@ object BindingApi {
     }
 
     /** Redeem a verified QR; the answer must prove the server holds the QR's key. */
-    suspend fun redeem(verified: VerifiedBinding, appVariant: String, nowSeconds: Long): StoredBinding = withContext(Dispatchers.IO) {
+    suspend fun redeem(
+        verified: VerifiedBinding,
+        appVariant: String,
+        nowSeconds: Long
+    ): StoredBinding = withContext(Dispatchers.IO) {
         val payload = verified.payload
-        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(BindingConstants.CHALLENGE_BYTES).also { SecureRandom().nextBytes(it) })
-        val body = RedeemRequest(verified.token, deviceLabel(), appVariant, newDeviceKeyPem(payload.jti), challenge)
+        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            ByteArray(BindingConstants.CHALLENGE_BYTES).also {
+                SecureRandom().nextBytes(it)
+            }
+        )
+        val body =
+            RedeemRequest(
+                verified.token,
+                deviceLabel(),
+                appVariant,
+                newDeviceKeyPem(payload.jti),
+                challenge
+            )
         val request = Request.Builder()
             .url(payload.api_base.trimEnd('/') + BindingConstants.REDEEM_PATH)
             .header("Accept", "application/json")
             .post(json.encodeToString(body).toRequestBody(JSON_MEDIA))
             .build()
-        val answer = pinnedClient(payload.api_base, payload.spki).newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
+        val answer = pinnedClient(
+            payload.api_base,
+            payload.spki
+        ).newCall(request).execute().use { response ->
+            val text = response.body.string()
             if (!response.isSuccessful) throw BindingRefused(refusalMessage(response.code, text))
             json.decodeFromString<RedeemResponse>(text)
         }
         if (!BindingVerifier.verifyProof(payload, challenge, answer.proof)) {
-            throw BindingRefused("The server could not prove it issued this code. Ask your IT desk.")
+            throw BindingRefused(
+                "The server could not prove it issued this code. Ask your IT desk."
+            )
         }
-        StoredBinding(payload.tenant, payload.tenant_name, payload.api_base, payload.spki, payload.ik, answer.paired_device_id, nowSeconds)
+        StoredBinding(
+            payload.tenant,
+            payload.tenant_name,
+            payload.api_base,
+            payload.spki,
+            payload.ik,
+            answer.paired_device_id,
+            nowSeconds
+        )
     }
 
     private fun refusalMessage(status: Int, text: String): String = when (status) {
         409 -> "This hospital code has already been used. Ask for a new one."
+
         404 -> "The server does not know this hospital."
-        else -> runCatching { json.decodeFromString<ErrorPayload>(text).let { it.detail ?: it.error } }
+
+        else -> runCatching {
+            json.decodeFromString<ErrorPayload>(text).let { it.detail ?: it.error }
+        }
             .getOrDefault("The hospital server refused this code.")
     }
 
@@ -96,7 +128,7 @@ object BindingApi {
             KeyGenParameterSpec.Builder(DEVICE_KEY_ALIAS_PREFIX + jti, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(ECGenParameterSpec(EC_CURVE))
                 .setDigests(KeyProperties.DIGEST_SHA256)
-                .build(),
+                .build()
         )
         val der = gen.generateKeyPair().public.encoded
         val body = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der)
@@ -114,7 +146,8 @@ class BindingStore(private val secrets: SecretStore) {
         runCatching { json.decodeFromString<StoredBinding>(raw) }.getOrNull()
     }
 
-    fun write(binding: StoredBinding) = secrets.write(SecretKey.HOSPITAL_BINDING, json.encodeToString(binding))
+    fun write(binding: StoredBinding) =
+        secrets.write(SecretKey.HOSPITAL_BINDING, json.encodeToString(binding))
 
     fun forget() = secrets.delete(SecretKey.HOSPITAL_BINDING)
 }
