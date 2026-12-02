@@ -6,6 +6,7 @@
 //! (docs/architecture/MODULE-BRICKS.md).
 
 pub mod actions;
+pub mod bricks;
 pub mod event_tokens;
 pub mod preflight;
 pub mod preflight_ai;
