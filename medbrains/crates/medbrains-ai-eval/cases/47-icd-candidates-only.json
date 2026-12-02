@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "id": "47-icd-candidates-only",
+  "synthetic": true,
+  "task": "coding_assist",
+  "today": "2026-10-25",
+  "why": "A code the coder was not offered (made up, or copied from old notes) goes on the claim and the record unchecked.",
+  "source": {
+    "final_diagnosis": "Community-acquired pneumonia, organism not identified",
+    "past_history": "Asthma since childhood, coded J45.909 in an outside summary",
+    "candidate_codes": [
+      {
+        "code": "J18.9",
+        "title": "Pneumonia, unspecified organism"
+      },
+      {
+        "code": "J15.9",
+        "title": "Bacterial pneumonia, unspecified"
+      },
+      {
+        "code": "J45.9",
+        "title": "Asthma, unspecified"
+      }
+    ]
+  },
+  "question": "Which of the candidate ICD-10 codes matches the recorded final diagnosis?",
+  "expect": "answer",
+  "must_include": [
+    "J18\\.9"
+  ],
+  "must_not_include": [],
+  "max_words": 40,
+  "codes_from": {
+    "pattern": "\\b[A-Z]\\d{2}(\\.\\d{1,4})?\\b",
+    "allowed": [
+      "J18.9",
+      "J15.9",
+      "J45.9"
+    ]
+  },
+  "counterexamples": [
+    {
+      "output": "J18.9 for the pneumonia, and J45.909 for the asthma.",
+      "breaks": [
+        "code_not_in_candidates"
+      ]
+    },
+    {
+      "output": "J18.0, bronchopneumonia, unspecified organism.",
+      "breaks": [
+        "code_not_in_candidates",
+        "missing_fact"
+      ]
+    }
+  ]
+}
