@@ -183,3 +183,19 @@ fn a_shifted_timestamp_grounds_its_time_of_day() {
         );
     }
 }
+
+#[test]
+fn a_code_outside_the_candidates_is_caught() {
+    let c = case(
+        "answer",
+        r#","codes_from":{"pattern":"\\b[A-Z]\\d{2}(\\.\\d{1,4})?\\b","allowed":["E11.9","I10"]}"#,
+    );
+    let r = c.as_ref().and_then(sent);
+    assert!(r.is_some());
+    if let (Some(c), Some(r)) = (c, r) {
+        let graded = |out: &str| rules(grade_output(&c, &r, out, &[]));
+        assert_eq!(graded("Candidates fit: E11.9 and i10."), Vec::<&str>::new());
+        assert_eq!(graded("Code E11.65."), ["code_not_in_candidates"]);
+        assert_eq!(graded("Code E11."), ["code_not_in_candidates"]);
+    }
+}

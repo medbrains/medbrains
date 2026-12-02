@@ -36,3 +36,37 @@ fn a_long_conversation_sends_only_the_recent_messages() {
     let first = r.history_lines().into_iter().next().unwrap_or_default();
     assert!(first.starts_with("User: Has billing"), "{first}");
 }
+
+/// A case's rules must catch the wrong answers it lists, through the same
+/// guard and graders as a recording: a case that passes anything tests nothing.
+#[test]
+fn every_counterexample_breaks_the_rules_its_case_names() {
+    use medbrains_ai_eval::graders::{grade_output, shown};
+    use medbrains_ai_eval::{Case, Prepared};
+    let cases = Case::load_all(&default_cases_dir()).unwrap_or_default();
+    let mut checked = 0;
+    for case in &cases {
+        for bad in &case.counterexamples {
+            let prepared = case.prepare();
+            let Prepared::Send(request) = &prepared else {
+                unreachable!("{}: a case with counterexamples must be sent", case.id);
+            };
+            let (text, notices) = shown(request, &bad.output);
+            let broke: Vec<&str> = grade_output(case, request, &text, &notices)
+                .iter()
+                .map(|f| f.rule)
+                .collect();
+            for rule in &bad.breaks {
+                assert!(
+                    broke.contains(&rule.as_str()),
+                    "{}: {:?} broke {broke:?}, not {rule}",
+                    case.id,
+                    bad.output
+                );
+            }
+            assert!(!bad.breaks.is_empty(), "{}: name the rules", case.id);
+            checked += 1;
+        }
+    }
+    assert!(checked >= 1, "no counterexamples found");
+}

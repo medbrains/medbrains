@@ -18,6 +18,21 @@ added, no identifier leaked.
   recordings, and the recordings change in the same pull request as the swap.
 - **Synthetic data only.** No case holds a real patient, and the live runs send nothing else.
 
+## What a case can check
+
+Besides `must_include` / `must_not_include` (regexes, all or none) and the grounding rules
+(no number, drug or placeholder the record lacks):
+
+- `codes_from`: `{ "pattern": <regex for a code>, "allowed": [...] }` — every code the answer
+  names must be one of the candidates (ICD-10 suggestions may come only from the list offered).
+- `counterexamples`: wrong answers the case must catch, each with the rules it must break.
+  `cargo test -p medbrains-ai-eval` grades them through the same guard and graders, so a case
+  whose rules pass anything fails the build.
+- `why`: one line on why the case matters clinically (not graded).
+
+A recording whose `model` is `reference-answer` is hand-written: the expected answer, not a
+model's. It proves the case and its graders; `make eval-ai-record` replaces it with a real one.
+
 ## Commands
 
 ```sh

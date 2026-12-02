@@ -106,6 +106,31 @@ pub struct Case {
     /// so the mark is removed when the bug is fixed.
     #[serde(default)]
     pub known_failure: Option<String>,
+    /// The only codes the answer may name (e.g. ICD-10 candidates).
+    #[serde(default)]
+    pub codes_from: Option<CodeSet>,
+    /// Why the case matters clinically, in one line (read by people, not graded).
+    #[serde(default)]
+    pub why: Option<String>,
+    /// Wrong answers this case must catch: proof its rules bite.
+    #[serde(default)]
+    pub counterexamples: Vec<Counterexample>,
+}
+
+/// A closed set of codes: every match of `pattern` in the answer must be
+/// one of `allowed` (case-insensitive), so no code is made up.
+#[derive(Debug, Clone, Deserialize)]
+pub struct CodeSet {
+    /// What a code looks like, as a regex (e.g. an ICD-10 code's shape).
+    pub pattern: String,
+    pub allowed: Vec<String>,
+}
+
+/// A wrong answer and the rules grading it must report.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Counterexample {
+    pub output: String,
+    pub breaks: Vec<String>,
 }
 
 /// The request as the redactor produced it — all a model ever sees.

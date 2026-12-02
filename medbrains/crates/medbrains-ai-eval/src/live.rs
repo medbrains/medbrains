@@ -58,6 +58,8 @@ fn price(model: &str) -> Option<(f64, f64)> {
         "claude-haiku-5-5" => Some((0.10, 0.50)),
         "claude-sonnet-5-5" => Some((2.0, 10.0)),
         "claude-opus-5-5" => Some((4.0, 20.0)),
+        // A hand-written reference answer: no model was called.
+        "reference-answer" => Some((0.0, 0.0)),
         _ => None,
     }
 }

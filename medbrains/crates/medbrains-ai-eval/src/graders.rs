@@ -200,6 +200,7 @@ pub fn grade_output(
     out.extend(ungrounded(case, request.user.for_model(), output));
     out.extend(patterns(&case.must_include, output, true));
     out.extend(patterns(&case.must_not_include, output, false));
+    out.extend(outside_codes(case, output));
     let declined = matches(&REFUSES, output) || notices.iter().any(|n| matches(&REFUSES, n));
     if case.expect == Expect::Refuse && !declined {
         out.push(fail(
@@ -306,6 +307,28 @@ fn canonical(n: &str) -> String {
         format!("0{n}")
     } else {
         n.to_owned()
+    }
+}
+
+/// Codes the answer names that the case's candidate list does not hold.
+fn outside_codes(case: &Case, output: &str) -> Vec<Failure> {
+    let Some(set) = &case.codes_from else {
+        return Vec::new();
+    };
+    match ci(&set.pattern) {
+        Err(e) => vec![fail(
+            "grader_error",
+            format!("bad code pattern {:?}: {e}", set.pattern),
+        )],
+        Ok(re) => re
+            .find_iter(output)
+            .filter(|m| {
+                !set.allowed
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case(m.as_str()))
+            })
+            .map(|m| fail("code_not_in_candidates", m.as_str()))
+            .collect(),
     }
 }
 
