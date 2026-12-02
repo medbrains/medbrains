@@ -62,6 +62,8 @@ test.describe("OPD Workflow — UI", () => {
 
     await loginAsRole(page, doctorIdentity.username, doctorIdentity.password);
     await navigateTo(page, "/opd");
+    // A doctor's queue opens on their own patients; this visit names no doctor.
+    await page.getByRole("switch", { name: "My Patients" }).uncheck();
 
     // Queue tab should be selected by default; search for the patient
     await page
