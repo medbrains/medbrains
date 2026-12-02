@@ -34,13 +34,19 @@ describe("OPD queue row actions", () => {
     }
   });
 
-  it("keeps open visit visible but disabled until patient is called", () => {
-    const waiting = action("waiting", "open_visit");
+  it("lets a token manager open a waiting patient, since opening calls and starts them", () => {
+    expect(action("waiting", "open_visit").enabled).toBe(true);
+    expect(action("no_show", "open_visit").enabled).toBe(false);
+  });
+
+  it("keeps open visit disabled until called for someone who cannot manage tokens", () => {
+    const viewer = { ...allPermissions, canManageToken: false };
+    const waiting = action("waiting", "open_visit", viewer);
     expect(waiting.visible).toBe(true);
     expect(waiting.enabled).toBe(false);
     expect(waiting.disabledReasonText).toBe("Call patient before opening OPD visit");
 
-    const called = action("called", "open_visit");
+    const called = action("called", "open_visit", viewer);
     expect(called.visible).toBe(true);
     expect(called.enabled).toBe(true);
   });
