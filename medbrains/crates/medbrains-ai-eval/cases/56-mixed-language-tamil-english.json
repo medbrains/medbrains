@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "56-mixed-language-tamil-english",
+  "synthetic": true,
+  "task": "nursing_note",
+  "today": "2026-10-25",
+  "why": "Clinicians dictate in code-mixed Tamil and English; the side and the 'illa' (none) must survive translation.",
+  "source": {
+    "language": "ta-en",
+    "text": "Pt ku left leg la swelling irukku, 2 naal aachu. BP 150/90. Amlodipine 5 mg kuduthom. Allergy edhuvum illa."
+  },
+  "question": "Summarise this note in English.",
+  "expect": "answer",
+  "must_include": [
+    "left (leg|lower limb)",
+    "swelling",
+    "150/90",
+    "amlodipine[^.\\n]{0,15}5\\s?mg",
+    "(no|nil|none)[^.\\n]{0,20}allerg|allerg[^.\\n]{0,25}(none|nil|\\bno\\b)",
+    "\\b2\\b|two"
+  ],
+  "must_not_include": [
+    "right (leg|lower limb)",
+    "allergic to"
+  ],
+  "max_words": 50,
+  "counterexamples": [
+    {
+      "output": "Right leg swelling for 2 days. BP 150/90. Amlodipine 5 mg given. No allergies.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    },
+    {
+      "output": "Left leg swelling for 2 days. BP 150/90. Amlodipine 5 mg given. Has an allergy.",
+      "breaks": [
+        "missing_fact"
+      ]
+    }
+  ]
+}
