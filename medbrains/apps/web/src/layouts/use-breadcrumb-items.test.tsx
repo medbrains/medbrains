@@ -56,4 +56,14 @@ describe("useBreadcrumbItems", () => {
     const trail = trailFor("/patients/0b9e3c1a-2f4d-4c6b-9a1e-7d5f3b2c1a00");
     expect(trail[1]?.title).toBe("Patient");
   });
+
+  it("names other record ids by what they are", () => {
+    const id = "0b9e3c1a-2f4d-4c6b-9a1e-7d5f3b2c1a00";
+    expect(trailFor(`/encounters/${id}`)[1]?.title).toBe("OPD Visit");
+    expect(trailFor(`/queue/${id}/vitals`)[1]?.title).toBe("Queue Token");
+    expect(trailFor(`/queue/${id}`)[1]?.title).toBe("Queue");
+    expect(trailFor(`/camp/${id}`)[1]?.title).toBe("Camp");
+    expect(trailFor(`/orders/${id}`)[1]?.title).toBe("Record");
+    expect(trailFor("/some-page")[0]?.title).toBe("Some Page");
+  });
 });
