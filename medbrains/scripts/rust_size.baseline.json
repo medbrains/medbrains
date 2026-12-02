@@ -40,7 +40,7 @@
   "file_lines": 0
  },
  "crates/medbrains-ai/src/turn.rs": {
-  "function_lines": 18,
+  "function_lines": 17,
   "file_lines": 0
  },
  "crates/medbrains-ambulance/src/lib.rs": {
@@ -456,8 +456,8 @@
   "file_lines": 326
  },
  "crates/medbrains-devices/src/lib.rs": {
-  "function_lines": 83,
-  "file_lines": 848
+  "function_lines": 60,
+  "file_lines": 803
  },
  "crates/medbrains-devices/src/vitals.rs": {
   "function_lines": 0,
@@ -500,8 +500,8 @@
   "file_lines": 317
  },
  "crates/medbrains-documents-render/src/lib.rs": {
-  "function_lines": 7,
-  "file_lines": 526
+  "function_lines": 6,
+  "file_lines": 525
  },
  "crates/medbrains-documents-render/src/templates.rs": {
   "function_lines": 126,
@@ -888,8 +888,8 @@
   "file_lines": 1246
  },
  "crates/medbrains-opd/src/lib.rs": {
-  "function_lines": 1090,
-  "file_lines": 4911
+  "function_lines": 1082,
+  "file_lines": 4907
  },
  "crates/medbrains-opd/src/transfer.rs": {
   "function_lines": 4,
@@ -1384,7 +1384,7 @@
   "file_lines": 445
  },
  "crates/medbrains-server-core/src/config.rs": {
-  "function_lines": 36,
+  "function_lines": 5,
   "file_lines": 0
  },
  "crates/medbrains-server-core/src/error.rs": {
