@@ -179,6 +179,7 @@ async fn place(
 /// `PUT /api/dashboards/my/report-widgets/{report_id}` — show or hide a
 /// report's chart on my own dashboard. Only a report the caller may read,
 /// and only one that has data: a chart of nothing is not placed.
+#[cfg(feature = "reports")]
 pub async fn set_my_report_widget(
     Extension(claims): Extension<Claims>,
     State(state): State<AppState>,

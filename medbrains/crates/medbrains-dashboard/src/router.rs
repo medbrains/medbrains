@@ -13,7 +13,7 @@ use crate::{
 
 /// Dashboards, widget templates, widget data and the launcher routes.
 pub fn router() -> axum::Router<AppState> {
-    axum::Router::new()
+    let router = axum::Router::new()
         .route("/api/users/me/launcher", get(launcher::get_launcher))
         .route("/api/users/me/favourites", put(launcher::set_favourite))
         .route("/api/users/me/work", get(work::get_my_work))
@@ -27,10 +27,6 @@ pub fn router() -> axum::Router<AppState> {
             "/api/dashboards/my/widgets/{code}",
             put(my_widgets::set_my_widget),
         )
-        .route(
-            "/api/dashboards/my/report-widgets/{report_id}",
-            put(my_widgets::set_my_report_widget),
-        )
         .route("/api/dashboards/{id}", get(get_dashboard))
         .route("/api/widget-templates", get(list_widget_templates))
         .route("/api/dashboard/summary", get(dashboard_summary))
@@ -38,5 +34,12 @@ pub fn router() -> axum::Router<AppState> {
         .route(
             "/api/dashboard/widget-data/{widget_id}",
             get(get_widget_data),
-        )
+        );
+    // A report's chart on my own dashboard needs the reports brick.
+    #[cfg(feature = "reports")]
+    let router = router.route(
+        "/api/dashboards/my/report-widgets/{report_id}",
+        put(my_widgets::set_my_report_widget),
+    );
+    router
 }
