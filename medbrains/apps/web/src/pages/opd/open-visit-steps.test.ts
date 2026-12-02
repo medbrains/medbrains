@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  doctorQueueParams,
   nextOpenVisitStep,
   type OpenVisitDeps,
   runOpenVisit,
@@ -99,5 +100,19 @@ describe("runOpenVisit", () => {
     await expect(runOpenVisit(today("waiting"), true, deps)).rejects.toBeInstanceOf(
       VisitNotOpenableError,
     );
+  });
+});
+
+describe("doctorQueueParams", () => {
+  it("lists My patients with the visits assigned to nobody", () => {
+    expect(doctorQueueParams(null, "me")).toEqual({ doctor_id: "me", include_unassigned: "true" });
+  });
+
+  it("matches a doctor picked in the filter exactly, even with My patients on", () => {
+    expect(doctorQueueParams("dr-b", "me")).toEqual({ doctor_id: "dr-b" });
+  });
+
+  it("filters nothing with My patients off and no doctor picked", () => {
+    expect(doctorQueueParams(null, null)).toEqual({});
   });
 });

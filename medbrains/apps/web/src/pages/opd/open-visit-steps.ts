@@ -67,3 +67,16 @@ export async function runOpenVisit(
   }
   throw new VisitNotOpenableError(current);
 }
+
+/**
+ * The queue's doctor filter: a doctor picked in the filter matches exactly; "My patients"
+ * (`myId`) also lists visits assigned to nobody, since one desk account may register
+ * everyone without a consultant (owner decision 2026-12-02).
+ */
+export function doctorQueueParams(
+  pickedDoctorId: string | null,
+  myId: string | null,
+): Record<string, string> {
+  if (pickedDoctorId) return { doctor_id: pickedDoctorId };
+  return myId ? { doctor_id: myId, include_unassigned: "true" } : {};
+}

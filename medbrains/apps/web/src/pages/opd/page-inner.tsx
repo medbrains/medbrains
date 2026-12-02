@@ -50,6 +50,7 @@ import type {
 } from "../opd-queue-actions";
 import { resolveOpdQueueRowActions } from "../opd-queue-actions";
 import { OpdHeaderPolicies } from "./auto-close-select";
+import { doctorQueueParams } from "./open-visit-steps";
 import { EarlierOpenVisits } from "./open-visits";
 import { isStaleRowError } from "./queue-action-error";
 import {
@@ -152,7 +153,8 @@ export function OpdPageInner() {
     .filter((d) => d.department_type === "clinical" || d.department_type === "para_clinical")
     .map((d) => ({ value: d.id, label: d.name }));
 
-  const queueParams: Record<string, string> = {};
+  const myId = myPatientsOnly ? (currentUser?.id ?? null) : null;
+  const queueParams: Record<string, string> = doctorQueueParams(filterDoctorId, myId);
   if (filterDate) {
     queueParams.date = filterDate;
   }
@@ -164,11 +166,6 @@ export function OpdPageInner() {
   }
   if (filterDeptId) {
     queueParams.department_id = filterDeptId;
-  }
-  if (filterDoctorId) {
-    queueParams.doctor_id = filterDoctorId;
-  } else if (myPatientsOnly && currentUser) {
-    queueParams.doctor_id = currentUser.id;
   }
   if (queueVisitTypeTab && queueVisitTypeTab !== "all") {
     queueParams.visit_type = queueVisitTypeTab;

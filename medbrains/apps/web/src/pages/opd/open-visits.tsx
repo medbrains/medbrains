@@ -127,11 +127,12 @@ export function EarlierOpenVisits(props: {
   columns: Column<QueueEntry>[];
   queueParams: Record<string, string>;
 }) {
-  const { department_id, doctor_id } = props.queueParams;
+  const { department_id, doctor_id, include_unassigned } = props.queueParams;
   const params = {
     earlier_open: "true",
     ...(department_id && { department_id }),
     ...(doctor_id && { doctor_id }),
+    ...(include_unassigned && { include_unassigned }),
   };
   const query = useQuery({
     queryKey: ["opd-queue", "earlier-open", params],

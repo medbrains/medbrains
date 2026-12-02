@@ -54,6 +54,36 @@ test("a doctor opens a waiting patient from My patients in one click and finishe
   await expect(await clinic.row(uhid)).toContainText("Completed");
 });
 
+test("a patient registered without a consultant is in the doctor's My patients, marked Unassigned", async ({
+  hospital,
+}) => {
+  test.setTimeout(180_000);
+  const dept = await hospital.department("Unassigned OPD");
+  const doctor = await hospital.colleague(dept);
+
+  // One desk account registers everyone, and names no consultant.
+  const deskStaff = await hospital.newStaff("receptionist", "Front Desk");
+  const desk = new RegistrationDesk(deskStaff.page);
+  await desk.open();
+  await desk.register({ ...freshPerson(), sex: "Female", department: dept.name });
+  const toast = deskStaff.page.getByText(/UHID: \S+ · token \S+/).first();
+  await expect(toast).toBeVisible({ timeout: 15_000 });
+  const uhid = (await toast.innerText()).match(/UHID: (\S+)/)?.[1] ?? "";
+
+  const page = doctor.page;
+  const clinic = new OpdWorklist(page);
+  await clinic.open(dept.name);
+  await expect(page.getByRole("switch", { name: "My Patients" })).toBeChecked();
+  const row = await clinic.row(uhid);
+  await expect(row).toContainText("Unassigned");
+  await expect(row).toContainText("Waiting");
+  await page.screenshot({ path: test.info().outputPath("my-patients-unassigned.png") });
+
+  await row.getByRole("button", { name: "Open OPD visit" }).click();
+  await expect(page).toHaveURL(/\/opd\/encounters\//, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Finish visit" })).toBeVisible();
+});
+
 test("a patient left waiting yesterday opens in one click without the token being called", async ({
   hospital,
 }) => {
