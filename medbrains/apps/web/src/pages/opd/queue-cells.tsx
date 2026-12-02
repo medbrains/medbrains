@@ -43,7 +43,7 @@ export function QueuePatientCell({
       </Text>
       {/* My patients lists these too: the desk registered them without a consultant. */}
       {!row.doctor_id && (
-        <Badge tone="neutral" size="xs" w="fit-content">
+        <Badge tone="neutral" size="xs" tt="none" w="fit-content">
           {t("queueSignals.unassigned")}
         </Badge>
       )}

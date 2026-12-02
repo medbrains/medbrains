@@ -58,10 +58,9 @@ test("a patient registered without a consultant is in the doctor's My patients, 
   hospital,
 }) => {
   test.setTimeout(180_000);
-  const dept = await hospital.department("Unassigned OPD");
-  const doctor = await hospital.colleague(dept);
-
-  // One desk account registers everyone, and names no consultant.
+  // As at the first hospital: one desk account registers everyone, and with no doctor in
+  // the department yet, registration assigns nobody.
+  const dept = await hospital.department("Desk-only OPD");
   const deskStaff = await hospital.newStaff("receptionist", "Front Desk");
   const desk = new RegistrationDesk(deskStaff.page);
   await desk.open();
@@ -70,12 +69,14 @@ test("a patient registered without a consultant is in the doctor's My patients, 
   await expect(toast).toBeVisible({ timeout: 15_000 });
   const uhid = (await toast.innerText()).match(/UHID: (\S+)/)?.[1] ?? "";
 
+  // The department's doctor, there to see the visit (My patients lists only visits in their care).
+  const doctor = await hospital.colleague(dept);
   const page = doctor.page;
   const clinic = new OpdWorklist(page);
   await clinic.open(dept.name);
   await expect(page.getByRole("switch", { name: "My Patients" })).toBeChecked();
   const row = await clinic.row(uhid);
-  await expect(row).toContainText("Unassigned");
+  await expect(row.getByText("Unassigned", { exact: true })).toBeVisible();
   await expect(row).toContainText("Waiting");
   await page.screenshot({ path: test.info().outputPath("my-patients-unassigned.png") });
 
