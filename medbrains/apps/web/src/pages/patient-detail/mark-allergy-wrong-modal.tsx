@@ -14,6 +14,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button, Modal, SegmentedControl, TextArea, toast } from "@/components/ui";
+import { patientContextQueryKey } from "@/hooks/usePatientContext";
 import { patientDetailService } from "@/services/patientDetail.service";
 
 const RETIRING_VERDICTS = ["entered_in_error", "refuted"] as const;
@@ -53,6 +54,8 @@ export function MarkAllergyWrongModal({ patientId, allergy, onClose }: MarkAller
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["patient-allergies", patientId] });
+      // The safety strip reads the context: without this it keeps the old allergies.
+      void queryClient.invalidateQueries({ queryKey: patientContextQueryKey(patientId) });
       toast.success("It no longer alerts, and stays on the chart struck through.", {
         title: "Allergy marked as wrong",
       });

@@ -75,6 +75,7 @@
     "components/PageQueryErrorBanner": "core",
     "components/PageSkeleton": "core",
     "components/PageTransition": "core",
+    "components/PartErrorBoundary": "core",
     "components/Patient": "registration",
     "components/PatientNameCell": "shared",
     "components/PatientSearchSelect": "shared",

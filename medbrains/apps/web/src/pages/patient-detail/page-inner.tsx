@@ -40,9 +40,9 @@ import { ClinicalTimelineTab } from "@/components/Patient/ClinicalTimelineTab";
 import { GroupIdentitySection } from "@/components/Patient/groupIdentity/GroupIdentitySection";
 import { OpdNumberBadge } from "@/components/Patient/OpdNumberBadge";
 import { PatientAccessLogSection } from "@/components/Patient/PatientAccessLogSection";
-import { PatientContextBanner } from "@/components/Patient/PatientContextBanner";
 import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator";
 import { PatientJourneyActions } from "@/components/Patient/PatientJourneyActions";
+import { PatientSafetyStrip } from "@/components/Patient/PatientSafetyStrip";
 import { PatientUnavailable } from "@/components/Patient/PatientUnavailable";
 import { deriveCampJourneyCompletedEvents } from "@/components/Patient/patient-journey-events";
 import { PatientPrintMenu } from "@/components/Print/PatientPrintMenu";
@@ -195,7 +195,7 @@ export function PatientDetailPageInner() {
     queryFn: () => patientDetailService.listPatientAdmissions(patientId, "admitted"),
     enabled: reads.admissions,
   });
-  const activeAdmission = activeAdmissions?.admissions[0];
+  const activeAdmission = activeAdmissions?.admissions?.[0];
   const { data: emergencyVisits = [] } = useQuery<ErVisit[]>({
     queryKey: ["er-visits", "patient", patientId],
     queryFn: () => patientDetailService.listErVisits({ patient_id: patientId }),
@@ -272,7 +272,7 @@ export function PatientDetailPageInner() {
   ).length;
   const activeInvoiceId = activeBillingInvoiceIdForJourney(invoices);
   const activeOrderContext = activeAdmission ? "ipd" : activeEncounter ? "opd" : null;
-  const hasPendingConsent = Boolean(patientContext?.pending_consents.length);
+  const hasPendingConsent = Boolean(patientContext?.pending_consents?.length);
   const campCompletedEvents = deriveCampJourneyCompletedEvents(campRegistrations);
   const activeCampRegistration =
     campRegistrations.find((registration) => registration.status !== "no_show") ?? null;
@@ -402,6 +402,7 @@ export function PatientDetailPageInner() {
           </Group>
         }
       />
+      <PatientSafetyStrip patientId={patient.id} />
 
       <Tabs value={activeDetailTab} onChange={setActivePatientTab} keepMounted={false}>
         <Card className={classes.commandBar}>
@@ -439,22 +440,12 @@ export function PatientDetailPageInner() {
                 <Group gap="xs">
                   {activeEncounter && <Badge tone="success">Active OPD</Badge>}
                   {activeAdmission && <Badge tone="primary">Active IPD</Badge>}
-                  {patient.is_deceased && (
-                    <Badge tone="neutral" variant="filled">
-                      Deceased
-                    </Badge>
-                  )}
                   <Badge tone="primary">{snakeToTitle(patient.category)}</Badge>
                   <Badge tone="neutral">{snakeToTitle(patient.financial_class)}</Badge>
                   {patient.blood_group && (
                     <Badge tone="danger">{bloodGroupLabel(patient.blood_group)}</Badge>
                   )}
                   {patient.is_vip && <Badge tone="accent">VIP</Badge>}
-                  {patient.is_medico_legal && (
-                    <Badge tone="danger" variant="filled">
-                      MLC
-                    </Badge>
-                  )}
                   {hasEmergencyVisit && <Badge tone="danger">ER linked</Badge>}
                   {hasCampRegistration && (
                     <Badge tone={hasCampScreeningCompleted ? "success" : "info"}>
@@ -478,7 +469,6 @@ export function PatientDetailPageInner() {
                   {displayPhone && displayPhone !== "-" && (
                     <Badge tone="neutral">{displayPhone}</Badge>
                   )}
-                  <PatientContextBanner patientId={patient.id} inline />
                 </Group>
               </Stack>
             </Group>
