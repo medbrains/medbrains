@@ -85,7 +85,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _error_tracking = medbrains_error_tracking::init();
 
     // Load configuration
-    let config = AppConfig::from_env()?;
+    let config = medbrains_server::read_config()?;
 
     // Sub-commands run via the same binary so we share code/config:
     //   medbrains-server audit verify-chain [--tenant=<uuid>|--all]

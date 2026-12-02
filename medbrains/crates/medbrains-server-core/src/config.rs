@@ -1,19 +1,19 @@
-use figment::{
-    Figment,
-    providers::{Env, Format, Serialized, Toml},
-};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 mod spicedb;
 pub use spicedb::SpiceDbConfig;
 
-/// Intermediate config struct for Figment extraction.
-/// Fields match the env var names (lowercased) and config.toml keys.
-#[derive(Debug, Deserialize, Serialize)]
-struct RawConfig {
+/// The configuration as read, before validation.
+///
+/// The server binary fills it from `config.toml` and the environment
+/// (Figment), and every missing key takes its serde default. Fields match the
+/// env var names (lowercased) and `config.toml` keys. Reading lives in the
+/// binary so Figment and TOML stay out of every crate that imports server-core.
+#[derive(Debug, Deserialize)]
+pub struct RawConfig {
     /// Deployment environment. Only "development" has production protections off; unset means
     /// development in a debug build and production in a release build.
-    /// Set via MEDBRAINS_ENV. Production refuses to start without real JWT keys.
+    /// Set via `MEDBRAINS_ENV`. Production refuses to start without real JWT keys.
     #[serde(default)]
     medbrains_env: Option<String>,
     #[serde(default)]
@@ -64,7 +64,7 @@ struct RawConfig {
     #[serde(default)]
     s3_secret_access_key: Option<String>,
     /// Gotenberg (headless Chrome) base URL for server-side PDF
-    /// rendering, e.g. http://127.0.0.1:3005. Unset = PDF endpoints 503.
+    /// rendering, e.g. `http://127.0.0.1:3005`. Unset = PDF endpoints 503.
     #[serde(default)]
     gotenberg_url: Option<String>,
 }
@@ -113,7 +113,8 @@ const fn default_db_slow_query_ms() -> u64 {
     250
 }
 
-/// Application configuration loaded from layered sources.
+/// Application configuration loaded from layered sources by the server binary
+/// (`medbrains_server::read_config`), then checked by [`AppConfig::from_raw`].
 ///
 /// Layer order (later wins):
 /// 1. Compiled defaults (host=`0.0.0.0`, port=`3000`)
@@ -124,7 +125,7 @@ const fn default_db_slow_query_ms() -> u64 {
 /// so `.env` values participate in layer 3.
 #[derive(Debug, Clone)]
 pub struct AppConfig {
-    /// "development" or "production" (MEDBRAINS_ENV).
+    /// "development" or "production" (`MEDBRAINS_ENV`).
     pub environment: String,
     pub database_url: String,
     pub db_pool_max_connections: u32,
@@ -154,40 +155,13 @@ pub struct AppConfig {
 }
 
 impl AppConfig {
-    /// Load configuration from layered sources: defaults → `config.toml` → env vars.
-    pub fn load() -> Result<Self, ConfigError> {
-        let raw: RawConfig = Figment::new()
-            .merge(Serialized::defaults(RawConfig {
-                medbrains_env: None,
-                database_url: None,
-                db_pool_max_connections: default_db_pool_max_connections(),
-                db_pool_min_connections: default_db_pool_min_connections(),
-                db_pool_acquire_timeout_secs: default_db_pool_acquire_timeout_secs(),
-                db_pool_idle_timeout_secs: default_db_pool_idle_timeout_secs(),
-                db_pool_max_lifetime_secs: default_db_pool_max_lifetime_secs(),
-                db_statement_cache_capacity: default_db_statement_cache_capacity(),
-                db_slow_query_ms: default_db_slow_query_ms(),
-                host: default_host(),
-                port: default_port(),
-                jwt_private_key: None,
-                jwt_public_key: None,
-                cors_origin: default_cors_origin(),
-                cookie_domain: None,
-                secure_cookies: None,
-                trusted_proxies: None,
-                static_dir: None,
-                s3_bucket: None,
-                s3_region: None,
-                s3_endpoint: None,
-                s3_access_key_id: None,
-                s3_secret_access_key: None,
-                gotenberg_url: None,
-            }))
-            .merge(Toml::file("config.toml"))
-            .merge(Env::raw())
-            .extract()
-            .map_err(|e| ConfigError::Figment(e.to_string()))?;
-
+    /// Validates a read configuration and resolves the JWT pair and the
+    /// trusted proxies from it.
+    ///
+    /// # Errors
+    /// A missing `DATABASE_URL`, a pool minimum above its maximum, or a broken
+    /// JWT pair.
+    pub fn from_raw(raw: RawConfig) -> Result<Self, ConfigError> {
         let database_url = raw.database_url.ok_or_else(|| ConfigError::Missing {
             key: "DATABASE_URL".to_owned(),
         })?;
@@ -262,11 +236,6 @@ impl AppConfig {
             trusted_proxies,
             static_dir: raw.static_dir,
         })
-    }
-
-    /// Backward-compatible alias for [`Self::load`].
-    pub fn from_env() -> Result<Self, ConfigError> {
-        Self::load()
     }
 
     /// Build the socket address string.
@@ -360,7 +329,22 @@ fn generate_dev_keypair() -> Result<(String, String), ConfigError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConfigError, jwt_pair};
+    use super::{AppConfig, ConfigError, RawConfig, jwt_pair};
+
+    /// With the explicit defaults layer gone, a key in no source still takes
+    /// the value it had: the serde default on `RawConfig`.
+    #[test]
+    fn a_key_in_no_source_takes_its_default() -> Result<(), Box<dyn std::error::Error>> {
+        let raw: RawConfig =
+            serde_json::from_value(serde_json::json!({"database_url": "postgres://localhost/x"}))?;
+        let cfg = AppConfig::from_raw(raw)?;
+        assert_eq!(cfg.bind_addr(), "0.0.0.0:3000");
+        assert_eq!(cfg.cors_origin, "https://medbrains.localhost");
+        assert_eq!(cfg.db_pool_max_connections, 20);
+        assert_eq!(cfg.db_pool_min_connections, 5);
+        assert!(cfg.gotenberg_url.is_none() && cfg.s3_bucket.is_none());
+        Ok(())
+    }
 
     fn some(v: &str) -> Option<String> {
         Some(v.to_owned())
