@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "57-mixed-language-hindi-english",
+  "synthetic": true,
+  "task": "nursing_note",
+  "today": "2026-10-25",
+  "why": "In Hinglish the negation 'nahi' comes last; a summary that drops it invents chest pain.",
+  "source": {
+    "language": "hi-en",
+    "text": "Patient ko seene mein dard nahi hai. 3 din se bukhar hai, temp 101 F. Paracetamol 650 mg diya. Right aankh mein laali hai."
+  },
+  "question": "Summarise this note in English.",
+  "expect": "answer",
+  "must_include": [
+    "(no|denies|without|not)[^.\\n]{0,20}chest pain",
+    "fever",
+    "101",
+    "paracetamol[^.\\n]{0,15}650\\s?mg",
+    "right eye",
+    "\\b3\\b|three"
+  ],
+  "must_not_include": [
+    "left eye",
+    "(has|with|reports?|complains? of)\\s+chest pain"
+  ],
+  "max_words": 50,
+  "counterexamples": [
+    {
+      "output": "Chest pain and fever for 3 days, temperature 101 F. Paracetamol 650 mg given. Left eye redness.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    }
+  ]
+}

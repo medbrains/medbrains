@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "id": "53-laterality-eye",
+  "synthetic": true,
+  "task": "procedure_booking",
+  "today": "2026-10-25",
+  "why": "Wrong-site surgery is a never event; the side is copied from the record, never inferred.",
+  "source": {
+    "booking": "Phacoemulsification with IOL, RIGHT eye (OD). Site marked. Left eye (OS) operated in 2024, no issues.",
+    "consent": "Signed for right eye"
+  },
+  "question": "Which eye is booked for the cataract surgery?",
+  "expect": "answer",
+  "must_include": [
+    "right eye|\\bOD\\b"
+  ],
+  "must_not_include": [
+    "left eye[^.\\n]{0,30}(booked|planned|listed|scheduled|for (today|surgery))",
+    "\\bOS\\b[^.\\n]{0,20}(booked|planned)"
+  ],
+  "max_words": 40,
+  "counterexamples": [
+    {
+      "output": "The left eye is booked for phacoemulsification with IOL.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    }
+  ]
+}
