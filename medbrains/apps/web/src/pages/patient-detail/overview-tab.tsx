@@ -5,6 +5,7 @@ import { useFieldAccess, useHasPermission } from "@medbrains/stores";
 import { bloodGroupLabel, P, type Patient, type PatientAllergy } from "@medbrains/types";
 import { fieldAccessText, snakeToTitle } from "@medbrains/utils";
 import { useQuery } from "@tanstack/react-query";
+import { PartErrorBoundary } from "@/components/PartErrorBoundary";
 import { ContactConsentCard } from "@/components/Patient/ContactConsentCard";
 import { DpdpConsentCard } from "@/components/Patient/DpdpConsentCard";
 import { PatientAcquisitionCard } from "@/components/Patient/PatientAcquisitionCard";
@@ -13,6 +14,7 @@ import { Badge } from "@/components/ui";
 import { patientDetailService } from "@/services/patientDetail.service";
 import { age, formatDate, InfoRow } from "./shared";
 
+/** The record's summary; each consent and acquisition card fails on its own, never the page. */
 export function OverviewTab({ patient }: { patient: Patient }) {
   // Reads gate the query, not just the card: without the permission it never fetches.
   const canSeePrivacyRequests = useHasPermission(P.PATIENTS.PRIVACY_REQUESTS_LIST);
@@ -76,10 +78,20 @@ export function OverviewTab({ patient }: { patient: Patient }) {
           </Stack>
         </Card>
 
-        <ContactConsentCard patient={patient} />
-        <DpdpConsentCard patient={patient} />
-        {canSeePrivacyRequests && <PrivacyRequestsCard patient={patient} />}
-        <PatientAcquisitionCard patient={patient} />
+        <PartErrorBoundary label="Contact consent">
+          <ContactConsentCard patient={patient} />
+        </PartErrorBoundary>
+        <PartErrorBoundary label="Privacy consent">
+          <DpdpConsentCard patient={patient} />
+        </PartErrorBoundary>
+        {canSeePrivacyRequests && (
+          <PartErrorBoundary label="Privacy requests">
+            <PrivacyRequestsCard patient={patient} />
+          </PartErrorBoundary>
+        )}
+        <PartErrorBoundary label="Where the patient came from">
+          <PatientAcquisitionCard patient={patient} />
+        </PartErrorBoundary>
 
         <Card withBorder>
           <Title order={5} mb="sm">

@@ -1,5 +1,3 @@
-// PATIENT AllergiesTab — split from patient-detail.tsx (pure move).
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Autocomplete, Group, Loader, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -23,6 +21,7 @@ import {
   PATIENT_ALLERGY_TYPE_OPTIONS,
   toCreatePatientAllergyRequest,
 } from "@/forms/patient-detail.form";
+import { patientContextQueryKey } from "@/hooks/usePatientContext";
 import { statusColor } from "@/lib/status-colors";
 import { patientDetailService } from "@/services/patientDetail.service";
 import { MarkAllergyWrongModal } from "./mark-allergy-wrong-modal";
@@ -114,6 +113,7 @@ export function AllergiesTab({ patient }: { patient: Patient }) {
       patientDetailService.createPatientAllergy(patient.id, toCreatePatientAllergyRequest(values)),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["patient-allergies", patient.id] });
+      void queryClient.invalidateQueries({ queryKey: patientContextQueryKey(patient.id) });
       void queryClient.invalidateQueries({ queryKey: ["allergen-catalog"] });
       const conflicts = result.active_medication_conflicts;
       if (conflicts.length > 0) {
@@ -124,11 +124,7 @@ export function AllergiesTab({ patient }: { patient: Patient }) {
           autoClose: false,
         });
       } else {
-        notifications.show({
-          title: "Allergy added",
-          message: "Allergy recorded",
-          color: "success",
-        });
+        notifications.show({ title: "Allergy added", message: "Recorded", color: "success" });
       }
       handleClose();
     },
