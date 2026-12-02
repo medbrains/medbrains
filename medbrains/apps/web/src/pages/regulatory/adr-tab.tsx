@@ -12,12 +12,13 @@ import type {
 } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { IconPlus, IconSend } from "@tabler/icons-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DataTable, PageHeader } from "@/components";
 import { printColumn } from "@/components/Print/printColumn";
 import { Badge, type BadgeTone, Button, IconButton, Modal, toast } from "@/components/ui";
 import { regulatoryService } from "@/services/regulatory.service";
+import { useAdrLists } from "./adr-lists";
 
 const severityColors: Record<string, BadgeTone> = {
   mild: "primary",
@@ -45,17 +46,7 @@ export function AdrTab() {
   const [mvOpened, { open: openMv, close: closeMv }] = useDisclosure(false);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
 
-  const { data: adrReports = [], isLoading: adrLoading } = useQuery<AdrReport[]>({
-    queryKey: ["regulatory-adr", statusFilter],
-    queryFn: () =>
-      regulatoryService.listAdrReports(statusFilter ? { status: statusFilter } : undefined),
-  });
-
-  const { data: mvReports = [], isLoading: mvLoading } = useQuery<MateriovigilanceReport[]>({
-    queryKey: ["regulatory-mv", statusFilter],
-    queryFn: () =>
-      regulatoryService.listMvReports(statusFilter ? { status: statusFilter } : undefined),
-  });
+  const { canListAdr, canListMv, adr, mv } = useAdrLists(statusFilter);
 
   const [adrForm, setAdrForm] = useState<CreateAdrRequest>({
     drug_name: "",
@@ -143,9 +134,11 @@ export function AdrTab() {
 
       <Text fw={600}>ADR Reports (Adverse Drug Reactions)</Text>
       <DataTable
-        data={adrReports}
+        data={adr.data ?? []}
         rowKey={(r) => r.id}
-        loading={adrLoading}
+        loading={adr.isLoading}
+        error={adr.error}
+        emptyTitle={canListAdr ? undefined : "Your role cannot view ADR reports"}
         columns={[
           {
             key: "report_number",
@@ -210,9 +203,11 @@ export function AdrTab() {
         Materiovigilance Reports (Medical Devices)
       </Text>
       <DataTable
-        data={mvReports}
+        data={mv.data ?? []}
         rowKey={(r) => r.id}
-        loading={mvLoading}
+        loading={mv.isLoading}
+        error={mv.error}
+        emptyTitle={canListMv ? undefined : "Your role cannot view device reports"}
         columns={[
           {
             key: "report_number",
