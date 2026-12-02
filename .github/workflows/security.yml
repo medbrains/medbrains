@@ -105,7 +105,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2
+      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2
         with:
           manifest-path: medbrains/Cargo.toml
           log-level: warn
@@ -177,7 +177,7 @@ jobs:
       # Base/head are derived from the event by the action. Passing
       # base=default branch on a push to master made base == head and failed.
       # Pinned: a scanner on a moving branch runs whatever that branch holds today. v3.99.8.
-      - uses: trufflesecurity/trufflehog@ea68ca03c865c5f324e86e849ced20ed3cf9dbbb
+      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
         with:
           # The action knows push, pull_request and the nightly; a merge group it would scan as
           # the whole history. Both are empty on every other event, which is the action's default.
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v4
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v4
         with:
           fail-on-severity: high
           deny-licenses: GPL-3.0, AGPL-3.0
@@ -238,12 +238,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           # JS/TS needs no build; autobuild would try the whole monorepo.
           build-mode: none
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
 
@@ -281,7 +281,7 @@ jobs:
         # not stop the scan reaching medbrains/vendor/pingora-core-0.9.1/Cargo.lock, so
         # match any path segment by regex.
         run: osv-scanner scan source -r . --x-exclude='r:(^|/)vendor(/|$)' --x-exclude=node_modules --format sarif --output osv.sarif || true
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: osv.sarif
           category: osv-scanner
@@ -310,7 +310,7 @@ jobs:
           curl -fsSLO "$base/osv-scanner_linux_amd64" -fsSLO "$base/osv-scanner_SHA256SUMS"
           grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -
           install -m 755 osv-scanner_linux_amd64 /usr/local/bin/osv-scanner
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Download the SBOMs, trusted only through the signed SHA256SUMS
         # As docs/SECURITY-RELEASE-PROCESS.md "Verifying a release": the checksum file signed by
         # this repository's release workflow at a v* tag, then each SBOM against it.
@@ -327,7 +327,7 @@ jobs:
         run: |
           args=(); for f in sboms/medbrains-os-*.cdx.json; do args+=(-L "$f"); done
           osv-scanner scan source "${args[@]}" --format sarif --output-file os.sarif || true
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: os.sarif
           category: os-image
@@ -367,7 +367,7 @@ jobs:
           jq '.runs |= map(.results |= map(select((.suppressions // []) | length == 0)))' \
             results_sarif.sarif > unanswered.sarif
           jq '[.runs[].results[]] | length' unanswered.sarif
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: unanswered.sarif
           category: checkov
@@ -392,7 +392,7 @@ jobs:
           python-version: "3.12"
       - run: pip install zizmor==1.31.1
       - run: zizmor --offline --format sarif .github/workflows > zizmor.sarif || true
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: zizmor.sarif
           category: zizmor
