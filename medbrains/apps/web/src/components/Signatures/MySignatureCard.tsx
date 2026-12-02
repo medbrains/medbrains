@@ -61,7 +61,9 @@ export function MySignatureCard() {
           </Box>
         )}
         {current && !current.display_image_url && (
-          <Text size="sm">No image. Your records print “Digitally signed by” and your name.</Text>
+          <Text size="sm">
+            No image. Your records print “Signed in MedBrains by” and your name.
+          </Text>
         )}
         {current && (
           <Text size="xs" c="dimmed">

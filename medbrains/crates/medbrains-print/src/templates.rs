@@ -960,7 +960,7 @@ const LAB_REPORT_HTML: &str = r#"{% extends "base.html" %}
         {% if s.display_image_url %}
           <img src="{{ s.display_image_url }}" alt="Signature of {{ s.signer_name | default(value="the signer") }}">
         {% else %}
-          <div class="who">Digitally signed by {{ s.signer_name | default(value="the signer") }}{% if s.signer_registration %}, Reg. no. {{ s.signer_registration }}{% endif %}, {% set at = s.signed_at | split(pat=":") %}{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC</div>
+          <div class="who">Signed in MedBrains by {{ s.signer_name | default(value="the signer") }}{% if s.signer_registration %}, Reg. no. {{ s.signer_registration }}{% endif %}, {% set at = s.signed_at | split(pat=":") %}{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC</div>
         {% endif %}
       {% else %}
         <div class="who">Not signed</div>
@@ -1263,7 +1263,7 @@ mod tests {
             "verify_ref": "r1", "legal_class": "clinical"
         });
         let words = lab_report_signed_by(serde_json::json!([signer, signer]));
-        let line = "Digitally signed by Dr. Vijay, Reg. no. 89171, 2026-08-21 11:22 UTC";
+        let line = "Signed in MedBrains by Dr. Vijay, Reg. no. 89171, 2026-08-21 11:22 UTC";
         assert_eq!(words.matches(line).count(), 1, "once a signer: {words}");
         assert!(!words.contains("Not signed"));
 
@@ -1274,7 +1274,7 @@ mod tests {
         let stamped = image.contains(r#"<img src="data:image"#)
             && image.contains(r#"alt="Signature of Dr. Vijay""#);
         assert!(stamped, "{image}");
-        assert!(!image.contains("Digitally signed by") && !image.contains("Not signed"));
+        assert!(!image.contains("Signed in MedBrains by") && !image.contains("Not signed"));
     }
 
     /// The queue token slip exists to be handed to a patient, so the number,

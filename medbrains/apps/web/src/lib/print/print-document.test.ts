@@ -172,6 +172,8 @@ describe("the generated registry", () => {
     expect(html).toContain("<svg");
     expect(html).toContain("Scan to check this document is unchanged");
     expect(html).not.toContain(url);
+    // No signed_at in the payload: the sheet still prints, and says so.
+    expect(html).toContain("Signed in MedBrains by Dr Iyer, time not recorded");
   });
 
   it("prints a signer by name and registration, not their ids or image as text", async () => {
@@ -194,7 +196,9 @@ describe("the generated registry", () => {
     const written = captureWrite();
     await printDocument("consent.general", "adm-1");
     const html = written();
-    expect(html).toContain("Digitally signed by Dr. S. Ravi, Reg. no. TNMC-12345");
+    expect(html).toContain(
+      "Signed in MedBrains by Dr. S. Ravi, Reg. no. TNMC-12345, 2026-06-12 09:30 UTC",
+    );
     expect(html).toContain(`<img class="sigimg" src="${image}" alt="Signature of Dr. S. Ravi"/>`);
     expect(html).not.toContain("user 7f1c0000");
     expect(html).not.toContain("<th>Display image url</th>");
