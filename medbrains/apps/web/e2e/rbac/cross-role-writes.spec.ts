@@ -79,7 +79,7 @@ async function del(
 ): Promise<number> {
   const resp = await request.fetch(`${BASE}${path}`, {
     method: "DELETE",
-    headers: { cookie: s.cookieHeader, "x-csrf-token": s.csrf },
+    headers: { cookie: s.cookieHeader, "x-csrf-token": s.csrf, ...ownClientHeaders() },
   });
   return resp.status();
 }
@@ -96,7 +96,11 @@ async function fetchRolesPermMap(
   const adminSession = await login(request, admin.username, admin.password);
   const resp = await request.fetch(`${BASE}/api/setup/roles`, {
     method: "GET",
-    headers: { cookie: adminSession.cookieHeader, "x-csrf-token": adminSession.csrf },
+    headers: {
+      cookie: adminSession.cookieHeader,
+      "x-csrf-token": adminSession.csrf,
+      ...ownClientHeaders(),
+    },
   });
   expect(resp.status(), "fetch roles").toBe(200);
   const roles: RoleSummary[] = await resp.json();
