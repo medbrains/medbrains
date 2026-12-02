@@ -1,6 +1,7 @@
 import { cdsApi } from "@medbrains/api/modules/cds";
 import { ipdApi } from "@medbrains/api/modules/ipd";
 import { labApi } from "@medbrains/api/modules/lab";
+import { mrdApi } from "@medbrains/api/modules/mrd";
 import { nurseApi } from "@medbrains/api/modules/nurse";
 import { opdApi } from "@medbrains/api/modules/opd";
 import { patientsApi } from "@medbrains/api/modules/patients";
@@ -57,6 +58,8 @@ export const opdService = {
     opdApi.listPatientPrescriptions(...args),
   listPatientDiagnoses: (...args: Parameters<typeof opdApi.listPatientDiagnoses>) =>
     opdApi.listPatientDiagnoses(...args),
+  /** The visit's record summary for the strip, without the OPD brick importing MRD's service. */
+  getVisitDigitalSummary: (encounterId: string) => mrdApi.getVisitDigitalSummary(encounterId),
   opdPharmacyDispatchStatus: (...args: Parameters<typeof opdApi.opdPharmacyDispatchStatus>) =>
     opdApi.opdPharmacyDispatchStatus(...args),
   listConsultationTemplates: (...args: Parameters<typeof opdApi.listConsultationTemplates>) =>

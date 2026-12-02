@@ -3,10 +3,12 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent } from "@/test/test-utils";
 
-const opd = vi.hoisted(() => ({ listPatientAllergies: vi.fn(), listVitals: vi.fn() }));
-const mrd = vi.hoisted(() => ({ getVisitDigitalSummary: vi.fn() }));
+const opd = vi.hoisted(() => ({
+  listPatientAllergies: vi.fn(),
+  listVitals: vi.fn(),
+  getVisitDigitalSummary: vi.fn(),
+}));
 vi.mock("@/services/opd.service", () => ({ opdService: opd }));
-vi.mock("@/services/mrd.service", () => ({ mrdService: mrd }));
 vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@medbrains/stores")>()),
   useHasPermission: () => true,
@@ -32,7 +34,7 @@ describe("VisitSummaryStrip", () => {
   beforeEach(() => {
     opd.listPatientAllergies.mockResolvedValue([allergy]);
     opd.listVitals.mockResolvedValue([vital]);
-    mrd.getVisitDigitalSummary.mockResolvedValue(summary);
+    opd.getVisitDigitalSummary.mockResolvedValue(summary);
   });
 
   it("names allergies with severity, flags only abnormal vitals, lists conditions and medicines", async () => {

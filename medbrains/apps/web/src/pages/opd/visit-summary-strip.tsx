@@ -12,7 +12,6 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Badge, Button, Card } from "@/components/ui";
-import { mrdService } from "@/services/mrd.service";
 import { opdService } from "@/services/opd.service";
 import { VitalChips } from "./vital-chip";
 
@@ -59,7 +58,7 @@ export function VisitSummaryStrip(props: { encounterId: string; patientId: strin
   });
   const summary = useQuery({
     queryKey: ["visit-digital-summary", encounterId],
-    queryFn: () => mrdService.getVisitDigitalSummary(encounterId),
+    queryFn: () => opdService.getVisitDigitalSummary(encounterId),
     enabled: canReadSummary,
     staleTime: 300_000,
   });
