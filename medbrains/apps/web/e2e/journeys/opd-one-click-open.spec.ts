@@ -1,0 +1,53 @@
+/** The doctor opens a waiting patient in one click: the token is called and started for them. */
+import { OpdWorklist } from "./pages/opd-worklist";
+import { RegistrationDesk } from "./pages/registration-desk";
+import { expect, freshPerson, test } from "./support/world";
+
+test("a doctor opens a waiting patient from My patients in one click and finishes the visit", async ({
+  hospital,
+}) => {
+  test.setTimeout(180_000);
+  const dept = await hospital.department("One-click OPD");
+  const doctor = await hospital.colleague(dept);
+
+  const deskStaff = await hospital.newStaff("receptionist", "Front Desk");
+  const desk = new RegistrationDesk(deskStaff.page);
+  await desk.open();
+  await desk.register({
+    ...freshPerson(),
+    sex: "Male",
+    department: dept.name,
+    consultant: doctor.fullName,
+  });
+  const toast = deskStaff.page.getByText(/UHID: \S+ · token \S+/).first();
+  await expect(toast).toBeVisible({ timeout: 15_000 });
+  const uhid = (await toast.innerText()).match(/UHID: (\S+)/)?.[1] ?? "";
+
+  // The doctor's queue starts on their own patients, and the patient is still waiting.
+  const page = doctor.page;
+  const clinic = new OpdWorklist(page);
+  await clinic.open(dept.name);
+  await expect(page.getByRole("switch", { name: "My Patients" })).toBeChecked();
+  const row = await clinic.row(uhid);
+  await expect(row).toContainText("Waiting");
+  await page.screenshot({ path: test.info().outputPath("doctor-queue.png") });
+
+  // One click: no Call, no Start.
+  await row.getByRole("button", { name: "Open OPD visit" }).click();
+  await expect(page).toHaveURL(/\/opd\/encounters\//, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Finish visit" })).toBeVisible();
+  await expect(page.getByText(uhid).first()).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({ path: test.info().outputPath("opened-visit.png") });
+
+  // The queue says the patient is with the doctor.
+  await page.goBack();
+  await expect(await clinic.row(uhid)).toContainText("In consultation");
+  await page.goForward();
+
+  await page.getByRole("button", { name: "Finish visit" }).click();
+  const check = page.getByRole("dialog", { name: "Finish this visit?" });
+  await check.getByRole("button", { name: "Finish anyway" }).click();
+  await expect(page).toHaveURL(/\/opd$/, { timeout: 15_000 });
+  await clinic.open(dept.name);
+  await expect(await clinic.row(uhid)).toContainText("Completed");
+});

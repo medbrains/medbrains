@@ -1,0 +1,39 @@
+---
+date: 2026-12-02
+title: A doctor opens a waiting OPD patient in one click, and the queue starts on My patients
+status: decided
+area: opd
+---
+## What
+
+PR 2 of the doctor's OPD flow (UI plan approved by the owner on 2026-12-02; PR 1 was #6427; #6289).
+
+"Open OPD visit" on a queue row is enabled for a waiting patient when the user holds
+`opd.token.manage`, the code `PUT /opd/queue/{id}/call` and `/start` check. Pressing it calls the
+token, then starts the consultation, then opens the visit (`pages/opd/open-visit-steps.ts`,
+`use-open-queue-visit.ts`). The same endpoints and clinical events as the desk's buttons, in order;
+the first refusal stops the walk and shows its reason with Try again. A "not found" means somebody
+moved the row first: the row's status is re-read and the walk carries on from there (open it if a
+colleague already started it, start it if they only called it). If the status did not move, the
+refusal was real (another department's visit) and is shown. Users without `opd.token.manage` keep
+today's rule: open only a called or started visit. The desk's Call and Start buttons stay.
+
+"My patients" is on by default for the `doctor` role and off for others; the choice is kept per user
+in this browser with Mantine `useLocalStorage`, the mechanism the menu's Advanced group already uses.
+
+## Why
+
+At the first hospital no OPD visit was ever completed, and a doctor could not open a waiting patient
+without first doing the token desk's two steps. The permission the server checks for those steps is
+the gate, so the control promises only what the server will accept (authorization rule 7).
+
+## Rejected
+
+- Opening the row on a click anywhere in it: the action buttons sit inside the row, so a click on
+  Call would also open the visit, and a table row is not keyboard-operable. The Open button is.
+- Calling `/start` alone (the server accepts a waiting row): it skips the call, so the waiting-room
+  board never announces the token.
+- A server-side preference for My patients: no such mechanism exists, and one browser per doctor's
+  desk is the common case.
+- Including unassigned patients in My patients: a server filter change, out of this PR. A patient
+  registered without a consultant is not in a doctor's My patients; the switch turns it off.

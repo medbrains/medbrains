@@ -71,22 +71,13 @@ import {
   todayIsoDate,
 } from "./shared";
 import { TodayAppointmentsPanel } from "./today-appointments-panel";
+import {
+  queueEntryEventPayload,
+  useMyPatientsOnly,
+  useOpenQueueVisit,
+} from "./use-open-queue-visit";
 import { OpdVitalsCounter } from "./vitals-counter";
 import { FollowupComplianceTab, ReferralTrackingTab, WaitTimeBadge } from "./workflow-tabs";
-
-function queueEntryEventPayload(row: QueueEntry) {
-  return {
-    appointment_id: row.appointment_id,
-    department_id: row.department_id,
-    doctor_id: row.doctor_id,
-    encounter_id: row.encounter_id,
-    patient_id: row.patient_id,
-    queue_date: row.queue_date,
-    queue_entry_id: row.id,
-    token_number: row.token_number,
-    visit_type: row.visit_type,
-  };
-}
 
 function queueActionLabel(t: OpdTranslate, actionId: OpdQueueRowActionId): string {
   return t(`queueAction.${actionId}.label`);
@@ -129,7 +120,7 @@ export function OpdPageInner() {
   const [filterDeptId, setFilterDeptId] = useState<string | null>(null);
   const [filterDoctorId, setFilterDoctorId] = useState<string | null>(null);
   const [queueVisitTypeTab, setQueueVisitTypeTab] = useState<string | null>("all");
-  const [myPatientsOnly, setMyPatientsOnly] = useState(false);
+  const [myPatientsOnly, setMyPatientsOnly] = useMyPatientsOnly();
   const [queueSearch, setQueueSearch] = useState("");
   const [debouncedQueueSearch] = useDebouncedValue(queueSearch.trim(), 250);
   const queueStatusOptions = useMemo(
@@ -304,6 +295,7 @@ export function OpdPageInner() {
     },
     onError: onQueueActionError,
   });
+  const openVisit = useOpenQueueVisit(canManageToken);
   const queueActionPermissions: OpdQueueRowActionPermissions = {
     canManageToken,
     canOpenVisit: canViewQueue,
@@ -336,10 +328,9 @@ export function OpdPageInner() {
           return (
             <IconButton
               disabled={disabled}
+              loading={openVisit.isPending && openVisit.variables?.id === row.id}
               onClick={() => {
-                if (action.enabled) {
-                  void navigate(`/opd/encounters/${row.encounter_id}#consultation`);
-                }
+                if (action.enabled) openVisit.mutate(row);
               }}
               aria-label={actionLabel}
               data-testid={`btn-${action.id}`}

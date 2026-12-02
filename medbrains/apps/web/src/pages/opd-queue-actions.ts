@@ -6,6 +6,7 @@ import type {
   QueueStatus,
 } from "@medbrains/types";
 import { P } from "@medbrains/types";
+import { nextOpenVisitStep } from "./opd/open-visit-steps";
 
 export type OpdQueueRowActionId =
   | "record_vitals"
@@ -31,9 +32,12 @@ interface OpdQueueRowActionDefinition {
   disabledStatusReason: string;
   showWhenStatusBlocked?: boolean;
   permitted: (permissions: OpdQueueRowActionPermissions) => boolean;
+  /** A status rule that depends on who is asking; overrides `allowedStatuses` when present. */
+  statusAllowed?: (status: string, permissions: OpdQueueRowActionPermissions) => boolean;
 }
 
-export interface ResolvedOpdQueueRowAction extends Omit<OpdQueueRowActionDefinition, "permitted"> {
+export interface ResolvedOpdQueueRowAction
+  extends Omit<OpdQueueRowActionDefinition, "permitted" | "statusAllowed"> {
   enabled: boolean;
   visible: boolean;
   disabledReasonText: string | null;
@@ -69,6 +73,9 @@ export const OPD_QUEUE_ROW_ACTIONS: readonly OpdQueueRowActionDefinition[] = [
     permitted: (permissions) => permissions.canOpenVisit,
     requiredPermissions: [P.OPD.QUEUE_VIEW],
     showWhenStatusBlocked: true,
+    // A token manager opens a waiting patient too: opening calls and starts them first.
+    statusAllowed: (status, permissions) =>
+      nextOpenVisitStep(status, permissions.canManageToken) !== "blocked",
   },
   {
     activatesAfter: ENCOUNTER_CREATED,
@@ -125,7 +132,9 @@ export function resolveOpdQueueRowActions(
 ): readonly ResolvedOpdQueueRowAction[] {
   return OPD_QUEUE_ROW_ACTIONS.map((action) => {
     const hasPermission = action.permitted(permissions);
-    const hasRequiredStatus = statusMatches(row.status, action.allowedStatuses);
+    const hasRequiredStatus = action.statusAllowed
+      ? action.statusAllowed(row.status, permissions)
+      : statusMatches(row.status, action.allowedStatuses);
     const enabled = hasPermission && hasRequiredStatus;
     const visible = hasPermission && (hasRequiredStatus || action.showWhenStatusBlocked === true);
     const disabledReasonText = !hasPermission

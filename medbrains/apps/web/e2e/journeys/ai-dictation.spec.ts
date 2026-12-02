@@ -71,8 +71,15 @@ test("a doctor dictates by upload and only the accepted sections reach the note"
   test.setTimeout(120_000);
   const whisper = await fake(whisperReply);
   const model = await fake(modelReply);
-  let restoreSettings: (() => Promise<unknown>) | null = null;
+  const restore: Array<() => Promise<unknown>> = [];
   try {
+    // A hospital's AI is off until an admin switches it on (#6388); off, dictation
+    // transcribes but drafts nothing. Switch it on as the AI settings card does.
+    const ai = await api<{ assistant_enabled: boolean }>(hospital.admin, "GET", "/api/admin/ai-settings");
+    await api(hospital.admin, "PUT", "/api/admin/ai-settings", { assistant_enabled: true });
+    restore.push(() =>
+      api(hospital.admin, "PUT", "/api/admin/ai-settings", { assistant_enabled: ai.assistant_enabled }),
+    );
     // Dictation settings have their own endpoint (validated and audited); the
     // generic settings route refuses them. Put the hospital's back after.
     const before = await api<Record<string, unknown>>(hospital.admin, "GET", "/api/admin/dictation/settings");
@@ -81,7 +88,7 @@ test("a doctor dictates by upload and only the accepted sections reach the note"
       stt_url: whisper.url,
       llm_url: model.url,
     });
-    restoreSettings = () => api(hospital.admin, "PUT", "/api/admin/dictation/settings", before);
+    restore.push(() => api(hospital.admin, "PUT", "/api/admin/dictation/settings", before));
     const doctorCtx = await loginAsRoleApi(request, "doctor");
     const patient = await createPatientApi(hospital.admin);
     const encounterId = await createEncounter(doctorCtx, patient.id, {
@@ -144,7 +151,7 @@ test("a doctor dictates by upload and only the accepted sections reach the note"
     await expect(page.getByText("Cetirizine 10 mg at night 5 days oral")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Drug for Cetirizine" })).toBeVisible();
   } finally {
-    await restoreSettings?.();
+    for (const undo of restore.reverse()) await undo();
     whisper.server.close();
     model.server.close();
   }

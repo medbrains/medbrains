@@ -117,6 +117,7 @@ pub async fn withhold_queue(
             row.referral_reason = None;
         }
     }
+    rows.retain(|r| crate::my_patients::keeps_row(params, r.doctor_id, r.access));
     Ok(rows)
 }
 

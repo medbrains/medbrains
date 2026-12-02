@@ -11,6 +11,7 @@ use std::{
 pub mod auto_close;
 pub mod consult_pricing;
 pub mod last_visit;
+mod my_patients;
 mod open_visits;
 pub mod record_access;
 mod referral_access;
@@ -185,6 +186,8 @@ pub struct ListQueueQuery {
     /// staff record. Combined with `doctor_id` it acts as an AND
     /// (typical use is `mine=true` alone).
     pub mine: Option<bool>,
+    /// With `doctor_id` or `mine`, also the visits assigned to no doctor. See `my_patients`.
+    pub include_unassigned: Option<bool>,
     /// When true, the visits from before `date` (default today) that are still
     /// open, oldest first, instead of `date`'s queue. See `open_visits`.
     pub earlier_open: Option<bool>,
@@ -1307,18 +1310,15 @@ pub async fn queue_rows(
         });
         bind_idx += 1;
     }
-    if let Some(doc) = params.doctor_id {
-        conditions.push(format!("q.doctor_id = ${bind_idx}"));
+    // The doctor asked for, then the caller (`mine`): each its own AND.
+    let doctors = [
+        params.doctor_id,
+        params.mine.unwrap_or(false).then_some(claims.sub),
+    ];
+    for doc in doctors.into_iter().flatten() {
+        conditions.push(my_patients::doctor_condition(params, bind_idx));
         binds.push(Bind {
             uuid_val: Some(doc),
-            string_val: None,
-        });
-        bind_idx += 1;
-    }
-    if params.mine.unwrap_or(false) {
-        conditions.push(format!("q.doctor_id = ${bind_idx}"));
-        binds.push(Bind {
-            uuid_val: Some(claims.sub),
             string_val: None,
         });
         bind_idx += 1;

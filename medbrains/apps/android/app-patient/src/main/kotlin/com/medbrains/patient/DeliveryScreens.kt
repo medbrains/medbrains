@@ -87,7 +87,7 @@ fun RefillChoice(portal: PortalApi, row: PortalRefill, send: suspend (HomeDelive
     val saved = addressKey?.toIntOrNull()?.let { current?.addresses?.getOrNull(it) }
     val address = saved?.address ?: typed
     val wantsDelivery = delivering && current?.available == true
-    val problem = if (wantsDelivery) HomeDelivery.problem(address, phone, payment, current?.payments.orEmpty()) else null
+    val problem = if (wantsDelivery) HomeDelivery.problem(address, phone, payment, current.payments.orEmpty()) else null
 
     Column(Modifier.fillMaxWidth().testTag("refill-choice"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (offerFailed) Text("We couldn't check home delivery. You can still collect it at the pharmacy.", style = MaterialTheme.typography.bodyMedium)
