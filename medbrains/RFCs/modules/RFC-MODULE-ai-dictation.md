@@ -33,8 +33,9 @@ In:
   (`medbrains_ai::session_for`, `ai_redact`), sent to the **local** Ollama
   model (never the tenant's assistant provider), and re-hydrated. The draft
   is laid out in the consultation note's sections: Subjective (complaint +
-  history), Objective (examination), Assessment (diagnoses, with ICD-10 codes
-  marked "suggested, verify"), Plan.
+  history), Objective (examination), Assessment (diagnoses, each with up to 3
+  real codes from the diagnosis picker's search, ordered by the model among
+  those only, marked "suggested codes, verify"; MB-219, `coding.rs`), Plan.
 - Medicines become draft lines the doctor accepts one by one onto the
   prescription pad (Prescriptions tab → "Add dictated medicines"). They are
   prescribed there, through the existing allergy, interaction, dose,
@@ -96,8 +97,8 @@ hours is followed by a purge pass before the system is used.
 ## 4. Regulatory position (CDSCO SaMD)
 
 Dictation is a **documentation aid, not a diagnostic device**. It writes down
-what the doctor said; it does not interpret, diagnose or recommend. ICD-10
-codes are shown as "suggested, verify", medicines are suggestions on the
+what the doctor said; it does not interpret, diagnose or recommend. Real
+codes are shown as "suggested codes, verify", medicines are suggestions on the
 prescription pad, and every section needs the doctor's explicit acceptance.
 The doctor decides and signs. Under the Medical Devices Rules 2017 software
 that only records and formats a clinician's own words is not intended for
@@ -214,7 +215,7 @@ the defaults). For the cloud service, put its key in the secret store as
   allergy check; no access → 404 and no session, nurse → 403; abandoned
   recording purged after 24 hours; settings refuse an http cloud and default
   to local.
-- Unit: adapter choice, multipart body, layout into sections, ICD shape,
+- Unit: adapter choice, multipart body, layout into sections, codes only from candidates,
   word edit distance.
 - Vitest: `DictationPanel.test.tsx`, `dictatedRx.test.ts`.
 - Playwright: `e2e/journeys/ai-dictation.spec.ts` (upload path, fakes).

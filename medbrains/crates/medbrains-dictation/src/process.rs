@@ -9,8 +9,9 @@ use medbrains_server_core::error::AppError;
 use medbrains_server_core::state::AppState;
 use uuid::Uuid;
 
+use crate::coding;
 use crate::settings::{DictationConfig, cloud_secret_path};
-use crate::structure::{self, Draft};
+use crate::structure::{self, Draft, LlmFailure};
 use crate::stt::{self, Form, SpeechToText as _};
 use crate::view::{SessionRow, SessionView};
 
@@ -101,7 +102,7 @@ pub async fn run(
         return store(state, claims, job.id, stored).await;
     }
     let mut redactor = medbrains_ai::session_for(state, claims, Some(job.patient_id), None).await?;
-    let stored = match structure::draft_note(job.config, &mut redactor, &transcript).await {
+    let stored = match draft_note(state, claims, job.config, &mut redactor, &transcript).await {
         Ok(draft) => Stored::words(
             &transcript,
             Some(&draft),
@@ -120,6 +121,30 @@ pub async fn run(
         ),
     };
     store(state, claims, job.id, stored).await
+}
+
+/// The model's draft, its diagnoses coded from the hospital's terminology
+/// ([`coding`]): looked up, ranked by the model among real codes only, laid out.
+async fn draft_note(
+    state: &AppState,
+    claims: &Claims,
+    config: &DictationConfig,
+    redactor: &mut medbrains_core::ai_redact::Redactor,
+    transcript: &str,
+) -> Result<Draft, LlmFailure> {
+    let answer = structure::ask_model(config, redactor, transcript).await?;
+    let phrases: Vec<&str> = (answer.diagnoses.iter())
+        .take(structure::MAX_DIAGNOSES)
+        .map(|d| d.description.trim())
+        .collect();
+    let found = coding::look_up(state, claims, &phrases).await;
+    let ranking = coding::rank(config, redactor, &phrases, &found).await;
+    let codes = coding::choose(found, ranking.as_ref());
+    let draft = structure::lay_out(answer, &codes, |text| redactor.rehydrate(text));
+    if draft.is_empty() {
+        return Err(LlmFailure::Empty);
+    }
+    Ok(draft)
 }
 
 /// One step's result, ready to write.

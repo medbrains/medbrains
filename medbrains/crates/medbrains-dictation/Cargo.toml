@@ -11,8 +11,10 @@ medbrains-ai = { path = "../medbrains-ai" }
 medbrains-core = { path = "../medbrains-core" }
 medbrains-health-services = { path = "../medbrains-health-services" }
 medbrains-kernel = { path = "../medbrains-kernel" }
+medbrains-platform = { path = "../medbrains-platform" }
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-server-services = { path = "../medbrains-server-services" }
+medbrains-terminology = { path = "../medbrains-terminology" }
 axum = { workspace = true }
 chrono = { workspace = true }
 reqwest = { workspace = true }
