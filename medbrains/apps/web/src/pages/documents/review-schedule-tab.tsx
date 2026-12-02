@@ -35,6 +35,8 @@ export function ReviewScheduleTab() {
   const [drawerOpened, { open: openDrawer, close: closeDrawer }] = useDisclosure(false);
 
   const canManage = useHasPermission(P.DOCUMENTS.REVIEW_MANAGE);
+  // The template picker reads GET /documents/templates (documents.templates.list).
+  const canListTemplates = useHasPermission(P.DOCUMENTS.TEMPLATES_LIST);
 
   const [templateId, setTemplateId] = useState("");
   const [cyclemonths, setCycleMonths] = useState(12);
@@ -49,6 +51,7 @@ export function ReviewScheduleTab() {
   const { data: templates = [] } = useQuery({
     queryKey: ["document-templates-for-select"],
     queryFn: () => documentsService.listDocumentTemplates(),
+    enabled: canListTemplates,
   });
 
   const createMutation = useMutation({
@@ -71,10 +74,7 @@ export function ReviewScheduleTab() {
     },
   });
 
-  const templateOptions = templates.map((t) => ({
-    value: t.id,
-    label: `${t.code} — ${t.name}`,
-  }));
+  const templateOptions = templates.map((t) => ({ value: t.id, label: `${t.code} — ${t.name}` }));
 
   const columns = [
     {
