@@ -128,13 +128,14 @@ const BASE_TEMPLATE: &str = r##"<!doctype html>
 {# Who signed, in words a reader can check against the council register: the
    stored display_block carries user and credential ids, not a name. "Signed in
    MedBrains", not "Digitally signed": that is an IT Act term for a CA-issued
-   DSC. The time is UTC and says so until prints carry the hospital's zone. #}
+   DSC. signed_at_local is the hospital's time, stamped by the renderer; a
+   context without it (template previews) prints UTC and says so. #}
 {% if signature.signer_name %}{% set signer = signature.signer_name %}{% else %}{% set signer = "the signer" %}{% endif %}
 {% set at = signature.signed_at | split(pat=":") %}
 <div class="signature-block">
   {% if signature.display_image_url %}<img src="{{ signature.display_image_url }}" alt="Signature of {{ signer }}">{% endif %}
   <div>Signed in MedBrains by <strong>{{ signer }}</strong>{% if signature.signer_registration %}, Reg. no. {{ signature.signer_registration }}{% endif %}</div>
-  <div>{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC</div>
+  <div>{% if signature.signed_at_local %}{{ signature.signed_at_local }}{% else %}{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC{% endif %}</div>
   <div class="muted small">Verify: {{ signature.verify_ref }}</div>
   {% if signature.verify_qr_svg %}<div class="signature-qr"><div style="width:72px;margin-left:auto;">{{ signature.verify_qr_svg | safe }}</div><div class="muted small">Scan to check this document is unchanged</div></div>{% endif %}
 </div>
@@ -250,19 +251,22 @@ mod tests {
         Ok(())
     }
 
-    /// A signer with no resolvable name still prints words, not a blank line.
+    /// A signer with no resolvable name still prints words, not a blank line;
+    /// the hospital's local time, when stamped, replaces the UTC fallback.
     #[test]
     fn signature_block_without_a_name_says_the_signer() -> Result<(), PrintError> {
         let template =
             r#"{% extends "base.html" %}{% block content %}<p>x</p>{% endblock content %}"#;
         let ctx = serde_json::json!({ "branding": {}, "signature": {
             "signed_at": "2026-06-12T09:30:05+00:00",
+            "signed_at_local": "12 Jun 2026, 15:00 IST",
             "signer_name": null,
             "signer_registration": null,
             "verify_ref": "9b2e",
         }});
         let html = render_html(template, &ctx)?;
         assert!(html.contains("Signed in MedBrains by <strong>the signer</strong></div>"));
+        assert!(html.contains("<div>12 Jun 2026, 15:00 IST</div>") && !html.contains(" UTC"));
         Ok(())
     }
 

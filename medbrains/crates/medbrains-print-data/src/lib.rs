@@ -53,3 +53,107 @@ pub async fn set_print_timezone(
     chrono::FixedOffset::east_opt(offset_secs)
         .ok_or_else(|| AppError::Internal(format!("timezone offset out of range: {offset_secs}s")))
 }
+
+/// How deep a print context is searched for signatures; payloads nest two or three levels.
+const SIGNATURE_DEPTH: usize = 6;
+
+/// Put the hospital's local time on a rendered document and return its "generated" time.
+///
+/// Every signature in `context` (an object with `verify_ref` and an RFC 3339 `signed_at`) gets
+/// `signed_at_local`, e.g. "12 Jun 2026, 15:00 IST", which the templates print in place of
+/// UTC. The zone's abbreviation comes from PostgreSQL once the transaction's zone is set, so
+/// it leaves the transaction in the tenant's zone, as [`set_print_timezone`] does.
+///
+/// # Errors
+/// A database error, or a tenant zone PostgreSQL does not know (see [`set_print_timezone`]).
+pub async fn stamp_print_times(
+    conn: &mut sqlx::PgConnection,
+    tenant_id: &uuid::Uuid,
+    context: &mut serde_json::Value,
+) -> Result<String, AppError> {
+    // ponytail: two round trips; fold into set_print_timezone if a print path gets hot.
+    let offset = set_print_timezone(&mut *conn, tenant_id).await?;
+    let zone = sqlx::query_scalar!(r#"SELECT to_char(now(), 'TZ') AS "zone!""#)
+        .fetch_one(conn)
+        .await?;
+    localise_signatures(context, offset, &zone, 0);
+    Ok(local_time(chrono::Utc::now().fixed_offset(), offset, &zone))
+}
+
+/// `at` in the hospital's zone, as a print shows it: "12 Jun 2026, 15:00 IST".
+fn local_time(
+    at: chrono::DateTime<chrono::FixedOffset>,
+    offset: chrono::FixedOffset,
+    zone: &str,
+) -> String {
+    format!(
+        "{} {zone}",
+        at.with_timezone(&offset).format("%d %b %Y, %H:%M")
+    )
+}
+
+/// Add `signed_at_local` to each signature under `value`, at most [`SIGNATURE_DEPTH`] down.
+fn localise_signatures(
+    value: &mut serde_json::Value,
+    offset: chrono::FixedOffset,
+    zone: &str,
+    depth: usize,
+) {
+    if depth > SIGNATURE_DEPTH {
+        return;
+    }
+    let children: Vec<&mut serde_json::Value> = match value {
+        serde_json::Value::Array(items) => items.iter_mut().collect(),
+        serde_json::Value::Object(obj) => {
+            let at = obj.get("signed_at").and_then(serde_json::Value::as_str);
+            if obj.contains_key("verify_ref")
+                && let Some(at) = at.and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            {
+                let local = local_time(at, offset, zone);
+                obj.insert("signed_at_local".to_owned(), serde_json::json!(local));
+            }
+            obj.values_mut().collect()
+        }
+        _ => return,
+    };
+    for child in children {
+        localise_signatures(child, offset, zone, depth + 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{local_time, localise_signatures};
+
+    /// A signature prints in the hospital's zone with the zone named; a value
+    /// that is not a signature (no `verify_ref`) is left alone.
+    #[test]
+    fn signatures_print_in_the_hospitals_zone() -> Result<(), &'static str> {
+        let ist = chrono::FixedOffset::east_opt(5 * 3600 + 1800).ok_or("offset")?;
+        let mut ctx = serde_json::json!({
+            "signature": { "verify_ref": "r", "signed_at": "2026-06-12T09:30:00+00:00" },
+            "lab": { "signatures": [{ "verify_ref": "r", "signed_at": "2026-06-12T20:00:00Z" }] },
+            "visit": { "signed_at": "2026-06-12T09:30:00+00:00" },
+        });
+        localise_signatures(&mut ctx, ist, "IST", 0);
+        assert_eq!(
+            ctx["signature"]["signed_at_local"],
+            "12 Jun 2026, 15:00 IST"
+        );
+        assert_eq!(
+            ctx["lab"]["signatures"][0]["signed_at_local"],
+            "13 Jun 2026, 01:30 IST"
+        );
+        assert!(ctx["visit"].get("signed_at_local").is_none());
+        Ok(())
+    }
+
+    /// The "Generated" footer is the hospital's wall clock, zone named, not UTC.
+    #[test]
+    fn footer_time_is_local() -> Result<(), &'static str> {
+        let ist = chrono::FixedOffset::east_opt(5 * 3600 + 1800).ok_or("offset")?;
+        let at = chrono::DateTime::parse_from_rfc3339("2026-10-11T20:00:00Z").map_err(|_| "at")?;
+        assert_eq!(local_time(at, ist, "IST"), "12 Oct 2026, 01:30 IST");
+        Ok(())
+    }
+}

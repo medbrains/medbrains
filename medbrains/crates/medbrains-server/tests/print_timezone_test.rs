@@ -52,4 +52,17 @@ async fn a_token_slip_prints_in_the_hospitals_zone() {
             .to_string(),
         "12-Oct-2026 01:30"
     );
+
+    // A signature on a rendered PDF reads in the same zone, the zone named by PostgreSQL.
+    let mut ctx = serde_json::json!({ "signature": {
+        "verify_ref": "r", "signed_at": "2026-10-11T20:00:00+00:00"
+    }});
+    let generated = medbrains_print_data::stamp_print_times(&mut tx, &tenant, &mut ctx)
+        .await
+        .expect("stamp");
+    assert_eq!(
+        ctx["signature"]["signed_at_local"],
+        "12 Oct 2026, 01:30 IST"
+    );
+    assert!(generated.ends_with(" IST"), "{generated}");
 }

@@ -960,7 +960,7 @@ const LAB_REPORT_HTML: &str = r#"{% extends "base.html" %}
         {% if s.display_image_url %}
           <img src="{{ s.display_image_url }}" alt="Signature of {{ s.signer_name | default(value="the signer") }}">
         {% else %}
-          <div class="who">Signed in MedBrains by {{ s.signer_name | default(value="the signer") }}{% if s.signer_registration %}, Reg. no. {{ s.signer_registration }}{% endif %}, {% set at = s.signed_at | split(pat=":") %}{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC</div>
+          <div class="who">Signed in MedBrains by {{ s.signer_name | default(value="the signer") }}{% if s.signer_registration %}, Reg. no. {{ s.signer_registration }}{% endif %}, {% if s.signed_at_local %}{{ s.signed_at_local }}{% else %}{% set at = s.signed_at | split(pat=":") %}{{ at.0 | replace(from="T", to=" ") }}:{{ at.1 }} UTC{% endif %}</div>
         {% endif %}
       {% else %}
         <div class="who">Not signed</div>
