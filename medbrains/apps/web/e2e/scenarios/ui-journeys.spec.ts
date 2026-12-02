@@ -148,6 +148,8 @@ test.describe("UI journeys and action surfaces", () => {
         .catch(() => false)
     ) {
       await duplicateDialog.getByRole("button", { name: "Create Anyway" }).click();
+      await duplicateDialog.getByLabel("Why is this a different person?").fill("New patient, checked at the desk");
+      await duplicateDialog.getByRole("button", { name: "Register as a new patient" }).click();
       await expect(duplicateDialog).toBeHidden({ timeout: 10_000 });
     }
     await expect(page).toHaveURL(/\/patients\/[0-9a-f-]{36}(?:[?#].*)?$/, {
