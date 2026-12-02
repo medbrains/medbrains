@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { opdService } from "@/services/opd.service";
 import { matchDrugAllergy } from "@/utils/allergyMatch";
 import { prescriptionItemsToRx } from "./rxAdapter";
+import { controlledLabel } from "./rxControlled";
 import { type FormularyDrug, maxDoseExceeded, type RxItem } from "./rxModel";
 
 export interface LastPrescription {
@@ -12,6 +13,11 @@ export interface LastPrescription {
   label: string;
   /** Lines safe to copy as written. */
   items: RxItem[];
+  /**
+   * Item id to why it is controlled ("Schedule X"), for lines Repeat all must skip: NDPS,
+   * Schedule X and H1 need a deliberate, fresh prescription. Pick may still add them.
+   */
+  controlled: Record<string, string>;
   /** Lines that are not copied at all: out of the formulary, an allergy, or over the max dose. */
   held: { name: string; reason: string }[];
 }
@@ -60,12 +66,15 @@ export function pickLastPrescription(
   const rx = prescriptionItemsToRx(last.items, formularyById);
   const items: RxItem[] = [];
   const held: LastPrescription["held"] = [];
+  const controlled: LastPrescription["controlled"] = {};
   rx.forEach((item, i) => {
     const catalogId = last.items[i]?.catalog_item_id;
     const drug = catalogId && active.has(catalogId) ? formularyById[catalogId] : undefined;
     const reason = holdReason(item, drug, allergies);
+    const ctl = reason ? null : controlledLabel(drug);
     if (reason) held.push({ name: item.name, reason });
     else items.push(item);
+    if (ctl) controlled[item.id] = ctl;
   });
   const date = new Date(last.encounter_date).toLocaleDateString(undefined, {
     day: "numeric",
@@ -73,7 +82,7 @@ export function pickLastPrescription(
     year: "numeric",
   });
   const label = last.doctor_name ? `Dr. ${last.doctor_name} · ${date}` : date;
-  return { label, items, held };
+  return { label, items, held, controlled };
 }
 
 interface LastRxOptions {
