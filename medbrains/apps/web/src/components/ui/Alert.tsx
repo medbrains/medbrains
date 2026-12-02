@@ -21,11 +21,11 @@ const TONE_COLOR: Record<AlertTone, string> = {
 
 /** Default tone glyph — shown white inside the solid tone icon circle. */
 const TONE_ICON: Record<AlertTone, ReactNode> = {
-  info: <IconInfoCircle size={15} />,
-  success: <IconCircleCheck size={15} />,
-  warning: <IconAlertTriangle size={15} />,
-  danger: <IconCircleX size={15} />,
-  neutral: <IconInfoCircle size={15} />,
+  info: <IconInfoCircle size={16} />,
+  success: <IconCircleCheck size={16} />,
+  warning: <IconAlertTriangle size={16} />,
+  danger: <IconCircleX size={16} />,
+  neutral: <IconInfoCircle size={16} />,
 };
 
 export interface AlertProps extends Omit<MantineAlertProps, "color"> {

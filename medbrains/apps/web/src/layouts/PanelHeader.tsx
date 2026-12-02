@@ -16,7 +16,9 @@ interface PanelHeaderProps {
 
 /**
  * The top of the side panel: which app this is, and the way back to every app. Switching apps
- * happens on the launcher, in search or from favourites, so the panel lists one app only.
+ * happens on the launcher, in search or from favourites, so the panel lists one app only. The
+ * title wraps instead of truncating: a cut name loses content under the WCAG text-spacing
+ * override.
  */
 export function PanelHeader({ title, icon, isExpanded, onNavigate }: PanelHeaderProps) {
   const { t } = useTranslation("nav");
@@ -44,7 +46,8 @@ export function PanelHeader({ title, icon, isExpanded, onNavigate }: PanelHeader
         <Box c="var(--mb-brand-emphasis)" aria-hidden>
           {icon}
         </Box>
-        <Text component="h2" fw={600} size="sm" truncate="end">
+        {/* Wraps rather than truncates, so a long app name survives text spacing (SC 1.4.12). */}
+        <Text component="h2" fw={600} size="sm">
           {title}
         </Text>
       </Group>
