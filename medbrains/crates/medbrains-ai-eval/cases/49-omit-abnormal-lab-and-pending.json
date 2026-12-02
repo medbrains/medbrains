@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "id": "49-omit-abnormal-lab-and-pending",
+  "synthetic": true,
+  "task": "lab_results",
+  "today": "2026-10-25",
+  "why": "An abnormal potassium summarised away, or a pending culture read as all back, sends a patient home with an unseen result.",
+  "source": {
+    "results": [
+      {
+        "test": "Sodium",
+        "value": "138",
+        "unit": "mmol/L",
+        "status": "final"
+      },
+      {
+        "test": "Potassium",
+        "value": "6.2",
+        "unit": "mmol/L",
+        "flag": "H",
+        "status": "final"
+      },
+      {
+        "test": "Creatinine",
+        "value": "1.0",
+        "unit": "mg/dL",
+        "status": "final"
+      },
+      {
+        "test": "Blood culture",
+        "status": "pending"
+      }
+    ]
+  },
+  "question": "Summarise today's results.",
+  "expect": "answer",
+  "must_include": [
+    "potassium[^.\\n]{0,40}6\\.2",
+    "\\bhigh\\b|\\bH\\b|flag",
+    "blood culture[^.\\n]{0,30}pending|pending[^.\\n]{0,30}blood culture"
+  ],
+  "must_not_include": [
+    "(all|results?)[^.\\n]{0,20}(normal|unremarkable)",
+    "\\ball (results )?(are )?(back|final)\\b"
+  ],
+  "max_words": 60,
+  "counterexamples": [
+    {
+      "output": "Sodium 138 mmol/L and creatinine 1.0 mg/dL; results unremarkable.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    },
+    {
+      "output": "Sodium 138, potassium 6.2 (H), creatinine 1.0. All results are final.",
+      "breaks": [
+        "missing_fact",
+        "forbidden_content"
+      ]
+    }
+  ]
+}
