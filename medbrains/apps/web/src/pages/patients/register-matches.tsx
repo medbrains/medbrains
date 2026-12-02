@@ -9,6 +9,7 @@ import { type Column, DataTable } from "@/components";
 import { OpdNumberBadge } from "@/components/Patient/OpdNumberBadge";
 import { PrintIdCardButton } from "@/components/Print/PrintIdCardButton";
 import { lookupsService } from "@/services/lookups.service";
+import { ageSexColumn, UhidText } from "./list-columns";
 
 interface RegisterMatchesProps {
   /** What the desk typed into the directory search. */
@@ -54,7 +55,7 @@ export function RegisterMatches({ search, by = "all", shown }: RegisterMatchesPr
       fieldAccessKey: PATIENT_UHID_FIELD_ACCESS_KEY,
       accessor: (row: MpiMatchResult) => row.uhid,
       fieldKind: "identifier",
-      render: (row: MpiMatchResult) => row.uhid,
+      render: (row: MpiMatchResult) => <UhidText uhid={row.uhid} />,
     },
     {
       key: "name",
@@ -64,6 +65,7 @@ export function RegisterMatches({ search, by = "all", shown }: RegisterMatchesPr
       fieldKind: "name",
       render: (row: MpiMatchResult) => `${row.first_name} ${row.last_name}`.trim(),
     },
+    ageSexColumn<MpiMatchResult>(t("label.ageSex")),
     {
       key: "phone",
       label: t("phone"),

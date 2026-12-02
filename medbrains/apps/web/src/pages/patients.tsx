@@ -13,12 +13,8 @@ import {
   IconCircleCheck,
   IconClock,
   IconDroplet,
-  IconGenderFemale,
-  IconGenderMale,
   IconStarFilled,
-  IconUserCheck,
   IconUserPlus,
-  IconUserQuestion,
   IconUsers,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -41,7 +37,7 @@ import { usePacedQueryValue } from "@/hooks/usePacedQueryValue";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { statusColor } from "@/lib/status-colors";
 import { patientsService } from "@/services/patients.service";
-import { patientListColumns } from "./patients/list-columns";
+import { patientListColumns, UhidText } from "./patients/list-columns";
 import { RegisterMatches } from "./patients/register-matches";
 import { PatientRegisterPageInner } from "./patients/register-page-inner";
 import { PatientRowActions } from "./patients/row-actions";
@@ -61,13 +57,6 @@ const DIRECTORY_HIDDEN_JOURNEY_ACTIONS = [
 
 // #region Helpers
 
-const genderColors: Record<string, string> = {
-  male: "info",
-  female: "danger",
-  other: "violet",
-  unknown: "warning",
-};
-
 function buildFullName(patient: Patient): string {
   const parts = [
     patient.prefix,
@@ -83,13 +72,6 @@ function formatMoney(value: number | string | null | undefined): string {
   const parsed = Number(value ?? 0);
   const amount = Number.isFinite(parsed) ? parsed : 0;
   return amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function genderIcon(gender: string) {
-  if (gender === "male") return IconGenderMale;
-  if (gender === "female") return IconGenderFemale;
-  if (gender === "other") return IconUserCheck;
-  return IconUserQuestion;
 }
 
 function registrationIcon(registrationType: string) {
@@ -175,11 +157,7 @@ function PatientsPageInner() {
       fieldAccessKey: PATIENT_UHID_FIELD_ACCESS_KEY,
       accessor: (row: Patient) => row.uhid,
       fieldKind: "identifier",
-      render: (row: Patient) => (
-        <Text fw={600} size="sm">
-          {row.uhid}
-        </Text>
-      ),
+      render: (row: Patient) => <UhidText uhid={row.uhid} />,
     },
     {
       key: "name",
@@ -230,18 +208,6 @@ function PatientsPageInner() {
       accessor: (row: Patient) => row.phone,
       fieldKind: "phone",
       render: (row: Patient) => row.phone || "-",
-    },
-    {
-      key: "gender",
-      label: t("label.gender"),
-      render: (row: Patient) => (
-        <StatusDot
-          color={genderColors[row.gender] ?? "slate"}
-          icon={genderIcon(row.gender)}
-          label={t(`options.gender.${row.gender}`, { defaultValue: row.gender })}
-          size="sm"
-        />
-      ),
     },
     {
       key: "blood_group",
@@ -320,7 +286,11 @@ function PatientsPageInner() {
         }
         return (
           <Tooltip label={t("directory.paymentPendingTooltip", { count: pendingCount || 1 })}>
-            <Badge tone="danger" leftSection={<IconCash size={12} />}>
+            <Badge
+              tone="danger"
+              leftSection={<IconCash size={12} />}
+              classNames={{ root: classes.amount, label: classes.amount }}
+            >
               {t("directory.paymentPending", { amount: formatMoney(balance) })}
             </Badge>
           </Tooltip>
@@ -361,15 +331,11 @@ function PatientsPageInner() {
             <Text size="xs" fw={700} c="dimmed">
               {t("directory.commandTitle")}
             </Text>
-            <Group gap="xs">
-              <Badge tone="success">
-                {data?.total == null
-                  ? t("directory.loadingRecords")
-                  : t("directory.recordCount", { count: data.total })}
-              </Badge>
-              <Badge tone="info">{t("directory.badge.permissionedFields")}</Badge>
-              <Badge tone="warning">{t("directory.badge.pacedSearch")}</Badge>
-            </Group>
+            <Badge tone="success">
+              {data?.total == null
+                ? t("directory.loadingRecords")
+                : t("directory.recordCount", { count: data.total })}
+            </Badge>
           </Stack>
           <Group gap="xs" className={classes.directoryControls}>
             <PatientSearchBox

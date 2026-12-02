@@ -4,6 +4,7 @@ import { IconEye } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "@/components";
 import { Badge, type BadgeTone, IconButton } from "@/components/ui";
+import { ageSexColumn, UhidText } from "./list-columns";
 import { PharmacyCustomerMatch } from "./pharmacy-customer-match";
 
 interface DuplicateMatchTableProps {
@@ -19,9 +20,10 @@ const BAND_TONE: Record<MpiMatchBand, BadgeTone> = {
 };
 
 /**
- * The registration desk's duplicate candidates: how sure the check is (its
- * band, never a bare percentage) and why, field by field, so the registrar
- * can tell "Laxmi" for "Lakshmi" from a twin sharing the family's mobile.
+ * The registration desk's duplicate candidates: who each one is (age, sex and
+ * date of birth beside the name), how sure the check is (its band, never a
+ * bare percentage) and why, field by field, so the registrar can tell "Laxmi"
+ * for "Lakshmi" from a mother and daughter sharing the family's mobile.
  */
 export function DuplicateMatchTable({ matches, onOpen, onCompleted }: DuplicateMatchTableProps) {
   const { t } = useTranslation("patients");
@@ -31,11 +33,7 @@ export function DuplicateMatchTable({ matches, onOpen, onCompleted }: DuplicateM
         {
           key: "uhid",
           label: t("uhid"),
-          render: (m: MpiMatchResult) => (
-            <Text size="sm" fw={500}>
-              {m.uhid}
-            </Text>
-          ),
+          render: (m: MpiMatchResult) => <UhidText uhid={m.uhid} />,
         },
         {
           key: "name",
@@ -46,6 +44,7 @@ export function DuplicateMatchTable({ matches, onOpen, onCompleted }: DuplicateM
             </Text>
           ),
         },
+        ageSexColumn<MpiMatchResult>(t("label.ageSex")),
         {
           key: "phone",
           label: t("phone"),
