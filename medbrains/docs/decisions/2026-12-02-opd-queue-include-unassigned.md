@@ -10,7 +10,9 @@ area: opd
 doctor match to `(q.doctor_id = $n OR q.doctor_id IS NULL)` (`crates/medbrains-opd/src/my_patients.rs`);
 without a doctor it changes nothing. It applies to the day's queue and to `earlier_open` alike. The
 read stays in the same tenant transaction with the same per-row access check
-(`record_access::withhold_queue`), so it never lists a row the unfiltered queue would not. The web
+(`record_access::withhold_queue`), so it never lists a row the unfiltered queue would not; there an
+unassigned visit outside the caller's care is dropped, so My patients holds only visits the doctor
+could open (one the check cannot answer stays, marked: an outage is never an empty list). The web
 queue's "My patients" sends it (follow-up to #6453).
 
 ## Why
