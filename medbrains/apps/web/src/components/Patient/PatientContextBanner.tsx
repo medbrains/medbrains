@@ -7,8 +7,6 @@
 //   - amber:  pending consents, no recent vitals, missing demographics
 //   - info:   VIP, primary insurance, language preference
 //
-// Usage: <PatientContextBanner patientId={id} />
-//
 // Plan section 1 — feeds form defaults via the hook elsewhere.
 
 import { Box, Group, Skeleton, Tooltip } from "@mantine/core";
@@ -36,6 +34,7 @@ import { useCanCollect } from "@/components/payments/collect/use-dues";
 import { usePatientContext } from "@/hooks/usePatientContext";
 import { patientIdentitySubline, patientInitials } from "@/utils/patient-identity";
 import styles from "./PatientContextBanner.module.scss";
+import { PatientContextFault } from "./PatientContextFault";
 
 /** Which chips a screen cares about. Safety/identity chips
  * (deceased, MLC, VIP, insurance, balance) show everywhere;
@@ -147,6 +146,7 @@ function ProtectedBalanceAmount({ balance }: { balance: number }) {
   return <>{protectedBalance.displayValue}</>;
 }
 
+/** The patient's alert chips; a failed read shows a fault, never an empty banner (rule 6). */
 export function PatientContextBanner({
   patientId,
   hideLoadingState = false,
@@ -157,7 +157,7 @@ export function PatientContextBanner({
   collectEncounterId,
 }: PatientContextBannerProps) {
   const { t } = useTranslation("patients");
-  const { data, isLoading, isError } = usePatientContext(patientId);
+  const { data, isLoading, refetch } = usePatientContext(patientId);
   const canCollect = useCanCollect(collectLane);
 
   if (!patientId) return null;
@@ -167,7 +167,7 @@ export function PatientContextBanner({
     return <Skeleton height={36} mb="sm" radius="sm" />;
   }
 
-  if (isError || !data) return null;
+  if (!data) return <PatientContextFault variant={variant} onRetry={() => void refetch()} />;
 
   const balance = Number(data.outstanding_balance);
   const hasBalance = Number.isFinite(balance) && balance > 0;

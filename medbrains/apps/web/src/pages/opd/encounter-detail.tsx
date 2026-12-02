@@ -67,6 +67,7 @@ import { ChartsTab, VitalsTab } from "./lazy-parts";
 import { PrescriptionsWorkspace } from "./prescriptions-workspace";
 import { SpecialtyTab } from "./specialty-tab";
 import { CertificatesTab } from "./tabs/certificates-tab";
+import { VisitSummaryStrip } from "./visit-summary-strip";
 import {
   ConsentsTab,
   DocketTab,
@@ -319,6 +320,7 @@ export function EncounterDetail({
         collectLane="opd"
         collectEncounterId={encounterId}
       />
+      <VisitSummaryStrip encounterId={encounterId} patientId={patientId} />
       <PatientFlowNavigator
         patientId={patientId}
         active="opd"
@@ -496,7 +498,7 @@ export function EncounterDetail({
 
           {/* Chronic Conditions */}
           {chronicConditions.length > 0 && (
-            <Card padding="xs" mb="xs" radius="sm" style={{ background: "#fff" }}>
+            <Card padding="xs" mb="xs" radius="sm" style={{ background: "var(--mb-card-bg)" }}>
               <Group gap={4} mb={4}>
                 <IconHeartbeat size={14} />
                 <Text size="xs" fw={700} c="orange">
