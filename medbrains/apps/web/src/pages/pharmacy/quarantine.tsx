@@ -128,6 +128,7 @@ export function QuarantinePage() {
   );
 }
 
+/** Destroys the chosen quarantined packs on record, with a witness for NDPS. */
 function DestroyBody({ rows, onDone }: { rows: QuarantineRow[]; onDone: () => void }) {
   const queryClient = useQueryClient();
   const canPickWitness = useHasPermission(P.PHARMACY.STOREFRONT.MANAGE);
@@ -163,8 +164,11 @@ function DestroyBody({ rows, onDone }: { rows: QuarantineRow[]; onDone: () => vo
     },
     onError: (e: Error) => toast.error(e.message, { title: "Not destroyed" }),
   });
-  const set = (k: keyof DestroyForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [k]: e.currentTarget.value }));
+  const set = (k: keyof DestroyForm) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Read now: React clears currentTarget before a deferred updater runs.
+    const value = e.currentTarget.value;
+    setForm((f) => ({ ...f, [k]: value }));
+  };
   return (
     <Stack gap="sm">
       <Text size="sm">{rows.map((r) => `${r.drug_name} × ${r.quantity}`).join(", ")}</Text>
