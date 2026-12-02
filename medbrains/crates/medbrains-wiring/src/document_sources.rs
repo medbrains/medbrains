@@ -3,48 +3,62 @@
 //! or clinical notes (docs/decisions/2026-12-01-documents-render-without-bricks.md).
 //! Each builder is the brick's own, called as the renderer called it.
 
-use medbrains_billing::payer_split::Payer;
-use medbrains_billing::payer_split_api::split_document_context;
+use std::sync::LazyLock;
+
+#[cfg(feature = "billing")]
+use medbrains_billing::{payer_split::Payer, payer_split_api::split_document_context};
 use medbrains_documents_render::sources::{Pending, Source, Tx};
 use medbrains_server_core::{middleware::auth::Claims, state::AppState};
 use serde_json::Value;
 use uuid::Uuid;
 
-/// Every brick-owned template the renderer prints.
-pub(super) static SOURCES: [Source; 4] = [
-    Source {
-        template_code: "payer_split_insurer",
-        build: insurer_share,
-        on_stored: None,
-    },
-    Source {
-        template_code: "payer_split_patient",
-        build: patient_share,
-        on_stored: None,
-    },
-    Source {
-        template_code: "spectacle_prescription",
-        build: spectacle_rx,
-        on_stored: None,
-    },
-    Source {
+/// Every brick-owned template the renderer prints, of the bricks built in.
+pub(super) static SOURCES: LazyLock<Vec<Source>> = LazyLock::new(|| {
+    #[allow(
+        unused_mut,
+        reason = "a build with neither billing nor specialty adds none"
+    )]
+    let mut sources = vec![Source {
         template_code: "clinical_notes",
         build: case_sheet,
         on_stored: Some(file_case_sheet),
-    },
-];
+    }];
+    #[cfg(feature = "billing")]
+    sources.extend([
+        Source {
+            template_code: "payer_split_insurer",
+            build: insurer_share,
+            on_stored: None,
+        },
+        Source {
+            template_code: "payer_split_patient",
+            build: patient_share,
+            on_stored: None,
+        },
+    ]);
+    #[cfg(feature = "specialty")]
+    sources.push(Source {
+        template_code: "spectacle_prescription",
+        build: spectacle_rx,
+        on_stored: None,
+    });
+    sources
+});
 
 /// The insurer's share of a split bill.
+#[cfg(feature = "billing")]
 fn insurer_share<'a>(state: &'a AppState, claims: &'a Claims, id: Uuid) -> Pending<'a, Value> {
     Box::pin(split_document_context(state, claims, id, Payer::ThirdParty))
 }
 
 /// The patient's share of a split bill.
+#[cfg(feature = "billing")]
 fn patient_share<'a>(state: &'a AppState, claims: &'a Claims, id: Uuid) -> Pending<'a, Value> {
     Box::pin(split_document_context(state, claims, id, Payer::Patient))
 }
 
 /// The spectacle prescription from a signed eye exam.
+#[cfg(feature = "specialty")]
 fn spectacle_rx<'a>(state: &'a AppState, claims: &'a Claims, id: Uuid) -> Pending<'a, Value> {
     Box::pin(medbrains_specialty::ophtho_print::spectacle_rx_context(
         state, claims, id,
