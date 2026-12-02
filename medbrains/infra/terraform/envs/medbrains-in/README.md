@@ -7,7 +7,7 @@ addresses. Not a hospital — hospitals live under `envs/clients/` and `envs/ten
 |---|---|
 | `medbrains.in`, `www` | `website/` on S3 + CloudFront (ACM certificate; DNS at GoDaddy) |
 | `noreply@` | Amazon SES, Mumbai — DKIM-signed, bounces to `mail.medbrains.in` |
-| mailboxes (`hello@` …) | the hospital's Microsoft 365 tenant (`m365.tf`) |
+| mailboxes (`hello@` …) | a Microsoft 365 tenant (`m365.tf`) |
 | `_dmarc` | GoDaddy's existing `p=quarantine` |
 | `app.medbrains.in` | the hospital app — A record to the prod EC2 (`app.tf`) |
 
