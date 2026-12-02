@@ -1,4 +1,5 @@
-import type { OpdCardPrintData, PatientCardPrintData } from "@medbrains/types";
+import type { OpdCardPrintData, PatientCardPrintData, PrintSignatureData } from "@medbrains/types";
+import { NOT_SIGNED, signedInWords } from "@/components/PrintSignatureBlock";
 import { renderPatientIdCard } from "./patient-id-card";
 import { esc, type PrintPage } from "./print-html";
 import { printDocumentDef } from "./print-registry";
@@ -63,6 +64,9 @@ function renderFields(data: Record<string, unknown>): string {
 
   const sections = nested
     .map(([key, value]) => {
+      if (key === "signatures" && Array.isArray(value)) {
+        return signatureSection(value as PrintSignatureData[]);
+      }
       // An empty list prints as such: a bare heading reads as a missing page.
       const body = Array.isArray(value)
         ? value.length === 0
@@ -85,6 +89,28 @@ function renderFields(data: Record<string, unknown>): string {
 function verifyQrHtml(url: string): string {
   const svg = qrSvgMarkup(url, 88);
   return `<div class="verify-qr">${svg}<p>Scan to check this document is unchanged</p></div>`;
+}
+
+/**
+ * A document's signers as a signature block: their image or the words, who,
+ * when, and the QR to the public check. Never the raw fields, which carry
+ * user ids and the image as a page of text. Unsigned says so.
+ */
+function signatureSection(signatures: PrintSignatureData[]): string {
+  const body =
+    signatures.length === 0
+      ? `<p><strong>${NOT_SIGNED}</strong>. Draft: not for legal or clinical use.</p>`
+      : signatures.map(signerHtml).join("");
+  return `<section><h2>Signatures</h2>${body}</section>`;
+}
+
+/** One signer: image if they set one, then the words, the verify ref and the QR. */
+function signerHtml(sig: PrintSignatureData): string {
+  const image = sig.display_image_url
+    ? `<img class="sigimg" src="${esc(sig.display_image_url)}" alt="Signature of ${esc(sig.signer_name ?? "the signer")}"/>`
+    : "";
+  const qr = sig.verify_url ? verifyQrHtml(sig.verify_url) : "";
+  return `<div class="block">${image}<p>${esc(signedInWords(sig))}</p><p class="tick">Verify: ${esc(sig.verify_ref)}</p>${qr}</div>`;
 }
 
 /** One nested value: an object becomes its own block, a scalar a line. */
@@ -115,6 +141,7 @@ const PRINT_CSS = `
   section { margin-top: 8px; }
   .block { margin: 8px 0 12px; padding-left: 10px; border-left: 2px solid #e0e0e0; }
   .tick { font-family: "IBM Plex Mono", monospace; padding: 2px 0; }
+  .sigimg { display: block; max-height: 56px; max-width: 200px; }
   .verify-qr { margin: 8px 0; font-size: 11px; color: #525252; }
   @media print { body { padding: 0; } }
 `;

@@ -174,6 +174,39 @@ describe("the generated registry", () => {
     expect(html).not.toContain(url);
   });
 
+  it("prints a signer by name and registration, not their ids or image as text", async () => {
+    const image = "data:image/png;base64,iVBORw0KGgo";
+    fetchImpl = async () => ({
+      death: {
+        signatures: [
+          {
+            signed_at: "2026-06-12T09:30:00+00:00",
+            signer_name: "Dr. S. Ravi",
+            signer_registration: "TNMC-12345",
+            display_image_url: image,
+            display_block: "Digitally signed by user 7f1c0000-0000 on ab12cd34",
+            verify_ref: "9b2e",
+            legal_class: "clinical",
+          },
+        ],
+      },
+    });
+    const written = captureWrite();
+    await printDocument("consent.general", "adm-1");
+    const html = written();
+    expect(html).toContain("Digitally signed by Dr. S. Ravi, Reg. no. TNMC-12345");
+    expect(html).toContain(`<img class="sigimg" src="${image}" alt="Signature of Dr. S. Ravi"/>`);
+    expect(html).not.toContain("user 7f1c0000");
+    expect(html).not.toContain("<th>Display image url</th>");
+  });
+
+  it("says an unsigned document is not signed instead of 'None recorded'", async () => {
+    fetchImpl = async () => ({ patient_name: "Asha R", signatures: [] });
+    const written = captureWrite();
+    await printDocument("consent.general", "adm-1");
+    expect(written()).toContain("<h2>Signatures</h2><p><strong>Not signed</strong>");
+  });
+
   it("still prints the scalar fields beside the sections", async () => {
     fetchImpl = async () => ({ uhid: "UH-1", phases: [{ label: "Sign out", items: [] }] });
     const written = captureWrite();
