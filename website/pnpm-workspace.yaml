@@ -8,7 +8,8 @@ allowBuilds:
 overrides:
   # Moved from package.json: pnpm reads only one overrides block, and the
   # package.json one was hiding every entry below.
-  fast-xml-parser@<5.12.0: 5.12.0
+  # GHSA-7cfw-w2rf-f3jc (medium): fixed in 5.12.1.
+  fast-xml-parser@<5.12.1: 5.12.1
   # GHSA-mrhx-c7xc-m3w5 (high) via @astrojs/rss.
   zod@<4.6.6: 4.6.6
   # GHSA-68fv-2mgg-jv7q (high) via sass; GHSA-g7r4-m6w7-qqqr (low) via vite.
