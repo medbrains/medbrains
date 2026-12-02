@@ -15,10 +15,10 @@ type ToastTone = "success" | "error" | "warning" | "info";
 // Tone-semantic glyph in a solid tone circle (reference style). The progress
 // toast keeps the ECG loader for the live "in progress" feel.
 const TONE: Record<ToastTone, { color: string; icon: ReactNode }> = {
-  success: { color: "success", icon: <IconCircleCheck size={15} /> },
-  error: { color: "danger", icon: <IconCircleX size={15} /> },
-  warning: { color: "warning", icon: <IconAlertTriangle size={15} /> },
-  info: { color: "info", icon: <IconInfoCircle size={15} /> },
+  success: { color: "success", icon: <IconCircleCheck size={16} /> },
+  error: { color: "danger", icon: <IconCircleX size={16} /> },
+  warning: { color: "warning", icon: <IconAlertTriangle size={16} /> },
+  info: { color: "info", icon: <IconInfoCircle size={16} /> },
 };
 
 /** An inline action button in a toast. */
