@@ -69,7 +69,7 @@ async function medicine(
     base_price: 10,
     tax_percent: 5,
     reorder_level: 0,
-    drug_schedule: opts.schedule ?? null,
+    drug_schedule: opts.schedule ?? "OTC",
   });
   await api(admin, "PUT", `/api/pharmacy/storefront/catalog/${item.id}`, {
     sold_online: true,
