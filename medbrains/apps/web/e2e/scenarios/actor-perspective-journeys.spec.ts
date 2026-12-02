@@ -19,6 +19,7 @@ import {
   publicApi,
   qs,
 } from "../helpers/api";
+import { login } from "../helpers/identities";
 import { getAvailableBed, getFirstDrug, getIpdDept, getOpdDept } from "../helpers/seed-resolvers";
 import {
   addBillingItem,
@@ -54,6 +55,37 @@ import {
   sendPurchaseOrderToVendor,
   updateIpdMar,
 } from "../helpers/journey-steps";
+import type { AuthContext } from "../helpers/types";
+
+/**
+ * A second nurse on the ward, created by the admin and signed in: the one a
+ * shift is handed to. The server refuses a handover to yourself, and only the
+ * incoming nurse may acknowledge it.
+ */
+async function incomingNurse(adminCtx: AuthContext, departmentId: string): Promise<AuthContext> {
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const username = `t_nurse_${suffix}`;
+  // Meets the password policy without holding the username.
+  const password = `T${suffix}#Aa9zQ`;
+  await api(adminCtx, "POST", "/api/setup/users", {
+    username,
+    email: `${username}@test.medbrains.localhost`,
+    password,
+    full_name: `Incoming nurse ${suffix}`,
+    role: "nurse",
+    // The ward's department is what puts her on the admission's care team.
+    department_ids: [departmentId],
+  });
+  const session = await login(adminCtx.request, username, password);
+  return {
+    csrfToken: session.csrf,
+    cookieHeader: session.cookieHeader,
+    request: adminCtx.request,
+    userId: session.user.id,
+    tenantId: session.user.tenant_id,
+    password,
+  };
+}
 
 interface PublicSlot {
   start_time: string;
@@ -302,7 +334,6 @@ test.describe("Actor-perspective user journeys", () => {
     const doctorCtx = await loginAsRoleApi(request, "doctor");
     const nurseCtx = await loginAsRoleApi(request, "nurse");
     const billingCtx = await loginAsRoleApi(request, "billing_clerk");
-    const nurse = getE2EIdentity("nurse");
 
     const patient = await createPatientApi(receptionistCtx, {
       firstName: `IPD${Date.now()}`,
@@ -310,6 +341,7 @@ test.describe("Actor-perspective user journeys", () => {
     });
     const ipdDept = await getIpdDept(adminCtx);
     const bed = await getAvailableBed(adminCtx);
+    const nextNurseCtx = await incomingNurse(adminCtx, ipdDept.id);
     const admissionId = await admitToIpd(doctorCtx, {
       patientId: patient.id,
       departmentId: ipdDept.id,
@@ -335,11 +367,11 @@ test.describe("Actor-perspective user journeys", () => {
       dayOffset: 0,
     });
     const day0Handover = await createIpdHandover(nurseCtx, admissionId, {
-      incomingNurseId: nurse.id,
+      incomingNurseId: nextNurseCtx.userId,
       dayOffset: 0,
       shift: "morning",
     });
-    await acknowledgeIpdHandover(nurseCtx, admissionId, day0Handover.id);
+    await acknowledgeIpdHandover(nextNurseCtx, admissionId, day0Handover.id);
 
     await createIpdProgressNote(doctorCtx, admissionId, {
       dayOffset: -1,
@@ -367,7 +399,7 @@ test.describe("Actor-perspective user journeys", () => {
       shift: "afternoon",
     });
     await createIpdHandover(nurseCtx, admissionId, {
-      incomingNurseId: nurse.id,
+      incomingNurseId: nextNurseCtx.userId,
       dayOffset: 1,
       shift: "afternoon",
     });
