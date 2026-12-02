@@ -65,7 +65,7 @@ class ApiClient(
         builder.method(method, if (method == "GET" || method == "DELETE" && body == null) null else requestBody ?: "".toRequestBody(JSON_MEDIA))
         http.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) {
-                val text = response.body?.string().orEmpty()
+                val text = response.body.string()
                 // A 401 for the token this request carried; a poll answered after a
                 // fresh sign-in must not sign the new session out.
                 if (response.code == 401 && used == secrets.read(SecretKey.JWT)) onUnauthorized?.invoke()
