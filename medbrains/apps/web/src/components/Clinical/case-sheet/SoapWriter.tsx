@@ -4,9 +4,9 @@ import type { NoteSection } from "@medbrains/types";
 import { useRef, useState } from "react";
 import { AiLabel, RichTextEditor } from "@/components/ui";
 import styles from "../soap-notes.module.scss";
-import { soapHeading } from "../soap-sections";
 import { AiDraftInsert } from "./AiDraftInsert";
 import { hasVisibleText } from "./section-summary";
+import { soapHeading } from "./soap-heading";
 
 /** From this width the sections sit in tabs; below it they stack in one column. */
 const WIDE_SCREEN = "(min-width: 75em)";

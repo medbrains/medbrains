@@ -13,6 +13,10 @@ The consultation note's sections carry full headings: "Subjective (history, comp
 they stack in one column. Under them, a bar gives the draft state in words, "Ctrl+Enter saves now"
 and a full-size **Sign note** button. Ctrl+Enter saves at once; nothing signs on its own.
 
+Earlier notes (a second pull request) are one card per visit, newest first and open, with the four
+parts as headed paragraphs, two by two on a large screen, not tabs: reading is comparing, and a
+visit's plan should sit beside its assessment.
+
 ## Why
 
 The owner found the SOAP note hard to see before a hospital went live, and asked for tabs on large
