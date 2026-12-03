@@ -1,5 +1,5 @@
 import { usePermissionStore } from "@medbrains/stores";
-import type { Note } from "@medbrains/types";
+import type { Note, Vital } from "@medbrains/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
 
@@ -38,7 +38,7 @@ function note(status: Note["status"], assessment: string): Note {
 }
 
 /** Opens the preview as the encounter page does, on the visit's own date. */
-function openSummary(notes: Note[]) {
+function openSummary(notes: Note[], vitals: Vital[] = []) {
   render(
     <VisitSummaryPrint
       opened
@@ -46,7 +46,7 @@ function openSummary(notes: Note[]) {
       patientName="Synthetic Patient"
       uhid="SYN-UHID-1"
       visitDate="2026-12-01"
-      vitals={[]}
+      vitals={vitals}
       notes={notes}
       diagnoses={[]}
       prescriptions={[]}
@@ -64,7 +64,7 @@ describe("the printed visit summary", () => {
   });
 
   it("carries the real hospital name, the visit's date, the doctor and the signed SOAP note", async () => {
-    openSummary([note("signed", "Viral fever"), note("draft", "Draft thought")]);
+    openSummary([note("signed", "<p>Viral <b>fever</b></p>"), note("draft", "Draft thought")]);
     expect(await screen.findByText("Hospital 2")).toBeVisible();
     expect(screen.getByText(/01 Dec 2026/)).toBeVisible();
     expect(screen.getByText("Dr Kavya Example")).toBeVisible();
@@ -81,5 +81,12 @@ describe("the printed visit summary", () => {
     expect(screen.getByText("No signed consultation note for this visit.")).toBeVisible();
     expect(screen.queryByText("Draft thought")).not.toBeInTheDocument();
     expect(screen.getByText(/^Not signed\. Draft: not for legal or clinical use\./)).toBeVisible();
+  });
+
+  it("prints the newest vitals, whatever order the list came in", () => {
+    const at = (recorded_at: string, pulse: number) => ({ recorded_at, pulse }) as Vital;
+    openSummary([], [at("2026-12-01T05:30:00Z", 96), at("2026-12-01T04:00:00Z", 70)]);
+    expect(screen.getByText("96/min")).toBeVisible();
+    expect(screen.queryByText("70/min")).not.toBeInTheDocument();
   });
 });

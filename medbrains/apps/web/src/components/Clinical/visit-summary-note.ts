@@ -2,8 +2,9 @@
  * What the OPD visit summary takes from the visit's signed consultation note:
  * its SOAP sections, its signer in words, and the visit's calendar day.
  */
-import type { Note } from "@medbrains/types";
+import type { Note, Vital } from "@medbrains/types";
 import { NOT_SIGNED, signedInWords } from "@/components/PrintSignatureBlock";
+import { htmlToPlainText } from "@/lib/text-shape";
 
 /** The SOAP sections a summary prints, in order, with their printed labels. */
 export const SOAP_SECTIONS = [
@@ -44,4 +45,29 @@ export function noteSignature(note: Note | undefined): string {
     verify_url: null,
     legal_class: "clinical",
   });
+}
+
+/** The most recently recorded vitals set, whatever order the list arrived in. */
+export function newestVitals(vitals: Vital[]): Vital | null {
+  return vitals.reduce<Vital | null>(
+    (newest, v) => (!newest || v.recorded_at > newest.recorded_at ? v : newest),
+    null,
+  );
+}
+
+/** A SOAP section of the note as plain words: the editor stores rich-text HTML. */
+export function plainSection(note: Note | undefined, code: string): string | undefined {
+  const html = note?.sections.find((s) => s.code === code)?.text;
+  return html ? htmlToPlainText(html).trim() || undefined : undefined;
+}
+
+/**
+ * The app's own stylesheets for the print popup. The preview's classes are
+ * hashed CSS-module names, so a hand-written popup stylesheet never matched
+ * them and the summary printed unstyled.
+ */
+export function appStyleSheets(): string {
+  return Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+    .map((node) => node.outerHTML)
+    .join("");
 }

@@ -18,7 +18,10 @@ anyone without `admin.settings.read`, which includes every doctor. Now it prints
   clinical use." Draft and withheld notes never print;
 - the shared `PrintLetterhead`, readable by every role (`dashboard.view`, `branding.view`). No
   permission is created or widened. The encounter page no longer reads the admin-only general
-  settings at all.
+  settings at all;
+- the newest vitals set by `recorded_at` (it printed the oldest), SOAP text as words (the editor's
+  HTML printed as tags), and the app's own stylesheets in the print popup (the hand-written popup
+  CSS never matched the hashed module classes, so the summary printed unstyled).
 
 ## Why
 

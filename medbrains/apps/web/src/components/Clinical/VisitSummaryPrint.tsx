@@ -22,7 +22,15 @@ import {
   PRINT_COPY_PACKETS,
   printCopyRouteLabel,
 } from "@/utils/printCopies";
-import { noteSignature, SOAP_SECTIONS, signedConsultation, visitDay } from "./visit-summary-note";
+import {
+  appStyleSheets,
+  newestVitals,
+  noteSignature,
+  plainSection,
+  SOAP_SECTIONS,
+  signedConsultation,
+  visitDay,
+} from "./visit-summary-note";
 import styles from "./visit-summary-print.module.scss";
 
 interface VisitSummaryPrintProps {
@@ -72,7 +80,7 @@ export function VisitSummaryPrint({
   const printRef = useRef<HTMLDivElement>(null);
   const letterhead = usePrintLetterhead();
   const note = signedConsultation(notes);
-  const noteText = (code: string) => note?.sections.find((s) => s.code === code)?.text?.trim();
+  const noteText = (code: string) => plainSection(note, code);
   const canViewPatient = useHasPermission(P.PATIENTS.VIEW);
   const canPrintVisitSummary = useHasAnyPermission([
     P.OPD.QUEUE_VIEW,
@@ -103,29 +111,8 @@ export function VisitSummaryPrint({
       <html>
         <head>
           <title>Visit Summary - ${escapePrintText(patientName)}</title>
+          ${appStyleSheets()}
           <style>
-            * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 24px; color: #111; font-size: 13px; }
-            .header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 12px; margin-bottom: 16px; }
-            .hospital-name { font-size: 20px; font-weight: 700; }
-            .hospital-info { font-size: 12px; color: #555; margin: 2px 0; }
-            .summary-title { font-size: 16px; font-weight: 700; text-align: center; text-transform: uppercase; margin: 12px 0; letter-spacing: 1px; }
-            .patient-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; border: 1px solid #ccc; border-radius: 4px; padding: 8px 12px; margin-bottom: 16px; }
-            .field { display: flex; gap: 4px; padding: 2px 0; }
-            .field-label { font-weight: 600; color: #555; min-width: 80px; }
-            .section-title { font-size: 14px; font-weight: 700; border-bottom: 1px solid #999; padding-bottom: 4px; margin: 16px 0 8px; }
-            .vitals-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
-            .vital-item { text-align: center; padding: 6px; border: 1px solid #ddd; border-radius: 4px; }
-            .vital-label { font-size: 11px; color: #777; text-transform: uppercase; }
-            .vital-value { font-size: 16px; font-weight: 600; }
-            .soap-section { margin-bottom: 8px; }
-            .soap-label { font-weight: 600; color: #555; margin-bottom: 2px; }
-            .soap-content { padding-left: 8px; white-space: pre-wrap; }
-            table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-            th { text-align: left; padding: 4px 8px; border-bottom: 2px solid #333; font-weight: 600; font-size: 12px; }
-            td { padding: 4px 8px; border-bottom: 1px solid #ddd; font-size: 12px; }
-            .footer { margin-top: 32px; display: flex; justify-content: space-between; align-items: flex-end; padding-top: 16px; border-top: 1px solid #ccc; }
-            .signature-line { width: 200px; border-top: 1px solid #333; padding-top: 4px; font-size: 12px; color: #555; text-align: center; }
             ${PRINT_LETTERHEAD_CSS}
             .header .mb-lh { justify-content: center; }
             ${copyPrintStyles()}
@@ -147,7 +134,7 @@ export function VisitSummaryPrint({
     year: "numeric",
   });
 
-  const latestVitals = vitals.length > 0 ? vitals[vitals.length - 1] : null;
+  const latestVitals = newestVitals(vitals);
 
   return (
     <Modal opened={opened} onClose={onClose} title="Visit Summary Preview" size="xl">
