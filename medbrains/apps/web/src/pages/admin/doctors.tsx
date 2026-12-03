@@ -45,7 +45,7 @@ import {
   IconStethoscope,
   IconUserCog,
 } from "@tabler/icons-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { DoctorHprModal, HPR_COVERAGE_KEY } from "@/components/admin/DoctorHprModal";
@@ -219,6 +219,15 @@ export function AdminDoctorsPage() {
           onSubmit={(data) => create.mutate(data)}
           submitting={create.isPending}
           existingDoctors={doctors}
+          onUserCreated={(user) =>
+            openCreatedProfile(queryClient, user).then((profile) => {
+              if (profile && canUpdateDoctor) {
+                createHandlers.close();
+                setRegistrationDoctor(profile);
+              }
+              return Boolean(profile && canUpdateDoctor);
+            })
+          }
         />
       )}
 
@@ -494,18 +503,39 @@ function initials(name: string): string {
     .join("");
 }
 
+/**
+ * The profile the database made for a doctor user just created (the users
+ * trigger copies name, qualification and registration number into it), or
+ * null when it cannot be found. The list is refreshed on the way.
+ */
+async function openCreatedProfile(
+  queryClient: QueryClient,
+  user: SetupUser,
+): Promise<DoctorProfile | null> {
+  await queryClient.invalidateQueries({ queryKey: ["admin-doctors"] });
+  const found = await queryClient.fetchQuery({
+    queryKey: ["admin-doctors", "created", user.id],
+    queryFn: () =>
+      adminDoctorsService.listDoctors({ search: user.full_name || undefined, limit: 200 }),
+  });
+  return found.find((doctor) => doctor.user_id === user.id) ?? null;
+}
+
 function CreateDoctorModal({
   opened,
   onClose,
   onSubmit,
   submitting,
   existingDoctors,
+  onUserCreated,
 }: {
   opened: boolean;
   onClose: () => void;
   onSubmit: (data: CreateDoctorRequest) => void;
   submitting: boolean;
   existingDoctors: DoctorProfile[];
+  /** Opens the new user's own profile; resolves false when it could not. */
+  onUserCreated: (user: SetupUser) => Promise<boolean>;
 }) {
   const queryClient = useQueryClient();
   const [createUserOpen, createUserHandlers] = useDisclosure(false);
@@ -787,7 +817,10 @@ function CreateDoctorModal({
         onClose={createUserHandlers.close}
         onCreated={(user) => {
           void queryClient.invalidateQueries({ queryKey: ["setup-users"] });
-          applySelectedUser(user);
+          void onUserCreated(user).then(
+            (opened) => opened || applySelectedUser(user),
+            () => applySelectedUser(user),
+          );
         }}
       />
     </>
@@ -851,7 +884,7 @@ function CreateLinkedDoctorUserModal({
     onSuccess: (user) => {
       notifications.show({
         title: "Doctor user created",
-        message: "The login account is selected for this doctor profile.",
+        message: "Check the registration details next.",
         color: "success",
       });
       void queryClient.invalidateQueries({ queryKey: ["setup-users"] });
@@ -872,8 +905,8 @@ function CreateLinkedDoctorUserModal({
       <Stack gap="sm">
         <Alert tone="info" icon={<IconUserCog size={16} />}>
           <Text size="sm">
-            This creates the login user with the doctor role. The doctor profile is still created in
-            the previous form so council details and signing privileges are reviewed separately.
+            This creates the login user with the doctor role and its doctor profile, with the
+            qualification and registration number typed here. Its registration opens next to check.
           </Text>
         </Alert>
         <Group grow>
@@ -1000,7 +1033,7 @@ function CreateLinkedDoctorUserModal({
             leftSection={<IconPlus size={14} />}
             onClick={() => void submitUser()}
           >
-            Create and select user
+            Create doctor user
           </Button>
         </Group>
       </Stack>
