@@ -817,3 +817,9 @@ ecosystem = "npm"
 name = "cross-spawn"
 version = "7.1.2"
 reason = "GHSA-ghv9-86vm-4v8m (critical) and GHSA-w3gc-668g-rf8f (high), both Windows-only command injection: 7.1.0 (2026-11-28) and 7.1.1 fix them, 7.1.2 (2026-11-29) fixes 7.1.0's batch-file %~dp0 regression. Dev tooling only (eslint, Docusaurus execa) on macOS/Linux; taken now so the critical alert closes, recorded 2026-12-01"
+
+[[cooldown-exception]]
+ecosystem = "npm"
+name = "websocket-driver"
+version = "0.8.2"
+reason = "GHSA-j7r2-xppq-m353 / CVE-2026-140000 (high), memory exhaustion from many small fragment frames: 0.8.2 (2026-11-28) is the first fixed release. Reaches us only through Docusaurus's webpack-dev-server (sockjs, faye-websocket) in apps/docs; sockjs 0.3.24, the latest, still asks for ^0.7.4, so the override is the fix. Recorded 2026-12-03"
