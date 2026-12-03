@@ -118,7 +118,8 @@ function PatientsPageInner() {
   };
 
   // Queries
-  const { data, isLoading } = useQuery({
+  // An outage is an error with a retry, never "No patients found" (authz rule 6).
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["patients", page, debouncedSearch, by, sort],
     queryFn: async () => {
       const response = await patientsService.listPatients({
@@ -360,6 +361,8 @@ function PatientsPageInner() {
         columns={patientListColumns(columns, { opdOn, basic })}
         data={data?.patients ?? []}
         loading={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
         total={data?.total}
         rowKey={(row) => row.id}
         emptyIcon={<IconUsers size={32} />}
