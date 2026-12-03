@@ -36,6 +36,7 @@ pub(crate) const CASE_SHEET_HTML: &str = r#"{% extends "base.html" %}
     </div>
   {% endfor %}
   </div>
+  {% if n.signature %}<div class="small" style="margin-top:4px;">Signed in MedBrains by <strong>{{ n.signature.signer_name }}</strong>{% if n.signature.signer_registration %}, Reg. no. {{ n.signature.signer_registration }}{% endif %} · {% if n.signature.signed_at_local %}{{ n.signature.signed_at_local }}{% else %}{{ n.signed_at }}{% endif %}</div>{% endif %}
 </div>
 {% endfor %}
 <p class="muted small" style="margin-top:16px;">Drafts are not part of the record and are not printed.</p>
@@ -51,6 +52,9 @@ pub(crate) const CASE_SHEET_SAMPLE: &str = r#"{
         "department": "General Medicine", "service_at": "05 Oct 2026 10:42", "signed_at": "05 Oct 2026 10:58",
         "recorded": false, "revised": false, "in_error": false, "addendum": false,
         "cosign": "Countersigned by Dr. S. Iyer 05 Oct 2026 12:10",
+        "signature": { "signer_name": "Dr. A. Rao", "signer_registration": "TN-12345",
+          "signed_at": "2026-10-05T05:28:00+00:00", "signed_at_local": "05 Oct 2026, 10:58 IST",
+          "verify_ref": "5f0c2d1e-0000-4000-8000-000000000001" },
         "sections": [
           { "title": "History", "lines": ["HPI: Cough for three weeks", "Past medical: Diabetes (controlled)"], "paragraphs": [] },
           { "title": "Plan", "lines": [], "paragraphs": ["Chest X-ray", "Review with report"] }
@@ -64,3 +68,24 @@ pub(crate) const CASE_SHEET_SAMPLE: &str = r#"{
   "watermark": "",
   "document_number": "CS-NOTES-20261005-0001"
 }"#;
+
+#[cfg(test)]
+mod tests {
+    use super::{CASE_SHEET_HTML, CASE_SHEET_SAMPLE};
+
+    #[test]
+    fn a_signed_note_prints_who_signed_it_and_an_unsigned_one_does_not()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let ctx: serde_json::Value = serde_json::from_str(CASE_SHEET_SAMPLE)?;
+        let html = crate::engine::render_html(CASE_SHEET_HTML, &ctx)?;
+        assert!(html.contains(
+            "Signed in MedBrains by <strong>Dr. A. Rao</strong>, Reg. no. TN-12345 · 05 Oct 2026, 10:58 IST"
+        ));
+        assert_eq!(
+            html.matches("Signed in MedBrains").count(),
+            1,
+            "the addendum carries none"
+        );
+        Ok(())
+    }
+}

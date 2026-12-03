@@ -15,6 +15,7 @@ pub mod lifecycle;
 pub mod model;
 mod own;
 pub mod print;
+mod print_signatures;
 mod soap_access;
 pub mod store;
 pub mod summary;
