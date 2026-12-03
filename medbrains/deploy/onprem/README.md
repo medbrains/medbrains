@@ -74,9 +74,8 @@ workstation.
 
 | Port | Proto | From | To | Why |
 |---|---|---|---|---|
-| 443 | TCP | ward LAN | server | the only way in. Web, API, websockets |
+| 443 | TCP | ward LAN | server | the only way in. Web, API, websockets, edge device sync (`/ws`) |
 | 80 | TCP | ward LAN | server | redirect to 443. Not needed if staff always type https |
-| 7811 | TCP | ward LAN | edge appliance | device sync, if an edge box is deployed |
 | 5353 | UDP | ward LAN | broadcast | mDNS, how devices find the edge box |
 
 **Nothing else is published.** Postgres, the API container and Gotenberg talk

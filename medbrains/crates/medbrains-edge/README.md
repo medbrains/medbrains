@@ -48,14 +48,16 @@ cargo build --release --bin medbrains-edge
 
 Example config:
 ```toml
-listen        = "0.0.0.0:7811"
+listen        = "127.0.0.1:7811"   # the default; non-loopback is refused
 mdns_hostname = "medbrains-edge.local."
 service_name  = "medbrains-edge"
 docs_path     = "/var/lib/medbrains-edge/docs"
 chain_path    = "/var/lib/medbrains-edge/chain"
 ```
 
-Devices on the LAN discover via `_medbrains-sync._tcp.local.` mDNS.
+The listener speaks plain `ws://` and binds loopback only; the binary refuses
+to start on any other address. Devices connect to `wss://<host>/ws`, which the
+front proxy (`medbrains-proxy`, TLS with hybrid X25519MLKEM768) forwards to it.
 
 ## Wire protocol (JSON over WebSocket)
 
