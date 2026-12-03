@@ -21,4 +21,6 @@ check) is captioned "scan to check these medicines against the hospital's record
 A paper prescription must match the record a pharmacist can check and name its signer (D&C Rules
 65, IMC Regulations 1.4.2).
 
-Rejected: watermarking a pad print as draft; it still puts unsaved medicines on paper.
+## Rejected
+
+- Watermarking a pad print as draft: it still puts unsaved medicines on paper.
