@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (ns.note_id) ns.id, ns.note_id, ns.signed_at,\n                  CASE WHEN name.v ~* '^dr\\.?\\s' OR NOT is_doctor.v THEN name.v\n                       ELSE concat_ws(' ', COALESCE(NULLIF(btrim(dp.prefix), ''), 'Dr.'), name.v)\n                  END AS signer_name,\n                  COALESCE(NULLIF(btrim(dp.mci_number), ''),\n                           NULLIF(btrim(dp.state_council_number), ''),\n                           NULLIF(btrim(u.medical_registration_number), '')) AS signer_registration\n             FROM note_signatures ns\n             JOIN users u ON u.id = ns.signer_id\n             LEFT JOIN doctor_profiles dp\n               ON dp.user_id = ns.signer_id AND dp.tenant_id = ns.tenant_id\n              AND dp.deleted_at IS NULL\n             CROSS JOIN LATERAL (SELECT btrim(COALESCE(NULLIF(btrim(dp.display_name), ''),\n                                                       u.full_name)) AS v) name\n             CROSS JOIN LATERAL (SELECT dp.id IS NOT NULL OR u.role = 'doctor' AS v) is_doctor\n            WHERE ns.tenant_id = $1 AND ns.note_id = ANY($2) AND ns.mode = 'author'\n            ORDER BY ns.note_id, ns.version DESC, ns.signed_at DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "note_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "signed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "signer_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "signer_registration",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "e36b18d89028c59d88eb4e303c7f94e0c9f936e758708947990ecde775075d78"
+}

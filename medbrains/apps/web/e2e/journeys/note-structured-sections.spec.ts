@@ -7,6 +7,7 @@
 import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { getE2EIdentity } from "../helpers/e2e-identities";
 import { confirmItsYou, expect, test } from "./support/world";
 
@@ -23,7 +24,7 @@ test("history and examination are signed with the doctor's note", async ({ hospi
 
   const doctor = await hospital.as("doctor");
   await doctor.goto(`/opd/encounters/${encounterId}`);
-  await doctor.getByRole("tab", { name: "History", exact: true }).click();
+  await openVisitSection(doctor, "History");
   await expect(doctor.getByText(/Not recorded yet — what you enter starts/)).toBeVisible();
   const hpi = doctor.getByPlaceholder(HPI_BOX);
   await hpi.fill("Dry cough for three weeks, worse at night");
@@ -32,7 +33,7 @@ test("history and examination are signed with the doctor's note", async ({ hospi
     timeout: 15_000,
   });
 
-  await doctor.getByRole("tab", { name: "Physical Exam", exact: true }).click();
+  await openVisitSection(doctor, "Physical exam");
   await doctor.getByLabel("Respiratory").fill("Bilateral expiratory wheeze");
   await doctor.getByRole("tab", { name: "Consultation" }).click();
   const draft = doctor.getByLabel(`Consultation by ${drA.fullName}`);
@@ -48,14 +49,14 @@ test("history and examination are signed with the doctor's note", async ({ hospi
   await confirmItsYou(doctor, getE2EIdentity("doctor").password);
   await expect(draft).toContainText(/Signed \w+ \d/, { timeout: 15_000 });
 
-  await doctor.getByRole("tab", { name: "History", exact: true }).click();
+  await openVisitSection(doctor, "History");
   await expect(doctor.getByText(new RegExp(`Recorded by ${drA.fullName}`))).toBeVisible({
     timeout: 15_000,
   });
 
   const nurse = await hospital.as("nurse");
   await nurse.goto(`/opd/encounters/${encounterId}`);
-  await nurse.getByRole("tab", { name: "History", exact: true }).click();
+  await openVisitSection(nurse, "History");
   await expect(nurse.getByText(new RegExp(`Recorded by ${drA.fullName}`))).toBeVisible({
     timeout: 15_000,
   });

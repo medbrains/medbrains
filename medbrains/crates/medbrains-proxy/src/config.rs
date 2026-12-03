@@ -184,6 +184,44 @@ impl ProxyConfig {
     }
 }
 
+/// The policies every proxy has; a config's own `[[edge_policies]]` replace these by prefix.
+pub(crate) fn default_edge_policy_configs() -> Vec<EdgePolicyConfig> {
+    vec![
+        edge_policy("/api/sync/", "outbox"),
+        edge_policy("/api/outbox/", "outbox"),
+        edge_policy("/api/client-errors", "telemetry"),
+        edge_policy("/api/auth/", "api"),
+        edge_policy("/api/", "api"),
+        // The server's own sockets (the OPD token board, the counter display). They sort ahead
+        // of `/ws`, so an edge-daemon override on `/ws` never takes them.
+        edge_policy("/ws/queue", "websocket"),
+        edge_policy("/ws/counter-display", "websocket"),
+        edge_policy("/ws", "websocket"),
+        edge_policy("/assets/", "assets"),
+        edge_policy("/locales/", "static"),
+        edge_policy("/favicon.ico", "static"),
+        edge_policy("/manifest.json", "static"),
+        edge_policy("/", "spa"),
+    ]
+}
+
+/// A built-in policy: a prefix and its class, every limit left to the class defaults.
+fn edge_policy(prefix: &str, class: &str) -> EdgePolicyConfig {
+    EdgePolicyConfig {
+        prefix: prefix.to_owned(),
+        class: Some(class.to_owned()),
+        upstream: None,
+        body_limit_bytes: None,
+        upstream_total_timeout_ms: None,
+        upstream_read_timeout_ms: None,
+        require_idempotency_key: None,
+        retry_after_seconds: None,
+        cache_control: None,
+        block: None,
+        allowed_methods: None,
+    }
+}
+
 const DEFAULT_CONTENT_SECURITY_POLICY: &str = concat!(
     "default-src 'self'; ",
     "base-uri 'self'; ",

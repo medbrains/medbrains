@@ -44,6 +44,11 @@ ReadWritePaths=/var/lib/medbrains /var/log/medbrains
 # killing it, and a leak would crawl for good instead of restarting.
 # PostgreSQL carries no limit: a slow database beats a killed one, so the
 # limits sit on its neighbours (docs/DECISIONS.md, 2026-11-22).
+# 40% assumes one server on the box. With more than one (a second hospital on
+# the same machine), give each its own absolute limit, which systemd keeps in a
+# drop-in that a re-install of this file does not touch:
+#   sudo systemctl set-property medbrains-server.service MemoryMax=900M
+# (README "Two servers on one machine").
 MemoryMax=40%
 
 # File descriptor limit — uploads + streaming need headroom.

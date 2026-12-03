@@ -11,13 +11,16 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod config;
-use config::{EdgePolicyConfig, ProxyConfig, RouteConfig};
+use config::{EdgePolicyConfig, ProxyConfig, RouteConfig, default_edge_policy_configs};
 
 #[derive(Clone)]
 struct RuntimeRoute {
     upstream: String,
     cors_allowed_origins: Vec<String>,
     passthrough: bool,
+    /// True for the first route only. An edge policy's `upstream` (the edge sync daemon, the ICD
+    /// sidecar) is that install's own service, so no other host may be sent to it.
+    owns_policy_upstreams: bool,
 }
 
 /// The edge class of a [`RouteConfig::passthrough`] route.
@@ -48,7 +51,6 @@ struct RequestContext {
 }
 
 struct RedirectProxy {
-    default_domain: String,
     allowed_domains: Vec<String>,
 }
 
@@ -87,6 +89,7 @@ impl MedBrainsProxy {
                 upstream: route.upstream.clone(),
                 cors_allowed_origins: route.cors_allowed_origins.clone(),
                 passthrough: route.passthrough,
+                owns_policy_upstreams: default_route.is_none(),
             };
             routes.insert(route.domain.clone(), runtime.clone());
             if default_route.is_none() {
@@ -134,6 +137,17 @@ impl MedBrainsProxy {
         }
     }
 
+    /// Where a request goes: the route's own upstream, unless the path's edge policy names
+    /// another one and this route owns those overrides. A second hospital on the same proxy thus
+    /// reaches only its own server, on every path, websockets included.
+    fn upstream_for<'a>(route: &'a RuntimeRoute, policy: &'a EdgePolicy) -> &'a str {
+        match &policy.upstream {
+            Some(upstream) if route.owns_policy_upstreams => upstream,
+            _ => &route.upstream,
+        }
+    }
+
+    /// Whether the request names a host this proxy has a route for; any other host gets 421.
     fn known_host(&self, session: &Session) -> bool {
         host_without_port(session).is_some_and(|host| self.routes.contains_key(host))
     }
@@ -240,38 +254,6 @@ fn build_edge_policies(cfg: &ProxyConfig) -> Vec<EdgePolicy> {
 
     policies.sort_by_key(|policy| std::cmp::Reverse(policy.prefix.len()));
     policies
-}
-
-fn default_edge_policy_configs() -> Vec<EdgePolicyConfig> {
-    vec![
-        edge_policy("/api/sync/", "outbox"),
-        edge_policy("/api/outbox/", "outbox"),
-        edge_policy("/api/client-errors", "telemetry"),
-        edge_policy("/api/auth/", "api"),
-        edge_policy("/api/", "api"),
-        edge_policy("/ws", "websocket"),
-        edge_policy("/assets/", "assets"),
-        edge_policy("/locales/", "static"),
-        edge_policy("/favicon.ico", "static"),
-        edge_policy("/manifest.json", "static"),
-        edge_policy("/", "spa"),
-    ]
-}
-
-fn edge_policy(prefix: &str, class: &str) -> EdgePolicyConfig {
-    EdgePolicyConfig {
-        prefix: prefix.to_owned(),
-        class: Some(class.to_owned()),
-        upstream: None,
-        body_limit_bytes: None,
-        upstream_total_timeout_ms: None,
-        upstream_read_timeout_ms: None,
-        require_idempotency_key: None,
-        retry_after_seconds: None,
-        cache_control: None,
-        block: None,
-        allowed_methods: None,
-    }
 }
 
 fn infer_class(prefix: &str) -> String {
@@ -436,12 +418,7 @@ impl ProxyHttp for MedBrainsProxy {
                 "rejected unknown host"
             );
             session.set_keepalive(None);
-            text_response(
-                session,
-                421,
-                "This MedBrains service is not configured for that host.\n",
-            )
-            .await?;
+            text_response(session, 421, UNKNOWN_HOST_BODY).await?;
             return Ok(true);
         }
 
@@ -544,12 +521,7 @@ impl ProxyHttp for MedBrainsProxy {
         ctx: &mut Self::CTX,
     ) -> Result<Box<HttpPeer>> {
         let route = self.route_for_session(session);
-
-        let upstream = ctx
-            .edge_policy
-            .upstream
-            .as_deref()
-            .unwrap_or(&route.upstream);
+        let upstream = Self::upstream_for(route, &ctx.edge_policy);
         let mut peer = HttpPeer::new(upstream, false, String::new());
         peer.options.connection_timeout = Some(self.upstream_connect_timeout);
         peer.options.total_connection_timeout = ctx
@@ -827,14 +799,20 @@ impl ProxyHttp for RedirectProxy {
 
     fn new_ctx(&self) -> Self::CTX {}
 
+    /// Port 80 answers every request with a redirect to the same host over HTTPS, or with 421
+    /// when the host is not one of the routes.
     async fn request_filter(&self, session: &mut Session, _ctx: &mut Self::CTX) -> Result<bool>
     where
         Self::CTX: Send + Sync,
     {
-        let host = host_without_port(session)
-            .filter(|host| self.allowed_domains.iter().any(|domain| domain == host))
-            .unwrap_or(self.default_domain.as_str());
-        let location = format!("https://{host}{}", session.req_header().uri);
+        let uri = session.req_header().uri.to_string();
+        let Some(location) =
+            https_redirect(&self.allowed_domains, host_without_port(session), &uri)
+        else {
+            session.set_keepalive(None);
+            text_response(session, 421, UNKNOWN_HOST_BODY).await?;
+            return Ok(true);
+        };
         let mut resp = ResponseHeader::build(308, Some(4))?;
         resp.insert_header("Location", location)?;
         resp.insert_header("Cache-Control", "no-store")?;
@@ -850,6 +828,17 @@ impl ProxyHttp for RedirectProxy {
     ) -> Result<Box<HttpPeer>> {
         Err(Error::new(InternalError))
     }
+}
+
+/// The answer to a request for a host this proxy has no route for.
+const UNKNOWN_HOST_BODY: &str = "This MedBrains service is not configured for that host.\n";
+
+/// The HTTPS address a plain-HTTP request is redirected to: the same host, and only when it is
+/// one of the routes. An unlisted name (a hospital whose DNS points here before its route
+/// exists) gets no redirect, so it can never land on another hospital's site.
+fn https_redirect(allowed_domains: &[String], host: Option<&str>, uri: &str) -> Option<String> {
+    let host = host.filter(|host| allowed_domains.iter().any(|domain| domain == host))?;
+    Some(format!("https://{host}{uri}"))
 }
 
 fn host_header(session: &Session) -> Option<&str> {
@@ -1149,11 +1138,6 @@ fn main() -> anyhow::Result<()> {
         .init();
 
     let cfg = ProxyConfig::load(&config_path())?;
-    let default_domain = cfg
-        .routes
-        .first()
-        .map(|route| route.domain.clone())
-        .ok_or_else(|| anyhow::anyhow!("proxy config requires a route"))?;
     let allowed_domains = cfg
         .routes
         .iter()
@@ -1163,13 +1147,8 @@ fn main() -> anyhow::Result<()> {
     let mut server = Server::new(None)?;
     server.bootstrap();
 
-    let mut redirect_service = http_proxy_service(
-        &server.configuration,
-        RedirectProxy {
-            default_domain,
-            allowed_domains,
-        },
-    );
+    let mut redirect_service =
+        http_proxy_service(&server.configuration, RedirectProxy { allowed_domains });
     redirect_service.add_tcp(&format!("0.0.0.0:{}", cfg.http_port()));
     // IPv6 as well, for the same reason as the TLS listener below.
     redirect_service.add_tcp(&format!("[::]:{}", cfg.http_port()));
@@ -1218,3 +1197,7 @@ fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "passthrough_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "upstream_tests.rs"]
+mod upstream_tests;

@@ -17,9 +17,13 @@ const signed: PrintSignatureData = {
 const withImage = { ...signed, display_image_url: "data:image/png;base64,AAAA" };
 
 describe("a printed signature area", () => {
-  it("says Not signed, in words, when nobody signed", () => {
-    render(<PrintSignatureBlock signatures={[]} label="Pathologist" />);
-    expect(screen.getByText(/^Not signed\./)).toBeVisible();
+  it("prints lines to sign by hand when a saved record has no e-signature", () => {
+    render(<PrintSignatureBlock signatures={[]} label="Prescriber" />);
+    expect(screen.getByText("Doctor's signature")).toBeVisible();
+    expect(screen.getByText("Date & time")).toBeVisible();
+    expect(screen.getByText("Seal")).toBeVisible();
+    expect(screen.queryByText(/Not signed|Name|Reg\. no\.|not digitally verified/)).toBeNull();
+    // The lab report keeps its own "Not signed" wording for an unreleased report.
     expect(signatureArea([])).toContain("Not signed");
   });
 

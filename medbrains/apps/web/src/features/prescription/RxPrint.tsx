@@ -1,19 +1,24 @@
-import { Box } from "@mantine/core";
+import { Box, Text } from "@mantine/core";
+import type { PrescriptionMedication } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { useRef } from "react";
-import { Button, Modal } from "@/components/ui";
+import {
+  PRINT_LETTERHEAD_CSS,
+  PrintLetterhead,
+  usePrintLetterhead,
+} from "@/components/PrintLetterhead";
+import { PrintSignatureBlock } from "@/components/PrintSignatureBlock";
+import { Alert, Button, Modal } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
 import { buildCopyPrintHtml, copyPrintStyles, PRINT_COPY_PACKETS } from "@/utils/printCopies";
-import { BUY_OUTSIDE_PRINT } from "./rxBuyOutside";
-import { dosesFreqCode, type FormularyDrug, type RxItem, repeatLabel } from "./rxModel";
 
 interface Props {
   opened: boolean;
   onClose: () => void;
   encounterId: string;
-  items: RxItem[];
-  formularyById: Record<string, FormularyDrug>;
+  /** Lines are on the pad: the preview says only saved lines print. */
+  hasPadLines: boolean;
   patientName: string;
   uhid: string;
 }
@@ -42,65 +47,65 @@ table.rxp-tbl td { padding: 7px 8px; border-bottom: 1px solid #e0e0e0; vertical-
 .rxp-salt { font-size: 10px; color: #8d8d8d; font-family: 'IBM Plex Mono', monospace; }
 .rxp-advice { font-size: 11.5px; color: #525252; margin: 8px 0; }
 .rxp-foot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 36px; }
-.rxp-sign { text-align: center; font-size: 11px; color: #525252; }
-.rxp-sign-line { width: 200px; border-top: 1px solid #161616; padding-top: 4px; }
-.rxp-fine { font-size: 9px; color: #8d8d8d; margin-top: 8px; }
+.rxp-fine { font-size: 9px; color: #8d8d8d; margin-top: 8px; max-width: 220px; }
+${PRINT_LETTERHEAD_CSS}
 ${copyPrintStyles()}
 @media print { body { padding: 0; } }
 `;
 
-function freqLabel(it: RxItem): string {
-  if (it.sos) return "SOS";
-  const code = dosesFreqCode(it.doses, false);
-  const times = it.doses.map((d) => d.time).join(" · ");
-  const cad = it.repeat && it.repeat.type !== "daily" ? ` · ${repeatLabel(it.repeat)}` : "";
-  return `${code}${times ? ` (${times})` : ""}${cad}`;
-}
-function durationLabel(it: RxItem): string {
-  if (it.ongoing) return "Continue";
-  if (it.sos) return "PRN";
-  return `${it.days} day${it.days === 1 ? "" : "s"}`;
+/** Why the print may differ from the pad, or why there is nothing to print. */
+function Notice(props: { hasPadLines: boolean; isError: boolean; isEmpty: boolean }) {
+  const why = props.isError
+    ? "The saved prescription could not be loaded, so there is nothing to print. Try again."
+    : "No saved medicines for this visit yet. Sign & save the prescription, then print.";
+  return (
+    <>
+      {props.hasPadLines && (
+        <Alert tone="info" mb="sm">
+          This prints the saved prescription. Lines still on the pad print after Sign &amp; save.
+        </Alert>
+      )}
+      {(props.isError || props.isEmpty) && (
+        <Alert tone={props.isError ? "danger" : "warning"} mb="sm">
+          {why}
+        </Alert>
+      )}
+    </>
+  );
 }
 
-/** rx-suite A4 prescription — letterhead, Dx, Rx chart with schedule chips,
- *  advice, doctor registration, digital-sign line + verify QR. */
-export function RxPrint({
-  opened,
-  onClose,
-  encounterId,
-  items,
-  formularyById,
-  patientName,
-  uhid,
-}: Props) {
+/** A saved line is controlled when the catalogue marks it, or it is Schedule X or H1. */
+function isControlled(med: PrescriptionMedication): boolean {
+  return med.is_controlled || med.schedule === "X" || med.schedule === "H1";
+}
+
+/**
+ * The A4 prescription: the hospital letterhead, the saved medicines, advice, the
+ * prescriber's signature block (or "Not signed. Draft") and the pharmacist's
+ * check QR. It prints what the server holds, never the unsaved pad, so a paper
+ * prescription always matches the record.
+ */
+export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName, uhid }: Props) {
   const printRef = useRef<HTMLDivElement>(null);
 
-  const { data } = useQuery({
+  const letterhead = usePrintLetterhead();
+  const { data, isError } = useQuery({
     queryKey: ["opd-prescription-print-data", encounterId],
     queryFn: () => opdService.getOpdPrescriptionPrintData(encounterId),
     enabled: opened,
   });
-
-  const hasControlled = items.some((it) => {
-    const d = formularyById[it.id];
-    return d?.controlled || d?.schedule === "X" || d?.schedule === "H1";
-  });
-  // The QR carries a minted token, never the encounter id. A raw id cannot
-  // expire, cannot be revoked, and identifies the encounter to anyone who
-  // photographs the paper.
+  const medications = data ? data.medications : [];
+  const hasControlled = medications.some(isControlled);
+  // The QR carries a minted token, never the encounter id (revocable, ages out).
   const { data: verifyLink } = useQuery({
     queryKey: ["prescription-verify-link", encounterId],
     queryFn: () => opdService.issuePrescriptionVerifyLink(encounterId),
-    enabled: opened && items.length > 0,
+    enabled: opened && medications.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
   });
   const verifyUrl = verifyLink ? `${window.location.origin}/verify/rx/${verifyLink.token}` : null;
-  const date = new Date().toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
 
+  /** Opens the print window with exactly the previewed sheet. */
   const handlePrint = () => {
     const content = printRef.current;
     if (!content) return;
@@ -118,14 +123,14 @@ export function RxPrint({
   return (
     <Modal opened={opened} onClose={onClose} title="Prescription preview" size="xl">
       <style>{RX_PRINT_CSS}</style>
+      <Notice
+        hasPadLines={hasPadLines}
+        isError={isError}
+        isEmpty={data?.medications.length === 0}
+      />
       <Box ref={printRef} className="rxp">
         <Box className="rxp-head">
-          <Box>
-            <Box className="rxp-hosp">{data?.hospital_name ?? "Hospital"}</Box>
-            <Box className="rxp-hosp-sub">
-              {[data?.hospital_address, data?.hospital_phone].filter(Boolean).join(" · ")}
-            </Box>
-          </Box>
+          <PrintLetterhead letterhead={letterhead} />
           <Box className="rxp-doc">
             <b>{data?.doctor_name ?? "—"}</b>
             {data?.doctor_qualification ?? ""}
@@ -141,7 +146,8 @@ export function RxPrint({
             {data?.age_display ? ` · ${data.age_display}` : ""}
           </Box>
           <Box>
-            <span>UHID</span> <b>{data?.uhid ?? uhid}</b> · {date}
+            <span>UHID</span> <b>{data?.uhid ?? uhid}</b>
+            {data?.encounter_date ? ` · ${data.encounter_date}` : ""}
           </Box>
         </Box>
 
@@ -166,34 +172,27 @@ export function RxPrint({
               <th>Dose</th>
               <th>Frequency</th>
               <th>Duration</th>
-              <th>Timing</th>
+              <th>Instructions</th>
             </tr>
           </thead>
           <tbody>
-            {items.map((it, i) => {
-              const d = formularyById[it.id];
-              return (
-                <tr key={it.uid}>
-                  <td>{String(i + 1).padStart(2, "0")}</td>
-                  <td className="rxp-drug">
-                    <b>
-                      {it.form ? `${it.form}. ` : ""}
-                      {it.name}
-                    </b>
-                    {(d?.schedule === "X" || d?.schedule === "H1") && (
-                      <span className="rxp-flag">{d.schedule}</span>
-                    )}
-                    {d?.controlled && <span className="rxp-flag">NDPS</span>}
-                    {d?.salt && <Box className="rxp-salt">{d.salt}</Box>}
-                    {it.buyOutside && <Box className="rxp-salt">{BUY_OUTSIDE_PRINT}</Box>}
-                  </td>
-                  <td>{it.strength}</td>
-                  <td>{freqLabel(it)}</td>
-                  <td>{durationLabel(it)}</td>
-                  <td>{it.sos ? it.note || "as needed" : it.food || "—"}</td>
-                </tr>
-              );
-            })}
+            {medications.map((med, i) => (
+              <tr key={`${i}-${med.drug_name}`}>
+                <td>{String(i + 1).padStart(2, "0")}</td>
+                <td className="rxp-drug">
+                  <b>{med.drug_name}</b>
+                  {(med.schedule === "X" || med.schedule === "H1") && (
+                    <span className="rxp-flag">{med.schedule}</span>
+                  )}
+                  {med.is_controlled && <span className="rxp-flag">NDPS</span>}
+                  {med.generic_name && <Box className="rxp-salt">{med.generic_name}</Box>}
+                </td>
+                <td>{[med.dose, med.route].filter(Boolean).join(" · ")}</td>
+                <td>{med.frequency}</td>
+                <td>{med.duration}</td>
+                <td>{med.instructions ?? "—"}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
 
@@ -208,18 +207,13 @@ export function RxPrint({
         <Box className="rxp-foot">
           <Box>
             {verifyUrl && <QRCodeSVG value={verifyUrl} size={72} />}
-            <Box className="rxp-fine">
+            <Text className="rxp-fine">
               {verifyUrl
-                ? "Scan to verify · valid for one dispense unless stated"
+                ? "Pharmacist: scan to check these medicines against the hospital's record."
                 : "Verification code unavailable"}
-            </Box>
+            </Text>
           </Box>
-          <Box className="rxp-sign">
-            <Box className="rxp-sign-line">
-              {data?.doctor_name ?? "Prescriber"}
-              <Box>Signature &amp; seal</Box>
-            </Box>
-          </Box>
+          <PrintSignatureBlock signatures={data?.signatures} label="Prescriber" />
         </Box>
       </Box>
 
@@ -227,7 +221,7 @@ export function RxPrint({
         <Button tone="ghost" onClick={onClose}>
           Close
         </Button>
-        <Button tone="primary" onClick={handlePrint} disabled={items.length === 0}>
+        <Button tone="primary" onClick={handlePrint} disabled={medications.length === 0}>
           Print
         </Button>
       </Box>

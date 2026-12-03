@@ -43,7 +43,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MIGRATIONS = REPO_ROOT / "medbrains" / "crates" / "medbrains-db" / "src" / "migrations"
+MIGRATIONS = REPO_ROOT / "medbrains" / "crates" / "medbrains-db-migrations" / "src" / "migrations"
 CRATES = REPO_ROOT / "medbrains" / "crates"
 
 # (table, column) -> the server's default, where it deliberately differs from

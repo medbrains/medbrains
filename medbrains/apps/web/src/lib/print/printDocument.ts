@@ -1,9 +1,18 @@
-import type { OpdCardPrintData, PatientCardPrintData, PrintSignatureData } from "@medbrains/types";
-import { NOT_SIGNED, signedInWords } from "@/components/PrintSignatureBlock";
+import { printDataApi } from "@medbrains/api/modules/print-data";
+import type {
+  OpdCardPrintData,
+  OpdPrescriptionPrintData,
+  PatientCardPrintData,
+  PrescriptionPrintData,
+  PrintSignatureData,
+} from "@medbrains/types";
+import { brandingService } from "@/services/branding.service";
 import { renderPatientIdCard } from "./patient-id-card";
+import { renderOpdPrescription, renderPrescription } from "./prescription-page";
 import { esc, type PrintPage } from "./print-html";
+import type { PrintLetterheadData } from "./print-layout";
 import { printDocumentDef } from "./print-registry";
-import { qrSvgMarkup } from "./qr-svg";
+import { HAND_SIGN_CSS, signatureSection, verifyQrHtml } from "./signature-html";
 import { renderThermalCard } from "./thermal-card";
 import { renderTokenTicket } from "./token-ticket";
 
@@ -80,39 +89,6 @@ function renderFields(data: Record<string, unknown>): string {
   return table + qr + sections;
 }
 
-/**
- * A signature's public check link, drawn as the QR an outsider scans (an
- * insurer, a court, another hospital), not printed as a URL nobody types.
- * Markup from `qrSvgMarkup`, as the bill print does, because this path writes
- * an HTML string into a popup rather than mounting React.
- */
-function verifyQrHtml(url: string): string {
-  const svg = qrSvgMarkup(url, 88);
-  return `<div class="verify-qr">${svg}<p>Scan to check this document is unchanged</p></div>`;
-}
-
-/**
- * A document's signers as a signature block: their image or the words, who,
- * when, and the QR to the public check. Never the raw fields, which carry
- * user ids and the image as a page of text. Unsigned says so.
- */
-function signatureSection(signatures: PrintSignatureData[]): string {
-  const body =
-    signatures.length === 0
-      ? `<p><strong>${NOT_SIGNED}</strong>. Draft: not for legal or clinical use.</p>`
-      : signatures.map(signerHtml).join("");
-  return `<section><h2>Signatures</h2>${body}</section>`;
-}
-
-/** One signer: image if they set one, then the words, the verify ref and the QR. */
-function signerHtml(sig: PrintSignatureData): string {
-  const image = sig.display_image_url
-    ? `<img class="sigimg" src="${esc(sig.display_image_url)}" alt="Signature of ${esc(sig.signer_name ?? "the signer")}"/>`
-    : "";
-  const qr = sig.verify_url ? verifyQrHtml(sig.verify_url) : "";
-  return `<div class="block">${image}<p>${esc(signedInWords(sig))}</p><p class="tick">Verify: ${esc(sig.verify_ref)}</p>${qr}</div>`;
-}
-
 /** One nested value: an object becomes its own block, a scalar a line. */
 function renderItem(value: unknown): string {
   if (value === null || typeof value !== "object") {
@@ -143,6 +119,7 @@ const PRINT_CSS = `
   .tick { font-family: "IBM Plex Mono", monospace; padding: 2px 0; }
   .sigimg { display: block; max-height: 56px; max-width: 200px; }
   .verify-qr { margin: 8px 0; font-size: 11px; color: #525252; }
+  ${HAND_SIGN_CSS}
   @media print { body { padding: 0; } }
 `;
 
@@ -152,15 +129,53 @@ const PRINT_CSS = `
  * with a reason (a token ticket for a visit with no token) rather than print
  * an empty page.
  */
-const CURATED: Record<string, (data: unknown) => PrintPage | { problem: string }> = {
+const CURATED: Record<
+  string,
+  (data: unknown, letterhead: PrintLetterheadData) => PrintPage | { problem: string }
+> = {
   "opd-card": (data) => renderPatientIdCard(data as OpdCardPrintData),
   "opd-visit-card": (data) => renderTokenTicket(data as OpdCardPrintData),
   "patient-card": (data) => renderThermalCard(data as PatientCardPrintData),
+  "opd-prescription": (data, lh) =>
+    renderOpdPrescription({ ...(data as OpdPrescriptionPrintData), hospital_logo_url: lh.logoUrl }),
+  prescription: (data, lh) => renderPrescription(data as PrescriptionPrintData, lh),
 };
 
+/** Layouts that print the hospital letterhead, and so wait for it. */
+const NEEDS_LETTERHEAD = new Set(["opd-prescription", "prescription"]);
+
+/**
+ * The letterhead: name, address and phone from `/print-data/hospital-branding`
+ * (`dashboard.view`), emblem from Settings → Branding, else `tenants.logo_url`.
+ * A letterhead that cannot be read prints the name "Hospital": the clinical
+ * content is not held back for a logo.
+ */
+async function readLetterhead(): Promise<PrintLetterheadData> {
+  const [hospital, marks] = await Promise.all([
+    printDataApi.getHospitalBrandingPrintData().catch(() => null),
+    brandingService.getBrandingMarks().catch(() => null),
+  ]);
+  const address = hospital
+    ? [hospital.address_line_1, hospital.address_line_2, hospital.city, hospital.state]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  return {
+    name: hospital?.hospital_name ?? "Hospital",
+    address: address || null,
+    phone: hospital?.phone ?? null,
+    logoUrl: marks?.emblem ?? hospital?.logo_url ?? null,
+  };
+}
+
 /** The page for a document: its drawn layout if it has one, else the generic sheet. */
-function pageFor(key: string, label: string, data: Record<string, unknown>) {
-  return CURATED[key]?.(data) ?? { css: PRINT_CSS, body: renderSheet(label, data) };
+async function pageFor(key: string, label: string, data: Record<string, unknown>) {
+  const curated = CURATED[key];
+  if (!curated) return { css: PRINT_CSS, body: renderSheet(label, data) };
+  const letterhead = NEEDS_LETTERHEAD.has(key)
+    ? await readLetterhead()
+    : { name: "", address: null, phone: null, logoUrl: null };
+  return curated(data, letterhead);
 }
 
 /** Fetches the document's fields and opens them in a print window. */
@@ -188,7 +203,7 @@ export async function printDocument(
     };
   }
 
-  const page = pageFor(documentKey, def.label, data);
+  const page = await pageFor(documentKey, def.label, data);
   if ("problem" in page) return { ok: false, problem: page.problem };
 
   // Opened before the await would be lost to the popup blocker; opened after,

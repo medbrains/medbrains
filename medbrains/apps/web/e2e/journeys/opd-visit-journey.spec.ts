@@ -11,6 +11,7 @@
  */
 import type { Page } from "@playwright/test";
 import { api } from "../helpers/api";
+import { openVisitSection } from "../helpers/visit-sections";
 import { OpdWorklist } from "./pages/opd-worklist";
 import { RegistrationDesk } from "./pages/registration-desk";
 import { expectScreenAccessible } from "./support/a11y";
@@ -98,7 +99,7 @@ test("a patient is registered, has vitals taken, is seen, prescribed and tested,
   await expectScreenAccessible(doctor.page, "opd-visit");
   const visit = doctor.page;
   // The nurse's reading is in front of the doctor.
-  await visit.getByRole("tab", { name: "Vitals" }).click();
+  await openVisitSection(visit, "Vitals");
   await expect(visit.getByRole("tabpanel", { name: "Vitals" })).toContainText("128");
   await expectScreenAccessible(visit, "opd-visit-vitals");
 
@@ -138,7 +139,7 @@ test("a patient is registered, has vitals taken, is seen, prescribed and tested,
   await visit.getByRole("button", { name: "Sign & save" }).click();
 
   // The lab order.
-  await visit.getByRole("tab", { name: "Investigations" }).click();
+  await openVisitSection(visit, /^(Investigations|Orders)$/);
   await visit.getByRole("button", { name: "Order Investigation" }).click();
   const order = visit.getByRole("dialog", { name: "Order Investigation" });
   await order.getByRole("combobox", { name: "Lab Test" }).fill("Complete Blood");
@@ -146,7 +147,7 @@ test("a patient is registered, has vitals taken, is seen, prescribed and tested,
   await order.getByRole("button", { name: "Place Order" }).click();
   await expect(order).toBeHidden({ timeout: 15_000 });
   await expect(
-    visit.getByRole("tabpanel", { name: "Investigations" }).getByText("Complete Blood Count").first(),
+    visit.getByRole("tabpanel", { name: /^(Investigations|Orders)$/ }).getByText("Complete Blood Count").first(),
   ).toBeVisible();
   await expectScreenAccessible(visit, "opd-visit-investigations");
 

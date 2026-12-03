@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+mod signatures;
+
 use crate::model::{Note, Section};
 use crate::summary::summarise_section;
 
@@ -74,7 +76,8 @@ pub fn paragraphs(html: &str) -> Vec<String> {
         .collect()
 }
 
-fn note_json(note: &Note, times: Option<&Times>) -> Value {
+/// One note as the sheet prints it, with its author's signature block when signed.
+fn note_json(note: &Note, times: Option<&Times>, signature: Option<&Value>) -> Value {
     let sections: Vec<Section> = serde_json::from_value(note.sections.clone()).unwrap_or_default();
     let written: Vec<Value> = sections
         .iter()
@@ -118,11 +121,22 @@ fn note_json(note: &Note, times: Option<&Times>) -> Value {
         "cosign": cosign,
         "addendum": note.amends_note_id.is_some(),
         "sections": written,
+        "signature": signature,
+        "awaiting_signature": note.status == "draft",
     })
 }
 
-/// The sheet's data: heading and notes. Drafts are not part of the record,
-/// so they are not printed.
+/// Whether a note goes on the printed sheet: every signed note, and a saved
+/// draft with something written in it, which prints for signing by hand
+/// (owner decision 2026-12-03, docs/decisions/2026-12-03-hand-signed-case-sheet.md).
+fn is_on_paper(note: &Note) -> bool {
+    note.status != "draft"
+        || serde_json::from_value::<Vec<Section>>(note.sections.clone())
+            .is_ok_and(|s| crate::model::has_content(&s))
+}
+
+/// The sheet's data: heading and notes. A saved, unsigned note prints with a
+/// block to sign by hand; an empty draft does not print.
 pub async fn case_sheet_context(
     state: &AppState,
     claims: &Claims,
@@ -134,10 +148,10 @@ pub async fn case_sheet_context(
     let mut tx = crate::begin(state, claims).await?;
     let h = heading(&mut tx, claims.tenant_id, encounter_id).await?;
     let notes: Vec<Note> =
-        crate::store::encounter_notes(&mut tx, claims.tenant_id, encounter_id, claims.sub, true)
+        crate::store::encounter_notes(&mut tx, claims.tenant_id, encounter_id, claims.sub, false)
             .await?
             .into_iter()
-            .filter(|n| n.status != "draft")
+            .filter(is_on_paper)
             .collect();
     let ids: Vec<Uuid> = notes.iter().map(|n| n.id).collect();
     let times: HashMap<Uuid, Times> = sqlx::query_as::<_, Times>(
@@ -154,6 +168,7 @@ pub async fn case_sheet_context(
     .into_iter()
     .map(|t| (t.id, t))
     .collect();
+    let signed = signatures::author_signatures(&mut tx, claims.tenant_id, &ids).await?;
     tx.commit().await?;
 
     // Each note, then its addenda: the paper reads in that order.
@@ -165,9 +180,9 @@ pub async fn case_sheet_context(
     }
     let mut entries: Vec<Value> = Vec::with_capacity(notes.len());
     for n in notes.iter().filter(|n| n.amends_note_id.is_none()) {
-        entries.push(note_json(n, times.get(&n.id)));
+        entries.push(note_json(n, times.get(&n.id), signed.get(&n.id)));
         for a in addenda.remove(&n.id).unwrap_or_default() {
-            entries.push(note_json(a, times.get(&a.id)));
+            entries.push(note_json(a, times.get(&a.id), signed.get(&a.id)));
         }
     }
     let kind = match h.encounter_type.as_str() {

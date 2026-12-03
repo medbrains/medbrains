@@ -41,7 +41,7 @@ from collections import Counter
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MIGRATIONS = REPO_ROOT / "medbrains" / "crates" / "medbrains-db" / "src" / "migrations"
+MIGRATIONS = REPO_ROOT / "medbrains" / "crates" / "medbrains-db-migrations" / "src" / "migrations"
 BASELINE = REPO_ROOT / "scripts" / ".migrations_baseline.json"
 
 # Tables that previous bugs referenced incorrectly. Maps WRONG → RIGHT.
@@ -58,7 +58,11 @@ RE_CREATE_TABLE_NAME = re.compile(
 RE_CREATE_TYPE = re.compile(
     r"\bCREATE\s+TYPE\s+(?:public\.)?(\w+)\s+AS\s+ENUM\b", re.IGNORECASE
 )
-RE_CREATE_INDEX = re.compile(r"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b(?!\s+IF\s+NOT\s+EXISTS)", re.IGNORECASE)
+# CONCURRENTLY sits between INDEX and IF NOT EXISTS (1494, 1497); without it here those count as
+# non-idempotent when they are not.
+RE_CREATE_INDEX = re.compile(
+    r"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b(?!(?:\s+CONCURRENTLY)?\s+IF\s+NOT\s+EXISTS)", re.IGNORECASE
+)
 RE_CREATE_POLICY = re.compile(
     r"\bCREATE\s+POLICY\s+(\w+)\s+ON\s+(?:public\.)?(\w+)", re.IGNORECASE
 )
