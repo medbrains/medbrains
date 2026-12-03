@@ -10,6 +10,57 @@ GitHub release notes, so write each section for a hospital IT team.
 
 ## [Unreleased]
 
+## [3.35.7] - 2026-12-03
+
+**The first release cut from `main` since 3.35.6.** Releases 3.34.0 to 3.35.6 are described in
+their [GitHub releases](https://github.com/medbrains/medbrains/releases); this section lists what
+changed after 3.35.6. From this release on, every change lands on `main` first.
+
+### Clinical and front desk
+- **Allergies and the visit's dangers stay in view.** The patient record names allergies above
+  every tab, and an OPD visit keeps its alerts above every tab. A card that fails to load says
+  so on its own, instead of blanking the page (#6480, #6477).
+- **Repeat the last OPD prescription,** all of it or picked lines. Lines that would be unsafe
+  now (allergy, formulary, dose) are held back with the reason (#6481).
+- **The doctor's queue** shows visits not yet assigned to a doctor, opens a waiting patient in
+  one click, opens patients left from earlier days without calling them, and lets doctors finish
+  OPD visits in the departments where they work (#6453, #6454, #6455, #6427).
+- **Finding the right patient at the desk.** Every patient picker shows age, sex and date of
+  birth, and the duplicate check offers "open the likely match" first (#6475, #6488). The
+  breadcrumb names the patient (#6486).
+- **Signed prints** name the signer instead of a user id, and print signature and footer times
+  in the hospital's own time zone (#6459, #6487).
+- **eGFR** is computed with CKD-EPI 2021 and shows "not computable" instead of 0 when an input
+  is missing (#6410).
+- **Dictated diagnoses** are coded from the terminology service, never from the AI model (#6463).
+- A pharmacist receiving an online return keeps the seal box ticked (#6452).
+- The Housekeeping biomedical-waste tab no longer crashes on its schedule (#6342).
+
+### AI
+- **AI is local and off until someone at the hospital switches it on** (#6388). A hospital can
+  choose an India-hosted provider and see where its AI calls go (#6387). Saving AI settings
+  saves only what was changed, and the assistant is shown only to roles allowed to use it
+  (#6386). When the assistant is not set up, it says so plainly (#6346).
+
+### Modules (bricks)
+- A hospital that runs only some modules gets a smaller server: optional modules' routes are
+  mounted from one table, and OPD, IPD, pharmacy, payments, dashboard, devices and knowledge
+  build without the modules they used to pull in (#6482, #6483, #6484, and earlier).
+- Regulatory and document tabs appear only for roles that can open their lists (#6431).
+
+### Security
+- Fixed dependency releases for open advisories: curve25519-dalek, url, cookie
+  (RUSTSEC-2026-0594), cross-spawn, react-router, glob, seven npm packages, and guava on every
+  Android module (#6419, #6359, #6385, #6443, #6449).
+- An expired session is no longer reported to error tracking as a fault (#6344).
+
+### For IT teams
+- One migration (1503), run by the server at start as before. It keeps AI on for hospitals that
+  already use it (saved AI settings, an assistant conversation or a dictation session), keeps it
+  off where it was turned off, and clears a provider setting the old screen wrote on every save,
+  so those hospitals follow the server's `AI_PROVIDER` again. A new hospital starts with AI off.
+- Production infrastructure details were moved out of the public runbooks (#6472, #6476).
+
 ## [3.33.2] - 2026-11-14
 
 **This release contains everything in 3.33.1, plus the fixes below.** 3.33.1 was
