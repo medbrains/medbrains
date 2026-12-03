@@ -21,6 +21,9 @@
 -- column changes on the user. Every doctor is run through it once, which
 -- backfills the profiles made before this.
 
+-- The trigger swap locks `users` briefly; never wait behind a long transaction.
+SET LOCAL lock_timeout = '5s';
+
 CREATE OR REPLACE FUNCTION ensure_doctor_profile(p_user uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
