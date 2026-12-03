@@ -1,28 +1,30 @@
 import { nullOn404 } from "@medbrains/api";
 // OPD EncounterDetail — split from opd.tsx; each tab's content lives in visit-tab-panels.
 
-import { Card, Group, Menu, Modal, Stack, Tabs, Text } from "@mantine/core";
+import { Box, Menu, Modal, Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useHasAnyPermission, useHasPermission, usePermissionStore } from "@medbrains/stores";
+import {
+  useHasAnyPermission,
+  useHasPermission,
+  useModuleStore,
+  usePermissionStore,
+} from "@medbrains/stores";
 import type {
   Consultation,
   Diagnosis,
   LabTestCatalog,
   PatientAllergy,
-  PatientDiagnosisRow,
   PrescriptionWithItems,
   Vital,
 } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import {
-  IconAlertTriangle,
   IconArrowRight,
   IconChevronDown,
   IconClipboardList,
   IconDotsVertical,
   IconEye,
   IconFlask,
-  IconHeartbeat,
   IconPrinter,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,11 +40,11 @@ import { PatientContextSummary } from "@/components/Patient/PatientContextSummar
 import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator";
 import { EncounterPanels } from "@/components/panels/EncounterPanels";
 import { usePanels } from "@/components/panels/use-panels";
-import { Badge, Button, toast } from "@/components/ui";
+import { Button, toast } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { mrdService } from "@/services/mrd.service";
 import { opdService } from "@/services/opd.service";
-import railStyles from "../opd-encounter.module.scss";
+import styles from "../opd-encounter.module.scss";
 import {
   activeOpdPharmacyOrderIdForJourney,
   activeOpdPharmacyRxQueueIdForJourney,
@@ -55,11 +57,12 @@ import {
   opdOrderBasketTabFromSearchParams,
 } from "../opd-workspace";
 import { AdmitToIpdButton } from "./admit-to-ipd-button";
-import { EncounterNav } from "./encounter-nav";
 import { GroupAppointmentModal } from "./group-appointment-modal";
 import { useLabReadGates } from "./lab-read-gates";
 import { VisitSummaryStrip } from "./visit-summary-strip";
-import { isVisitTabAllowed, VisitTabPanel } from "./visit-tab-panels";
+import { isVisitTabAllowed } from "./visit-tab-panels";
+import { visibleVisitTabs } from "./visit-tabs";
+import { VisitWorkspace } from "./visit-workspace";
 
 export function EncounterDetail({
   encounterId,
@@ -78,9 +81,18 @@ export function EncounterDetail({
   departmentId: string;
   canUpdate: boolean;
 }) {
-  // A selector, not the hook: the tab list is filtered inside a map, and
+  // A selector, not the hook: the tab list is filtered per tab, and
   // `useHasAnyPermission` cannot be called once per item.
   const hasAnyPermission = usePermissionStore((state) => state.hasAnyPermission);
+  const disabledModules = useModuleStore((state) => state.disabledModules);
+  const tabs = useMemo(
+    () =>
+      visibleVisitTabs({
+        isTabAllowed: (value) => isVisitTabAllowed(value, hasAnyPermission),
+        disabledModules,
+      }),
+    [hasAnyPermission, disabledModules],
+  );
   const canOrder = useHasPermission(P.ORDER_BASKET.SIGN);
   const canGenerateMrdCaseSheet = useHasPermission(P.MRD.CASE_SHEETS_GENERATE);
   const canViewMrdCaseSheets = useHasPermission(P.MRD.CASE_SHEETS_VIEW);
@@ -93,7 +105,6 @@ export function EncounterDetail({
     P.OPD.DIAGNOSES_CREATE,
     P.OPD.DIAGNOSES_UPDATE,
   ]);
-  const canListPatientDiagnoses = useHasPermission(P.OPD.DIAGNOSES_LIST);
   const { canListLabOrders, canReadLabCatalog } = useLabReadGates();
   const canViewPatient = useHasPermission(P.PATIENTS.VIEW);
   const navigate = useNavigate();
@@ -231,25 +242,13 @@ export function EncounterDetail({
   });
   const activeAllergies = (allergies as PatientAllergy[]).filter((a) => a.is_active);
 
-  // Chronic conditions (unresolved diagnoses from past encounters)
-  const { data: patientDiagnoses = [] } = useQuery({
-    queryKey: ["patient-diagnoses", patientId],
-    queryFn: () => opdService.listPatientDiagnoses(patientId),
-    enabled: canListPatientDiagnoses,
-    staleTime: 120_000,
-  });
-  const chronicConditions = useMemo(() => {
-    const dx = patientDiagnoses as PatientDiagnosisRow[];
-    // Show unresolved diagnoses from previous encounters
-    return dx.filter((d) => !d.resolved_date && d.encounter_id !== encounterId);
-  }, [patientDiagnoses, encounterId]);
   const getSetting = (key: string) => {
     const row = hospitalSettings.find((s) => s.key === key);
     return row ? String(row.value) : undefined;
   };
 
   return (
-    <>
+    <Box className={styles.visit}>
       {summaryOpened && (
         <VisitSummaryPrint
           opened={summaryOpened}
@@ -407,105 +406,22 @@ export function EncounterDetail({
         </Stack>
       </Modal>
 
-      <Tabs
-        value={activeEncounterTab}
-        onChange={setActiveEncounterTab}
-        keepMounted={false}
-        orientation="vertical"
-        classNames={{
-          tab: railStyles.railTab,
-          tabSection: railStyles.railTabSection,
-          tabLabel: railStyles.railTabLabel,
+      <VisitWorkspace
+        activeTab={activeEncounterTab}
+        onTabChange={setActiveEncounterTab}
+        primary={tabs.primary}
+        more={tabs.more}
+        context={{
+          encounterId,
+          patientId,
+          patientName,
+          uhid,
+          doctorId,
+          departmentId,
+          canUpdate,
+          allergies: activeAllergies.map((a) => a.allergen_name),
         }}
-        style={{ display: "flex", height: "100%", width: "100%", minWidth: 0, minHeight: 0 }}
-      >
-        {/* ── Left Sidebar: Patient + Nav ── */}
-        <div
-          style={{
-            width: 240,
-            flexShrink: 0,
-            minHeight: 0,
-            overflowY: "auto",
-            borderRight: "1px solid var(--mb-border-subtle)",
-            padding: "10px 10px 28px",
-            background: "var(--mb-bg-subtle)",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          {/* Allergies */}
-          {activeAllergies.length > 0 && (
-            <Card padding="xs" mb="xs" radius="sm" style={{ background: "var(--mb-danger-bg)" }}>
-              <Group gap={4} mb={4}>
-                <IconAlertTriangle size={14} color="var(--mb-danger-fg)" />
-                <Text size="xs" fw={700} c="danger">
-                  Allergies
-                </Text>
-              </Group>
-              <Group gap={4} wrap="wrap">
-                {activeAllergies.map((a) => (
-                  <Badge key={a.id} tone="danger" variant="filled" size="xs">
-                    {a.allergen_name}
-                  </Badge>
-                ))}
-              </Group>
-            </Card>
-          )}
-
-          {/* Chronic Conditions */}
-          {chronicConditions.length > 0 && (
-            <Card padding="xs" mb="xs" radius="sm" style={{ background: "var(--mb-card-bg)" }}>
-              <Group gap={4} mb={4}>
-                <IconHeartbeat size={14} />
-                <Text size="xs" fw={700} c="orange">
-                  Conditions
-                </Text>
-              </Group>
-              <Stack gap={2}>
-                {chronicConditions.slice(0, 5).map((d) => (
-                  <Text key={d.id} size="xs" c="dimmed">
-                    {d.description}
-                  </Text>
-                ))}
-              </Stack>
-            </Card>
-          )}
-
-          <EncounterNav
-            activeTab={activeEncounterTab}
-            isTabAllowed={(value) => isVisitTabAllowed(value, hasAnyPermission)}
-          />
-        </div>
-
-        {/* ── Right: Content panels ── */}
-        <div
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflowY: "auto",
-            overflowX: "hidden",
-            padding: "16px 24px",
-          }}
-        >
-          {OPD_ENCOUNTER_TAB_VALUES.map((value) => (
-            <Tabs.Panel key={value} value={value} keepMounted={value === "consultation"}>
-              <VisitTabPanel
-                value={value}
-                context={{
-                  encounterId,
-                  patientId,
-                  patientName,
-                  uhid,
-                  doctorId,
-                  departmentId,
-                  canUpdate,
-                  allergies: activeAllergies.map((a) => a.allergen_name),
-                }}
-              />
-            </Tabs.Panel>
-          ))}
-        </div>
-      </Tabs>
+      />
       <OrderBasketWorkspace
         opened={basketOpened}
         onClose={closeOrderBasket}
@@ -521,6 +437,6 @@ export function EncounterDetail({
           void queryClient.invalidateQueries({ queryKey: ["patient-dicom-studies", patientId] });
         }}
       />
-    </>
+    </Box>
   );
 }

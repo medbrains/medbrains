@@ -1,6 +1,6 @@
 /**
- * The doctor's encounter rail shows the visit's work; desk and reference
- * tabs wait under "More", and journey steps the doctor may not take are not
+ * The doctor's visit shows four tabs for the visit's work; desk and reference
+ * sections wait under "More", and journey steps the doctor may not take are not
  * offered at all.
  */
 import { loginAsRoleApi } from "../helpers/api";
@@ -8,7 +8,7 @@ import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
 import { expect, test } from "./support/world";
 
-test("the encounter rail leads with the visit and folds the rest under More", async ({
+test("the visit leads with four tabs and folds the rest under More", async ({
   hospital,
   request,
 }) => {
@@ -20,19 +20,20 @@ test("the encounter rail leads with the visit and folds the rest under More", as
 
   const page = await hospital.as("doctor");
   await page.goto(`/opd/encounters/${encounterId}`);
-  for (const name of ["Consultation", "Diagnoses", "Prescriptions", "Follow-up"]) {
+  for (const name of ["Consultation", "Diagnoses", "Prescriptions", "Orders", "More"]) {
     await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
   }
-  const more = page.getByRole("button", { name: /^More \(\d+\)$/ });
-  await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("tab", { name: "Timeline", exact: true })).toBeHidden();
 
-  await more.click();
-  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("tab", { name: "More", exact: true }).click();
   await page.getByRole("tab", { name: "Timeline", exact: true }).click();
 
-  // Opened from a link, a tab under More is shown with More open.
+  // Opened from a link, a section under More is shown with More selected.
   await page.reload();
+  await expect(page.getByRole("tab", { name: "More", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(page.getByRole("tab", { name: "Timeline", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
