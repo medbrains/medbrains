@@ -74,7 +74,18 @@ gate "accepted risks carry a reason and an unexpired date" python3 scripts/check
 # release gate that can never pass gets bypassed, so it is not one here yet.
 gate "API contract, permissions, authz, kernel boundary, secrets, data classes" \
     make check-api check-permissions check-authz-collapse check-kernel-boundary check-secrets check-field-classes
-gate "TypeScript SDK tests + conformance suite" pnpm --filter @medbrains/sdk test
+# pnpm 11 ignores `pnpm.overrides` (the security pins in package.json), so the tests must run
+# on the pinned major. corepack runs the exact `packageManager` version when it is installed.
+PNPM=(pnpm); command -v corepack >/dev/null && PNPM=(corepack pnpm)
+PNPM_VERSION="$(COREPACK_ENABLE_DOWNLOAD_PROMPT=0 "${PNPM[@]}" --version 2>/dev/null || echo none)"
+if [[ "$PNPM_VERSION" != 10.* ]]; then
+    bad "pnpm is $PNPM_VERSION, not 10.x (package.json pins it): enable corepack or install pnpm 10"
+else
+    export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+    # A fresh clone has no node_modules, and the SDK tests then fail with "vitest: command not found".
+    [[ -d "$MB/node_modules" ]] || gate "pnpm install --frozen-lockfile" "${PNPM[@]}" install --frozen-lockfile
+    gate "TypeScript SDK tests + conformance suite" "${PNPM[@]}" --filter @medbrains/sdk test
+fi
 gate "Python SDK tests" bash -c "cd sdks/python && python3 -m unittest discover -s tests"
 # CI runs clippy, the tests and the full build, which this script does not. The tag goes only
 # on a commit whose own CI run finished green, and whose tree is the one the `release:bump`
