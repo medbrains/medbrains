@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+mod signatures;
+
 use crate::model::{Note, Section};
 use crate::summary::summarise_section;
 
@@ -166,8 +168,7 @@ pub async fn case_sheet_context(
     .into_iter()
     .map(|t| (t.id, t))
     .collect();
-    let signed =
-        crate::print_signatures::author_signatures(&mut tx, claims.tenant_id, &ids).await?;
+    let signed = signatures::author_signatures(&mut tx, claims.tenant_id, &ids).await?;
     tx.commit().await?;
 
     // Each note, then its addenda: the paper reads in that order.
