@@ -19,6 +19,7 @@ export const OPD_ENCOUNTER_TAB_VALUES = [
   "procedures",
   "prescriptions",
   "referrals",
+  "specialty",
   "charts",
   "timeline",
   "certificates",
