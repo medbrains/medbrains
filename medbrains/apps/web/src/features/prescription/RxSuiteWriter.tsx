@@ -497,8 +497,7 @@ export function RxSuiteWriter({
         opened={printOpen}
         onClose={printDisc.close}
         encounterId={encounterId}
-        items={currentItems}
-        formularyById={formularyById}
+        hasPadLines={currentItems.length > 0}
         patientName={patientName}
         uhid={uhid}
       />
