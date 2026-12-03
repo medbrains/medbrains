@@ -36,7 +36,7 @@ pub(crate) const CASE_SHEET_HTML: &str = r#"{% extends "base.html" %}
     </div>
   {% endfor %}
   </div>
-  {% if n.signature %}<div class="small" style="margin-top:4px;">Signed in MedBrains by <strong>{{ n.signature.signer_name }}</strong>{% if n.signature.signer_registration %}, Reg. no. {{ n.signature.signer_registration }}{% endif %} · {% if n.signature.signed_at_local %}{{ n.signature.signed_at_local }}{% else %}{{ n.signed_at }}{% endif %}</div>{% endif %}
+  {% if n.signature %}<div class="small" style="margin-top:4px;break-before:avoid;">Signed in MedBrains by <strong>{{ n.signature.signer_name }}</strong>{% if n.signature.signer_registration %}, Reg. no. {{ n.signature.signer_registration }}{% endif %} · {% if n.signature.signed_at_local %}{{ n.signature.signed_at_local }}{% else %}{{ n.signed_at }}{% endif %}</div>{% endif %}
 </div>
 {% endfor %}
 <p class="muted small" style="margin-top:16px;">Drafts are not part of the record and are not printed.</p>
