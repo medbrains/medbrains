@@ -53,6 +53,27 @@ ${copyPrintStyles()}
 @media print { body { padding: 0; } }
 `;
 
+/** Why the print may differ from the pad, or why there is nothing to print. */
+function Notice(props: { hasPadLines: boolean; isError: boolean; isEmpty: boolean }) {
+  const why = props.isError
+    ? "The saved prescription could not be loaded, so there is nothing to print. Try again."
+    : "No saved medicines for this visit yet. Sign & save the prescription, then print.";
+  return (
+    <>
+      {props.hasPadLines && (
+        <Alert tone="info" mb="sm">
+          This prints the saved prescription. Lines still on the pad print after Sign &amp; save.
+        </Alert>
+      )}
+      {(props.isError || props.isEmpty) && (
+        <Alert tone={props.isError ? "danger" : "warning"} mb="sm">
+          {why}
+        </Alert>
+      )}
+    </>
+  );
+}
+
 /** A saved line is controlled when the catalogue marks it, or it is Schedule X or H1. */
 function isControlled(med: PrescriptionMedication): boolean {
   return med.is_controlled || med.schedule === "X" || med.schedule === "H1";
@@ -73,11 +94,9 @@ export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName
     queryFn: () => opdService.getOpdPrescriptionPrintData(encounterId),
     enabled: opened,
   });
-  const medications = data?.medications ?? [];
+  const medications = data ? data.medications : [];
   const hasControlled = medications.some(isControlled);
-  // The QR carries a minted token, never the encounter id. A raw id cannot
-  // expire, cannot be revoked, and identifies the encounter to anyone who
-  // photographs the paper.
+  // The QR carries a minted token, never the encounter id (revocable, ages out).
   const { data: verifyLink } = useQuery({
     queryKey: ["prescription-verify-link", encounterId],
     queryFn: () => opdService.issuePrescriptionVerifyLink(encounterId),
@@ -104,21 +123,11 @@ export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName
   return (
     <Modal opened={opened} onClose={onClose} title="Prescription preview" size="xl">
       <style>{RX_PRINT_CSS}</style>
-      {hasPadLines && (
-        <Alert tone="info" mb="sm">
-          This prints the saved prescription. Lines still on the pad print after Sign &amp; save.
-        </Alert>
-      )}
-      {isError && (
-        <Alert tone="danger" mb="sm">
-          The saved prescription could not be loaded, so there is nothing to print. Try again.
-        </Alert>
-      )}
-      {data && medications.length === 0 && (
-        <Alert tone="warning" mb="sm">
-          No saved medicines for this visit yet. Sign &amp; save the prescription, then print.
-        </Alert>
-      )}
+      <Notice
+        hasPadLines={hasPadLines}
+        isError={isError}
+        isEmpty={data?.medications.length === 0}
+      />
       <Box ref={printRef} className="rxp">
         <Box className="rxp-head">
           <PrintLetterhead letterhead={letterhead} />
