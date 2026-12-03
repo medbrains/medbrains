@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use medbrains_kernel::signature::{self as sig, Signature, SignatureAlg};
 use medbrains_server_core::{
     error::AppError, middleware::auth::Claims, middleware::authorization::require_permission,
     state::AppState,
@@ -472,14 +473,12 @@ async fn write_signature(
         .map_err(|e| AppError::Internal(format!("sign: {e}")))?;
     check_signature(&stored_public, &signed, cred_id)?;
 
-    let display_block = display_block(claims, &signed.hash, cred_id);
-
     let row = sqlx::query_as::<_, SignedRecord>(
         "INSERT INTO signed_records ( \
             tenant_id, record_type, record_id, signer_user_id, signer_role, \
             signer_credential_id, payload_snapshot, payload_hash, signature_bytes, \
-            display_image_snapshot, display_block, legal_class, notes, reviewed_at \
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, \
+            display_image_snapshot, display_block, legal_class, notes, signature_alg, reviewed_at \
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, \
             (SELECT max(r.reviewed_at) FROM signature_reviews r \
               WHERE r.tenant_id = $1 AND r.record_type = $2 AND r.record_id = $3 \
                 AND r.reviewer_id = $4 AND r.payload_hash = $8)) \
@@ -498,9 +497,11 @@ async fn write_signature(
     .bind(signed.hash.as_slice())
     .bind(signed.signature.as_slice())
     .bind(display_image.as_deref())
-    .bind(&display_block)
+    .bind(display_block(claims, &signed.hash, cred_id))
     .bind(with.legal_class)
     .bind(with.notes)
+    // signing::sign_payload is Ed25519; the row says so (migration 1510).
+    .bind(SignatureAlg::Ed25519.id())
     .fetch_one(&mut *tx)
     .await?;
 
@@ -581,6 +582,7 @@ pub struct VerifyResponse {
 type SignatureVerificationRow = (
     Vec<u8>,
     Vec<u8>,
+    String,
     Option<Value>,
     Option<Uuid>,
     Uuid,
@@ -599,7 +601,7 @@ pub async fn verify_signature(
         .await?;
 
     let row: SignatureVerificationRow = sqlx::query_as(
-        "SELECT payload_hash, signature_bytes, payload_snapshot, signer_credential_id, \
+        "SELECT payload_hash, signature_bytes, signature_alg, payload_snapshot, signer_credential_id, \
                 signer_user_id, signed_at \
          FROM signed_records WHERE id = $1 AND tenant_id = $2",
     )
@@ -609,7 +611,8 @@ pub async fn verify_signature(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    let (stored_hash, signature_bytes, payload_snapshot, cred_id, signer_user_id, signed_at) = row;
+    let (stored_hash, signature_bytes, alg, payload_snapshot, cred_id, signer_user_id, signed_at) =
+        row;
     let payload = body.payload.or(payload_snapshot).ok_or_else(|| {
         AppError::BadRequest(
             "signature has no stored payload snapshot; provide payload for legacy verification"
@@ -621,9 +624,6 @@ pub async fn verify_signature(
     let canonical = signing::canonicalize(&payload)
         .map_err(|e| AppError::BadRequest(format!("canonicalize: {e}")))?;
     let recomputed = signing::payload_hash(&canonical);
-
-    let recomputed_hex = to_hex(&recomputed);
-    let stored_hex = to_hex(&stored_hash);
 
     let mut verified = recomputed.as_slice() == stored_hash.as_slice();
     let mut credential_revoked = false;
@@ -639,12 +639,11 @@ pub async fn verify_signature(
             .fetch_optional(&mut *tx)
             .await?;
             if let Some((pk, revoked)) = pk_row {
-                if revoked.is_some() {
-                    credential_revoked = true;
-                }
-                if signing::verify(&pk, &recomputed, &signature_bytes).is_err() {
-                    verified = false;
-                }
+                credential_revoked = revoked.is_some();
+                // The row's algorithm picks the check; an id we do not know never holds.
+                verified = Signature::from_stored(&alg, signature_bytes)
+                    .and_then(|stored| sig::verify(&stored, &pk, &recomputed))
+                    .is_ok();
             } else {
                 verified = false;
             }
@@ -657,8 +656,8 @@ pub async fn verify_signature(
 
     Ok(Json(VerifyResponse {
         verified,
-        recomputed_hash_hex: recomputed_hex,
-        stored_hash_hex: stored_hex,
+        recomputed_hash_hex: to_hex(&recomputed),
+        stored_hash_hex: to_hex(&stored_hash),
         signer_user_id,
         signed_at,
         credential_revoked,

@@ -5,9 +5,9 @@
  * Read by a TPA officer, a court clerk or a doctor at another hospital, often
  * on a phone, with the paper in hand. It answers the one question first ("is
  * this record unchanged?") and then who signed it, when, at which facility,
- * and whether the signing key still stands. It never shows the patient or the
- * clinical content: the reader holds the paper, and the full record always
- * needs the hospital.
+ * with which algorithm, and whether the signing key still stands. It never
+ * shows the patient or the clinical content: the reader holds the paper, and
+ * the full record always needs the hospital.
  *
  * A token the hospital never issued and a missing one give the same answer.
  * A check that could not run (the server busy or down) says so, and is never
@@ -145,6 +145,7 @@ function CheckedDocument({ doc }: { doc: CheckedSignedDocument }) {
           <Fact label="Signed by" value={doc.signer_name} />
           <Fact label="Registration" value={registration(doc)} />
           <Fact label="Signed on" value={new Date(doc.signed_at).toLocaleString()} />
+          <Fact label="Signed with" value={doc.signed_with ?? "Not recognised"} />
           <Group justify="space-between" gap="xs">
             <Text size="sm" c="dimmed">
               Signing key

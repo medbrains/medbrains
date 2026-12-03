@@ -23,6 +23,7 @@ const CHECKED_KEYS: &[&str] = &[
     "key_status",
     "signature_intact",
     "signed_at",
+    "signed_with",
     "signer_council",
     "signer_name",
     "signer_registration",
@@ -91,6 +92,10 @@ async fn an_unchanged_record_verifies_and_names_no_patient() {
     assert_eq!(body["unchanged"], true);
     assert_eq!(body["document_type"], "prescription");
     assert_eq!(body["key_status"], "active");
+    assert_eq!(
+        body["signed_with"], "Ed25519",
+        "the algorithm in words: {body}"
+    );
     assert!(body["signer_name"].as_str().is_some_and(|n| !n.is_empty()));
     assert!(body["facility"].as_str().is_some_and(|n| !n.is_empty()));
 
@@ -241,4 +246,23 @@ async fn a_signature_from_before_online_checks_is_never_called_changed() {
     assert_eq!(body["key_status"], "active");
     assert!(body["signer_name"].as_str().is_some_and(|n| !n.is_empty()));
     assert_eq!(keys(&body), CHECKED_KEYS.iter().copied().collect());
+}
+
+#[tokio::test]
+async fn the_stored_algorithm_picks_the_check() {
+    let app = common::spawn_app_as_request_role().await;
+    let (_, signed_record_id, token) = signed_prescription(&app).await;
+    // Ed25519 bytes under another algorithm's name must not verify as that algorithm.
+    sqlx::query("UPDATE signed_records SET signature_alg = 'ml-dsa-65' WHERE id = $1::uuid")
+        .bind(&signed_record_id)
+        .execute(&app.db)
+        .await
+        .expect("relabel the signature");
+
+    let (status, text) = check(&app, &token).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let body: Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(body["signed_with"], "ML-DSA-65 (post-quantum)", "{body}");
+    assert_eq!(body["signature_intact"], false, "{body}");
+    assert_eq!(body["status"], "changed", "{body}");
 }

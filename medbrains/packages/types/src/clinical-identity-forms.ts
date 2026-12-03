@@ -27,6 +27,8 @@ export interface CheckedSignedDocument {
   signed_at: string;
   key_status: "active" | "revoked" | "unknown";
   key_revoked_on: string | null;
+  /** The signature algorithm in words ("Ed25519"); null when the server does not know it. */
+  signed_with: string | null;
   /** Null when the signature predates online checking. */
   unchanged: boolean | null;
   /** The stored hash still verifies against the signer's key. */

@@ -37,6 +37,7 @@ use medbrains_core::permissions;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use medbrains_kernel::signature::{self as sig, Signature};
 use medbrains_kernel::{Actor, require_permission};
 use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 use medbrains_signing::signing;
@@ -68,6 +69,9 @@ pub struct SignedDocumentCheck {
     /// `active`, `revoked`, or `unknown` when the key is no longer on record.
     pub key_status: &'static str,
     pub key_revoked_on: Option<NaiveDate>,
+    /// The signature algorithm in words ("Ed25519"); `None` when the row names
+    /// one this server does not know, which never verifies.
+    pub signed_with: Option<&'static str>,
     /// The record still matches its signature, and the signature verifies;
     /// `None` when the signature predates online checking.
     pub unchanged: Option<bool>,
@@ -154,7 +158,7 @@ async fn check_signed_record(
 ) -> Result<SignedDocumentCheck, AppError> {
     let row = sqlx::query!(
         r#"SELECT sr.record_type, sr.record_id, sr.signer_user_id, sr.signer_role,
-                  sr.signed_at, sr.payload_hash, sr.signature_bytes,
+                  sr.signed_at, sr.payload_hash, sr.signature_bytes, sr.signature_alg,
                   sr.payload_snapshot->>'schema' AS "schema?",
                   COALESCE(dp.display_name, u.full_name) AS "signer_name?",
                   COALESCE(dp.state_council_number, dp.mci_number) AS "signer_registration?",
@@ -186,9 +190,12 @@ async fn check_signed_record(
         && current_hash(tx, tenant_id, source)
             .await?
             .is_some_and(|hash| hash.as_slice() == row.payload_hash.as_slice());
+    // The row's algorithm picks the check; an id we do not know never holds.
+    let stored = Signature::from_stored(&row.signature_alg, row.signature_bytes);
     let signature_holds = row.public_key.as_deref().is_some_and(|key| {
-        <[u8; 32]>::try_from(row.payload_hash.as_slice())
-            .is_ok_and(|hash| signing::verify(key, &hash, &row.signature_bytes).is_ok())
+        stored
+            .as_ref()
+            .is_ok_and(|stored| sig::verify(stored, key, &row.payload_hash).is_ok())
     });
     let unchanged = checkable.then_some(hash_matches && signature_holds);
     Ok(SignedDocumentCheck {
@@ -205,6 +212,7 @@ async fn check_signed_record(
         signed_at: row.signed_at,
         key_status: key_status(row.public_key.is_some(), row.key_revoked_at),
         key_revoked_on: row.key_revoked_at.map(|at| at.date_naive()),
+        signed_with: stored.ok().map(|stored| stored.alg.label()),
         unchanged,
         signature_intact: signature_holds,
     })
