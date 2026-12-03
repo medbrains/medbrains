@@ -73,3 +73,25 @@ export function visibleVisitTabs(access: VisitTabAccess) {
 export function topTabFor(value: string): string {
   return PRIMARY_VISIT_TABS.some((tab) => tab.value === value) ? value : MORE_TAB;
 }
+
+/** How much this visit already holds, by what the visit's own reads returned. */
+export interface VisitTabCounts {
+  diagnoses: number;
+  /** Drug lines across every prescription of the visit. */
+  drugs: number;
+  orders: number;
+}
+
+/**
+ * The short text beside each front tab: "2", "3 drugs". A tab with nothing
+ * yet, or whose read failed, shows nothing rather than "0", so a failure is
+ * never shown as an empty visit.
+ */
+export function visitTabStatuses(counts: VisitTabCounts): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (counts.diagnoses > 0) out.diagnoses = String(counts.diagnoses);
+  if (counts.drugs > 0)
+    out.prescriptions = `${counts.drugs} ${counts.drugs === 1 ? "drug" : "drugs"}`;
+  if (counts.orders > 0) out.investigations = String(counts.orders);
+  return out;
+}
