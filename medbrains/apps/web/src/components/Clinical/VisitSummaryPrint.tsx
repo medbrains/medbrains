@@ -16,6 +16,7 @@ import {
   PrintLetterhead,
   usePrintLetterhead,
 } from "@/components/PrintLetterhead";
+import { printFramed } from "@/lib/print/print-layout";
 import {
   buildCopyPrintHtml,
   copyPrintStyles,
@@ -47,19 +48,6 @@ interface VisitSummaryPrintProps {
   prescriptions: PrescriptionWithItems[];
   labOrders: LabOrder[];
   labCatalog: LabTestCatalog[];
-}
-
-function escapePrintText(value: string) {
-  return value.replace(/[&<>"']/g, (char) => {
-    const entities: Record<string, string> = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    };
-    return entities[char] ?? char;
-  });
 }
 
 const VISIT_SUMMARY_PRINT_COPIES = PRINT_COPY_PACKETS.visitSummary;
@@ -99,34 +87,19 @@ export function VisitSummaryPrint({
     return test ? test.name : "—";
   };
 
+  /** Prints the preview inside the shared frame: the patient on every page, pages numbered. */
   const handlePrint = () => {
-    if (!canPrint) return;
     const content = printRef.current;
-    if (!content) return;
-
-    const printWindow = window.open("", "_blank", "width=800,height=900");
-    if (!printWindow) return;
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Visit Summary - ${escapePrintText(patientName)}</title>
-          ${appStyleSheets()}
-          <style>
-            ${PRINT_LETTERHEAD_CSS}
-            .header .mb-lh { justify-content: center; }
-            ${copyPrintStyles()}
-            @media print { body { padding: 0; } }
-          </style>
-        </head>
-        <body>
-          ${buildCopyPrintHtml(content.innerHTML, VISIT_SUMMARY_PRINT_COPIES)}
-          <script>window.onload = function() { window.print(); window.close(); }</script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    if (!canPrint || !content) return;
+    printFramed(
+      {
+        title: "OPD visit summary",
+        letterhead: letterhead ?? { name: "Hospital", address: null, phone: null, logoUrl: null },
+        patient: { name: patientName, uhid, ageSex: "" },
+      },
+      buildCopyPrintHtml(content.innerHTML, VISIT_SUMMARY_PRINT_COPIES),
+      `${appStyleSheets()}<style>${PRINT_LETTERHEAD_CSS} .header .mb-lh { justify-content: center; } ${copyPrintStyles()}</style>`,
+    );
   };
 
   const formattedDate = visitDay(visitDate).toLocaleDateString("en-IN", {

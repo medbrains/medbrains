@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { framedPage } from "./print-layout";
+import { describe, expect, it, vi } from "vitest";
+import { framedPage, printFramed } from "./print-layout";
 
 const frame = {
   title: "Visit summary",
@@ -31,5 +31,23 @@ describe("the framed print layout", () => {
     expect(page.css).toContain(".closing { break-inside: avoid; break-before: avoid; }");
     expect(doc.querySelector(".closing")?.textContent).toBe("Signature");
     expect(doc.querySelector(".lh .lh-name")?.textContent).toBe("Hospital 2");
+  });
+});
+
+describe("printing an on-screen preview in the frame", () => {
+  it("writes the preview under the repeated patient header, without a second letterhead", () => {
+    let written = "";
+    const fake = { document: { write: (html: string) => (written += html), close: () => {} } };
+    vi.spyOn(window, "open").mockReturnValue(fake as unknown as Window);
+    expect(printFramed(frame, "<main>Preview</main>", "<style>.x{}</style>")).toBe(true);
+    const doc = new DOMParser().parseFromString(written, "text/html");
+    expect(doc.querySelector("table.frame > thead")?.textContent).toContain("SYN-UHID-1");
+    expect(doc.querySelector("tbody main")?.textContent).toBe("Preview");
+    expect(doc.querySelector(".lh")).toBeNull();
+  });
+
+  it("says so when the browser blocks the print window", () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    expect(printFramed(frame, "", "")).toBe(false);
   });
 });

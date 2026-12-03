@@ -1,5 +1,5 @@
 import { Box, Text } from "@mantine/core";
-import type { PrescriptionMedication } from "@medbrains/types";
+import type { OpdPrescriptionPrintData, PrescriptionMedication } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { useRef } from "react";
@@ -10,6 +10,8 @@ import {
 } from "@/components/PrintLetterhead";
 import { PrintSignatureBlock } from "@/components/PrintSignatureBlock";
 import { Alert, Button, Modal } from "@/components/ui";
+import { genderLabel } from "@/lib/print/print-html";
+import { printFramed } from "@/lib/print/print-layout";
 import { opdService } from "@/services/opd.service";
 import { buildCopyPrintHtml, copyPrintStyles, PRINT_COPY_PACKETS } from "@/utils/printCopies";
 
@@ -50,8 +52,16 @@ table.rxp-tbl td { padding: 7px 8px; border-bottom: 1px solid #e0e0e0; vertical-
 .rxp-fine { font-size: 9px; color: #8d8d8d; margin-top: 8px; max-width: 220px; }
 ${PRINT_LETTERHEAD_CSS}
 ${copyPrintStyles()}
-@media print { body { padding: 0; } }
 `;
+
+/** A letterhead not yet loaded prints the word "Hospital", never nothing. */
+const NO_LETTERHEAD = { name: "Hospital", address: null, phone: null, logoUrl: null };
+
+/** The patient's identifiers for every printed page, from the record when it has loaded. */
+function patientOf(data: OpdPrescriptionPrintData | undefined, name: string, uhid: string) {
+  const ageSex = [data?.age_display, genderLabel(data?.gender ?? "")].filter(Boolean).join(" / ");
+  return { name: data?.patient_name ?? name, uhid: data?.uhid ?? uhid, ageSex };
+}
 
 /** Why the print may differ from the pad, or why there is nothing to print. */
 function Notice(props: { hasPadLines: boolean; isError: boolean; isEmpty: boolean }) {
@@ -109,15 +119,15 @@ export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName
   const handlePrint = () => {
     const content = printRef.current;
     if (!content) return;
-    const win = window.open("", "_blank", "width=900,height=700");
-    if (!win) return;
-    win.document.write(
-      `<!DOCTYPE html><html><head><title>Prescription — ${patientName}</title>` +
-        `<style>* { margin:0; padding:0; box-sizing:border-box; } body { padding: 24px; } ${RX_PRINT_CSS}</style>` +
-        `</head><body>${buildCopyPrintHtml(content.innerHTML, PRINT_COPY_PACKETS.prescription)}` +
-        `<script>window.onload=function(){window.print();window.close();}</script></body></html>`,
+    printFramed(
+      {
+        title: "Prescription",
+        letterhead: letterhead ?? NO_LETTERHEAD,
+        patient: patientOf(data, patientName, uhid),
+      },
+      buildCopyPrintHtml(content.innerHTML, PRINT_COPY_PACKETS.prescription),
+      `<style>${RX_PRINT_CSS}</style>`,
     );
-    win.document.close();
   };
 
   return (
