@@ -10,6 +10,26 @@ interface ImportPreview {
   changes: { kind: string; item: string; action: string }[];
 }
 
+/** Says why a picked file is not a configuration export, and where a picture belongs instead. */
+const NOT_A_CONFIG_FILE =
+  "That file is not a configuration export (.json). To set the hospital logo, use Branding → Choose emblem image.";
+
+/**
+ * Reads a picked file as a configuration bundle, or throws an error a user can act on.
+ * The picker accepts `.json` only, but drag-and-drop, "All files" and test tools hand
+ * it anything; parsing a logo here used to toast "Unexpected token … PNG is not valid
+ * JSON", which read as the logo upload failing.
+ */
+export async function readConfigBundle(file: File): Promise<unknown> {
+  const isJson = file.type === "application/json" || file.name.toLowerCase().endsWith(".json");
+  if (!isJson) throw new Error(NOT_A_CONFIG_FILE);
+  try {
+    return JSON.parse(await file.text());
+  } catch {
+    throw new Error("That file is not a readable configuration export. Export it again.");
+  }
+}
+
 /**
  * Tenant configuration export/import (audit #210): download the
  * settings + template bundle as JSON; importing always dry-runs first
@@ -33,7 +53,7 @@ export function ConfigTransferButtons() {
 
   const dryRunMutation = useMutation({
     mutationFn: async (file: File) => {
-      const bundle = JSON.parse(await file.text());
+      const bundle = await readConfigBundle(file);
       const result = await setupApi.importTenantConfig({ bundle, dry_run: true });
       return { bundle, changes: result.changes };
     },
