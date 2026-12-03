@@ -26,7 +26,8 @@ leaving their notes off the paper meant the case sheet left out the care they ga
   time and seal only.
 - **"Signed by hand — not digitally verified" under the block**: the owner removed it; the
   blank signature line already says the note is signed on paper.
-- **"Contains notes awaiting signature" in the header**: on an insurance case sheet it reads
-  as a defect in the record; the per-note "Awaiting signature" and the blank line say enough.
+- **"Contains notes awaiting signature" in the header, or "Awaiting signature" on the note**:
+  on an insurance case sheet either reads as a defect in the record; the hand-sign block
+  already shows where to sign.
 - **Printing only signed notes (as before)**: the paper record missed every note a doctor had
   not signed in the app.

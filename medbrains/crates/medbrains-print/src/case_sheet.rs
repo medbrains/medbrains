@@ -22,8 +22,8 @@ pub(crate) const CASE_SHEET_HTML: &str = r#"{% extends "base.html" %}
     <strong>{{ n.title }}</strong> — {{ n.author }}, {{ n.role }}{% if n.registration %}, Reg. {{ n.registration }}{% endif %}{% if n.department %}, {{ n.department }}{% endif %}
   </div>
   <div class="muted small">
-    Care at {{ n.service_at }} ·
-    {% if n.awaiting_signature %}Awaiting signature{% elif n.recorded %}Recorded {{ n.signed_at }}{% else %}Signed {{ n.signed_at }}{% endif %}{% if n.revised %} · revised{% endif %}
+    Care at {{ n.service_at }}{% if not n.awaiting_signature %} ·
+    {% if n.recorded %}Recorded{% else %}Signed{% endif %} {{ n.signed_at }}{% endif %}{% if n.revised %} · revised{% endif %}
     {% if n.cosign %} · {{ n.cosign }}{% endif %}
   </div>
   {% if n.in_error %}<div class="small" style="color:#C8102E;">ENTERED IN ERROR — {{ n.in_error_reason }}</div>{% endif %}
@@ -108,7 +108,10 @@ mod tests {
             "only the unsigned note"
         );
         assert!(html.contains("Date &amp; time") && html.contains(">Seal<"));
-        assert!(html.contains("Awaiting signature"));
+        assert!(
+            !html.contains("Awaiting signature"),
+            "no label that reads as a defect"
+        );
         assert!(!html.contains("Reg. no. ____") && !html.contains("Name ____"));
         Ok(())
     }
