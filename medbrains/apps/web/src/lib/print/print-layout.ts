@@ -35,6 +35,8 @@ export interface DocumentFrame {
   size?: "A4" | "A5";
   /** When it was printed; injected so tests are stable. Defaults to now. */
   printedAt?: Date;
+  /** The body draws its own letterhead and title (a React preview copied as HTML). */
+  bodyHasHeading?: boolean;
 }
 
 /** Page geometry, type and break rules shared by every framed document. */
@@ -87,7 +89,7 @@ function runningHeader(frame: DocumentFrame): string {
   const p = frame.patient;
   return (
     `<div class="run"><span>${esc(frame.letterhead.name)} · ${esc(frame.title)}</span>` +
-    `<span><b>${esc(p.name)}</b> · UHID <b>${esc(p.uhid)}</b> · ${esc(p.ageSex)}</span></div>`
+    `<span><b>${esc(p.name)}</b> · UHID <b>${esc(p.uhid)}</b>${p.ageSex ? ` · ${esc(p.ageSex)}` : ""}</span></div>`
   );
 }
 
@@ -115,7 +117,26 @@ export function framedPage(frame: DocumentFrame, body: string, closing: string):
     css: documentCss(frame.size ?? "A4", footer),
     body:
       `<table class="frame"><thead><tr><td>${runningHeader(frame)}</td></tr></thead>` +
-      `<tbody><tr><td>${letterheadHtml(frame.letterhead)}<h1>${esc(frame.title)}</h1>` +
+      `<tbody><tr><td>${frame.bodyHasHeading ? "" : `${letterheadHtml(frame.letterhead)}<h1>${esc(frame.title)}</h1>`}` +
       `${body}<div class="closing">${closing}</div></td></tr></tbody></table>`,
   };
+}
+
+/**
+ * Prints an on-screen preview inside the frame: running patient header on every
+ * page, page numbers, break rules, plus the preview's own `css`. Returns false
+ * when the browser blocked the print window.
+ */
+export function printFramed(frame: DocumentFrame, contentHtml: string, css: string): boolean {
+  const page = framedPage({ ...frame, bodyHasHeading: true }, contentHtml, "");
+  const win = window.open("", "_blank", "width=900,height=700");
+  if (!win) return false;
+  win.document.write(
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(frame.title)} — ${esc(frame.patient.name)}</title>` +
+      `<style>${page.css}</style>${css}</head><body>${page.body}` +
+      `<script>window.onload=function(){document.fonts.ready.then(function(){window.print();window.close();});};</script>` +
+      `</body></html>`,
+  );
+  win.document.close();
+  return true;
 }
