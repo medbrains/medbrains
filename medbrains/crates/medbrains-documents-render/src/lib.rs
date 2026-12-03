@@ -87,29 +87,18 @@ async fn resolve_template(
     Ok((html, builtin.paper, builtin.margins))
 }
 
-/// Tenant branding for the letterhead, from the tenants row + the
-/// letterhead print-template settings. Public so the ABDM HIP prints a
-/// shared record's PDF on the hospital's own letterhead.
+/// Tenant branding for the letterhead: the hospital's name, full address,
+/// phone, registration and uploaded emblem (the same row the OPD card prints
+/// from), overlaid with the letterhead print-template settings. Public so the
+/// ABDM HIP prints a shared record's PDF on the hospital's own letterhead.
 ///
 /// # Errors
-/// A database fault.
+/// `NotFound` when the tenant is missing; a database fault.
 pub async fn branding_context(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
 ) -> Result<serde_json::Value, AppError> {
-    #[derive(Default, sqlx::FromRow)]
-    struct TenantRow {
-        name: String,
-        address_line1: Option<String>,
-        phone: Option<String>,
-        registration_no: Option<String>,
-    }
-    let tenant: Option<TenantRow> = sqlx::query_as(
-        "SELECT name, address_line1, phone, registration_no FROM tenants WHERE id = $1",
-    )
-    .bind(tenant_id)
-    .fetch_optional(&mut **tx)
-    .await?;
+    let hospital = medbrains_print_data::opd_card::hospital_row(&mut **tx, tenant_id).await?;
     let letterhead: Option<serde_json::Value> = sqlx::query_scalar(
         "SELECT value FROM tenant_settings \
          WHERE tenant_id = $1 AND category = 'print_templates' AND key = 'letterhead'",
@@ -117,22 +106,35 @@ pub async fn branding_context(
     .bind(tenant_id)
     .fetch_optional(&mut **tx)
     .await?;
+    Ok(letterhead_branding(&hospital, letterhead))
+}
 
-    let tenant = tenant.unwrap_or_default();
+/// The letterhead context from the hospital's row and its letterhead
+/// settings. A value the letterhead sets wins, but a null one does not blank
+/// the hospital's own; `show_logo: false` drops the emblem.
+fn letterhead_branding(
+    hospital: &medbrains_print_data::opd_card::HospitalRow,
+    letterhead: Option<serde_json::Value>,
+) -> serde_json::Value {
     let mut branding = serde_json::json!({
-        "hospital_name": tenant.name,
-        "address": tenant.address_line1,
-        "phone": tenant.phone,
-        "registration_no": tenant.registration_no,
+        "hospital_name": hospital.name,
+        "address": hospital.address,
+        "phone": hospital.phone,
+        "registration_no": hospital.registration_no,
+        "logo_url": hospital.logo_url,
     });
-    if let Some(serde_json::Value::Object(extra)) = letterhead
-        && let Some(obj) = branding.as_object_mut()
-    {
-        for (k, v) in extra {
+    let Some(obj) = branding.as_object_mut() else {
+        return branding;
+    };
+    if let Some(serde_json::Value::Object(extra)) = letterhead {
+        for (k, v) in extra.into_iter().filter(|(_, v)| !v.is_null()) {
             obj.insert(k, v);
         }
     }
-    Ok(branding)
+    if obj.get("show_logo") == Some(&serde_json::Value::Bool(false)) {
+        obj.remove("logo_url");
+    }
+    branding
 }
 
 /// Allocate a document number and persist the output row.
@@ -654,6 +656,66 @@ pub fn router() -> axum::Router<AppState> {
         )
         .route("/api/documents/render/templates", get(list_templates))
         .route("/api/documents/render/templates/{code}", put(save_template))
+}
+
+#[cfg(test)]
+mod letterhead_tests {
+    use medbrains_print_data::opd_card::HospitalRow;
+    use serde_json::json;
+
+    use super::letterhead_branding;
+
+    const EMBLEM: &str = "data:image/png;base64,iVBORw0KGgo=";
+
+    /// A hospital with an uploaded emblem and a full address.
+    fn hospital() -> HospitalRow {
+        HospitalRow {
+            name: "Hospital Two".to_owned(),
+            logo_url: Some(EMBLEM.to_owned()),
+            name_banner_url: None,
+            address: Some("12 Main Road, Near Bus Stand, Salem, 636001".to_owned()),
+            phone: Some("0427 000000".to_owned()),
+            registration_no: None,
+        }
+    }
+
+    type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+    /// The case sheet rendered by the print engine with this branding.
+    fn case_sheet(branding: &serde_json::Value) -> Result<String, Box<dyn std::error::Error>> {
+        let template =
+            medbrains_print::templates::find_template("clinical_notes").ok_or("no template")?;
+        let mut ctx: serde_json::Value = serde_json::from_str(template.sample_context)?;
+        ctx["branding"] = branding.clone();
+        Ok(medbrains_print::engine::render_html(template.html, &ctx)?)
+    }
+
+    #[test]
+    fn the_case_sheet_prints_the_uploaded_emblem_and_full_address() -> Outcome {
+        let html = case_sheet(&letterhead_branding(&hospital(), None))?;
+        assert!(html.contains("class=\"logo\""), "emblem printed");
+        assert!(html.contains("iVBORw0KGgo="), "the uploaded emblem: {html}");
+        assert!(
+            html.contains("Near Bus Stand, Salem, 636001"),
+            "full address"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_letterhead_logo_wins_and_a_null_does_not_blank_the_emblem() {
+        let set = letterhead_branding(&hospital(), Some(json!({ "logo_url": "https://x/l.png" })));
+        assert_eq!(set["logo_url"], "https://x/l.png");
+        let null = letterhead_branding(&hospital(), Some(json!({ "logo_url": null })));
+        assert_eq!(null["logo_url"], EMBLEM);
+    }
+
+    #[test]
+    fn show_logo_off_prints_no_emblem() -> Outcome {
+        let branding = letterhead_branding(&hospital(), Some(json!({ "show_logo": false })));
+        assert!(!case_sheet(&branding)?.contains("class=\"logo\""));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
