@@ -9,11 +9,28 @@ import { FALLBACK_SCRIPT, LOCAL_NAME_SCRIPT_KEY, SCRIPTS } from "@/components/Pa
 import { Select } from "@/components/ui";
 import { tenantSettingsService } from "@/services/tenantSettings.service";
 
+/** The default script registration starts on for a patient's own-script name. */
+function NameScriptSelect(props: {
+  rows: TenantSettingsRow[] | undefined;
+  onSave: (category: string, key: string, value: string) => void;
+}) {
+  const saved = props.rows?.find((row) => row.key === LOCAL_NAME_SCRIPT_KEY)?.value;
+  return (
+    <Select
+      label="Patient name script"
+      description="The script registration starts on for a patient's name in their own script. The desk can still change it per patient."
+      data={SCRIPTS.map((s) => ({ value: s.value, label: s.label }))}
+      value={typeof saved === "string" ? saved : FALLBACK_SCRIPT}
+      onChange={(v) => v && props.onSave("locale", LOCAL_NAME_SCRIPT_KEY, v)}
+      allowDeselect={false}
+    />
+  );
+}
+
 /** Settings → Units & Locale: measurement units, date format, and the desk's default name script. */
 export function UnitsLocaleSettings() {
   const queryClient = useQueryClient();
 
-  // Load current units settings
   const { data: unitsRows, isLoading: unitsLoading } = useQuery({
     queryKey: ["tenant-settings", "units"],
     queryFn: () => tenantSettingsService.getTenantSettings("units"),
@@ -34,7 +51,6 @@ export function UnitsLocaleSettings() {
       weight_unit: "kg",
       height_unit: "cm",
       date_format: "DD/MM/YYYY",
-      [LOCAL_NAME_SCRIPT_KEY]: FALLBACK_SCRIPT,
     };
 
     for (const row of unitsRows ?? []) {
@@ -54,7 +70,6 @@ export function UnitsLocaleSettings() {
     return values;
   }, [unitsRows, localeRows]);
 
-  // Mutation to save a setting
   const saveMutation = useMutation({
     mutationFn: (data: { category: string; key: string; value: string }) =>
       tenantSettingsService.updateTenantSetting({
@@ -197,14 +212,7 @@ export function UnitsLocaleSettings() {
           </Stack>
         </Radio.Group>
 
-        <Select
-          label="Patient name script"
-          description="The script registration starts on for a patient's name in their own script. The desk can still change it per patient."
-          data={SCRIPTS.map((s) => ({ value: s.value, label: s.label }))}
-          value={currentValues[LOCAL_NAME_SCRIPT_KEY]}
-          onChange={(v) => v && handleChange("locale", LOCAL_NAME_SCRIPT_KEY, v)}
-          allowDeselect={false}
-        />
+        <NameScriptSelect rows={localeRows} onSave={handleChange} />
       </Stack>
     </Stack>
   );
