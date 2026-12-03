@@ -11,6 +11,7 @@ const ROW_CONTROLS =
  */
 export function rowActivation(open: (() => void) | undefined) {
   if (!open) return {};
+  /** True when the event landed on the row itself, not on a control inside it. */
   const fromRow = (event: { target: EventTarget; currentTarget: EventTarget }) => {
     const control = (event.target as HTMLElement).closest(ROW_CONTROLS);
     return !control || control === event.currentTarget;
