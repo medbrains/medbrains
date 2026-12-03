@@ -11,13 +11,16 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod config;
-use config::{EdgePolicyConfig, ProxyConfig, RouteConfig};
+use config::{EdgePolicyConfig, ProxyConfig, RouteConfig, default_edge_policy_configs};
 
 #[derive(Clone)]
 struct RuntimeRoute {
     upstream: String,
     cors_allowed_origins: Vec<String>,
     passthrough: bool,
+    /// True for the first route only. An edge policy's `upstream` (the edge sync daemon, the ICD
+    /// sidecar) is that install's own service, so no other host may be sent to it.
+    owns_policy_upstreams: bool,
 }
 
 /// The edge class of a [`RouteConfig::passthrough`] route.
@@ -87,6 +90,7 @@ impl MedBrainsProxy {
                 upstream: route.upstream.clone(),
                 cors_allowed_origins: route.cors_allowed_origins.clone(),
                 passthrough: route.passthrough,
+                owns_policy_upstreams: default_route.is_none(),
             };
             routes.insert(route.domain.clone(), runtime.clone());
             if default_route.is_none() {
@@ -131,6 +135,16 @@ impl MedBrainsProxy {
             EdgePolicy::passthrough(self.body_limit_bytes)
         } else {
             self.edge_policy_for(path)
+        }
+    }
+
+    /// Where a request goes: the route's own upstream, unless the path's edge policy names
+    /// another one and this route owns those overrides. A second hospital on the same proxy thus
+    /// reaches only its own server, on every path, websockets included.
+    fn upstream_for<'a>(route: &'a RuntimeRoute, policy: &'a EdgePolicy) -> &'a str {
+        match &policy.upstream {
+            Some(upstream) if route.owns_policy_upstreams => upstream,
+            _ => &route.upstream,
         }
     }
 
@@ -240,38 +254,6 @@ fn build_edge_policies(cfg: &ProxyConfig) -> Vec<EdgePolicy> {
 
     policies.sort_by_key(|policy| std::cmp::Reverse(policy.prefix.len()));
     policies
-}
-
-fn default_edge_policy_configs() -> Vec<EdgePolicyConfig> {
-    vec![
-        edge_policy("/api/sync/", "outbox"),
-        edge_policy("/api/outbox/", "outbox"),
-        edge_policy("/api/client-errors", "telemetry"),
-        edge_policy("/api/auth/", "api"),
-        edge_policy("/api/", "api"),
-        edge_policy("/ws", "websocket"),
-        edge_policy("/assets/", "assets"),
-        edge_policy("/locales/", "static"),
-        edge_policy("/favicon.ico", "static"),
-        edge_policy("/manifest.json", "static"),
-        edge_policy("/", "spa"),
-    ]
-}
-
-fn edge_policy(prefix: &str, class: &str) -> EdgePolicyConfig {
-    EdgePolicyConfig {
-        prefix: prefix.to_owned(),
-        class: Some(class.to_owned()),
-        upstream: None,
-        body_limit_bytes: None,
-        upstream_total_timeout_ms: None,
-        upstream_read_timeout_ms: None,
-        require_idempotency_key: None,
-        retry_after_seconds: None,
-        cache_control: None,
-        block: None,
-        allowed_methods: None,
-    }
 }
 
 fn infer_class(prefix: &str) -> String {
@@ -544,12 +526,7 @@ impl ProxyHttp for MedBrainsProxy {
         ctx: &mut Self::CTX,
     ) -> Result<Box<HttpPeer>> {
         let route = self.route_for_session(session);
-
-        let upstream = ctx
-            .edge_policy
-            .upstream
-            .as_deref()
-            .unwrap_or(&route.upstream);
+        let upstream = Self::upstream_for(route, &ctx.edge_policy);
         let mut peer = HttpPeer::new(upstream, false, String::new());
         peer.options.connection_timeout = Some(self.upstream_connect_timeout);
         peer.options.total_connection_timeout = ctx
@@ -1218,3 +1195,7 @@ fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "passthrough_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "upstream_tests.rs"]
+mod upstream_tests;
