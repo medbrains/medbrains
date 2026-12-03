@@ -1,70 +1,12 @@
-// OPD encounter — left tab-rail item design (Carbon-clean rows).
-.railTab {
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border: none;
-  border-radius: 0;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--mb-text-secondary);
-  transition: background 100ms ease, color 100ms ease;
-}
+// OPD visit — layout only; colour comes from the theme's tokens.
 
-.railTab:hover {
-  background: var(--mb-bg-hover);
-  color: var(--mb-text-primary);
-}
-
-.railTab:focus-visible {
-  outline: 2px solid var(--mb-interactive);
-  outline-offset: -2px;
-}
-
-// Active row — blue-tinted with an inset accent edge + brand text.
-.railTab[data-active] {
-  background: var(--mb-brand-bg);
-  color: var(--mb-interactive);
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--mb-interactive);
-}
-
-.railTab[data-active]:hover {
-  background: var(--mb-brand-bg-hover);
-}
-
-// Icon tracks the row's text colour.
-.railTabSection {
-  color: currentColor;
-  opacity: 0.85;
-  margin-right: 0;
-}
-
-// Label sits flush next to the icon (left-aligned), fills the row.
-.railTabLabel {
-  flex: 1;
-  text-align: left;
-}
-
-// The rail's tab groups (layout only).
-.railNav {
-  flex: 1;
-  padding-top: var(--mantine-spacing-xs);
-  border-top: 1px solid var(--mb-border-subtle);
-  overflow-y: auto;
-}
-
-.railList {
+// The visit fills the page's card: patient, strip and journey bar on top, tabs below.
+.visit {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  border: none;
-}
-
-.railLabel {
-  letter-spacing: 0.06em;
+  gap: var(--mantine-spacing-xs);
+  height: 100%;
+  min-height: 0;
 }
 
 // The visit's tabs (visit-workspace.tsx). The open tab's content scrolls; the
