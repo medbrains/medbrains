@@ -1,11 +1,9 @@
-import { nullOn404 } from "@medbrains/api";
 // OPD EncounterDetail — split from opd.tsx; each tab's content lives in visit-tab-panels.
 
 import { Card, Group, Menu, Modal, Stack, Tabs, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useHasAnyPermission, useHasPermission, usePermissionStore } from "@medbrains/stores";
 import type {
-  Consultation,
   Diagnosis,
   LabTestCatalog,
   PatientAllergy,
@@ -40,6 +38,7 @@ import { EncounterPanels } from "@/components/panels/EncounterPanels";
 import { usePanels } from "@/components/panels/use-panels";
 import { Badge, Button, toast } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
+import { clinicalNotesService } from "@/services/clinicalNotes.service";
 import { mrdService } from "@/services/mrd.service";
 import { opdService } from "@/services/opd.service";
 import railStyles from "../opd-encounter.module.scss";
@@ -66,6 +65,7 @@ export function EncounterDetail({
   patientId,
   patientName,
   uhid,
+  encounterDate,
   doctorId,
   departmentId,
   canUpdate,
@@ -74,6 +74,8 @@ export function EncounterDetail({
   patientId: string;
   patientName: string;
   uhid: string;
+  /** The visit's date, which its printed summary carries. */
+  encounterDate: string;
   doctorId: string | null;
   departmentId: string;
   canUpdate: boolean;
@@ -141,9 +143,12 @@ export function EncounterDetail({
     queryFn: () => opdService.listVitals(encounterId),
     enabled: canListVitals,
   });
-  const { data: consultation } = useQuery<Consultation | null>({
-    queryKey: ["consultation", encounterId],
-    queryFn: () => opdService.getConsultation(encounterId).catch(nullOn404),
+  // The summary prints the signed SOAP note, the same list the consultation tab reads.
+  const canViewNotes = useHasPermission(P.CLINICAL_NOTES.VIEW);
+  const { data: notes = [] } = useQuery({
+    queryKey: ["clinical-notes", encounterId],
+    queryFn: () => clinicalNotesService.listEncounterNotes(encounterId),
+    enabled: canViewNotes,
   });
   const { data: diagnoses = [] } = useQuery({
     queryKey: ["diagnoses", encounterId],
@@ -163,23 +168,6 @@ export function EncounterDetail({
     queryKey: ["lab-catalog"],
     queryFn: () => opdService.listLabCatalog(),
     enabled: canReadLabCatalog,
-  });
-  // hospital_name / address / phone feed the printed summary's
-  // letterhead. The tenant-settings read is served under admin.settings.read,
-  // which a prescriber need not hold — refused, `hospitalSettings` is empty,
-  // getSetting returns undefined for all three, and the prescription prints
-  // with no institutional identification on it. Whether that should block
-  // printing outright is a product call; this at least stops the fetch from
-  // being made by someone the server will refuse.
-  const canReadSettings = useHasAnyPermission([
-    P.ADMIN.SETTINGS_READ,
-    P.ADMIN.SETTINGS_GENERAL_MANAGE,
-  ]);
-  const { data: hospitalSettings = [] } = useQuery({
-    queryKey: ["tenant-settings", "general"],
-    queryFn: () => opdService.getTenantSettings("general"),
-    enabled: canReadSettings,
-    staleTime: 600_000,
   });
   const { data: mrdCaseSheetPackets = [] } = useQuery({
     queryKey: ["mrd-case-sheets", "opd", encounterId],
@@ -243,10 +231,6 @@ export function EncounterDetail({
     // Show unresolved diagnoses from previous encounters
     return dx.filter((d) => !d.resolved_date && d.encounter_id !== encounterId);
   }, [patientDiagnoses, encounterId]);
-  const getSetting = (key: string) => {
-    const row = hospitalSettings.find((s) => s.key === key);
-    return row ? String(row.value) : undefined;
-  };
 
   return (
     <>
@@ -256,12 +240,9 @@ export function EncounterDetail({
           onClose={closeSummary}
           patientName={patientName}
           uhid={uhid}
-          visitDate={new Date().toISOString()}
-          hospitalName={getSetting("hospital_name")}
-          hospitalAddress={getSetting("hospital_address")}
-          hospitalPhone={getSetting("hospital_phone")}
+          visitDate={encounterDate}
           vitals={vitals as Vital[]}
-          consultation={consultation as Consultation | null}
+          notes={notes}
           diagnoses={diagnoses as Diagnosis[]}
           prescriptions={prescriptions}
           labOrders={encounterLabOrders}
