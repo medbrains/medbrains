@@ -32,6 +32,7 @@ import {
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { doctorService } from "@/services/doctor.service";
 
+/** The doctor's own profile: bio, photo and languages to edit, privileges shown read-only. */
 export default function DoctorProfilePage() {
   useRequirePermission(P.DOCTOR.PROFILE.VIEW_OWN);
   const queryClient = useQueryClient();

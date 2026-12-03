@@ -24,6 +24,7 @@ import { signoffService } from "@/services/signoff.service";
 import { SignoffCard, verbalCountersign } from "./SignoffCard";
 import { signoffLabel } from "./signoff-action";
 
+/** The doctor's sign-off queue: notes and orders waiting for their signature or countersignature. */
 export default function SignoffsPage() {
   useRequirePermission(P.DOCTOR.SIGNOFFS.VIEW_OWN);
   const canViewRegister = useHasPermission(P.DOCTOR.SIGNOFFS.VERBAL_REGISTER);
