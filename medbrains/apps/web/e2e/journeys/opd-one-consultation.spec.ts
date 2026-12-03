@@ -6,6 +6,7 @@
 import { api, loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { getE2EIdentity } from "../helpers/e2e-identities";
 import { confirmItsYou, expect, test } from "./support/world";
 
@@ -37,7 +38,7 @@ test("signing the consultation note keeps the history taken in the same visit", 
   await expect(page.getByText(/Signed \w+ \d/).first()).toBeVisible({ timeout: 15_000 });
 
   await page.reload();
-  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await openVisitSection(page, "History");
   await expect(
     page.getByPlaceholder("Describe the history of the present illness in detail..."),
   ).toHaveValue(HPI, { timeout: 10_000 });

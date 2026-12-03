@@ -7,6 +7,7 @@
 import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { expect, test } from "./support/world";
 
 test("the doctor records a refraction, signs it and prints the spectacle prescription", async ({
@@ -22,7 +23,7 @@ test("the doctor records a refraction, signs it and prints the spectacle prescri
 
   const page = await hospital.as("doctor");
   await page.goto(`/opd/encounters/${encounterId}`);
-  await page.getByRole("tab", { name: "Specialty" }).click();
+  await openVisitSection(page, "Specialty");
   await page.getByRole("button", { name: "Open Ophthalmology for this patient" }).click();
   await expect(page).toHaveURL(/\/specialty\/ophthalmology\?patient_id=.*encounter_id=/);
 
