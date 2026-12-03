@@ -103,6 +103,16 @@ const BASE_TEMPLATE: &str = r##"<!doctype html>
   .signature-block img { max-height: 36px; display: block; margin-left: auto; }
   .watermark { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 56pt; font-weight: 700; color: rgba(180, 40, 40, 0.12); transform: rotate(-24deg); z-index: 0; pointer-events: none; }
   .content { position: relative; z-index: 1; }
+  {# Every page, in the margin: who the paper is about (two identifiers, IPSG 1)
+     when the document names a patient, and "Page X of Y" with the print time. #}
+  @page {
+    @top-left { content: "{% block running_identity %}{% endblock running_identity %}"; font-size: 7.5pt; color: #5b6660; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages){% if generated_at %} " · printed {{ generated_at }}"{% endif %}; font-size: 7.5pt; color: #5b6660; }
+  }
+  h1, h2, h3, h4, .section-title { break-after: avoid; }
+  tr, .signature-block, .keep-together { break-inside: avoid; }
+  .signature-block { break-before: avoid; }
+  p, li, td, div { orphans: 2; widows: 2; }
   {% block extra_css %}{% endblock extra_css %}
 </style>
 </head>
