@@ -51,7 +51,6 @@ struct RequestContext {
 }
 
 struct RedirectProxy {
-    default_domain: String,
     allowed_domains: Vec<String>,
 }
 
@@ -148,6 +147,7 @@ impl MedBrainsProxy {
         }
     }
 
+    /// Whether the request names a host this proxy has a route for; any other host gets 421.
     fn known_host(&self, session: &Session) -> bool {
         host_without_port(session).is_some_and(|host| self.routes.contains_key(host))
     }
@@ -418,12 +418,7 @@ impl ProxyHttp for MedBrainsProxy {
                 "rejected unknown host"
             );
             session.set_keepalive(None);
-            text_response(
-                session,
-                421,
-                "This MedBrains service is not configured for that host.\n",
-            )
-            .await?;
+            text_response(session, 421, UNKNOWN_HOST_BODY).await?;
             return Ok(true);
         }
 
@@ -804,14 +799,20 @@ impl ProxyHttp for RedirectProxy {
 
     fn new_ctx(&self) -> Self::CTX {}
 
+    /// Port 80 answers every request with a redirect to the same host over HTTPS, or with 421
+    /// when the host is not one of the routes.
     async fn request_filter(&self, session: &mut Session, _ctx: &mut Self::CTX) -> Result<bool>
     where
         Self::CTX: Send + Sync,
     {
-        let host = host_without_port(session)
-            .filter(|host| self.allowed_domains.iter().any(|domain| domain == host))
-            .unwrap_or(self.default_domain.as_str());
-        let location = format!("https://{host}{}", session.req_header().uri);
+        let uri = session.req_header().uri.to_string();
+        let Some(location) =
+            https_redirect(&self.allowed_domains, host_without_port(session), &uri)
+        else {
+            session.set_keepalive(None);
+            text_response(session, 421, UNKNOWN_HOST_BODY).await?;
+            return Ok(true);
+        };
         let mut resp = ResponseHeader::build(308, Some(4))?;
         resp.insert_header("Location", location)?;
         resp.insert_header("Cache-Control", "no-store")?;
@@ -827,6 +828,17 @@ impl ProxyHttp for RedirectProxy {
     ) -> Result<Box<HttpPeer>> {
         Err(Error::new(InternalError))
     }
+}
+
+/// The answer to a request for a host this proxy has no route for.
+const UNKNOWN_HOST_BODY: &str = "This MedBrains service is not configured for that host.\n";
+
+/// The HTTPS address a plain-HTTP request is redirected to: the same host, and only when it is
+/// one of the routes. An unlisted name (a hospital whose DNS points here before its route
+/// exists) gets no redirect, so it can never land on another hospital's site.
+fn https_redirect(allowed_domains: &[String], host: Option<&str>, uri: &str) -> Option<String> {
+    let host = host.filter(|host| allowed_domains.iter().any(|domain| domain == host))?;
+    Some(format!("https://{host}{uri}"))
 }
 
 fn host_header(session: &Session) -> Option<&str> {
@@ -1126,11 +1138,6 @@ fn main() -> anyhow::Result<()> {
         .init();
 
     let cfg = ProxyConfig::load(&config_path())?;
-    let default_domain = cfg
-        .routes
-        .first()
-        .map(|route| route.domain.clone())
-        .ok_or_else(|| anyhow::anyhow!("proxy config requires a route"))?;
     let allowed_domains = cfg
         .routes
         .iter()
@@ -1140,13 +1147,8 @@ fn main() -> anyhow::Result<()> {
     let mut server = Server::new(None)?;
     server.bootstrap();
 
-    let mut redirect_service = http_proxy_service(
-        &server.configuration,
-        RedirectProxy {
-            default_domain,
-            allowed_domains,
-        },
-    );
+    let mut redirect_service =
+        http_proxy_service(&server.configuration, RedirectProxy { allowed_domains });
     redirect_service.add_tcp(&format!("0.0.0.0:{}", cfg.http_port()));
     // IPv6 as well, for the same reason as the TLS listener below.
     redirect_service.add_tcp(&format!("[::]:{}", cfg.http_port()));
