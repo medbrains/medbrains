@@ -35,6 +35,33 @@ changed after 3.35.6. From this release on, every change lands on `main` first.
 - **Dictated diagnoses** are coded from the terminology service, never from the AI model (#6463).
 - A pharmacist receiving an online return keeps the seal box ticked (#6452).
 - The Housekeeping biomedical-waste tab no longer crashes on its schedule (#6342).
+- **SOAP notes are clearer.** The four parts carry full headings ("Subjective (history,
+  complaints)" and so on), sit in tabs on large screens with "Written" or "Empty" shown in words,
+  autosave as the doctor types, and never sign on their own. Earlier notes read as one card per
+  visit with all four parts shown (#6520, #6525).
+- **"No known allergies" recorded at registration stays on the patient's record** instead of
+  showing "Allergy status not asked" (#6518).
+- **Controlled drugs (NDPS, Schedule X and H1) are left off "Repeat all";** the doctor adds
+  them deliberately under "Pick" (#6502).
+- **A doctor's registration number** entered when the user is created now reaches their
+  profile, and the screen opens the registration editor next (#6521).
+- Each hospital chooses the script a patient's own-script name starts in, for example Tamil
+  (#6511). Clicking a patient row opens the patient (#6519); a failed patient list says so with
+  Retry (#6504); the doctor's Profile link no longer leads to Not Found (#6515).
+
+### Printing
+- **Every print carries the hospital's letterhead and logo.** The case sheet prints the emblem
+  uploaded in Branding and the full address (#6513); the saved prescription and the visit's
+  Print menu prescription print in a proper layout instead of a field dump (#6500, #6514); the
+  visit summary prints the visit's date, the signed notes and the newest vitals (#6503).
+- **Smart pages:** the patient's name, UHID, age and sex and "Page X of Y" appear on every page,
+  and rows, headings and signature blocks are never split (#6512, #6529, #6545).
+- **Signatures.** A digitally signed note prints "Signed in MedBrains by Dr …, Reg. no. …" in the
+  hospital's time. A saved document without a digital signature prints a line for the doctor
+  to sign by hand, with date, time and seal (#6527, #6535, #6544).
+- A server with no PDF renderer says "PDF printer not set up on this server" instead of failing
+  silently (#6505). The settings page's "Import config" refuses a picture and points to the logo
+  picker (#6499).
 
 ### AI
 - **AI is local and off until someone at the hospital switches it on** (#6388). A hospital can
@@ -51,7 +78,8 @@ changed after 3.35.6. From this release on, every change lands on `main` first.
 ### Security
 - Fixed dependency releases for open advisories: curve25519-dalek, url, cookie
   (RUSTSEC-2026-0594), cross-spawn, react-router, glob, seven npm packages, and guava on every
-  Android module (#6419, #6359, #6385, #6443, #6449).
+  Android module (#6419, #6359, #6385, #6443, #6449), and pin-project-lite and lxml-html-clean
+  (#6496, #6509).
 - An expired session is no longer reported to error tracking as a fault (#6344).
 
 ### For IT teams
@@ -60,6 +88,12 @@ changed after 3.35.6. From this release on, every change lands on `main` first.
   off where it was turned off, and clears a provider setting the old screen wrote on every save,
   so those hospitals follow the server's `AI_PROVIDER` again. A new hospital starts with AI off.
 - Production infrastructure details were moved out of the public runbooks (#6472, #6476).
+- Two more migrations run at start: 1508 fills "no known allergies" from earlier registrations
+  where it is still empty, and 1509 copies doctors' registration numbers into empty profiles.
+- The proxy answers 421 to a host name it has no route for, instead of showing another
+  hospital's site, and live updates stay on each hospital's own server (#6498). Running more
+  than one server on a machine: set a memory limit per server (#6506).
+- Three check scripts now read the current migrations folder (#6497).
 
 ## [3.33.2] - 2026-11-14
 
