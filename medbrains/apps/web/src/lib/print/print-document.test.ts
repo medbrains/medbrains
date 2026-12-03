@@ -204,11 +204,17 @@ describe("the generated registry", () => {
     expect(html).not.toContain("<th>Display image url</th>");
   });
 
-  it("says an unsigned document is not signed instead of 'None recorded'", async () => {
+  it("gives a saved record nobody signed lines to sign by hand, not 'None recorded' or a QR", async () => {
     fetchImpl = async () => ({ patient_name: "Asha R", signatures: [] });
     const written = captureWrite();
     await printDocument("consent.general", "adm-1");
-    expect(written()).toContain("<h2>Signatures</h2><p><strong>Not signed</strong>");
+    const html = written();
+    expect(html).toContain('<h2>Signatures</h2><div class="hand keep">');
+    expect(html).toContain("Doctor's signature");
+    expect(html).toContain("Date &amp; time");
+    expect(html).toContain('<div class="hand-seal">Seal</div>');
+    expect(html).not.toContain("None recorded");
+    expect(html).not.toContain('<div class="verify-qr">');
   });
 
   it("still prints the scalar fields beside the sections", async () => {

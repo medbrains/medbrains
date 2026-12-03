@@ -4,7 +4,9 @@
  *
  * The area never prints empty, because blank paper under "Signature" reads
  * as signed to whoever is handed it:
- *   1. no signature → "Not signed", in words;
+ *   1. no signature on a saved record → lines for the doctor's hand signature
+ *      and the time, and a seal box (owner, 2026-12-03); the preview never
+ *      prints unsaved content, so a blank line is never mistaken for a draft;
  *   2. signed with the signer's own image → that image;
  *   3. signed with no image → "Signed in MedBrains by <name>, Reg. no. <no>,
  *      <date>", in words. Never the name drawn in a script font: that would
@@ -13,7 +15,7 @@
  *
  * Per RFCs/sprints/SPRINT-doctor-activities.md §2.4.
  */
-import { Group, Stack, Text } from "@mantine/core";
+import { Box, Group, Stack, Text } from "@mantine/core";
 import type { PrintSignatureData } from "@medbrains/types";
 import { Badge, type BadgeTone, Image } from "@/components/ui";
 
@@ -52,7 +54,42 @@ interface PrintSignatureBlockProps {
   label?: string;
 }
 
-/** The signature area: every signer's block, or "Not signed". */
+/** One labelled blank line a pen fills in; inline styles, so it survives the print popup. */
+function HandLine({ label }: { label: string }) {
+  return (
+    <Box style={{ display: "flex", alignItems: "flex-end", gap: 8, marginTop: 14 }}>
+      <Text size="sm">{label}</Text>
+      <Box
+        style={{ flex: 1, minWidth: 160, minHeight: 22, borderBottom: "1px solid currentColor" }}
+      />
+    </Box>
+  );
+}
+
+/** The hand-signature block: the doctor's signature, the date and time, and a seal box. */
+export function HandSignature() {
+  return (
+    <Box maw={360} style={{ breakInside: "avoid" }}>
+      <HandLine label="Doctor's signature" />
+      <HandLine label="Date & time" />
+      <Box
+        mt="sm"
+        style={{
+          width: "32mm",
+          height: "32mm",
+          border: "1px dashed currentColor",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text size="xs">Seal</Text>
+      </Box>
+    </Box>
+  );
+}
+
+/** The signature area: every signer's block, or the hand-signature block when nobody signed. */
 export function PrintSignatureBlock({ signatures, label }: PrintSignatureBlockProps) {
   const sigs = signatures ?? [];
   return (
@@ -62,11 +99,7 @@ export function PrintSignatureBlock({ signatures, label }: PrintSignatureBlockPr
           {label}
         </Text>
       )}
-      {sigs.length === 0 && (
-        <Text size="sm" fw={600}>
-          {NOT_SIGNED}. Draft: not for legal or clinical use.
-        </Text>
-      )}
+      {sigs.length === 0 && <HandSignature />}
       <Group gap="lg" align="flex-start">
         {sigs.map((sig, index) => (
           <SingleSignature key={sig.verify_ref} sig={sig} index={index} />
