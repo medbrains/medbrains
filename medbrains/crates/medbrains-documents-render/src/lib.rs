@@ -24,8 +24,11 @@ use medbrains_server_core::{
 };
 
 pub mod delivery;
+mod renderer;
 pub mod sources;
 mod templates;
+pub use renderer::pdf_client;
+use renderer::{render_failure, renderer};
 pub(crate) use templates::{SYSTEM_TEMPLATES, SystemTemplate, error_chain};
 
 #[derive(Debug, Deserialize)]
@@ -33,27 +36,6 @@ pub struct RenderRequest {
     pub template_code: String,
     pub source_id: Uuid,
     pub watermark: Option<String>,
-}
-
-/// The Gotenberg client for the configured renderer, or `None` when
-/// `GOTENBERG_URL` is unset. Built here, not in `AppState`, so the print
-/// engine stays out of server-core.
-#[must_use]
-pub fn pdf_client(state: &AppState) -> Option<medbrains_print::gotenberg::GotenbergClient> {
-    let r = state.gotenberg.as_ref()?;
-    Some(medbrains_print::gotenberg::GotenbergClient::new(
-        &r.url,
-        r.http.clone(),
-    ))
-}
-
-/// The Gotenberg client for the configured renderer; 503 when none is set.
-fn renderer(state: &AppState) -> Result<medbrains_print::gotenberg::GotenbergClient, AppError> {
-    pdf_client(state).ok_or_else(|| {
-        AppError::ServiceUnavailable(
-            "PDF rendering is not configured (GOTENBERG_URL unset)".to_owned(),
-        )
-    })
 }
 
 /// Resolve template HTML + geometry: tenant override from
@@ -267,7 +249,7 @@ pub async fn render_stored(
     let pdf = gotenberg
         .html_to_pdf(&html, paper, margins)
         .await
-        .map_err(|e| AppError::ServiceUnavailable(format!("pdf render: {e}")))?;
+        .map_err(|e| render_failure(&e))?;
 
     let month = chrono::Utc::now().format("%Y-%m").to_string();
     let file_key = format!(
@@ -462,7 +444,7 @@ pub async fn preview_template(
     let pdf = gotenberg
         .html_to_pdf(&html, paper, margins)
         .await
-        .map_err(|e| AppError::ServiceUnavailable(format!("pdf render: {e}")))?;
+        .map_err(|e| render_failure(&e))?;
     let _ = template;
 
     Ok((
