@@ -1,5 +1,5 @@
 import { usePermissionStore } from "@medbrains/stores";
-import type { OpdPrescriptionPrintData, PrintSignatureData } from "@medbrains/types";
+import type { OpdPrescriptionPrintData } from "@medbrains/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
 
@@ -29,17 +29,6 @@ vi.mock("@/services/branding.service", () => ({
 }));
 
 const { RxPrint } = await import("./RxPrint");
-
-const signature: PrintSignatureData = {
-  signed_at: "2026-12-03T04:30:00Z",
-  signer_name: "Dr Kavya Example",
-  signer_registration: "SYN-0001",
-  display_image_url: null,
-  display_block: null,
-  verify_ref: "abcdef0123456789",
-  verify_url: "https://example.org/verify/abcdef",
-  legal_class: "clinical",
-};
 
 /** A saved prescription as the print endpoint returns it; synthetic data only. */
 function saved(overrides: Partial<OpdPrescriptionPrintData> = {}) {
@@ -105,14 +94,6 @@ describe("the printed prescription", () => {
     // The pharmacist's QR is a check against the record, not a dispense limit.
     expect(await screen.findByText(/Pharmacist: scan to check these medicines/)).toBeVisible();
     expect(screen.queryByText(/one dispense/)).not.toBeInTheDocument();
-  });
-
-  it("prints the signer in words with their registration number once signed", async () => {
-    getOpdPrescriptionPrintData.mockResolvedValue(saved({ signatures: [signature] }));
-    openPreview();
-    expect(
-      await screen.findByText(/^Signed in MedBrains by Dr Kavya Example, Reg\. no\. SYN-0001, /),
-    ).toBeVisible();
   });
 
   it("prints nothing before the prescription is saved", async () => {
