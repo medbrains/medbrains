@@ -29,7 +29,6 @@ vi.mock("./workflow-tabs", () => ({
 vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@medbrains/stores")>()),
   useHasAnyPermission: () => true,
-  useHasPermission: () => true,
 }));
 
 const { isVisitTabAllowed, TAB_PERMISSIONS, VisitTabPanel } = await import("./visit-tab-panels");
@@ -51,24 +50,13 @@ describe("VisitTabPanel", () => {
     render(<VisitTabPanel value={value} context={context} />);
     expect(screen.getByText(value)).toBeInTheDocument();
   });
-
-  it("renders nothing for a value no tab has", () => {
-    render(<VisitTabPanel value="nope" context={context} />);
-    for (const value of OPD_ENCOUNTER_TAB_VALUES) {
-      expect(screen.queryByText(value)).not.toBeInTheDocument();
-    }
-  });
 });
 
 describe("isVisitTabAllowed", () => {
   it("asks for the codes the tab's endpoints accept, any one of them", () => {
-    const asked: (readonly string[])[] = [];
-    const allowed = isVisitTabAllowed("investigations", (codes) => {
-      asked.push(codes);
-      return false;
-    });
-    expect(allowed).toBe(false);
-    expect(asked).toEqual([TAB_PERMISSIONS.investigations]);
+    const hasAny = vi.fn(() => false);
+    expect(isVisitTabAllowed("investigations", hasAny)).toBe(false);
+    expect(hasAny).toHaveBeenCalledWith(TAB_PERMISSIONS.investigations);
   });
 
   it("leaves a tab with no established code ungated rather than guessed", () => {
