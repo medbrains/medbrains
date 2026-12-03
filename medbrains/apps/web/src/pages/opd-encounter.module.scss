@@ -66,3 +66,38 @@
 .railLabel {
   letter-spacing: 0.06em;
 }
+
+// The visit's tabs (visit-workspace.tsx). The open tab's content scrolls; the
+// tab bar and everything above it stay put.
+.workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.tabList {
+  flex-shrink: 0;
+}
+
+// Full-word tabs, big enough to hit without looking (WCAG 2.5.8 asks 24px).
+.tab {
+  min-height: 44px;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
+  font-size: var(--mantine-font-size-md);
+  font-weight: 500;
+}
+
+.panels {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-xs);
+}
+
+.moreList {
+  flex-wrap: wrap;
+  gap: var(--mantine-spacing-xs);
+  margin-bottom: var(--mantine-spacing-md);
+}
