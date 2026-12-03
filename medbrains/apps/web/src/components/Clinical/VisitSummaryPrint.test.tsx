@@ -80,7 +80,9 @@ describe("the printed visit summary", () => {
     openSummary([note("draft", "Draft thought")]);
     expect(screen.getByText("No signed consultation note for this visit.")).toBeVisible();
     expect(screen.queryByText("Draft thought")).not.toBeInTheDocument();
-    expect(screen.getByText(/^Not signed\. Draft: not for legal or clinical use\./)).toBeVisible();
+    expect(screen.getByText("Doctor's signature")).toBeVisible();
+    expect(screen.getByText("Seal")).toBeVisible();
+    expect(screen.queryByText(/Not signed/)).not.toBeInTheDocument();
   });
 
   it("prints the newest vitals, whatever order the list came in", () => {

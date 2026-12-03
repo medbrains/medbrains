@@ -16,6 +16,7 @@ import {
   PrintLetterhead,
   usePrintLetterhead,
 } from "@/components/PrintLetterhead";
+import { HandSignature } from "@/components/PrintSignatureBlock";
 import {
   buildCopyPrintHtml,
   copyPrintStyles,
@@ -341,7 +342,7 @@ export function VisitSummaryPrint({
                 <div style={{ fontSize: "12px", color: "#555" }}>
                   Printed: {new Date().toLocaleDateString("en-IN")}
                 </div>
-                <div style={{ maxWidth: 320 }}>{noteSignature(note)}</div>
+                <div style={{ maxWidth: 320 }}>{noteSignature(note) ?? <HandSignature />}</div>
               </div>
             </div>
           )}
