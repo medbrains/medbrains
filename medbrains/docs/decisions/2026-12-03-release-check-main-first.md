@@ -26,12 +26,9 @@ pnpm 11 ignores `pnpm.overrides`, which carries the security pins, and a machine
 global pnpm (9.x here) resolves differently. A fresh clone has no `node_modules`, so the SDK gate
 failed with "vitest: command not found" rather than testing anything.
 
-## Failure recorded
-
-- What happened: `make release VERSION=3.35.7` failed on a correct release branch.
-- Cause: the tag check searched for the bump PR with `--base <release branch>`, a rule from before
-  MAIN FIRST.
-- Fix: search `main` and the branch; the self-test pins the bases.
+Failure recorded: `make release VERSION=3.35.7` failed on a correct release branch. Cause: the
+tag check used `--base <release branch>`, a rule from before MAIN FIRST. Fix: search `main` and the
+branch; the self-test pins the bases.
 
 ## Rejected
 
