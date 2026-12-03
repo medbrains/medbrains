@@ -52,6 +52,9 @@ retry_after_seconds = 5
 cache_control = "no-store"
 allowed_methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
+# An `upstream` here is the first route's own service: only the first [[routes]] host is sent
+# to it, every other host keeps to its own upstream. The server's sockets (/ws/queue,
+# /ws/counter-display) are built-in policies without an override, so they reach the server.
 [[edge_policies]]
 prefix = "/ws"
 class = "websocket"
