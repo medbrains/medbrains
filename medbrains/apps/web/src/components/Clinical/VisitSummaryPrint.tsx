@@ -16,13 +16,13 @@ import {
   PrintLetterhead,
   usePrintLetterhead,
 } from "@/components/PrintLetterhead";
-import { NOT_SIGNED, signedInWords } from "@/components/PrintSignatureBlock";
 import {
   buildCopyPrintHtml,
   copyPrintStyles,
   PRINT_COPY_PACKETS,
   printCopyRouteLabel,
 } from "@/utils/printCopies";
+import { noteSignature, SOAP_SECTIONS, signedConsultation, visitDay } from "./visit-summary-note";
 import styles from "./visit-summary-print.module.scss";
 
 interface VisitSummaryPrintProps {
@@ -55,32 +55,6 @@ function escapePrintText(value: string) {
 }
 
 const VISIT_SUMMARY_PRINT_COPIES = PRINT_COPY_PACKETS.visitSummary;
-
-/** The SOAP sections a summary prints, in order, with their printed labels. */
-const SOAP_SECTIONS = [
-  ["subjective", "Chief Complaint"],
-  ["objective", "Examination"],
-  ["assessment", "Assessment"],
-  ["plan", "Plan"],
-] as const;
-
-/** The latest signed, readable consultation note: drafts and withheld notes never print. */
-export function signedConsultation(notes: Note[]): Note | undefined {
-  return [...notes]
-    .reverse()
-    .find(
-      (n) =>
-        n.note_type_code === "consultation" &&
-        !n.amends_note_id &&
-        n.status === "signed" &&
-        !n.withheld,
-    );
-}
-
-/** A date-only visit date is the hospital's calendar day, not UTC midnight. */
-function visitDay(visitDate: string): Date {
-  return new Date(visitDate.length === 10 ? `${visitDate}T00:00` : visitDate);
-}
 
 export function VisitSummaryPrint({
   opened,
@@ -379,20 +353,7 @@ export function VisitSummaryPrint({
                 <div style={{ fontSize: "12px", color: "#555" }}>
                   Printed: {new Date().toLocaleDateString("en-IN")}
                 </div>
-                <div style={{ maxWidth: 320 }}>
-                  {note?.signed_at
-                    ? signedInWords({
-                        signer_name: note.author_name,
-                        signer_registration: note.author_registration,
-                        signed_at: note.signed_at,
-                        display_image_url: null,
-                        display_block: null,
-                        verify_ref: note.id,
-                        verify_url: null,
-                        legal_class: "clinical",
-                      })
-                    : `${NOT_SIGNED}. Draft: not for legal or clinical use.`}
-                </div>
+                <div style={{ maxWidth: 320 }}>{noteSignature(note)}</div>
               </div>
             </div>
           )}
