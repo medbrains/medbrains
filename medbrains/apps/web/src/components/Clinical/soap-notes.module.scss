@@ -27,3 +27,9 @@
   border-bottom: 1px solid var(--mb-border-subtle);
   border-left: 1px solid var(--mb-border-subtle);
 }
+
+/* Save state and Sign, set apart under the sections they act on. */
+.actionBar {
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px solid var(--mb-border-subtle);
+}
