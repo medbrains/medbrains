@@ -453,12 +453,8 @@ const TvDisplaysPage = lazy(() =>
 const DoctorSchedulesPage = lazy(() =>
   import("./pages/admin/doctor-schedules").then((m) => ({ default: m.DoctorSchedulesPage })),
 );
-const DoctorSignoffsPage = lazy(() =>
-  import("./pages/doctor/signoffs").then((m) => ({ default: m.SignoffsPage })),
-);
-const DoctorProfilePage = lazy(() =>
-  import("./pages/doctor/profile").then((m) => ({ default: m.DoctorProfilePage })),
-);
+const DoctorSignoffsPage = lazy(() => import("./pages/doctor/signoffs"));
+const DoctorProfilePage = lazy(() => import("./pages/doctor/profile"));
 const AnalyticsPage = lazy(() =>
   import("./pages/analytics").then((m) => ({ default: m.AnalyticsPage })),
 );

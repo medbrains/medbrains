@@ -32,7 +32,7 @@ import {
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { doctorService } from "@/services/doctor.service";
 
-export function DoctorProfilePage() {
+export default function DoctorProfilePage() {
   useRequirePermission(P.DOCTOR.PROFILE.VIEW_OWN);
   const queryClient = useQueryClient();
 

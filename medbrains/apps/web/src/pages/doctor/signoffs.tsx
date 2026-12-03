@@ -24,7 +24,7 @@ import { signoffService } from "@/services/signoff.service";
 import { SignoffCard, verbalCountersign } from "./SignoffCard";
 import { signoffLabel } from "./signoff-action";
 
-export function SignoffsPage() {
+export default function SignoffsPage() {
   useRequirePermission(P.DOCTOR.SIGNOFFS.VIEW_OWN);
   const canViewRegister = useHasPermission(P.DOCTOR.SIGNOFFS.VERBAL_REGISTER);
   // The endpoint refuses any id but the caller's own, so this is the only id
