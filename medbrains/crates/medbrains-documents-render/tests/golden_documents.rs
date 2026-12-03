@@ -28,7 +28,7 @@ fn the_brick_documents_print_as_they_did() {
     let golden = [
         "e810b5d057e4c8b7180a971301c6223fb1e30c4ad62fa0616e8818befbe46420",
         "ec8f807c61fba29a92fd8380be1ffc50bce37d3f6c542bae1515d2e08ba7f1f9",
-        "e41e73eb7eda553d7b3fb6dc035d4e8d4bf4045647f0b17905060949e0b3917a",
+        "f4a8e01e2232621caa44632e8be933e91ce8c4a1dae27f1407f0514d3bdf6c94",
     ];
     assert_eq!(hashes, golden, "{codes:?}");
 }

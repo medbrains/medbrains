@@ -15,7 +15,7 @@ pub(crate) const CASE_SHEET_HTML: &str = r#"{% extends "base.html" %}
     <div><strong>UHID:</strong> <span class="mono">{{ sheet.uhid }}</span></div>
   </td>
 </tr></table>
-{% if sheet.notes | length == 0 %}<p class="muted">No signed notes on this visit.</p>{% endif %}
+{% if sheet.notes | length == 0 %}<p class="muted">No notes on this visit.</p>{% endif %}
 {% for n in sheet.notes %}
 <div style="page-break-inside:avoid;margin-top:10px;{% if n.addendum %}margin-left:18px;border-left:2px solid #999;padding-left:8px;{% else %}border-top:1px solid #ccc;padding-top:6px;{% endif %}">
   <div{% if n.in_error %} style="text-decoration:line-through;"{% endif %}>
@@ -23,7 +23,7 @@ pub(crate) const CASE_SHEET_HTML: &str = r#"{% extends "base.html" %}
   </div>
   <div class="muted small">
     Care at {{ n.service_at }} ·
-    {% if n.recorded %}Recorded{% else %}Signed{% endif %} {{ n.signed_at }}{% if n.revised %} · revised{% endif %}
+    {% if n.awaiting_signature %}Awaiting signature{% elif n.recorded %}Recorded {{ n.signed_at }}{% else %}Signed {{ n.signed_at }}{% endif %}{% if n.revised %} · revised{% endif %}
     {% if n.cosign %} · {{ n.cosign }}{% endif %}
   </div>
   {% if n.in_error %}<div class="small" style="color:#C8102E;">ENTERED IN ERROR — {{ n.in_error_reason }}</div>{% endif %}
@@ -37,9 +37,13 @@ pub(crate) const CASE_SHEET_HTML: &str = r#"{% extends "base.html" %}
   {% endfor %}
   </div>
   {% if n.signature %}<div class="small" style="margin-top:4px;break-before:avoid;">Signed in MedBrains by <strong>{{ n.signature.signer_name }}</strong>{% if n.signature.signer_registration %}, Reg. no. {{ n.signature.signer_registration }}{% endif %} · {% if n.signature.signed_at_local %}{{ n.signature.signed_at_local }}{% else %}{{ n.signed_at }}{% endif %}</div>{% endif %}
+  {% if n.awaiting_signature %}<table style="margin-top:10px;break-inside:avoid;break-before:avoid;"><tr>
+    <td style="border:none;">Doctor's signature ________________________</td>
+    <td style="border:none;">Date &amp; time ____________________</td>
+    <td class="muted small" style="border:1px solid #999;width:90px;height:56px;text-align:center;vertical-align:middle;">Seal</td>
+  </tr></table>{% endif %}
 </div>
 {% endfor %}
-<p class="muted small" style="margin-top:16px;">Drafts are not part of the record and are not printed.</p>
 {% endblock content %}"#;
 
 pub(crate) const CASE_SHEET_SAMPLE: &str = r#"{
@@ -62,7 +66,12 @@ pub(crate) const CASE_SHEET_SAMPLE: &str = r#"{
       { "title": "Addendum", "author": "Dr. A. Rao", "role": "doctor", "registration": "TN-12345",
         "department": "General Medicine", "service_at": "05 Oct 2026 16:20", "signed_at": "05 Oct 2026 16:25",
         "recorded": false, "revised": false, "in_error": false, "addendum": true,
-        "sections": [ { "title": "Addendum", "lines": [], "paragraphs": ["CXR normal"] } ] }
+        "sections": [ { "title": "Addendum", "lines": [], "paragraphs": ["CXR normal"] } ] },
+      { "title": "Progress", "author": "Dr. A. Rao", "role": "doctor", "registration": "TN-12345",
+        "department": "General Medicine", "service_at": "06 Oct 2026 09:15",
+        "recorded": false, "revised": false, "in_error": false, "addendum": false,
+        "awaiting_signature": true,
+        "sections": [ { "title": "Plan", "lines": [], "paragraphs": ["Continue antibiotics"] } ] }
     ]
   },
   "watermark": "",
@@ -86,6 +95,21 @@ mod tests {
             1,
             "the addendum carries none"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn an_unsigned_note_prints_a_block_to_sign_by_hand() -> Result<(), Box<dyn std::error::Error>> {
+        let ctx: serde_json::Value = serde_json::from_str(CASE_SHEET_SAMPLE)?;
+        let html = crate::engine::render_html(CASE_SHEET_HTML, &ctx)?;
+        assert_eq!(
+            html.matches("Doctor's signature").count(),
+            1,
+            "only the unsigned note"
+        );
+        assert!(html.contains("Date &amp; time") && html.contains(">Seal<"));
+        assert!(html.contains("Awaiting signature"));
+        assert!(!html.contains("Reg. no. ____") && !html.contains("Name ____"));
         Ok(())
     }
 }

@@ -1459,4 +1459,26 @@ async fn the_case_sheet_names_each_notes_signer_with_their_registration() {
     assert!(signature["verify_ref"].is_string(), "{signature}");
     let at = signature["signed_at"].as_str().expect("signed_at");
     assert!(chrono::DateTime::parse_from_rfc3339(at).is_ok(), "{at}");
+    assert_eq!(sheet["sheet"]["notes"][0]["awaiting_signature"], false);
+
+    // A saved but unsigned note prints, to be signed by hand; an empty draft does not.
+    let notes = format!("/api/encounters/{encounter}/clinical-notes");
+    let new_note = json!({ "note_type_code": "consultation" });
+    let (_, saved) = call(&app, &csrf, "POST", &notes, new_note.clone()).await;
+    let saved = saved["id"].as_str().expect("note id").to_owned();
+    let draft = format!("/api/clinical-notes/{saved}/draft");
+    call(&app, &csrf, "PUT", &draft, soap("Fever", "Paracetamol")).await;
+    call(&app, &csrf, "POST", &notes, new_note).await;
+    let (sheet, _) =
+        medbrains_clinical_notes::print::case_sheet_context(&app.state, &claims, encounter_id)
+            .await
+            .expect("case sheet");
+    let printed = sheet["sheet"]["notes"].as_array().expect("notes");
+    assert_eq!(
+        printed.len(),
+        2,
+        "the signed note and the saved draft, not the empty one"
+    );
+    assert_eq!(printed[1]["awaiting_signature"], true);
+    assert!(printed[1]["signature"].is_null());
 }

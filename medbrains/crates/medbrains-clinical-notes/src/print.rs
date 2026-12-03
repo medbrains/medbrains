@@ -120,11 +120,21 @@ fn note_json(note: &Note, times: Option<&Times>, signature: Option<&Value>) -> V
         "addendum": note.amends_note_id.is_some(),
         "sections": written,
         "signature": signature,
+        "awaiting_signature": note.status == "draft",
     })
 }
 
-/// The sheet's data: heading and notes. Drafts are not part of the record,
-/// so they are not printed.
+/// Whether a note goes on the printed sheet: every signed note, and a saved
+/// draft with something written in it, which prints for signing by hand
+/// (owner decision 2026-12-03, docs/decisions/2026-12-03-hand-signed-case-sheet.md).
+fn is_on_paper(note: &Note) -> bool {
+    note.status != "draft"
+        || serde_json::from_value::<Vec<Section>>(note.sections.clone())
+            .is_ok_and(|s| crate::model::has_content(&s))
+}
+
+/// The sheet's data: heading and notes. A saved, unsigned note prints with a
+/// block to sign by hand; an empty draft does not print.
 pub async fn case_sheet_context(
     state: &AppState,
     claims: &Claims,
@@ -136,10 +146,10 @@ pub async fn case_sheet_context(
     let mut tx = crate::begin(state, claims).await?;
     let h = heading(&mut tx, claims.tenant_id, encounter_id).await?;
     let notes: Vec<Note> =
-        crate::store::encounter_notes(&mut tx, claims.tenant_id, encounter_id, claims.sub, true)
+        crate::store::encounter_notes(&mut tx, claims.tenant_id, encounter_id, claims.sub, false)
             .await?
             .into_iter()
-            .filter(|n| n.status != "draft")
+            .filter(is_on_paper)
             .collect();
     let ids: Vec<Uuid> = notes.iter().map(|n| n.id).collect();
     let times: HashMap<Uuid, Times> = sqlx::query_as::<_, Times>(
