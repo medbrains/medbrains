@@ -200,6 +200,7 @@ export function OpdEncounterPage() {
             patientId={patient.id}
             patientName={displayPatientName}
             uhid={displayUhid}
+            encounterDate={encounter.encounter_date}
             doctorId={encounter.doctor_id}
             departmentId={encounter.department_id ?? ""}
             canUpdate={canUpdate}

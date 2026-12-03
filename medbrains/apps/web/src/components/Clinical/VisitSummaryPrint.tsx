@@ -1,16 +1,22 @@
 import { Alert, Badge, Button, Group, Modal, Stack } from "@mantine/core";
 import { useHasAnyPermission, useHasPermission } from "@medbrains/stores";
 import {
-  type Consultation,
   type Diagnosis,
   type LabOrder,
   type LabTestCatalog,
+  type Note,
   P,
   type PrescriptionWithItems,
   type Vital,
 } from "@medbrains/types";
 import { IconLock, IconPrinter } from "@tabler/icons-react";
 import { useRef } from "react";
+import {
+  PRINT_LETTERHEAD_CSS,
+  PrintLetterhead,
+  usePrintLetterhead,
+} from "@/components/PrintLetterhead";
+import { NOT_SIGNED, signedInWords } from "@/components/PrintSignatureBlock";
 import {
   buildCopyPrintHtml,
   copyPrintStyles,
@@ -24,13 +30,11 @@ interface VisitSummaryPrintProps {
   onClose: () => void;
   patientName: string;
   uhid: string;
+  /** The visit's own date (`encounters.encounter_date`), never the day it is printed. */
   visitDate: string;
-  doctorName?: string;
-  hospitalName?: string;
-  hospitalAddress?: string;
-  hospitalPhone?: string;
   vitals: Vital[];
-  consultation: Consultation | null;
+  /** The visit's clinical notes; the summary uses the latest signed consultation (SOAP) note. */
+  notes: Note[];
   diagnoses: Diagnosis[];
   prescriptions: PrescriptionWithItems[];
   labOrders: LabOrder[];
@@ -52,24 +56,49 @@ function escapePrintText(value: string) {
 
 const VISIT_SUMMARY_PRINT_COPIES = PRINT_COPY_PACKETS.visitSummary;
 
+/** The SOAP sections a summary prints, in order, with their printed labels. */
+const SOAP_SECTIONS = [
+  ["subjective", "Chief Complaint"],
+  ["objective", "Examination"],
+  ["assessment", "Assessment"],
+  ["plan", "Plan"],
+] as const;
+
+/** The latest signed, readable consultation note: drafts and withheld notes never print. */
+export function signedConsultation(notes: Note[]): Note | undefined {
+  return [...notes]
+    .reverse()
+    .find(
+      (n) =>
+        n.note_type_code === "consultation" &&
+        !n.amends_note_id &&
+        n.status === "signed" &&
+        !n.withheld,
+    );
+}
+
+/** A date-only visit date is the hospital's calendar day, not UTC midnight. */
+function visitDay(visitDate: string): Date {
+  return new Date(visitDate.length === 10 ? `${visitDate}T00:00` : visitDate);
+}
+
 export function VisitSummaryPrint({
   opened,
   onClose,
   patientName,
   uhid,
   visitDate,
-  doctorName,
-  hospitalName,
-  hospitalAddress,
-  hospitalPhone,
   vitals,
-  consultation,
+  notes,
   diagnoses,
   prescriptions,
   labOrders,
   labCatalog,
 }: VisitSummaryPrintProps) {
   const printRef = useRef<HTMLDivElement>(null);
+  const letterhead = usePrintLetterhead();
+  const note = signedConsultation(notes);
+  const noteText = (code: string) => note?.sections.find((s) => s.code === code)?.text?.trim();
   const canViewPatient = useHasPermission(P.PATIENTS.VIEW);
   const canPrintVisitSummary = useHasAnyPermission([
     P.OPD.QUEUE_VIEW,
@@ -123,6 +152,8 @@ export function VisitSummaryPrint({
             td { padding: 4px 8px; border-bottom: 1px solid #ddd; font-size: 12px; }
             .footer { margin-top: 32px; display: flex; justify-content: space-between; align-items: flex-end; padding-top: 16px; border-top: 1px solid #ccc; }
             .signature-line { width: 200px; border-top: 1px solid #333; padding-top: 4px; font-size: 12px; color: #555; text-align: center; }
+            ${PRINT_LETTERHEAD_CSS}
+            .header .mb-lh { justify-content: center; }
             ${copyPrintStyles()}
             @media print { body { padding: 0; } }
           </style>
@@ -136,7 +167,7 @@ export function VisitSummaryPrint({
     printWindow.document.close();
   };
 
-  const formattedDate = new Date(visitDate).toLocaleDateString("en-IN", {
+  const formattedDate = visitDay(visitDate).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -153,14 +184,13 @@ export function VisitSummaryPrint({
             case-sheet permission.
           </Alert>
         )}
+        <style>{PRINT_LETTERHEAD_CSS}</style>
         <div ref={printRef}>
           {canPrint && (
             <div className={styles.printContainer}>
               {/* Hospital Header */}
               <div className={styles.header}>
-                <p className={styles.hospitalName}>{hospitalName ?? "Hospital"}</p>
-                {hospitalAddress && <p className={styles.hospitalInfo}>{hospitalAddress}</p>}
-                {hospitalPhone && <p className={styles.hospitalInfo}>Tel: {hospitalPhone}</p>}
+                <PrintLetterhead letterhead={letterhead} />
               </div>
 
               <div className={styles.summaryTitle}>OPD Visit Summary</div>
@@ -179,10 +209,10 @@ export function VisitSummaryPrint({
                   <span className={styles.fieldLabel}>Visit Date:</span>
                   <span className={styles.fieldValue}>{formattedDate}</span>
                 </div>
-                {doctorName && (
+                {note && (
                   <div className={styles.field}>
                     <span className={styles.fieldLabel}>Doctor:</span>
-                    <span className={styles.fieldValue}>Dr. {doctorName}</span>
+                    <span className={styles.fieldValue}>{note.author_name}</span>
                   </div>
                 )}
               </div>
@@ -246,36 +276,22 @@ export function VisitSummaryPrint({
                 </>
               )}
 
-              {/* Consultation / SOAP Notes */}
-              {consultation && (
-                <>
-                  <div className={styles.sectionTitle}>Consultation Notes</div>
-                  {consultation.chief_complaint && (
-                    <div className={styles.soapSection}>
-                      <div className={styles.soapLabel}>Chief Complaint:</div>
-                      <div className={styles.soapContent}>{consultation.chief_complaint}</div>
-                    </div>
-                  )}
-                  {consultation.examination && (
-                    <div className={styles.soapSection}>
-                      <div className={styles.soapLabel}>Examination:</div>
-                      <div className={styles.soapContent}>{consultation.examination}</div>
-                    </div>
-                  )}
-                  {consultation.history && (
-                    <div className={styles.soapSection}>
-                      <div className={styles.soapLabel}>Assessment:</div>
-                      <div className={styles.soapContent}>{consultation.history}</div>
-                    </div>
-                  )}
-                  {consultation.plan && (
-                    <div className={styles.soapSection}>
-                      <div className={styles.soapLabel}>Plan:</div>
-                      <div className={styles.soapContent}>{consultation.plan}</div>
-                    </div>
-                  )}
-                </>
+              {/* Consultation: the signed SOAP note only */}
+              <div className={styles.sectionTitle}>Consultation Notes</div>
+              {!note && (
+                <div className={styles.soapSection}>
+                  No signed consultation note for this visit.
+                </div>
               )}
+              {SOAP_SECTIONS.map(([code, label]) => {
+                const text = noteText(code);
+                return text ? (
+                  <div key={code} className={styles.soapSection}>
+                    <div className={styles.soapLabel}>{label}:</div>
+                    <div className={styles.soapContent}>{text}</div>
+                  </div>
+                ) : null;
+              })}
 
               {/* Diagnoses */}
               {diagnoses.length > 0 && (
@@ -363,11 +379,19 @@ export function VisitSummaryPrint({
                 <div style={{ fontSize: "12px", color: "#555" }}>
                   Printed: {new Date().toLocaleDateString("en-IN")}
                 </div>
-                <div style={{ textAlign: "center" }}>
-                  {doctorName && (
-                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Dr. {doctorName}</div>
-                  )}
-                  <div className={styles.signatureLine}>Signature & Seal</div>
+                <div style={{ maxWidth: 320 }}>
+                  {note?.signed_at
+                    ? signedInWords({
+                        signer_name: note.author_name,
+                        signer_registration: note.author_registration,
+                        signed_at: note.signed_at,
+                        display_image_url: null,
+                        display_block: null,
+                        verify_ref: note.id,
+                        verify_url: null,
+                        legal_class: "clinical",
+                      })
+                    : `${NOT_SIGNED}. Draft: not for legal or clinical use.`}
                 </div>
               </div>
             </div>
