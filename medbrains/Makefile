@@ -549,6 +549,13 @@ check-ai-gateway: ## Ratchet: places that reach an AI model outside the provider
 	python3 scripts/check_ai_gateway.py --self-test
 	python3 scripts/check_ai_gateway.py
 
+# Added to check-all here, not on its long line above, so two PRs adding a check do not conflict.
+.PHONY: check-pq-tls
+check-all: check-pq-tls
+check-pq-tls: ## TLS stays post-quantum: no rustls ring provider unless allowlisted, proxy offers X25519MLKEM768 first
+	python3 scripts/check_pq_tls.py --self-test
+	python3 scripts/check_pq_tls.py
+
 check-llm-redaction: ## Every LLM call goes through redaction (ai_redact) — no raw text to a model
 	python3 scripts/check_llm_redaction.py
 
