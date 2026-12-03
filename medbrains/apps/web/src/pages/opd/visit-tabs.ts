@@ -3,10 +3,39 @@
 // tab keeps its own hash value so links into it (`#vitals`, `#prescriptions`)
 // still land on it.
 
+import {
+  IconArrowRight,
+  IconCalendarPlus,
+  IconCertificate,
+  IconChartLine,
+  IconClipboardList,
+  IconFileCheck,
+  IconHeartbeat,
+  IconHistory,
+  IconMedicalCross,
+  IconMessage,
+  IconNotebook,
+  IconShieldCheck,
+  IconStar,
+  IconStethoscope,
+  IconTimeline,
+  type TablerIcon,
+} from "@tabler/icons-react";
+
+/** The old rail's group names, which doctors already know. */
+export const ASSESSMENT = "Assessment & orders";
+const OTHER = "Admin & other";
+
 /** One tab of the visit: its hash value and the full-word label shown. */
 export interface VisitTab {
   value: string;
   label: string;
+}
+
+/** A section under More: a tab, with the old rail's icon and group. */
+export interface MoreSection extends VisitTab {
+  icon: TablerIcon;
+  group: string;
 }
 
 /** The value of the tab that holds every rarely used section. */
@@ -20,25 +49,37 @@ export const PRIMARY_VISIT_TABS: readonly VisitTab[] = [
   { value: "investigations", label: "Orders" },
 ];
 
-/** Reference and occasional work, one click away under "More". */
-export const MORE_VISIT_TABS: readonly VisitTab[] = [
-  { value: "vitals", label: "Vitals" },
-  { value: "history", label: "History" },
-  { value: "ros", label: "Review of systems" },
-  { value: "physical-exam", label: "Physical exam" },
-  { value: "followup", label: "Follow-up" },
-  { value: "procedures", label: "Procedures" },
-  { value: "referrals", label: "Referrals" },
-  { value: "certificates", label: "Certificates" },
-  { value: "specialty", label: "Specialty" },
-  { value: "charts", label: "Charts" },
-  { value: "timeline", label: "Timeline" },
-  { value: "reminders", label: "Reminders" },
-  { value: "consents", label: "Consents" },
-  { value: "pre-auth", label: "Pre-authorisation" },
-  { value: "docket", label: "Docket" },
-  { value: "feedback", label: "Feedback" },
+/**
+ * Every section the old left rail had, under More, in the rail's groups and
+ * with its icons, so a doctor finds them where they were. In group order.
+ */
+export const MORE_VISIT_TABS: readonly MoreSection[] = [
+  { value: "vitals", label: "Vitals", icon: IconHeartbeat, group: "Workup" },
+  { value: "history", label: "History", icon: IconHistory, group: "Workup" },
+  { value: "ros", label: "Review of systems", icon: IconClipboardList, group: "Workup" },
+  { value: "physical-exam", label: "Physical exam", icon: IconStethoscope, group: "Workup" },
+  { value: "procedures", label: "Procedures", icon: IconMedicalCross, group: ASSESSMENT },
+  { value: "referrals", label: "Referrals", icon: IconArrowRight, group: ASSESSMENT },
+  { value: "followup", label: "Follow-up", icon: IconCalendarPlus, group: ASSESSMENT },
+  { value: "timeline", label: "Timeline", icon: IconTimeline, group: "Records" },
+  { value: "charts", label: "Charts", icon: IconChartLine, group: "Records" },
+  { value: "certificates", label: "Certificates", icon: IconCertificate, group: "Records" },
+  { value: "consents", label: "Consents", icon: IconFileCheck, group: "Records" },
+  { value: "docket", label: "Docket", icon: IconStar, group: "Records" },
+  { value: "pre-auth", label: "Pre-authorisation", icon: IconShieldCheck, group: OTHER },
+  { value: "reminders", label: "Reminders", icon: IconNotebook, group: OTHER },
+  { value: "specialty", label: "Specialty", icon: IconStethoscope, group: OTHER },
+  { value: "feedback", label: "Feedback", icon: IconMessage, group: OTHER },
 ];
+
+/** Sections in their groups, in order, dropping a group left empty by permissions. */
+export function groupMoreSections(sections: readonly MoreSection[]) {
+  const groups = new Map<string, MoreSection[]>();
+  for (const section of sections) {
+    groups.set(section.group, [...(groups.get(section.group) ?? []), section]);
+  }
+  return [...groups].map(([label, items]) => ({ label, items }));
+}
 
 /** The brick each tab belongs to, where that brick can be switched off on its own. */
 const TAB_BRICK: Readonly<Record<string, string>> = {
