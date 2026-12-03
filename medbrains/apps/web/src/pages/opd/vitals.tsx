@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { useClinicalEmit, VitalsRecorder } from "@/components";
 import { Badge, Button } from "@/components/ui";
 import { useVitalsSource } from "@/hooks/useVitalsSource";
+import { formatDateTime } from "@/lib/date-utils";
 import { opdService } from "@/services/opd.service";
 import { VitalChips } from "./vital-chip";
 
@@ -86,7 +87,7 @@ export function VitalsTab({
                 title={
                   <Group gap="xs">
                     <Text size="sm" fw={600}>
-                      {new Date(v.created_at).toLocaleString()}
+                      {formatDateTime(v.recorded_at)}
                     </Text>
                     {idx === 0 && (
                       <Badge size="sm" tone="success">
@@ -132,7 +133,7 @@ export function VitalsTab({
                 title={
                   <Group gap="xs">
                     <Text size="sm" fw={600}>
-                      {new Date(v.recorded_at).toLocaleString()}
+                      {formatDateTime(v.recorded_at)}
                     </Text>
                     {v.encounter_id === encounterId && (
                       <Badge size="xs" tone="primary">

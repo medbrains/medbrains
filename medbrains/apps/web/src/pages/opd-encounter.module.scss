@@ -31,10 +31,10 @@
 
 // Full-word tabs, big enough to hit without looking (WCAG 2.5.8 asks 24px).
 .tab {
-  min-height: 44px;
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-lg);
-  font-size: var(--mantine-font-size-md);
-  font-weight: 500;
+  min-height: 48px;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-xl);
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
 }
 
 .panels {
