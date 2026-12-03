@@ -355,7 +355,7 @@ export function RxDoctor({
               </Menu.Dropdown>
             </Menu>
             {onPrint && (
-              <Button tone="secondary" onClick={onPrint} disabled={items.length === 0}>
+              <Button tone="secondary" onClick={onPrint}>
                 Print
               </Button>
             )}
