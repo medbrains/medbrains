@@ -3,12 +3,7 @@ import { useHasPermission } from "@medbrains/stores";
 import type { CreateVitalRequest, FieldAccessLevel, Patient, QueueEntry } from "@medbrains/types";
 import { P, PATIENT_NAME_FIELD_ACCESS_KEYS, PATIENT_UHID_FIELD_ACCESS_KEY } from "@medbrains/types";
 import { fieldAccessText } from "@medbrains/utils";
-import {
-  IconAlertTriangle,
-  IconArrowRight,
-  IconHeartbeat,
-  IconStethoscope,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconHeartbeat, IconStethoscope } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -21,9 +16,8 @@ import {
   VitalsRecorder,
 } from "@/components";
 import { PatientContextBanner } from "@/components/Patient/PatientContextBanner";
-import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
 import { QueryError } from "@/components/QueryError";
-import { Alert, Badge, Button, toast } from "@/components/ui";
+import { Alert, Button, toast } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { safeReturnPath } from "@/lib/return-path";
 import { opdService } from "@/services/opd.service";
@@ -167,46 +161,19 @@ export function OpdEncounterPage() {
 
   return (
     <ClinicalEventProvider moduleCode="opd" contextCode={`opd-encounter-${encounter.id}`}>
-      <Stack gap="xs" h="calc(100vh - 96px)">
-        <Group justify="space-between" align="center">
-          <Group gap="xs" align="baseline">
-            <Text size="md" fw={700}>
-              OPD Visit
-            </Text>
-            <Badge tone="primary" size="sm" tt="capitalize">
-              {encounter.status.replace(/_/g, " ")}
-            </Badge>
-          </Group>
-          <Group gap="xs">
-            <PrintDocumentIconMenu
-              idKind="encounter"
-              recordId={encounter.id}
-              recordLabel="visit documents"
-            />
-            <Button
-              tone="ghost"
-              size="xs"
-              leftSection={<IconArrowRight size={14} style={{ transform: "rotate(180deg)" }} />}
-              onClick={() => navigate(backTo)}
-            >
-              {backLabel}
-            </Button>
-          </Group>
-        </Group>
-
-        <Card withBorder p={0} style={{ flex: 1, overflow: "hidden" }}>
-          <EncounterDetail
-            encounterId={encounter.id}
-            patientId={patient.id}
-            patientName={displayPatientName}
-            uhid={displayUhid}
-            doctorId={encounter.doctor_id}
-            departmentId={encounter.department_id ?? ""}
-            canUpdate={canUpdate}
-          />
-        </Card>
-        <FinishVisitBar encounter={encounter} onFinished={() => navigate(backTo)} />
-      </Stack>
+      <EncounterDetail
+        encounterId={encounter.id}
+        patientId={patient.id}
+        patientName={displayPatientName}
+        uhid={displayUhid}
+        doctorId={encounter.doctor_id}
+        departmentId={encounter.department_id ?? ""}
+        canUpdate={canUpdate}
+        status={encounter.status}
+        backLabel={backLabel}
+        onBack={() => navigate(backTo)}
+        finishAction={<FinishVisitBar encounter={encounter} onFinished={() => navigate(backTo)} />}
+      />
     </ClinicalEventProvider>
   );
 }
