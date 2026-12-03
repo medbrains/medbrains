@@ -8,15 +8,16 @@ import { useId, useState } from "react";
 import { PartErrorBoundary } from "@/components/PartErrorBoundary";
 import { Tooltip } from "@/components/ui";
 import styles from "../opd-encounter.module.scss";
+import { VisitMore } from "./visit-more";
 import { type VisitTabContext, VisitTabPanel } from "./visit-tab-panels";
-import { MORE_TAB, topTabFor, type VisitTab } from "./visit-tabs";
+import { MORE_TAB, type MoreSection, topTabFor, type VisitTab } from "./visit-tabs";
 
 interface VisitWorkspaceProps {
   /** The open section's hash value: a primary tab, or a section under More. */
   activeTab: string;
   onTabChange: (value: string) => void;
   primary: readonly VisitTab[];
-  more: readonly VisitTab[];
+  more: readonly MoreSection[];
   context: VisitTabContext;
   /** A short count shown beside a tab ("2", "3 drugs"); absent while unknown or failed. */
   statuses?: Readonly<Record<string, string>>;
@@ -114,7 +115,7 @@ export function VisitWorkspace(props: VisitWorkspaceProps) {
       onChange={(value) => value && select(value)}
       keepMounted
       className={styles.workspace}
-      classNames={{ list: styles.tabList, tab: styles.tab }}
+      classNames={{ list: styles.tabList, tab: styles.tab, tabLabel: styles.tabLabel }}
     >
       <Tabs.List>
         {primary.map((tab, i) => (
@@ -126,22 +127,7 @@ export function VisitWorkspace(props: VisitWorkspaceProps) {
         {primary.map(panel)}
         {more.length > 0 && moreSection && (
           <Tabs.Panel value={MORE_TAB}>
-            <Tabs
-              value={moreSection}
-              onChange={(value) => value && onTabChange(value)}
-              keepMounted
-              variant="pills"
-              classNames={{ list: styles.moreList }}
-            >
-              <Tabs.List aria-label="More sections">
-                {more.map((tab) => (
-                  <Tabs.Tab key={tab.value} value={tab.value}>
-                    {tab.label}
-                  </Tabs.Tab>
-                ))}
-              </Tabs.List>
-              {more.map(panel)}
-            </Tabs>
+            <VisitMore sections={more} active={moreSection} onOpen={onTabChange} panel={panel} />
           </Tabs.Panel>
         )}
       </Box>

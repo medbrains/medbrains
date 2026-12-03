@@ -33,6 +33,9 @@
 .tab {
   min-height: 48px;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-xl);
+}
+
+.tabLabel {
   font-size: var(--mantine-font-size-lg);
   font-weight: 600;
 }
@@ -45,8 +48,66 @@
   padding: var(--mantine-spacing-md) var(--mantine-spacing-xs);
 }
 
-.moreList {
-  flex-wrap: wrap;
+// More: the old rail's groups beside the open section on large screens,
+// stacked above it on tablets.
+.more {
+  display: flex;
+  gap: var(--mantine-spacing-lg);
+  align-items: flex-start;
+
+  @media (max-width: 75em) {
+    flex-direction: column;
+    gap: var(--mantine-spacing-md);
+  }
+}
+
+.moreNav {
+  flex: 0 0 15rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+
+  @media (max-width: 75em) {
+    flex-basis: auto;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.moreGroup {
+  display: flex;
+  flex-direction: column;
   gap: var(--mantine-spacing-xs);
-  margin-bottom: var(--mantine-spacing-md);
+}
+
+.moreList {
+  border: none;
+}
+
+.moreTab {
+  justify-content: flex-start;
+  min-height: 40px;
+  border-radius: 0;
+  color: var(--mb-text-secondary);
+}
+
+.moreTabLabel {
+  flex: 1;
+  text-align: left;
+}
+
+// The open section: bold with a bar on its edge, so it does not rest on colour alone.
+.moreTab[data-active],
+.moreTab[data-active]:hover {
+  font-weight: 600;
+  color: var(--mb-interactive);
+  background: var(--mb-brand-bg);
+  box-shadow: inset 3px 0 0 var(--mb-interactive);
+}
+
+.moreContent {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
 }
