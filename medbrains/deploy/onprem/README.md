@@ -35,6 +35,11 @@ Use Caddy **only** when Pingora cannot run. Two cases, both hard:
 | Edge policies (body limits, idempotency, CSP) | **yes, already written** | no |
 | Throughput headroom | far higher | ample for one hospital |
 
+**Caddy 2.10 or later.** 2.10 is the first to offer the post-quantum
+X25519MLKEM768 key exchange by default; the compose file pins `caddy:2.11-alpine`.
+Do not set `curves` in the `Caddyfile`: it replaces the default list and drops
+the hybrid. Check a running box as in `docs/security/PQ-TLS.md`.
+
 ### If you are on Linux and want Pingora here
 
 Use `deploy/standalone/` — it is the Pingora path and it works. This kit
@@ -173,7 +178,7 @@ deployment:
 
 ```sh
 docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
-  caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+  caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile
 ```
 
 Nothing in this directory has been stood up end to end against a running

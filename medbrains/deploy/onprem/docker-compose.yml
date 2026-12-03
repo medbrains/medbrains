@@ -18,7 +18,7 @@ name: medbrains
 
 services:
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine
     restart: unless-stopped
     ports:
       - "80:80"

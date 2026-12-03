@@ -11,6 +11,9 @@
 #      be left reading a hand-made certificate somebody must remember to
 #      replace. Caddy's internal CA issues and renews itself.
 #
+# Needs Caddy 2.10 or later: the first to offer the post-quantum X25519MLKEM768 key
+# exchange by default (docs/security/PQ-TLS.md). Never add a `curves` line; it drops it.
+#
 # Pick ONE of the three server blocks below and delete the rest.
 
 # ── 1. LAN, no internet, no public DNS (the common hospital case) ──
