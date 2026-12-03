@@ -10,6 +10,91 @@ GitHub release notes, so write each section for a hospital IT team.
 
 ## [Unreleased]
 
+## [3.35.7] - 2026-12-03
+
+**The first release cut from `main` since 3.35.6.** Releases 3.34.0 to 3.35.6 are described in
+their [GitHub releases](https://github.com/medbrains/medbrains/releases); this section lists what
+changed after 3.35.6. From this release on, every change lands on `main` first.
+
+### Clinical and front desk
+- **Allergies and the visit's dangers stay in view.** The patient record names allergies above
+  every tab, and an OPD visit keeps its alerts above every tab. A card that fails to load says
+  so on its own, instead of blanking the page (#6480, #6477).
+- **Repeat the last OPD prescription,** all of it or picked lines. Lines that would be unsafe
+  now (allergy, formulary, dose) are held back with the reason (#6481).
+- **The doctor's queue** shows visits not yet assigned to a doctor, opens a waiting patient in
+  one click, opens patients left from earlier days without calling them, and lets doctors finish
+  OPD visits in the departments where they work (#6453, #6454, #6455, #6427).
+- **Finding the right patient at the desk.** Every patient picker shows age, sex and date of
+  birth, and the duplicate check offers "open the likely match" first (#6475, #6488). The
+  breadcrumb names the patient (#6486).
+- **Signed prints** name the signer instead of a user id, and print signature and footer times
+  in the hospital's own time zone (#6459, #6487).
+- **eGFR** is computed with CKD-EPI 2021 and shows "not computable" instead of 0 when an input
+  is missing (#6410).
+- **Dictated diagnoses** are coded from the terminology service, never from the AI model (#6463).
+- A pharmacist receiving an online return keeps the seal box ticked (#6452).
+- The Housekeeping biomedical-waste tab no longer crashes on its schedule (#6342).
+- **SOAP notes are clearer.** The four parts carry full headings ("Subjective (history,
+  complaints)" and so on), sit in tabs on large screens with "Written" or "Empty" shown in words,
+  autosave as the doctor types, and never sign on their own. Earlier notes read as one card per
+  visit with all four parts shown (#6520, #6525).
+- **"No known allergies" recorded at registration stays on the patient's record** instead of
+  showing "Allergy status not asked" (#6518).
+- **Controlled drugs (NDPS, Schedule X and H1) are left off "Repeat all";** the doctor adds
+  them deliberately under "Pick" (#6502).
+- **A doctor's registration number** entered when the user is created now reaches their
+  profile, and the screen opens the registration editor next (#6521).
+- Each hospital chooses the script a patient's own-script name starts in, for example Tamil
+  (#6511). Clicking a patient row opens the patient (#6519); a failed patient list says so with
+  Retry (#6504); the doctor's Profile link no longer leads to Not Found (#6515).
+
+### Printing
+- **Every print carries the hospital's letterhead and logo.** The case sheet prints the emblem
+  uploaded in Branding and the full address (#6513); the saved prescription and the visit's
+  Print menu prescription print in a proper layout instead of a field dump (#6500, #6514); the
+  visit summary prints the visit's date, the signed notes and the newest vitals (#6503).
+- **Smart pages:** the patient's name, UHID, age and sex and "Page X of Y" appear on every page,
+  and rows, headings and signature blocks are never split (#6512, #6529, #6545).
+- **Signatures.** A digitally signed note prints "Signed in MedBrains by Dr …, Reg. no. …" in the
+  hospital's time. A saved document without a digital signature prints a line for the doctor
+  to sign by hand, with date, time and seal (#6527, #6535, #6544).
+- A server with no PDF renderer says "PDF printer not set up on this server" instead of failing
+  silently (#6505). The settings page's "Import config" refuses a picture and points to the logo
+  picker (#6499).
+
+### AI
+- **AI is local and off until someone at the hospital switches it on** (#6388). A hospital can
+  choose an India-hosted provider and see where its AI calls go (#6387). Saving AI settings
+  saves only what was changed, and the assistant is shown only to roles allowed to use it
+  (#6386). When the assistant is not set up, it says so plainly (#6346).
+
+### Modules (bricks)
+- A hospital that runs only some modules gets a smaller server: optional modules' routes are
+  mounted from one table, and OPD, IPD, pharmacy, payments, dashboard, devices and knowledge
+  build without the modules they used to pull in (#6482, #6483, #6484, and earlier).
+- Regulatory and document tabs appear only for roles that can open their lists (#6431).
+
+### Security
+- Fixed dependency releases for open advisories: curve25519-dalek, url, cookie
+  (RUSTSEC-2026-0594), cross-spawn, react-router, glob, seven npm packages, and guava on every
+  Android module (#6419, #6359, #6385, #6443, #6449), and pin-project-lite and lxml-html-clean
+  (#6496, #6509).
+- An expired session is no longer reported to error tracking as a fault (#6344).
+
+### For IT teams
+- One migration (1503), run by the server at start as before. It keeps AI on for hospitals that
+  already use it (saved AI settings, an assistant conversation or a dictation session), keeps it
+  off where it was turned off, and clears a provider setting the old screen wrote on every save,
+  so those hospitals follow the server's `AI_PROVIDER` again. A new hospital starts with AI off.
+- Production infrastructure details were moved out of the public runbooks (#6472, #6476).
+- Two more migrations run at start: 1508 fills "no known allergies" from earlier registrations
+  where it is still empty, and 1509 copies doctors' registration numbers into empty profiles.
+- The proxy answers 421 to a host name it has no route for, instead of showing another
+  hospital's site, and live updates stay on each hospital's own server (#6498). Running more
+  than one server on a machine: set a memory limit per server (#6506).
+- Three check scripts now read the current migrations folder (#6497).
+
 ## [3.33.2] - 2026-11-14
 
 **This release contains everything in 3.33.1, plus the fixes below.** 3.33.1 was
