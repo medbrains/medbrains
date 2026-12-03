@@ -1,14 +1,8 @@
 // OPD ConsultationTab — the visit's case sheet (RFCs/RFC-MODULE-clinical-notes.md).
 
 import { Select, Stack } from "@mantine/core";
-import { useFieldAccess, useHasPermission } from "@medbrains/stores";
-import {
-  type ConsultationTemplate,
-  type Note,
-  P,
-  type PatientConsultationHistoryRow,
-} from "@medbrains/types";
-import { fieldAccessText } from "@medbrains/utils";
+import { useHasPermission } from "@medbrains/stores";
+import { type ConsultationTemplate, type Note, P } from "@medbrains/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useClinicalEmit } from "@/components";
@@ -20,6 +14,7 @@ import { toast } from "@/components/ui";
 import { clinicalNotesService } from "@/services/clinicalNotes.service";
 import { opdService } from "@/services/opd.service";
 
+/** The visit's consultation tab: start from a template, dictate, write the case sheet, read earlier notes. */
 export function ConsultationTab({
   encounterId,
   patientId,
@@ -32,8 +27,6 @@ export function ConsultationTab({
   const canWrite = useHasPermission(P.CLINICAL_NOTES.WRITE);
   const canViewNotes = useHasPermission(P.CLINICAL_NOTES.VIEW);
   const [templateId, setTemplateId] = useState<string | null>(null);
-  // Earlier visits' notes keep the masking the SOAP field always had.
-  const soapAccess = useFieldAccess("opd.soap_note");
 
   const { data: notes = [] } = useQuery({
     queryKey: ["clinical-notes", encounterId],
@@ -45,14 +38,6 @@ export function ConsultationTab({
     queryFn: () => opdService.listConsultationTemplates(),
     staleTime: 300_000,
     enabled: canWrite,
-  });
-  const { data: history = [], isLoading: loadingHistory } = useQuery<
-    PatientConsultationHistoryRow[]
-  >({
-    queryKey: ["patient-consultations", patientId],
-    queryFn: () => opdService.listPatientConsultations(patientId),
-    enabled: patientId.length > 0,
-    staleTime: 60_000,
   });
 
   // A template starts the doctor's Consultation note with its complaints and plan.
@@ -106,13 +91,7 @@ export function ConsultationTab({
       {/* Dictation drafts into the doctor's note; they review before it is saved. */}
       <DictationPanel encounterId={encounterId} notes={notes} />
       <CaseSheet encounterId={encounterId} />
-      {soapAccess !== "hidden" && (
-        <SoapTimeline
-          historyNotes={history}
-          isLoading={loadingHistory}
-          soapText={(value) => fieldAccessText(soapAccess, value)}
-        />
-      )}
+      <SoapTimeline patientId={patientId} encounterId={encounterId} />
     </Stack>
   );
 }
