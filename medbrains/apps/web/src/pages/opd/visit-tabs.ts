@@ -58,6 +58,7 @@ export interface VisitTabAccess {
  * the hospital has switched off, is hidden rather than shown and refused.
  */
 export function visibleVisitTabs(access: VisitTabAccess) {
+  /** Whether this one tab is shown: permission held and brick on. */
   const shown = (tab: VisitTab) => {
     const brick = TAB_BRICK[tab.value];
     return access.isTabAllowed(tab.value) && !(brick && access.disabledModules.has(brick));
