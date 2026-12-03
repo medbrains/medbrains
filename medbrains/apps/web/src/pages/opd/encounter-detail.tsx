@@ -64,7 +64,7 @@ import { useLabReadGates } from "./lab-read-gates";
 import { VisitBar } from "./visit-bar";
 import { VisitSummaryStrip } from "./visit-summary-strip";
 import { isVisitTabAllowed } from "./visit-tab-panels";
-import { visibleVisitTabs } from "./visit-tabs";
+import { visibleVisitTabs, visitTabStatuses } from "./visit-tabs";
 import { VisitWorkspace } from "./visit-workspace";
 
 export function EncounterDetail({
@@ -426,6 +426,11 @@ export function EncounterDetail({
       </Modal>
 
       <VisitWorkspace
+        statuses={visitTabStatuses({
+          diagnoses: diagnoses.length,
+          drugs: prescriptions.reduce((n, rx) => n + rx.items.length, 0),
+          orders: encounterLabOrders.length,
+        })}
         activeTab={activeEncounterTab}
         onTabChange={setActiveEncounterTab}
         primary={tabs.primary}

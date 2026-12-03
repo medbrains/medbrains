@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent } from "@/test/test-utils";
@@ -12,12 +13,18 @@ vi.mock("./visit-tab-panels", () => ({
 }));
 
 const { VisitWorkspace } = await import("./visit-workspace");
-const { visibleVisitTabs } = await import("./visit-tabs");
+const { visibleVisitTabs, visitTabStatuses } = await import("./visit-tabs");
 
 const allowAll = { isTabAllowed: () => true, disabledModules: new Set<string>() };
 
 /** The workspace with its tab held in state, as the encounter holds it in the URL hash. */
-function Harness({ initial = "consultation" }: { initial?: string }) {
+function Harness({
+  initial = "consultation",
+  statuses,
+}: {
+  initial?: string;
+  statuses?: Record<string, string>;
+}) {
   const [tab, setTab] = useState(initial);
   const { primary, more } = visibleVisitTabs(allowAll);
   return (
@@ -26,6 +33,7 @@ function Harness({ initial = "consultation" }: { initial?: string }) {
       onTabChange={setTab}
       primary={primary}
       more={more}
+      statuses={statuses}
       context={{
         encounterId: "e1",
         patientId: "p1",
@@ -99,5 +107,34 @@ describe("VisitWorkspace", () => {
     expect(screen.getByRole("textbox", { name: "consultation notes" })).toBeVisible();
     await userEvent.click(screen.getByRole("tab", { name: "More" }));
     expect(screen.getByRole("tab", { name: "Charts" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("visit tab statuses and shortcuts", () => {
+  it("says how much the visit holds, and nothing rather than 0", () => {
+    expect(visitTabStatuses({ diagnoses: 2, drugs: 1, orders: 0 })).toEqual({
+      diagnoses: "2",
+      prescriptions: "1 drug",
+    });
+    expect(visitTabStatuses({ diagnoses: 0, drugs: 3, orders: 2 })).toEqual({
+      prescriptions: "3 drugs",
+      investigations: "2",
+    });
+  });
+
+  it("shows a tab's count beside it without changing the tab's name", () => {
+    render(<Harness statuses={{ prescriptions: "3 drugs" }} />);
+    const tab = screen.getByRole("tab", { name: "Prescriptions" });
+    expect(tab).toHaveAccessibleDescription("· 3 drugs");
+    expect(tab).toHaveTextContent("Prescriptions · 3 drugs");
+  });
+
+  it("opens tabs with Alt+1..5 by the physical key, even while typing in a note", () => {
+    render(<Harness />);
+    const note = screen.getByRole("textbox", { name: "consultation notes" });
+    fireEvent.keyDown(note, { key: "™", code: "Digit2", altKey: true });
+    expect(screen.getByRole("tab", { name: "Diagnoses" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(document.body, { key: "5", code: "Digit5", altKey: true });
+    expect(screen.getByRole("tab", { name: "More" })).toHaveAttribute("aria-selected", "true");
   });
 });
