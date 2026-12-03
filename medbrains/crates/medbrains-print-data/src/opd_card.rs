@@ -176,13 +176,14 @@ async fn print_card(
 }
 
 /// The hospital's letterhead, from its own profile.
-pub(crate) struct HospitalRow {
-    pub(crate) name: String,
-    pub(crate) logo_url: Option<String>,
-    pub(crate) name_banner_url: Option<String>,
-    address: Option<String>,
-    phone: Option<String>,
-    registration_no: Option<String>,
+#[derive(Debug)]
+pub struct HospitalRow {
+    pub name: String,
+    pub logo_url: Option<String>,
+    pub name_banner_url: Option<String>,
+    pub address: Option<String>,
+    pub phone: Option<String>,
+    pub registration_no: Option<String>,
 }
 
 /// Name, address and registration from `tenants`; the logo from the branding
@@ -190,7 +191,11 @@ pub(crate) struct HospitalRow {
 /// `tenants.logo_url` is read only as a fallback: nothing in the app writes it.
 /// The emblem and name banner are dropped past 280 000 characters, the cap the
 /// admin screen saves within, so a hand-edited row cannot swell every card.
-pub(crate) async fn hospital_row(
+/// Public so the server-rendered PDFs print the same letterhead as the card.
+///
+/// # Errors
+/// `NotFound` when the tenant is missing or deleted; a database fault.
+pub async fn hospital_row(
     conn: &mut PgConnection,
     tenant_id: Uuid,
 ) -> Result<HospitalRow, AppError> {

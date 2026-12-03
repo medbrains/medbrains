@@ -65,3 +65,20 @@ test.describe("clinical lists during an outage", () => {
     await expect(page.getByText("No data found")).toHaveCount(0);
   });
 });
+
+test.describe("the patient list during an outage", () => {
+  test.beforeEach(async ({ page }) => {
+    await installMockApi(page);
+    await seedMockSession(page);
+  });
+
+  test("says the list did not load, with a retry, not that there are no patients", async ({
+    page,
+  }) => {
+    await failReads(page, ["/api/patients"]);
+    await page.goto("/patients");
+    await expect(page.getByText("This didn't load").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /try again|retry/i }).first()).toBeVisible();
+    await expect(page.getByText(/No patients/)).toHaveCount(0);
+  });
+});

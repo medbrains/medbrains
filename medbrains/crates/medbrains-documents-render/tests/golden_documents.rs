@@ -26,9 +26,9 @@ fn the_brick_documents_print_as_they_did() {
     ];
     let hashes: Vec<String> = codes.iter().map(|code| rendered_hash(code)).collect();
     let golden = [
-        "e810b5d057e4c8b7180a971301c6223fb1e30c4ad62fa0616e8818befbe46420",
-        "ec8f807c61fba29a92fd8380be1ffc50bce37d3f6c542bae1515d2e08ba7f1f9",
-        "4e0977d4d3a596734869ecd1f861e156ea2b6f8e5019c684365ddf9b5a57b304",
+        "90d67e91e7aa48dad44754689b86cdd779b56174748b1bbb76aad8445eaa2dfb",
+        "cfaeadbd785cc390fe69900817056db78dae1931252db25332a4fe39c19292b3",
+        "e94d7b0445ae05263e41e76b2f0ea32c64be326b65c84e58c77f726eab4fc41d",
     ];
     assert_eq!(hashes, golden, "{codes:?}");
 }

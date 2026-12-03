@@ -5,6 +5,7 @@
 import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { expect, test } from "./support/world";
 
 test("a doctor records a finding at a site picked on the body", async ({ hospital, request }) => {
@@ -17,7 +18,7 @@ test("a doctor records a finding at a site picked on the body", async ({ hospita
 
   const page = await hospital.as("doctor");
   await page.goto(`/opd/encounters/${encounterId}`);
-  await page.getByRole("tab", { name: "Physical Exam" }).click();
+  await openVisitSection(page, "Physical exam");
 
   await page.getByRole("button", { name: "Pick site on the body" }).click();
   const picker = page.getByRole("dialog", { name: "Pick site" });
@@ -33,6 +34,6 @@ test("a doctor records a finding at a site picked on the body", async ({ hospita
     .getByText("Left patella: Swelling, warm");
   await expect(finding).toBeVisible();
   await page.reload();
-  await page.getByRole("tab", { name: "Physical Exam" }).click();
+  await openVisitSection(page, "Physical exam");
   await expect(finding).toBeVisible({ timeout: 10_000 });
 });

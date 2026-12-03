@@ -8,9 +8,14 @@ const transliterate = vi.fn();
 vi.mock("@/services/patients.service", () => ({
   patientsService: { transliterateName: (text: string, to: string) => transliterate(text, to) },
 }));
+const localeSettings = vi.fn();
+vi.mock("@/services/tenantSettings.service", () => ({
+  tenantSettingsService: { getTenantSettings: () => localeSettings() },
+}));
 
 beforeEach(() => {
   transliterate.mockReset();
+  localeSettings.mockResolvedValue([]);
   usePermissionStore.getState().setPermissions("receptionist", [P.PATIENTS.CREATE]);
 });
 
@@ -50,5 +55,21 @@ describe("the desk is offered the name in the patient's script, and back", () =>
     await new Promise((r) => setTimeout(r, 500));
     expect(transliterate).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/name in the patient's script/i)).toBeInTheDocument();
+  });
+
+  it("starts on the hospital's default script from Settings → Units & Locale", async () => {
+    usePermissionStore
+      .getState()
+      .setPermissions("receptionist", [P.PATIENTS.CREATE, P.ADMIN.SETTINGS_READ]);
+    localeSettings.mockResolvedValue([
+      { category: "locale", key: "local_name_script", value: "tamil" },
+    ]);
+    transliterate.mockResolvedValue({ suggestions: ["முருகன்"] });
+    render(
+      <LocalNameRow englishName="Murugan" value="" onChange={vi.fn()} onUseEnglish={vi.fn()} />,
+    );
+    await screen.findByText("முருகன்", {}, { timeout: 2000 });
+    expect(transliterate).toHaveBeenCalledWith("Murugan", "tamil");
+    expect(screen.getByRole("combobox", { name: "Script" })).toHaveValue("Tamil (தமிழ்)");
   });
 });

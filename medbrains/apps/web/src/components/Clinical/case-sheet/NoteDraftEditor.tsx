@@ -3,9 +3,9 @@ import { useDebouncedCallback, useWindowEvent } from "@mantine/hooks";
 import type { NoteSection, NoteSectionPatch } from "@medbrains/types";
 import { IconAlertTriangle, IconCheck, IconLoader2 } from "@tabler/icons-react";
 import { useRef, useState } from "react";
-import { AiLabel, Button, RichTextEditor } from "@/components/ui";
+import { Button } from "@/components/ui";
 import styles from "../soap-notes.module.scss";
-import { AiDraftInsert } from "./AiDraftInsert";
+import { SoapWriter } from "./SoapWriter";
 import { STRUCTURED_SECTIONS, summariseSection } from "./section-summary";
 
 /** Quiet time after the last keystroke before the draft is saved. */
@@ -128,9 +128,6 @@ export function NoteDraftEditor({
 
   return (
     <Stack gap="sm">
-      <Group justify="flex-end">
-        <SaveStatus state={state} onRetry={() => void save(sections)} />
-      </Group>
       {sections.map((section) => {
         const structured = STRUCTURED_SECTIONS[section.code];
         if (structured) {
@@ -152,49 +149,44 @@ export function NoteDraftEditor({
             </Box>
           );
         }
-        return (
-          <Box key={section.code} className={styles.soapSection}>
-            <Group gap="xs" mb={6}>
-              <Text size="sm" fw={600}>
-                {section.title}
-              </Text>
-              {section.ai_assisted && (
-                <AiLabel
-                  size="xs"
-                  text="assisted"
-                  aria-label={`${section.title} includes accepted AI text`}
-                />
-              )}
-              <AiDraftInsert
-                sectionTitle={section.title}
-                patientId={patientId}
-                onAccept={(html) => acceptAiDraft(section.code, html)}
-              />
-            </Group>
-            <RichTextEditor
-              ariaLabel={section.title}
-              value={section.text}
-              onChange={(html) => change(section.code, html)}
-              minHeight={80}
-              toolbar="compact"
-            />
-          </Box>
-        );
+        return null;
       })}
-      {onSign && (
-        <Group>
-          <Button tone="primary" size="xs" loading={signing} onClick={() => void sign()}>
-            Sign
-          </Button>
+      <SoapWriter
+        sections={sections.filter((s) => !STRUCTURED_SECTIONS[s.code])}
+        patientId={patientId}
+        onChange={change}
+        onAcceptAi={acceptAiDraft}
+        onSaveNow={() => {
+          scheduleSave.cancel();
+          void save(sections);
+        }}
+      />
+      <Group justify="space-between" gap="sm" className={styles.actionBar}>
+        <SaveStatus state={state} onRetry={() => void save(sections)} />
+        <Group gap="sm">
+          <Text size="xs" c="dimmed" visibleFrom="sm">
+            Ctrl+Enter saves now
+          </Text>
+          {onSign && (
+            <Button tone="primary" loading={signing} onClick={() => void sign()}>
+              Sign note
+            </Button>
+          )}
         </Group>
-      )}
+      </Group>
     </Stack>
   );
 }
 
+/** Where the draft stands, in words: never signed until Sign note is pressed. */
 function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
   return (
     <Group gap={6} aria-live="polite">
+      {state.kind === "idle" && (
+        <Text size="xs" c="dimmed">
+          Draft, not signed · saves as you type
+        </Text>
+      )}
       {state.kind === "saving" && (
         <>
           <IconLoader2 size={16} aria-hidden />
@@ -207,7 +199,8 @@ function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void 
         <>
           <IconCheck size={16} aria-hidden />
           <Text size="xs" c="dimmed">
-            Draft saved {state.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            Draft saved, not signed ·{" "}
+            {state.at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
           </Text>
         </>
       )}
@@ -215,7 +208,7 @@ function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void 
         <>
           <IconAlertTriangle size={16} aria-hidden />
           <Text size="xs" c="var(--mb-support-error)">
-            Not saved: {state.message}
+            Couldn't save: {state.message}
           </Text>
           <Button tone="tertiary" size="xs" onClick={onRetry}>
             Retry

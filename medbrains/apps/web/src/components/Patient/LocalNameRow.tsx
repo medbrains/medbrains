@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Select } from "@/components/ui";
 import { patientsService } from "@/services/patients.service";
+import { tenantSettingsService } from "@/services/tenantSettings.service";
 
 export const SCRIPTS = [
   { value: "devanagari", label: "Hindi / Marathi (देवनागरी)" },
@@ -27,6 +28,29 @@ export const SCRIPTS = [
   { value: "odia", label: "Odia (ଓଡ଼ିଆ)" },
 ] as const;
 
+/** The setting (category `locale`) naming the script a hospital's desk writes names in. */
+export const LOCAL_NAME_SCRIPT_KEY = "local_name_script";
+
+/** The script the picker starts on when the hospital has not chosen one. */
+export const FALLBACK_SCRIPT = "devanagari";
+
+/**
+ * The hospital's default script for patient names (Settings → Units & Locale),
+ * else Devanagari. Read under `admin.settings.read`, which the desk roles hold;
+ * without it, or while loading, the picker starts on the fallback.
+ */
+export function useDefaultScript(): string {
+  const canRead = useHasPermission(P.ADMIN.SETTINGS_READ);
+  const { data } = useQuery({
+    queryKey: ["tenant-settings", "locale"],
+    queryFn: () => tenantSettingsService.getTenantSettings("locale"),
+    enabled: canRead,
+    staleTime: 60_000,
+  });
+  const value = data?.find((row) => row.key === LOCAL_NAME_SCRIPT_KEY)?.value;
+  return SCRIPTS.some((s) => s.value === value) ? (value as string) : FALLBACK_SCRIPT;
+}
+
 /** Text in an Indian script (any character in U+0900–U+0D7F). */
 export const isIndic = (text: string) => /[ऀ-ൿ]/.test(text);
 
@@ -39,10 +63,14 @@ interface LocalNameRowProps {
   onUseEnglish: (name: string) => void;
 }
 
+/** The script picker and the own-script name field, with transliteration suggestions. */
 export function LocalNameRow({ englishName, value, onChange, onUseEnglish }: LocalNameRowProps) {
   const { t } = useTranslation("patients");
   const canRegister = useHasPermission(P.PATIENTS.CREATE);
-  const [script, setScript] = useState<string>("devanagari");
+  // The desk's pick for this patient wins; until then, the hospital's default.
+  const defaultScript = useDefaultScript();
+  const [picked, setScript] = useState<string | null>(null);
+  const script = picked ?? defaultScript;
   const [english] = useDebouncedValue(englishName.trim(), 300);
   const [local] = useDebouncedValue(value.trim(), 300);
   const toScript = canRegister && english.length > 1 && !isIndic(english) && local.length === 0;
