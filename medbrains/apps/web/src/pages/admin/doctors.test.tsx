@@ -27,6 +27,7 @@ const profile = {
 } as unknown as DoctorProfile;
 
 let doctors: DoctorProfile[] = [];
+let profileMade = true;
 vi.mock("@/services/adminDoctors.service", () => ({
   adminDoctorsService: {
     listDoctors: () => Promise.resolve(doctors),
@@ -34,7 +35,7 @@ vi.mock("@/services/adminDoctors.service", () => ({
     listSetupUsers: () => Promise.resolve([]),
     listDepartments: () => Promise.resolve([]),
     createSetupUser: () => {
-      doctors = [profile];
+      doctors = profileMade ? [profile] : [];
       return Promise.resolve(created);
     },
   },
@@ -42,22 +43,37 @@ vi.mock("@/services/adminDoctors.service", () => ({
 
 const { AdminDoctorsPage } = await import("./doctors");
 
+/** Add doctor → Create user, filled and submitted. */
+async function createDoctorUser(user: ReturnType<typeof userEvent.setup>) {
+  render(<AdminDoctorsPage />);
+  await user.click(await screen.findByRole("button", { name: "Add doctor" }));
+  await user.click(await screen.findByRole("button", { name: "Create user" }));
+  const form = await screen.findByRole("dialog", { name: "Create doctor user" });
+  await user.type(within(form).getByLabelText(/Full name/), "Dr Meena Raj");
+  await user.type(within(form).getByLabelText(/Username/), "meena");
+  await user.type(within(form).getByLabelText(/Email/), "meena@example.test");
+  await user.type(within(form).getByLabelText(/Temporary password/), "Meena#Key2026");
+  await user.type(within(form).getByLabelText("MCI / NMC registration"), "TN-54321");
+  await user.click(within(form).getByRole("button", { name: "Create doctor user" }));
+}
+
 describe("creating a doctor user from Add doctor", () => {
   it("opens the new doctor's own registration, not a form that shows the user disabled", async () => {
-    const user = userEvent.setup();
-    render(<AdminDoctorsPage />);
-    await user.click(await screen.findByRole("button", { name: "Add doctor" }));
-    await user.click(await screen.findByRole("button", { name: "Create user" }));
-    const form = await screen.findByRole("dialog", { name: "Create doctor user" });
-    await user.type(within(form).getByLabelText(/Full name/), "Dr Meena Raj");
-    await user.type(within(form).getByLabelText(/Username/), "meena");
-    await user.type(within(form).getByLabelText(/Email/), "meena@example.test");
-    await user.type(within(form).getByLabelText(/Temporary password/), "Meena#Key2026");
-    await user.type(within(form).getByLabelText("MCI / NMC registration"), "TN-54321");
-    await user.click(within(form).getByRole("button", { name: "Create doctor user" }));
+    doctors = [];
+    profileMade = true;
+    await createDoctorUser(userEvent.setup());
 
     const registration = await screen.findByRole("dialog", { name: /Registration — Dr Meena Raj/ });
     expect(within(registration).getByLabelText("NMC / MCI number")).toHaveValue("TN-54321");
     expect(screen.queryByRole("dialog", { name: "Add doctor profile" })).toBeNull();
+  });
+
+  it("falls back to selecting the new user when no profile was made for it", async () => {
+    doctors = [];
+    profileMade = false;
+    await createDoctorUser(userEvent.setup());
+    const add = await screen.findByRole("dialog", { name: "Add doctor profile" });
+    expect(await within(add).findByDisplayValue("Dr Meena Raj")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Registration — / })).toBeNull();
   });
 });
