@@ -10,6 +10,7 @@
  * heading and its first lines, and the signature block together.
  */
 import { esc, PRINT_FONT_FACES, type PrintPage } from "./print-html";
+import { HAND_SIGN_CSS } from "./signature-html";
 
 /** The hospital as a printed letterhead shows it. */
 export interface PrintLetterheadData {
@@ -69,6 +70,7 @@ export function documentCss(size: "A4" | "A5", footer: string): string {
   .sig { margin-top: 16px; padding-top: 6px; border-top: 2px solid #8d8d8d; max-width: 320px; }
   .sigimg { display: block; max-height: 56px; max-width: 200px; }
   .verify-qr svg { width: 72px; height: 72px; }
+  ${HAND_SIGN_CSS}
   @media screen { body { padding: 24px; } }`;
 }
 

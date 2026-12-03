@@ -84,13 +84,13 @@ describe("the printed prescription", () => {
     expect(screen.getByText(/01-Dec-2026 10:15/)).toBeVisible();
   });
 
-  it("says Not signed, Draft, until signed: no hand-signature line, no dispense limit", async () => {
+  it("gives a saved, unsigned prescription lines to sign by hand, and no dispense limit", async () => {
     getOpdPrescriptionPrintData.mockResolvedValue(saved());
     openPreview();
-    expect(
-      await screen.findByText(/^Not signed\. Draft: not for legal or clinical use\./),
-    ).toBeVisible();
-    expect(screen.queryByText(/Signature & seal/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Doctor's signature")).toBeVisible();
+    expect(screen.getByText("Date & time")).toBeVisible();
+    expect(screen.getByText("Seal")).toBeVisible();
+    expect(screen.queryByText(/Not signed|Signature & seal/)).not.toBeInTheDocument();
     // The pharmacist's QR is a check against the record, not a dispense limit.
     expect(await screen.findByText(/Pharmacist: scan to check these medicines/)).toBeVisible();
     expect(screen.queryByText(/one dispense/)).not.toBeInTheDocument();

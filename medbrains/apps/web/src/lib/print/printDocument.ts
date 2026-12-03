@@ -12,7 +12,7 @@ import { renderOpdPrescription, renderPrescription } from "./prescription-page";
 import { esc, type PrintPage } from "./print-html";
 import type { PrintLetterheadData } from "./print-layout";
 import { printDocumentDef } from "./print-registry";
-import { signatureSection, verifyQrHtml } from "./signature-html";
+import { HAND_SIGN_CSS, signatureSection, verifyQrHtml } from "./signature-html";
 import { renderThermalCard } from "./thermal-card";
 import { renderTokenTicket } from "./token-ticket";
 
@@ -119,6 +119,7 @@ const PRINT_CSS = `
   .tick { font-family: "IBM Plex Mono", monospace; padding: 2px 0; }
   .sigimg { display: block; max-height: 56px; max-width: 200px; }
   .verify-qr { margin: 8px 0; font-size: 11px; color: #525252; }
+  ${HAND_SIGN_CSS}
   @media print { body { padding: 0; } }
 `;
 
