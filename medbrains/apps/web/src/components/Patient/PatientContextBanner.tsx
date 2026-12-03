@@ -46,20 +46,19 @@ type PatientContextChipScope = "all" | "clinical";
 
 interface PatientContextBannerProps {
   patientId: string | null | undefined;
-  /** When true, hide the loading skeleton. Useful when the parent
-   * screen already shows a header skeleton. */
+  /** Hide the loading skeleton, where the parent already shows one. */
   hideLoadingState?: boolean;
   variant?: PatientContextVariant;
-  /** Render the signal chips only (no Alert frame, no identity line) so they
-   * can sit inline next to a header's identity chips. */
+  /** Only the signal chips (no frame, no identity line), to sit inline in a header. */
   inline?: boolean;
-  /** Surface-driven layout: "compact" strip (default) or a large "detail"
-   * header for full pages (patient detail, OPD/IPD encounter). */
+  /** "compact" strip (default) or a large "detail" header for full pages. */
   surface?: "compact" | "detail";
   /** The screen's department: a user who collects it gets "₹X due · Collect". */
   collectLane?: BillingLaneName;
   /** Narrow the chip's dues to this visit's bills. */
   collectEncounterId?: string;
+  /** Chip keys a screen already shows in full elsewhere (the OPD visit's strip names allergies). */
+  omitChips?: readonly string[];
 }
 
 interface PatientContextChip {
@@ -155,6 +154,7 @@ export function PatientContextBanner({
   surface = "compact",
   collectLane,
   collectEncounterId,
+  omitChips = [],
 }: PatientContextBannerProps) {
   const { t } = useTranslation("patients");
   const { data, isLoading, refetch } = usePatientContext(patientId);
@@ -333,8 +333,9 @@ export function PatientContextBanner({
     );
   }
 
-  const visibleChips =
-    variant === "financial" ? chips.filter((chip) => chip.scope === "all") : chips;
+  const visibleChips = chips.filter(
+    (chip) => (variant !== "financial" || chip.scope === "all") && !omitChips.includes(chip.key),
+  );
 
   // Detail surface — large header for full pages; always shows identity even
   // when there are no signal chips.

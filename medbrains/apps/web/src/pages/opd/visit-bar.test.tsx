@@ -10,7 +10,9 @@ vi.mock("@/hooks/usePatientContext", () => ({
 }));
 // The banner's own chips are tested with the banner; here it only has to sit in the bar.
 vi.mock("@/components/Patient/PatientContextBanner", () => ({
-  PatientContextBanner: () => <span>patient signals</span>,
+  PatientContextBanner: ({ omitChips }: { omitChips?: string[] }) => (
+    <span>patient signals without {omitChips?.join(", ")}</span>
+  ),
 }));
 
 const { VisitBar } = await import("./visit-bar");
@@ -35,6 +37,8 @@ describe("VisitBar", () => {
     expect(screen.getByText("UH-0001 · 58y · male")).toBeInTheDocument();
     expect(screen.getByText("in progress")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Finish visit" })).toBeInTheDocument();
+    // The strip below names the allergies; the header does not repeat them.
+    expect(screen.getByText(/without drug-allergies, allergies, nka/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to Queue" }));
     expect(onBack).toHaveBeenCalledOnce();
   });

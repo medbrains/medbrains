@@ -10,6 +10,9 @@ import { usePatientContext } from "@/hooks/usePatientContext";
 import { patientIdentitySubline } from "@/utils/patient-identity";
 import styles from "../opd-encounter.module.scss";
 
+/** Chips the summary strip below already names in full, so they are not said twice. */
+const STRIP_CHIPS = ["drug-allergies", "allergies", "nka"];
+
 interface VisitBarProps {
   patientId: string;
   /** Already masked by the reader's field access. */
@@ -67,6 +70,7 @@ export function VisitBar(props: VisitBarProps) {
           inline
           collectLane="opd"
           collectEncounterId={props.encounterId}
+          omitChips={STRIP_CHIPS}
         />
       </Group>
       <Group gap="xs" wrap="wrap">

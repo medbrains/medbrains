@@ -83,8 +83,9 @@ export function ConsultationTab({
   );
 
   return (
+    // The note comes first; the digital record is reference, and the summary
+    // strip above the tabs already carries its allergies, conditions and medicines.
     <Stack gap="md">
-      <VisitFilePanel encounterId={encounterId} />
       {canWrite && !hasMyConsultation && templates.length > 0 && (
         <Select
           label="Start a consultation note from a template"
@@ -103,9 +104,10 @@ export function ConsultationTab({
           maw={400}
         />
       )}
+      <CaseSheet encounterId={encounterId} />
       {/* Dictation drafts into the doctor's note; they review before it is saved. */}
       <DictationPanel encounterId={encounterId} notes={notes} />
-      <CaseSheet encounterId={encounterId} />
+      <VisitFilePanel encounterId={encounterId} />
       {soapAccess !== "hidden" && (
         <SoapTimeline
           historyNotes={history}
