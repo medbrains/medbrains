@@ -7,6 +7,7 @@
 import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { expect, test } from "./support/world";
 
 const REASON = "Exertional chest pain, ST depression on ECG";
@@ -28,7 +29,7 @@ test("a referral is accepted, answered, and the patient comes back", async ({
   // Dr A refers from the visit.
   const a = await hospital.as("doctor");
   await a.goto(`/opd/encounters/${encounterId}`);
-  await a.getByRole("tab", { name: "Referrals", exact: true }).click();
+  await openVisitSection(a, "Referrals");
   await a.getByRole("button", { name: "New Referral" }).click();
   const form = a.getByRole("dialog", { name: "New Referral" });
   await form.getByRole("combobox", { name: "Refer to Department" }).click();
@@ -71,7 +72,7 @@ test("a referral is accepted, answered, and the patient comes back", async ({
     hasText: "Back with opinion",
   })).toBeVisible({ timeout: 10_000 });
   await a.goto(`/opd/encounters/${encounterId}`);
-  await a.getByRole("tab", { name: "Referrals", exact: true }).click();
+  await openVisitSection(a, "Referrals");
   await expect(a.getByText(OPINION)).toBeVisible();
 });
 
@@ -89,7 +90,7 @@ test("a referral can be declined with a reason, and withdrawn only by its sender
 
   const a = await hospital.as("doctor");
   await a.goto(`/opd/encounters/${encounterId}`);
-  await a.getByRole("tab", { name: "Referrals", exact: true }).click();
+  await openVisitSection(a, "Referrals");
   await a.getByRole("button", { name: "New Referral" }).click();
   const form = a.getByRole("dialog", { name: "New Referral" });
   await form.getByRole("combobox", { name: "Refer to Department" }).click();
@@ -114,7 +115,7 @@ test("a referral can be declined with a reason, and withdrawn only by its sender
   await expect(decline).toBeHidden();
 
   await a.reload();
-  await a.getByRole("tab", { name: "Referrals", exact: true }).click();
+  await openVisitSection(a, "Referrals");
   await expect(a.getByText("Mechanical pain; physiotherapy first")).toBeVisible();
   await expect(a.getByRole("button", { name: "Withdraw" })).toHaveCount(0);
 });
