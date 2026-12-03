@@ -80,6 +80,7 @@ export function VisitSummaryPrint({
   const printRef = useRef<HTMLDivElement>(null);
   const letterhead = usePrintLetterhead();
   const note = signedConsultation(notes);
+  /** A SOAP section of the signed note, as words. */
   const noteText = (code: string) => plainSection(note, code);
   const canViewPatient = useHasPermission(P.PATIENTS.VIEW);
   const canPrintVisitSummary = useHasAnyPermission([
