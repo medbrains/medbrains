@@ -40,7 +40,48 @@ export function RepeatLastRx({ state, onRepeat }: RepeatLastRxProps) {
 
 type CardProps = Omit<RepeatLastRxProps, "state"> & { last: LastPrescription };
 
-/** The last prescription's lines with Repeat all and Pick; held lines show why they stay off. */
+/**
+ * One line of the last prescription: plain text, a checkbox under Pick, or, for a controlled
+ * drug outside Pick, a held line saying why Repeat all leaves it off. Under Pick a controlled
+ * line carries its marker in words, so the doctor ticks it knowingly.
+ */
+function LastRxLine(props: {
+  it: RxItem;
+  controlled?: string;
+  picked: string[] | null;
+  onToggle: (id: string) => void;
+}) {
+  const { it, controlled, picked, onToggle } = props;
+  if (picked) {
+    const marker = controlled ? `${controlled} · fresh prescription` : undefined;
+    return (
+      <Checkbox
+        label={lineText(it)}
+        description={marker}
+        checked={picked.includes(it.id)}
+        onChange={() => onToggle(it.id)}
+      />
+    );
+  }
+  if (!controlled) return <Text size="sm">{lineText(it)}</Text>;
+  const name = `${it.name} ${it.strength}`.trim();
+  return <HeldLine text={`${name}: not repeated. ${controlled}: prescribe it fresh.`} />;
+}
+
+/** A line left off the pad, with the reason in words (the icon is decoration only). */
+function HeldLine({ text }: { text: string }) {
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <IconAlertTriangle size={16} aria-hidden />
+      <Text size="sm">{text}</Text>
+    </Group>
+  );
+}
+
+/**
+ * The last prescription's lines with Repeat all and Pick; held lines show why they stay off.
+ * Repeat all skips controlled drugs (NDPS, Schedule X, H1); Pick may still add them.
+ */
 function LastRxCard({ last, onRepeat }: CardProps) {
   // The ids ticked under Pick; null while not picking.
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -65,7 +106,8 @@ function LastRxCard({ last, onRepeat }: CardProps) {
                 tone="secondary"
                 size="xs"
                 leftSection={<IconRepeat size={16} aria-hidden />}
-                onClick={() => repeat(() => true)}
+                disabled={last.items.every((it) => last.controlled[it.id])}
+                onClick={() => repeat((it) => !last.controlled[it.id])}
               >
                 Repeat all
               </Button>
@@ -75,25 +117,17 @@ function LastRxCard({ last, onRepeat }: CardProps) {
             </Group>
           )}
         </Group>
-        {last.items.map((it) =>
-          picked ? (
-            <Checkbox
-              key={it.id}
-              label={lineText(it)}
-              checked={picked.includes(it.id)}
-              onChange={() => toggle(it.id)}
-            />
-          ) : (
-            <Text key={it.id} size="sm">
-              {lineText(it)}
-            </Text>
-          ),
-        )}
+        {last.items.map((it) => (
+          <LastRxLine
+            key={it.id}
+            it={it}
+            controlled={last.controlled[it.id]}
+            picked={picked}
+            onToggle={toggle}
+          />
+        ))}
         {last.held.map((h) => (
-          <Group key={h.name} gap="xs" wrap="nowrap">
-            <IconAlertTriangle size={16} aria-hidden />
-            <Text size="sm">{`${h.name}: not repeated. ${h.reason}`}</Text>
-          </Group>
+          <HeldLine key={h.name} text={`${h.name}: not repeated. ${h.reason}`} />
         ))}
         {picked && (
           <Group gap="xs">
