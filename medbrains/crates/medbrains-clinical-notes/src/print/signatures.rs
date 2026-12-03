@@ -63,15 +63,15 @@ pub(crate) async fn author_signatures(
     )
     .fetch_all(conn)
     .await?;
-    Ok(rows.into_iter().map(|r| (r.note_id, block(r))).collect())
-}
-
-/// One signature as the case sheet prints it.
-fn block(r: SignatureRow) -> Value {
-    json!({
-        "signer_name": r.signer_name,
-        "signer_registration": r.signer_registration,
-        "signed_at": r.signed_at.to_rfc3339(),
-        "verify_ref": r.id,
-    })
+    let block = |r: SignatureRow| {
+        let note_id = r.note_id;
+        let printed = json!({
+            "signer_name": r.signer_name,
+            "signer_registration": r.signer_registration,
+            "signed_at": r.signed_at.to_rfc3339(),
+            "verify_ref": r.id,
+        });
+        (note_id, printed)
+    };
+    Ok(rows.into_iter().map(block).collect())
 }
