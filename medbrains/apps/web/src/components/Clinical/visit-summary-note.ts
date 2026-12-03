@@ -3,7 +3,7 @@
  * its SOAP sections, its signer in words, and the visit's calendar day.
  */
 import type { Note, Vital } from "@medbrains/types";
-import { NOT_SIGNED, signedInWords } from "@/components/PrintSignatureBlock";
+import { signedInWords } from "@/components/PrintSignatureBlock";
 import { htmlToPlainText } from "@/lib/text-shape";
 
 /** The SOAP sections a summary prints, in order, with their printed labels. */
@@ -32,9 +32,9 @@ export function visitDay(visitDate: string): Date {
   return new Date(visitDate.length === 10 ? `${visitDate}T00:00` : visitDate);
 }
 
-/** The summary's signature line: the note's signer in words, or "Not signed. Draft". */
-export function noteSignature(note: Note | undefined): string {
-  if (!note?.signed_at) return `${NOT_SIGNED}. Draft: not for legal or clinical use.`;
+/** The note's signer in words, or null when it is not e-signed (the print then shows lines to sign by hand). */
+export function noteSignature(note: Note | undefined): string | null {
+  if (!note?.signed_at) return null;
   return signedInWords({
     signer_name: note.author_name,
     signer_registration: note.author_registration,
