@@ -25,6 +25,7 @@ mod common;
 mod delivery_choice_world;
 mod dispense_world;
 mod doctor_payouts_world;
+mod doctor_registration_from_user_test;
 mod grn_world;
 mod nhcx_support;
 mod notes_support;
