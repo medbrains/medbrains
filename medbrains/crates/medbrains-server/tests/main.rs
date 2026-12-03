@@ -33,6 +33,7 @@ mod payments_world;
 mod pos_world;
 mod psych_support;
 mod query_count;
+mod registration_allergy_status_test;
 mod storefront_p2_world;
 mod storefront_world;
 mod uhi_world;

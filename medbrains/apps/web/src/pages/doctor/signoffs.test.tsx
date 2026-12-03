@@ -21,7 +21,7 @@ vi.mock("@/components/Clinical/case-sheet/CountersignCard", () => ({
   CountersignCard: () => null,
 }));
 
-const { SignoffsPage } = await import("./signoffs");
+const { default: SignoffsPage } = await import("./signoffs");
 
 describe("SignoffsPage", () => {
   it("shows a failed load as a failure, never as an empty queue", async () => {

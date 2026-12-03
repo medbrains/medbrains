@@ -17,6 +17,7 @@
  */
 import { Box, Group, Stack, Text } from "@mantine/core";
 import type { PrintSignatureData } from "@medbrains/types";
+import { QRCodeSVG } from "qrcode.react";
 import { Badge, type BadgeTone, Image } from "@/components/ui";
 
 /** What an unsigned document prints where the signature would be. */
@@ -109,7 +110,7 @@ export function PrintSignatureBlock({ signatures, label }: PrintSignatureBlockPr
   );
 }
 
-/** One signer's block: their image or the words, then who, when and how to verify. */
+/** One signer's block: their image or the words, then who, when, the verify ref and its QR. */
 function SingleSignature({ sig, index }: { sig: PrintSignatureData; index: number }) {
   const legal = LEGAL_CLASS[sig.legal_class] ?? { label: sig.legal_class, tone: "neutral" };
   return (
@@ -134,6 +135,9 @@ function SingleSignature({ sig, index }: { sig: PrintSignatureData; index: numbe
       <Text size="xs" ff="monospace" c="var(--mb-text-secondary)">
         Verify: {sig.verify_ref.slice(0, 12)}…
       </Text>
+      {sig.verify_url && (
+        <QRCodeSVG value={sig.verify_url} size={72} title="Scan to check this signature" />
+      )}
       <Group>
         <Badge size="xs" tone={legal.tone}>
           {legal.label}

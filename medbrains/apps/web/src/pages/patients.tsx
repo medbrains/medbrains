@@ -365,6 +365,7 @@ function PatientsPageInner() {
         onRetry={() => void refetch()}
         total={data?.total}
         rowKey={(row) => row.id}
+        onRowClick={(row) => void navigate(`/patients/${row.id}`)}
         emptyIcon={<IconUsers size={32} />}
         emptyTitle={t("directory.empty.title")}
         emptyDescription={
