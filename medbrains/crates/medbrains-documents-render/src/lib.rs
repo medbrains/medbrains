@@ -98,7 +98,7 @@ pub async fn branding_context(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
 ) -> Result<serde_json::Value, AppError> {
-    let hospital = medbrains_print_data::opd_card::hospital_row(&mut **tx, tenant_id).await?;
+    let hospital = medbrains_print_data::opd_card::hospital_row(tx, tenant_id).await?;
     let letterhead: Option<serde_json::Value> = sqlx::query_scalar(
         "SELECT value FROM tenant_settings \
          WHERE tenant_id = $1 AND category = 'print_templates' AND key = 'letterhead'",
