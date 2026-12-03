@@ -13,6 +13,10 @@ sends every path, websockets included, to its own route upstream. The server's o
 `/ws/queue` (OPD token board) and `/ws/counter-display`, are built-in policies with no override,
 so they reach the server on every host; a config without them gets them from the defaults.
 
+A Host with no route is refused with 421 on port 80 as well as 443. Port 80 used to redirect it
+to the first route, so a new hospital's name pointed at the box opened the other hospital's
+site. The TLS certificate for an unknown SNI is still the first route's (one certificate, G3).
+
 ## Why
 
 Hospital 2 runs on the same box and proxy as hospital 1 (owner, 2026-12-03). Overrides were
