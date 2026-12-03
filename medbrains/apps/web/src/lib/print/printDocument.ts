@@ -1,6 +1,16 @@
-import type { OpdCardPrintData, PatientCardPrintData, PrintSignatureData } from "@medbrains/types";
+import { printDataApi } from "@medbrains/api/modules/print-data";
+import type {
+  OpdCardPrintData,
+  OpdPrescriptionPrintData,
+  PatientCardPrintData,
+  PrescriptionPrintData,
+  PrintSignatureData,
+} from "@medbrains/types";
+import { brandingService } from "@/services/branding.service";
 import { renderPatientIdCard } from "./patient-id-card";
+import { renderOpdPrescription, renderPrescription } from "./prescription-page";
 import { esc, type PrintPage } from "./print-html";
+import type { PrintLetterheadData } from "./print-layout";
 import { printDocumentDef } from "./print-registry";
 import { signatureSection, verifyQrHtml } from "./signature-html";
 import { renderThermalCard } from "./thermal-card";
@@ -118,15 +128,53 @@ const PRINT_CSS = `
  * with a reason (a token ticket for a visit with no token) rather than print
  * an empty page.
  */
-const CURATED: Record<string, (data: unknown) => PrintPage | { problem: string }> = {
+const CURATED: Record<
+  string,
+  (data: unknown, letterhead: PrintLetterheadData) => PrintPage | { problem: string }
+> = {
   "opd-card": (data) => renderPatientIdCard(data as OpdCardPrintData),
   "opd-visit-card": (data) => renderTokenTicket(data as OpdCardPrintData),
   "patient-card": (data) => renderThermalCard(data as PatientCardPrintData),
+  "opd-prescription": (data, lh) =>
+    renderOpdPrescription({ ...(data as OpdPrescriptionPrintData), hospital_logo_url: lh.logoUrl }),
+  prescription: (data, lh) => renderPrescription(data as PrescriptionPrintData, lh),
 };
 
+/** Layouts that print the hospital letterhead, and so wait for it. */
+const NEEDS_LETTERHEAD = new Set(["opd-prescription", "prescription"]);
+
+/**
+ * The letterhead: name, address and phone from `/print-data/hospital-branding`
+ * (`dashboard.view`), emblem from Settings → Branding, else `tenants.logo_url`.
+ * A letterhead that cannot be read prints the name "Hospital": the clinical
+ * content is not held back for a logo.
+ */
+async function readLetterhead(): Promise<PrintLetterheadData> {
+  const [hospital, marks] = await Promise.all([
+    printDataApi.getHospitalBrandingPrintData().catch(() => null),
+    brandingService.getBrandingMarks().catch(() => null),
+  ]);
+  const address = hospital
+    ? [hospital.address_line_1, hospital.address_line_2, hospital.city, hospital.state]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+  return {
+    name: hospital?.hospital_name ?? "Hospital",
+    address: address || null,
+    phone: hospital?.phone ?? null,
+    logoUrl: marks?.emblem ?? hospital?.logo_url ?? null,
+  };
+}
+
 /** The page for a document: its drawn layout if it has one, else the generic sheet. */
-function pageFor(key: string, label: string, data: Record<string, unknown>) {
-  return CURATED[key]?.(data) ?? { css: PRINT_CSS, body: renderSheet(label, data) };
+async function pageFor(key: string, label: string, data: Record<string, unknown>) {
+  const curated = CURATED[key];
+  if (!curated) return { css: PRINT_CSS, body: renderSheet(label, data) };
+  const letterhead = NEEDS_LETTERHEAD.has(key)
+    ? await readLetterhead()
+    : { name: "", address: null, phone: null, logoUrl: null };
+  return curated(data, letterhead);
 }
 
 /** Fetches the document's fields and opens them in a print window. */
@@ -154,7 +202,7 @@ export async function printDocument(
     };
   }
 
-  const page = pageFor(documentKey, def.label, data);
+  const page = await pageFor(documentKey, def.label, data);
   if ("problem" in page) return { ok: false, problem: page.problem };
 
   // Opened before the await would be lost to the popup blocker; opened after,
