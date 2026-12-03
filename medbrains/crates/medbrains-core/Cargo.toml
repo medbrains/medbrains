@@ -28,6 +28,9 @@ ed25519-dalek = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
 flate2 = { workspace = true }
+# signature module: aws-lc-rs is the one signature library (FIPS-validated, ML-DSA stable).
+aws-lc-rs = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true }

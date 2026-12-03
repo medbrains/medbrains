@@ -125,6 +125,7 @@ pub mod screen;
 pub mod secrets;
 pub mod security;
 pub mod sequence;
+pub mod signature;
 pub mod simulator;
 pub mod specialty;
 pub mod synonyms;
