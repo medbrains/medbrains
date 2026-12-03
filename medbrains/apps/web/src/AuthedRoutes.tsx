@@ -453,9 +453,8 @@ const TvDisplaysPage = lazy(() =>
 const DoctorSchedulesPage = lazy(() =>
   import("./pages/admin/doctor-schedules").then((m) => ({ default: m.DoctorSchedulesPage })),
 );
-const DoctorSignoffsPage = lazy(() =>
-  import("./pages/doctor/signoffs").then((m) => ({ default: m.SignoffsPage })),
-);
+const DoctorSignoffsPage = lazy(() => import("./pages/doctor/signoffs"));
+const DoctorProfilePage = lazy(() => import("./pages/doctor/profile"));
 const AnalyticsPage = lazy(() =>
   import("./pages/analytics").then((m) => ({ default: m.AnalyticsPage })),
 );
@@ -563,6 +562,7 @@ function routeTable() {
         <Route path="opd/reports" element={<OpdReportsPage />} />
         <Route path="opd/pg-logbook" element={<PgLogbookPage />} />
         <Route path="doctor/signoffs" element={<DoctorSignoffsPage />} />
+        <Route path="doctor/profile" element={<DoctorProfilePage />} />
         <Route path="telemedicine" element={<TelemedicinePage />} />
         <Route path="chronic-care" element={<ChronicCarePage />} />
         <Route path="scheduling" element={<SchedulingPage />} />
