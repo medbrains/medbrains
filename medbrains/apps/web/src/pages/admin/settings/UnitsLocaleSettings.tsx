@@ -5,8 +5,11 @@ import type { TenantSettingsRow } from "@medbrains/types";
 import { IconCheck, IconRuler2 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { FALLBACK_SCRIPT, LOCAL_NAME_SCRIPT_KEY, SCRIPTS } from "@/components/Patient/LocalNameRow";
+import { Select } from "@/components/ui";
 import { tenantSettingsService } from "@/services/tenantSettings.service";
 
+/** Settings → Units & Locale: measurement units, date format, and the desk's default name script. */
 export function UnitsLocaleSettings() {
   const queryClient = useQueryClient();
 
@@ -31,6 +34,7 @@ export function UnitsLocaleSettings() {
       weight_unit: "kg",
       height_unit: "cm",
       date_format: "DD/MM/YYYY",
+      [LOCAL_NAME_SCRIPT_KEY]: FALLBACK_SCRIPT,
     };
 
     for (const row of unitsRows ?? []) {
@@ -192,6 +196,15 @@ export function UnitsLocaleSettings() {
             <Radio value="YYYY-MM-DD" label="YYYY-MM-DD (2026-01-31)" />
           </Stack>
         </Radio.Group>
+
+        <Select
+          label="Patient name script"
+          description="The script registration starts on for a patient's name in their own script. The desk can still change it per patient."
+          data={SCRIPTS.map((s) => ({ value: s.value, label: s.label }))}
+          value={currentValues[LOCAL_NAME_SCRIPT_KEY]}
+          onChange={(v) => v && handleChange("locale", LOCAL_NAME_SCRIPT_KEY, v)}
+          allowDeselect={false}
+        />
       </Stack>
     </Stack>
   );
