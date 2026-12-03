@@ -184,3 +184,9 @@
 .bulkCount {
   color: var(--mb-accent-primary);
 }
+
+// A row that opens takes keyboard focus, and shows it (WCAG 2.4.7 / 2.4.13).
+:global(tr[data-clickable="true"]:focus-visible) {
+  outline: 2px solid var(--mb-brand);
+  outline-offset: -2px;
+}

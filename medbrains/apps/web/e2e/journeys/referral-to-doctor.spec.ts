@@ -5,6 +5,7 @@
 import { api, loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { expect, test } from "./support/world";
 
 test("a doctor refers a patient to a named doctor in another department", async ({
@@ -33,7 +34,7 @@ test("a doctor refers a patient to a named doctor in another department", async 
 
   const page = await hospital.as("doctor");
   await page.goto(`/opd/encounters/${encounterId}`);
-  await page.getByRole("tab", { name: "Referrals", exact: true }).click();
+  await openVisitSection(page, "Referrals");
   await page.getByRole("button", { name: "New Referral" }).click();
   const form = page.getByRole("dialog", { name: "New Referral" });
 

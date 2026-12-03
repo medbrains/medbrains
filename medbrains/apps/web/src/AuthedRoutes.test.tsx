@@ -45,6 +45,8 @@ const SHELL_ROUTES = new Set([
   "/assistant",
   "/remote-access",
   "/profile",
+  // The doctor's own profile, like /profile: My Day links to it whichever bricks are on.
+  "/doctor/profile",
   "/assets",
   "/specialty",
   "/admin",

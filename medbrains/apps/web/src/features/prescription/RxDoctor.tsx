@@ -32,6 +32,7 @@ import { RepeatLastRx } from "./RepeatLastRx";
 import { type ComposeValues, type Prescriber, RxCompose } from "./RxCompose";
 import { RxTable } from "./RxTable";
 import { buyOutsideItem } from "./rxBuyOutside";
+import { controlledLabel } from "./rxControlled";
 import {
   type FormularyDrug,
   maxDoseExceeded,
@@ -241,10 +242,7 @@ export function RxDoctor({
 
   // ── safety rail ──
   const drugObjs = items.map((it) => formularyById[it.id]).filter(Boolean) as FormularyDrug[];
-  const controlledItems = items.filter((it) => {
-    const d = formularyById[it.id];
-    return d?.controlled || d?.schedule === "X" || d?.schedule === "H1";
-  });
+  const controlledItems = items.filter((it) => controlledLabel(formularyById[it.id]));
   const interactions = safety.interactions;
   const major = interactions.filter(
     (x) => x.severity === "major" || x.severity === "contraindicated",

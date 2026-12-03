@@ -1,4 +1,4 @@
-// OPD EncounterDetail — split from opd.tsx (pure move).
+// OPD EncounterDetail — split from opd.tsx; each tab's content lives in visit-tab-panels.
 
 import { Card, Group, Menu, Modal, Stack, Tabs, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -36,7 +36,7 @@ import { PatientContextSummary } from "@/components/Patient/PatientContextSummar
 import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator";
 import { EncounterPanels } from "@/components/panels/EncounterPanels";
 import { usePanels } from "@/components/panels/use-panels";
-import { Badge, Button, PermissionGate, toast } from "@/components/ui";
+import { Badge, Button, toast } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { clinicalNotesService } from "@/services/clinicalNotes.service";
 import { mrdService } from "@/services/mrd.service";
@@ -54,55 +54,11 @@ import {
   opdOrderBasketTabFromSearchParams,
 } from "../opd-workspace";
 import { AdmitToIpdButton } from "./admit-to-ipd-button";
-import { ConsultationTab } from "./consultation";
-import { DiagnosesTab } from "./diagnoses";
-import { HistoryTab, PhysicalExamTab, ROSTab } from "./documentation-tabs";
 import { EncounterNav } from "./encounter-nav";
-import { FollowUpTab } from "./follow-up";
 import { GroupAppointmentModal } from "./group-appointment-modal";
-import { InvestigationsTab } from "./investigations";
 import { useLabReadGates } from "./lab-read-gates";
-import { ChartsTab, VitalsTab } from "./lazy-parts";
-import { PrescriptionsWorkspace } from "./prescriptions-workspace";
-import { SpecialtyTab } from "./specialty-tab";
-import { CertificatesTab } from "./tabs/certificates-tab";
 import { VisitSummaryStrip } from "./visit-summary-strip";
-import {
-  ConsentsTab,
-  DocketTab,
-  FeedbackTab,
-  PreAuthTab,
-  ProceduresTab,
-  ReferralsTab,
-  RemindersTab,
-  TimelineTab,
-} from "./workflow-tabs";
-
-/**
- * What each tab's endpoints actually accept.
- *
- * Every code here was read off the handler the tab calls, not chosen to look
- * plausible: `check-ui-permission-match` reports a tab whose gate and whose
- * endpoint disagree, and this table is the answer it checks against.
- *
- * A tab absent from this table is one whose required code has not been
- * established yet, and is left ungated rather than guessed — a wrong code
- * hides a tab from the clinician who is entitled to it, which is the worse
- * failure of the two.
- */
-const TAB_PERMISSIONS = {
-  diagnoses: ["opd.diagnoses.list"],
-  investigations: ["lab.orders.list", "lab.orders.create"],
-  procedures: ["opd.procedures.list"],
-  referrals: ["opd.referrals.list"],
-  charts: ["opd.vitals.list", "opd.vitals.create"],
-  timeline: ["patients.view"],
-  certificates: ["opd.certificates.list"],
-  reminders: ["opd.reminders.list"],
-  consents: ["opd.consents.list"],
-  docket: ["opd.schedule.list"],
-  feedback: ["opd.feedback.list"],
-} as const satisfies Record<string, readonly string[]>;
+import { isVisitTabAllowed, VisitTabPanel } from "./visit-tab-panels";
 
 export function EncounterDetail({
   encounterId,
@@ -498,12 +454,7 @@ export function EncounterDetail({
 
           <EncounterNav
             activeTab={activeEncounterTab}
-            isTabAllowed={(value) => {
-              const codes = (TAB_PERMISSIONS as Record<string, readonly string[] | undefined>)[
-                value
-              ];
-              return !codes || hasAnyPermission(codes);
-            }}
+            isTabAllowed={(value) => isVisitTabAllowed(value, hasAnyPermission)}
           />
         </div>
 
@@ -517,120 +468,23 @@ export function EncounterDetail({
             padding: "16px 24px",
           }}
         >
-          <Tabs.Panel value="vitals">
-            <VitalsTab encounterId={encounterId} patientId={patientId} canUpdate={canUpdate} />
-          </Tabs.Panel>
-          <Tabs.Panel value="consultation" keepMounted>
-            <ConsultationTab encounterId={encounterId} patientId={patientId} />
-          </Tabs.Panel>
-          <Tabs.Panel value="history">
-            <HistoryTab encounterId={encounterId} />
-          </Tabs.Panel>
-          <Tabs.Panel value="ros">
-            <ROSTab encounterId={encounterId} />
-          </Tabs.Panel>
-          <Tabs.Panel value="physical-exam">
-            <PhysicalExamTab encounterId={encounterId} />
-          </Tabs.Panel>
-          <Tabs.Panel value="diagnoses">
-            <PermissionGate codes={TAB_PERMISSIONS.diagnoses} label="diagnoses">
-              <DiagnosesTab encounterId={encounterId} patientId={patientId} />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="investigations">
-            <PermissionGate codes={TAB_PERMISSIONS.investigations} label="investigations">
-              <InvestigationsTab
-                encounterId={encounterId}
-                patientId={patientId}
-                canUpdate={canUpdate}
+          {OPD_ENCOUNTER_TAB_VALUES.map((value) => (
+            <Tabs.Panel key={value} value={value} keepMounted={value === "consultation"}>
+              <VisitTabPanel
+                value={value}
+                context={{
+                  encounterId,
+                  patientId,
+                  patientName,
+                  uhid,
+                  doctorId,
+                  departmentId,
+                  canUpdate,
+                  allergies: activeAllergies.map((a) => a.allergen_name),
+                }}
               />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="procedures">
-            <PermissionGate codes={TAB_PERMISSIONS.procedures} label="procedures">
-              <ProceduresTab
-                encounterId={encounterId}
-                patientId={patientId}
-                canUpdate={canUpdate}
-              />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="prescriptions">
-            <PrescriptionsWorkspace
-              encounterId={encounterId}
-              patientId={patientId}
-              patientName={patientName}
-              uhid={uhid}
-              canUpdate={canUpdate}
-              allergies={activeAllergies.map((a) => a.allergen_name)}
-            />
-          </Tabs.Panel>
-          <Tabs.Panel value="referrals">
-            <PermissionGate codes={TAB_PERMISSIONS.referrals} label="referrals">
-              <ReferralsTab
-                patientId={patientId}
-                encounterId={encounterId}
-                departmentId={departmentId}
-              />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="specialty">
-            <SpecialtyTab
-              patientId={patientId}
-              encounterId={encounterId}
-              departmentId={departmentId}
-            />
-          </Tabs.Panel>
-          <Tabs.Panel value="charts">
-            <PermissionGate codes={TAB_PERMISSIONS.charts} label="observation charts">
-              <ChartsTab patientId={patientId} />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="timeline">
-            <PermissionGate codes={TAB_PERMISSIONS.timeline} label="this patient's timeline">
-              <TimelineTab patientId={patientId} />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="certificates">
-            <PermissionGate codes={TAB_PERMISSIONS.certificates} label="medical certificates">
-              <CertificatesTab
-                patientId={patientId}
-                encounterId={encounterId}
-                canUpdate={canUpdate}
-              />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="followup">
-            <FollowUpTab
-              patientId={patientId}
-              doctorId={doctorId}
-              departmentId={departmentId}
-              canUpdate={canUpdate}
-            />
-          </Tabs.Panel>
-          <Tabs.Panel value="reminders">
-            <PermissionGate codes={TAB_PERMISSIONS.reminders} label="reminders">
-              <RemindersTab patientId={patientId} encounterId={encounterId} canUpdate={canUpdate} />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="feedback">
-            <PermissionGate codes={TAB_PERMISSIONS.feedback} label="patient feedback">
-              <FeedbackTab patientId={patientId} encounterId={encounterId} canUpdate={canUpdate} />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="consents">
-            <PermissionGate codes={TAB_PERMISSIONS.consents} label="consents">
-              <ConsentsTab patientId={patientId} encounterId={encounterId} canUpdate={canUpdate} />
-            </PermissionGate>
-          </Tabs.Panel>
-          <Tabs.Panel value="pre-auth">
-            <PreAuthTab patientId={patientId} encounterId={encounterId} canUpdate={canUpdate} />
-          </Tabs.Panel>
-          <Tabs.Panel value="docket">
-            <PermissionGate codes={TAB_PERMISSIONS.docket} label="the doctor docket">
-              <DocketTab />
-            </PermissionGate>
-          </Tabs.Panel>
+            </Tabs.Panel>
+          ))}
         </div>
       </Tabs>
       <OrderBasketWorkspace

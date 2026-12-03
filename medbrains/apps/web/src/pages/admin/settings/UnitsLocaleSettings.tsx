@@ -5,12 +5,32 @@ import type { TenantSettingsRow } from "@medbrains/types";
 import { IconCheck, IconRuler2 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { FALLBACK_SCRIPT, LOCAL_NAME_SCRIPT_KEY, SCRIPTS } from "@/components/Patient/LocalNameRow";
+import { Select } from "@/components/ui";
 import { tenantSettingsService } from "@/services/tenantSettings.service";
 
+/** The default script registration starts on for a patient's own-script name. */
+function NameScriptSelect(props: {
+  rows: TenantSettingsRow[] | undefined;
+  onSave: (category: string, key: string, value: string) => void;
+}) {
+  const saved = props.rows?.find((row) => row.key === LOCAL_NAME_SCRIPT_KEY)?.value;
+  return (
+    <Select
+      label="Patient name script"
+      description="The script registration starts on for a patient's name in their own script. The desk can still change it per patient."
+      data={SCRIPTS.map((s) => ({ value: s.value, label: s.label }))}
+      value={typeof saved === "string" ? saved : FALLBACK_SCRIPT}
+      onChange={(v) => v && props.onSave("locale", LOCAL_NAME_SCRIPT_KEY, v)}
+      allowDeselect={false}
+    />
+  );
+}
+
+/** Settings → Units & Locale: measurement units, date format, and the desk's default name script. */
 export function UnitsLocaleSettings() {
   const queryClient = useQueryClient();
 
-  // Load current units settings
   const { data: unitsRows, isLoading: unitsLoading } = useQuery({
     queryKey: ["tenant-settings", "units"],
     queryFn: () => tenantSettingsService.getTenantSettings("units"),
@@ -50,7 +70,6 @@ export function UnitsLocaleSettings() {
     return values;
   }, [unitsRows, localeRows]);
 
-  // Mutation to save a setting
   const saveMutation = useMutation({
     mutationFn: (data: { category: string; key: string; value: string }) =>
       tenantSettingsService.updateTenantSetting({
@@ -192,6 +211,8 @@ export function UnitsLocaleSettings() {
             <Radio value="YYYY-MM-DD" label="YYYY-MM-DD (2026-01-31)" />
           </Stack>
         </Radio.Group>
+
+        <NameScriptSelect rows={localeRows} onSave={handleChange} />
       </Stack>
     </Stack>
   );

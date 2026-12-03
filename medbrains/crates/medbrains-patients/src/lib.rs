@@ -1410,7 +1410,8 @@ pub async fn create_patient(
             phone, phone_secondary, email, address,
             category, registration_type, registration_source, financial_class,
             is_medico_legal, mlc_number, is_vip, is_unknown_patient,
-            attributes, created_by, registered_by, registered_at_facility)
+            attributes, created_by, registered_by, registered_at_facility,
+            no_known_allergies)
            VALUES ($1, $2, $3, $3,
                    $4, $5, $6, $7, $8,
                    $9, $10, $11,
@@ -1421,7 +1422,10 @@ pub async fn create_patient(
                    $25::patient_category, $26::registration_type,
                    $27::registration_source, $28::financial_class,
                    $29, $30, $31, $32,
-                   $33, $34, $34, NULL)
+                   $33, $34, $34, NULL,
+                   CASE WHEN $33::jsonb->>'allergy_status' = 'no_known_allergies'
+                          OR $33::jsonb->'no_known_allergies' = 'true'::jsonb THEN true
+                        WHEN $33::jsonb->>'allergy_status' = 'known_allergies' THEN false END)
            RETURNING id, tenant_id, uhid, abha_id, prefix, first_name, middle_name, last_name, suffix,
                      full_name_local, father_name, mother_name, spouse_name, guardian_name,
                      guardian_relation, date_of_birth, is_dob_estimated, gender, gender_identity,
@@ -1835,6 +1839,10 @@ pub async fn update_patient(
                is_vip = COALESCE($28, is_vip),
                is_unknown_patient = COALESCE($29, is_unknown_patient),
                attributes = COALESCE($30, attributes),
+               no_known_allergies = CASE $30::jsonb->>'allergy_status'
+                   WHEN 'no_known_allergies' THEN true
+                   WHEN 'known_allergies' THEN false
+                   ELSE no_known_allergies END,
                is_active = COALESCE($31, is_active),
                updated_at = now()
            WHERE id = $32 AND tenant_id = $33

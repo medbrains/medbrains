@@ -130,6 +130,7 @@
     "components/dashboard": "core",
     "components/data-table-access": "core",
     "components/data-table-features": "core",
+    "components/data-table-row": "core",
     "components/data-table-types": "core",
     "components/data-table-virtualization": "core",
     "components/desktop": "core",

@@ -27,6 +27,7 @@ import { DataTableToolbar } from "./DataTableToolbar";
 import styles from "./data-table.module.scss";
 import { isColumnVisible, resolveColumnAccess } from "./data-table-access";
 import { buildCsv, downloadCsv, listRows } from "./data-table-features";
+import { rowActivation } from "./data-table-row";
 import type {
   Column,
   ColumnAccessState,
@@ -474,14 +475,13 @@ export function DataTable<T>({
                   data-testid={rowTestId?.(row)}
                   aria-rowindex={globalRowIndex}
                   className={shouldVirtualize ? styles.virtualRow : undefined}
-                  data-clickable={onRowClick ? "true" : undefined}
                   data-selected={isSelected || undefined}
                   style={{
                     height: shouldVirtualize ? resolvedVirtualRowHeight : undefined,
                     ...rowStyle?.(row),
                     cursor: onRowClick ? "pointer" : undefined,
                   }}
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  {...rowActivation(onRowClick ? () => onRowClick(row) : undefined)}
                 >
                   {selectable && (
                     <Table.Td

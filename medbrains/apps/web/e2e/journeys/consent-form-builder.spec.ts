@@ -8,6 +8,7 @@
 import { api, loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { openVisitSection } from "../helpers/visit-sections";
 import { expect, test } from "./support/world";
 
 interface Item {
@@ -63,7 +64,7 @@ test("the hospital adds a question to its consent and the doctor must answer it"
     const doctor = await hospital.as("doctor");
     await doctor.goto(`/opd/encounters/${encounterId}`);
     await doctor.getByRole("button", { name: /^More \(\d+\)$/ }).click();
-    await doctor.getByRole("tab", { name: "Consents", exact: true }).click();
+    await openVisitSection(doctor, "Consents");
     await doctor.getByRole("button", { name: "New Consent" }).click();
     const modal = doctor.getByRole("dialog", { name: "New procedure consent" });
     await modal.getByRole("textbox", { name: "Procedure name" }).fill(`Excision ${t}`);
