@@ -1,4 +1,4 @@
-import { Affix, Group, List, Stack, Text, Title } from "@mantine/core";
+import { Group, List, Stack, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useAuthStore, useHasAllPermissions, useHasAnyPermission } from "@medbrains/stores";
 import type { Encounter, QueueEntry } from "@medbrains/types";
@@ -51,8 +51,8 @@ function useFinishVisitData(encounter: VisitRef) {
 }
 
 /**
- * "Finish visit" inside the visit (99 of 99 stayed open when it meant a trip back
- * to the queue), shown when the server would accept it; warnings never block.
+ * "Finish visit" in the visit's header (99 of 99 stayed open when it meant a trip
+ * back to the queue), shown when the server would accept it; warnings never block.
  */
 export function FinishVisitBar({ encounter, onFinished }: FinishVisitBarProps) {
   const { t } = useTranslation("opd");
@@ -77,39 +77,33 @@ export function FinishVisitBar({ encounter, onFinished }: FinishVisitBarProps) {
   /** Completes the row; the button when nothing needs a warning, else "Finish anyway". */
   const finishNow = () => finish.mutate(row);
   return (
-    <Affix
-      position={{
-        bottom: "var(--mantine-spacing-lg)",
-        right: "calc(var(--mantine-spacing-xl) * 4)",
-      }}
-    >
-      <Stack gap="xs" align="flex-end">
+    <Group gap="xs" wrap="nowrap">
+      {error && <Alert tone="danger">{error}</Alert>}
+      <Button
+        tone="primary"
+        size="sm"
+        leftSection={<IconCheck size={16} />}
+        loading={finish.isPending}
+        onClick={warnings.length > 0 ? check.open : finishNow}
+      >
+        Finish visit
+      </Button>
+      <Modal
+        opened={checkOpened}
+        onClose={check.close}
+        title="Finish this visit?"
+        size="sm"
+        primaryAction={{ label: "Finish anyway", onClick: finishNow, loading: finish.isPending }}
+        secondaryAction={{ label: "Cancel", onClick: check.close }}
+      >
+        <List size="sm">
+          {warnings.map((w) => (
+            <List.Item key={w}>{w}</List.Item>
+          ))}
+        </List>
         {error && <Alert tone="danger">{error}</Alert>}
-        <Button
-          tone="primary"
-          leftSection={<IconCheck size={16} />}
-          loading={finish.isPending}
-          onClick={warnings.length > 0 ? check.open : finishNow}
-        >
-          Finish visit
-        </Button>
-        <Modal
-          opened={checkOpened}
-          onClose={check.close}
-          title="Finish this visit?"
-          size="sm"
-          primaryAction={{ label: "Finish anyway", onClick: finishNow, loading: finish.isPending }}
-          secondaryAction={{ label: "Cancel", onClick: check.close }}
-        >
-          <List size="sm">
-            {warnings.map((w) => (
-              <List.Item key={w}>{w}</List.Item>
-            ))}
-          </List>
-          {error && <Alert tone="danger">{error}</Alert>}
-        </Modal>
-      </Stack>
-    </Affix>
+      </Modal>
+    </Group>
   );
 }
 
