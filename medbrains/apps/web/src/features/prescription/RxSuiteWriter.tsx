@@ -27,6 +27,7 @@ import { RxDoctor, type RxSafety } from "./RxDoctor";
 import { RxPrint } from "./RxPrint";
 import { RxRefillTerms } from "./RxRefillTerms";
 import { catalogToFormulary, prescriptionItemsToRx, rxItemsToInput } from "./rxAdapter";
+import { controlledLabel } from "./rxControlled";
 import { type FormularyDrug, maxDoseExceeded, type RxItem } from "./rxModel";
 import { NO_REFILLS, type RefillTerms, refillRequest } from "./rxRefills";
 import { stewardshipCovers } from "./rxStewardship";
@@ -55,12 +56,7 @@ interface Props {
 
 /** Lines that may never be refilled: Schedule X (incl. NDPS) and H1. */
 function controlledNames(items: RxItem[], formularyById: Record<string, FormularyDrug>): string[] {
-  return items
-    .filter((it) => {
-      const d = formularyById[it.id];
-      return d?.controlled || d?.schedule === "X" || d?.schedule === "H1";
-    })
-    .map((it) => it.name);
+  return items.filter((it) => controlledLabel(formularyById[it.id])).map((it) => it.name);
 }
 
 const EMPTY_SAFETY: RxSafety = {

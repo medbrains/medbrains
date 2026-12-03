@@ -100,7 +100,32 @@ curl -I https://hims.example-hospital.org                        # 200 once ACME
 | Update SPA | `rsync apps/web/dist/ /var/www/medbrains/` (no restart needed) |
 | Prove an update first (staging, before any hospital) | `scripts/staging_update_e2e.sh <from-tag> <to-tag>` on an arm64 Mac with Docker: installs FROM with this kit on a throwaway box, records a day's work, updates with a tab open, rolls back and forward; prints PASS/FAIL per step. The last row leaves the box alone for five minutes (`STAGING_IDLE_SECONDS`) and fails if server memory, PostgreSQL memory, open connections or the total are over `scripts/staging_idle_memory.budget`, or could not be read |
 
-## Encrypted off-site backups
+## Two servers on one machine: memory
+
+`medbrains-server.service` is limited to `MemoryMax=40%` of RAM, which assumes one server per
+machine. A second server on the same box (a second hospital with its own unit, database cluster
+and port) would make that 80% for the two servers, leaving PostgreSQL, the proxy and the edge
+too little. Give each server an absolute limit instead, so their sum stays at about half the RAM:
+
+| RAM | Each of two servers | Leaves for PostgreSQL clusters, proxy, edge, OS |
+|---|---|---|
+| 4 GB | `900M` | about 2.2 GB |
+| 8 GB | `1800M` | about 4.4 GB |
+
+```sh
+sudo systemctl set-property medbrains-server.service MemoryMax=900M      # hospital 1
+sudo systemctl set-property medbrains-h2-server.service MemoryMax=900M   # the second unit's name
+systemctl show medbrains-server medbrains-h2-server -p MemoryMax -p MemoryCurrent
+```
+
+`set-property` applies at once, without a restart, and writes a drop-in under
+`/etc/systemd/system.control/`, which wins over the unit file, so re-running `install.sh` does not
+undo it. To go back to the 40% default, remove only that drop-in (not `systemctl revert`, which
+also deletes the JWT drop-in `install.sh` writes):
+`sudo rm /etc/systemd/system.control/medbrains-server.service.d/50-MemoryMax.conf && sudo systemctl daemon-reload`. Two
+servers at 2 GB of RAM do not fit: resize the machine first.
+
+
 
 What runs: `medbrains-pg-backup.timer` (02:30 UTC daily, and before every
 re-deploy — `install.sh` refuses to restart onto new migrations if that

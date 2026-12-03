@@ -22,10 +22,14 @@ const FORMULARY = {
   metf: drug("metf", "Metformin"),
   amox: drug("amox", "Amoxicillin"),
   amlo: drug("amlo", "Amlodipine"),
+  // Controlled: NDPS (the adapter maps it to X + controlled), Schedule X, Schedule H1.
+  morph: drug("morph", "Morphine", { schedule: "X", controlled: true }),
+  mph: drug("mph", "Methylphenidate", { schedule: "X" }),
+  zolp: drug("zolp", "Zolpidem", { schedule: "H1" }),
 };
 const line = (id: string, drug_name: string) => ({ id, drug_name, catalog_item_id: id, ...DOSE });
 const DOSE = { dosage: "500 mg", frequency: "BD", duration: "30 days", instructions: null };
-const lines = [line("metf", "Metformin"), line("amox", "Amoxicillin"), line("amlo", "Amlodipine")];
+const lines = Object.values(FORMULARY).map((d) => line(d.id, d.name));
 const HISTORY = [
   {
     prescription: { encounter_id: "nov" },
@@ -102,6 +106,36 @@ describe("repeat previous prescription", () => {
     await userEvent.click(screen.getByLabelText(/Amlodipine/));
     await userEvent.click(screen.getByRole("button", { name: "Add 1 selected" }));
     expect(onItemsChange.mock.calls.at(-1)?.[0].map((i) => i.name)).toEqual(["Amlodipine"]);
+  });
+
+  it("repeat all skips Schedule X, H1 and NDPS lines and says why in words", async () => {
+    const onItemsChange = renderWriter();
+    expect(
+      screen.getByText(
+        "Morphine 500 mg: not repeated. Controlled drug (NDPS): prescribe it fresh.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Methylphenidate 500 mg: not repeated\. Schedule X:/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Zolpidem 500 mg: not repeated\. Schedule H1:/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Repeat all" }));
+    const names = onItemsChange.mock.calls.flatMap((c) => c[0]).map((i) => i.name);
+    expect(names).not.toContain("Morphine");
+    expect(names).not.toContain("Methylphenidate");
+    expect(names).not.toContain("Zolpidem");
+  });
+
+  it("lets the doctor pick a controlled line deliberately, marked as a fresh prescription", async () => {
+    const onItemsChange = renderWriter();
+    await userEvent.click(screen.getByRole("button", { name: "Pick" }));
+    expect(screen.getByText("Controlled drug (NDPS) · fresh prescription")).toBeInTheDocument();
+    expect(screen.getByText("Schedule H1 · fresh prescription")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/Morphine/));
+    await userEvent.click(screen.getByLabelText(/Metformin/));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 selected" }));
+    const names = onItemsChange.mock.calls.at(-1)?.[0].map((i) => i.name);
+    expect(names).toEqual(["Metformin", "Morphine"]);
   });
 
   it("says plainly when there is no earlier OPD prescription", () => {
