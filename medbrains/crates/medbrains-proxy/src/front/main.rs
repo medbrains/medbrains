@@ -16,6 +16,8 @@ mod head;
 mod limits;
 mod listen;
 mod names;
+#[path = "../robots.rs"]
+mod robots;
 mod site;
 mod systemd;
 #[cfg(test)]
