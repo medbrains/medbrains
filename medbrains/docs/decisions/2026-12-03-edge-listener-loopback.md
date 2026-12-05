@@ -34,8 +34,6 @@ later.
   current; the proxy already has both, with the hybrid PQ key exchange.
 - **Warning and serving anyway**: a log line nobody reads does not protect the traffic.
 
-## Follow-up
-
-mDNS still announces the listener's port when `mdns_enabled` is on (default), which is now
+**Follow-up, not rejected:** mDNS still announces the listener's port when `mdns_enabled` is on (default), which is now
 unreachable from the LAN; the standalone and dev configs already turn it off. Announcing the
 proxy's port, or dropping the announcement, is a separate change.
