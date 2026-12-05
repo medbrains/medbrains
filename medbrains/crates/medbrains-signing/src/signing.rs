@@ -149,6 +149,20 @@ mod tests {
         verify(&pub_key, &signed.hash, &signed.signature).unwrap();
     }
 
+    /// Rows signed before migration 1510 read `ed25519`; the kernel provider
+    /// (aws-lc-rs) must accept what ed25519-dalek made, or old prints go red.
+    #[test]
+    fn signatures_made_here_verify_through_the_algorithm_provider() {
+        use medbrains_core::signature::{Signature, verify as verify_by_alg};
+        for _ in 0..32 {
+            let (priv_key, pub_key) = generate_keypair().unwrap();
+            let signed = sign_payload(&priv_key, &json!({ "drug": "metformin" })).unwrap();
+            let stored = Signature::from_stored("ed25519", signed.signature.to_vec()).unwrap();
+            verify_by_alg(&stored, &pub_key, &signed.hash).unwrap();
+            assert!(verify_by_alg(&stored, &pub_key, &[0; 32]).is_err());
+        }
+    }
+
     #[test]
     fn signature_fails_on_tampered_payload() {
         let (priv_key, pub_key) = generate_keypair().unwrap();

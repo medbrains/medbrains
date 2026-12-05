@@ -72,6 +72,14 @@ pub struct Signature {
     pub bytes: Vec<u8>,
 }
 
+impl Signature {
+    /// Rebuilds a stored signature from its row's algorithm id; an unknown id is refused.
+    pub fn from_stored(alg_id: &str, bytes: Vec<u8>) -> Result<Self, SignatureError> {
+        let alg = SignatureAlg::from_id(alg_id)?;
+        Ok(Self { alg, bytes })
+    }
+}
+
 /// Something that holds a private key and signs with one algorithm.
 pub trait Signer {
     /// The public key a verifier needs, in the algorithm's raw encoding.
