@@ -52,6 +52,8 @@ pub use audit::audit;
 pub use authz::{Outcome, authorize, require_any_permission, require_permission};
 pub use claims::{ActingAgent, ActorKind, Claims};
 pub use error::KernelError;
+/// Signatures that carry their algorithm id; one provider, so post-quantum lands in one place.
+pub use medbrains_core::signature;
 pub use tenancy::{
     Permit, TenantTx, actor_tx, enter_scope, enter_tenant, scoped_tx, tenant_session, tenant_tx,
 };

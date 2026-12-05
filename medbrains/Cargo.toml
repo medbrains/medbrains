@@ -262,6 +262,7 @@ async-stream = "0.3"
 
 # Hybrid deploy mode — local Ed25519 JWT signer + tests
 ed25519-dalek = "3"
+aws-lc-rs = "1.18.2"
 getrandom = { version = "0.4", features = ["std"] }
 tempfile = "3"
 
