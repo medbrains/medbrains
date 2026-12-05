@@ -198,6 +198,7 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         .await?;
 
         first_hospital::seed_first_sequences(&mut tx, tenant_id).await?;
+        module_config::seed_chosen_bricks(&mut tx, tenant_id).await?;
 
         tx.commit().await?;
 
@@ -240,10 +241,6 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
             "Demo fixture seed disabled. Set MEDBRAINS_SEED_DEMO_DATA=true for explicit demo/test fixtures."
         );
     }
-
-    // Screen definitions removed — screen builder eradicated
-    // (see migration 123_drop_builders.sql + RFC nuke-builders).
-    let _ = pool;
 
     Ok(())
 }
