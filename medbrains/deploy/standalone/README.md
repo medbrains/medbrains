@@ -258,6 +258,10 @@ A hospital names its domain in **Settings → Organization** and proves it on
 **Setup → Domains & Email** with a DNS TXT record (`_medbrains-verify.<domain>`).
 Until it is proven, sign-in does not follow the domain.
 
+A host fronted by Caddy runs 2.10 or later (the first with post-quantum key
+exchange by default, `docs/security/PQ-TLS.md`) and sets no `curves`;
+`move-host.sh` refuses anything else.
+
 Certificates for proven domains need no hand work on a host fronted by Caddy:
 on-demand TLS asks MedBrains before issuing, and MedBrains answers 200 only for
 a proven, active hospital domain.
