@@ -849,12 +849,10 @@ fi
 if [[ -f "$DEPLOY_DIR/rustenberg" ]]; then
     echo "==> Installing rustenberg (PDF renderer)"
     install -m 0755 "$DEPLOY_DIR/rustenberg" /usr/local/bin/rustenberg
-    if [[ -f "$DEPLOY_DIR/rustenberg-kit/install.sh" ]]; then
-        bash "$DEPLOY_DIR/rustenberg-kit/install.sh" || {
-            echo "    WARNING: rustenberg install failed — server-side PDF rendering"
-            echo "             will not work until this is resolved."
-        }
-    fi
+    env DEPLOY_DIR="$DEPLOY_DIR" bash "$DEPLOY_DIR/install-rustenberg.sh" || {
+        echo "    WARNING: rustenberg install failed — server-side PDF rendering"
+        echo "             will not work until this is resolved."
+    }
 else
     echo "==> skipping rustenberg - binary not supplied"
 fi
