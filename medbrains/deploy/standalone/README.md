@@ -41,6 +41,32 @@ sudo bash /tmp/standalone/install.sh hims.example-hospital.org admin@example-hos
 Idempotent — re-running advances state without re-bootstrapping
 secrets. Picks up where it left off if interrupted.
 
+### One hospital, and its code
+
+The kit installs one hospital. On a **new** install (no `/etc/medbrains/env`
+yet) it writes three lines the first start reads:
+
+| Line | Default | Set it with |
+|---|---|---|
+| `MEDBRAINS_SINGLE_HOSPITAL=true` | sign-in asks for no hospital code | `MEDBRAINS_SINGLE_HOSPITAL=false` |
+| `MEDBRAINS_SEED_HOSPITAL_NAME` | not written; the seed uses "My Hospital" | `MEDBRAINS_SEED_HOSPITAL_NAME="City Care Hospital"` (no `"`, `$`, backtick or `\`) |
+| `MEDBRAINS_SEED_HOSPITAL_CODE` | made from the name, else the domain's first label: upper-case, other characters become `-`, at most 20 (`CITY-CARE-HOSPITAL`, `HIMS`) | `MEDBRAINS_SEED_HOSPITAL_CODE=CITYCARE` |
+
+```sh
+sudo MEDBRAINS_SEED_HOSPITAL_NAME="City Care Hospital" MEDBRAINS_SEED_HOSPITAL_CODE=CITYCARE \
+    bash /tmp/standalone/install.sh hims.example-hospital.org admin@example-hospital.org
+```
+
+The seed reads the code once, when it creates the first hospital, and refuses
+one that is not 2 to 20 letters, digits and inner hyphens. Without it the code
+is `DEFAULT`, as before. The installer ends by printing the hospital code and
+the first admin username.
+
+An existing host is left alone: it may serve several hospitals, and
+single-hospital mode refuses every sign-in unless exactly one hospital is
+active. Turn it on there by adding `MEDBRAINS_SINGLE_HOSPITAL=true` to
+`/etc/medbrains/env` and restarting `medbrains-server`.
+
 ### Choose the bricks
 
 A new install switches on every brick, as it always has, unless
@@ -320,10 +346,35 @@ Certbot once the domain is proven and add its route to the proxy config.
 | `migrate-docker-postgres-to-native.sh` | one-time move of an old-kit host off the Postgres container |
 | `docker-compose.prod.yml` | opt-in container extras only (ICD-API, Rustrak); never started by default |
 | `env.example` | starter `/etc/medbrains/env` |
+| `install-rustenberg.sh`, `rustenberg.service` | the PDF renderer on the Chromium snap; sets `GOTENBERG_URL` only after a render check (see "PDF renderer") |
 | `medbrains-pg-backup` (+ `.service`, `.timer`) | sealed nightly + pre-deploy backup → S3 or `BACKUP_DIR` |
 | `medbrains-restore-drill` | operator-side: latest backup → scratch DB → integrity report |
 | `test-pg-backup-local.sh`, `test-backup-drill-e2e.sh` | `make test-backups` |
 | `STORAGE.md` | LocalFs / RustFS / S3+Glacier deployment shapes |
+
+## PDF renderer
+
+When the kit carries a `rustenberg` binary, `install.sh` installs it and runs
+`install-rustenberg.sh`. Ubuntu 24.04 ships Chromium only as a snap, and three
+things stop the obvious setup:
+
+1. The snap's chrome binary, started directly, needs the snap's glibc (2.42 or
+   later), not the host's 2.39. It has to start through the snap launcher, by
+   way of `/usr/local/bin/chromium-snap` (`exec /snap/bin/chromium "$@"`; snap
+   picks the app from `argv[0]`).
+2. The launcher runs `snap-confine`, which is setuid root, so the unit has
+   `NoNewPrivileges=false`.
+3. snapd runs snaps only for users with uid 1000 or above, and tracks them
+   through the user's systemd instance. The renderer runs as `rbpdf`, an
+   ordinary user with no login shell and `loginctl enable-linger`, with its
+   own `XDG_RUNTIME_DIR` and session bus.
+
+It listens on `127.0.0.1:3001` only, holds Chromium's refreshes
+(`snap refresh --hold chromium`) and refuses a Chromium older than 131.
+`GOTENBERG_URL` is written, and the server restarted, only after a test render
+returns a PDF. If any step fails, `install.sh` prints a warning and carries on
+without server-side PDFs. Re-run it on its own with
+`sudo bash /tmp/standalone/install-rustenberg.sh`.
 
 ## Optional local WHO ICD-API
 

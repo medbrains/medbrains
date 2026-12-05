@@ -7,6 +7,7 @@ mod default_dashboard;
 mod demo_patients;
 mod departments;
 mod device_integration_fixtures;
+mod first_hospital;
 mod insurance_providers;
 mod lab_catalog;
 mod locations;
@@ -133,7 +134,7 @@ pub async fn run_seed(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
     seed_everything(pool).await
 }
 
-/// Insert DEFAULT tenant + `super_admin` user + built-in roles + operational
+/// Insert the first tenant + `super_admin` user + built-in roles + operational
 /// master data if they don't already exist.
 async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
     // The first hospital is created only on an empty database, and found by
@@ -156,6 +157,8 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         tenant_id = uuid::Uuid::new_v4();
 
         let password_hash = first_password_hash()?;
+        let code =
+            first_hospital::hospital_code(&env_or("MEDBRAINS_SEED_HOSPITAL_CODE", "DEFAULT"))?;
 
         // One transaction: a power cut here must not leave a hospital with no administrator,
         // because the next start would see the hospital and never create one.
@@ -164,10 +167,11 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         // Insert default tenant
         sqlx::query(
             "INSERT INTO tenants (id, code, name, hospital_type, config) \
-             VALUES ($1, 'DEFAULT', $2, 'medical_college', '{}')",
+             VALUES ($1, $3, $2, 'medical_college', '{}')",
         )
         .bind(tenant_id)
         .bind(env_or("MEDBRAINS_SEED_HOSPITAL_NAME", "My Hospital"))
+        .bind(&code)
         .execute(&mut *tx)
         .await?;
 
@@ -193,22 +197,7 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         .execute(&mut *tx)
         .await?;
 
-        // The tenants trigger (migration 1214) has already created the default
-        // sequences; this gives the seeded hospital its own prefixes.
-        sqlx::query(
-            "INSERT INTO sequences (tenant_id, seq_type, prefix, current_val, pad_width) VALUES \
-             ($1, 'UHID', 'MB-', 0, 5), \
-             ($1, 'INVOICE', 'INV-', 0, 6), \
-             ($1, 'OPD_TOKEN', 'T', 0, 3), \
-             ($1, 'INDENT', 'IND-', 0, 6), \
-             ($1, 'ADVANCE', 'ADV-', 0, 6), \
-             ($1, 'CORPORATE_INVOICE', 'CINV-', 0, 6) \
-             ON CONFLICT (tenant_id, seq_type) DO UPDATE \
-             SET prefix = EXCLUDED.prefix, pad_width = EXCLUDED.pad_width",
-        )
-        .bind(tenant_id)
-        .execute(&mut *tx)
-        .await?;
+        first_hospital::seed_first_sequences(&mut tx, tenant_id).await?;
         module_config::seed_chosen_bricks(&mut tx, tenant_id).await?;
 
         tx.commit().await?;

@@ -94,9 +94,8 @@ if [[ -f "$RUSTENBERG_SRC/Cargo.toml" ]]; then
     # sibling repository must still deploy.
     install -m 0755 "$RUSTENBERG_SRC/target/$TARGET/release/rustenberg" \
         "$REPO_ROOT/deploy/standalone/rustenberg"
-    rm -rf "$REPO_ROOT/deploy/standalone/rustenberg-kit"
-    cp -R "$RUSTENBERG_SRC/deploy" "$REPO_ROOT/deploy/standalone/rustenberg-kit"
-    say "rustenberg $(du -h "$REPO_ROOT/deploy/standalone/rustenberg" | cut -f1) + its install kit"
+    # Its setup is this kit's own install-rustenberg.sh, not the rustenberg repo's.
+    say "rustenberg $(du -h "$REPO_ROOT/deploy/standalone/rustenberg" | cut -f1)"
 else
     say "rustenberg — no source at $RUSTENBERG_SRC, skipping (PDF rendering will not be installed)"
 fi
