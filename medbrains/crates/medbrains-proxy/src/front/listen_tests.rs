@@ -1,6 +1,6 @@
 //! The accept loop's own rules: canned answers, who a LAN port takes, and what Pingora may parse.
 
-use super::{BAD_REQUEST, NOT_ALLOWED, TIMED_OUT, TOO_LARGE, admits_peer, next_settings};
+use super::{BAD_REQUEST, NOT_ALLOWED, TIMED_OUT, TOO_LARGE, admits_peer, bind, next_settings};
 use bytes::BytesMut;
 use pingora_core::apps::HttpPersistentSettings;
 use pingora_core::protocols::http::ServerSession;
@@ -52,5 +52,19 @@ async fn a_prefix_from_pingora_is_replaced_by_the_checked_head() -> anyhow::Resu
     next_settings(Some(reused), &session, checked).apply_to_session(&mut session);
     anyhow::ensure!(session.read_request().await?, "no request");
     assert_eq!(session.req_header().uri.path(), "/checked");
+    Ok(())
+}
+
+/// `[::]` is the whole LAN in `front.toml`: it must take IPv4 clients too, whatever the sysctl says.
+#[tokio::test]
+#[allow(clippy::print_stderr)] // a skipped test must say so in the test output
+async fn an_ipv6_any_address_takes_both_families() -> anyhow::Result<()> {
+    let Ok(listener) = bind("[::]:0".parse()?) else {
+        eprintln!("skipped: this machine cannot open an IPv6 socket");
+        return Ok(());
+    };
+    let port = listener.local_addr()?.port();
+    tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
+    tokio::net::TcpStream::connect(("::1", port)).await?;
     Ok(())
 }
