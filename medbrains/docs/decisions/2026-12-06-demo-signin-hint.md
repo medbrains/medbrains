@@ -11,8 +11,9 @@ area: auth
 when three settings are all set: `MEDBRAINS_DEMO_MODE=true`, `MEDBRAINS_DEMO_SIGNIN_USERS`
 (`label:username` pairs separated by commas, at most eight) and
 `MEDBRAINS_DEMO_SIGNIN_PASSWORD` (one password shared by every demo login). With any of them
-unset or blank the field is absent. The server logs a WARN at startup when demo mode is serving
-logins. The sign-in page shows them first, in a highlighted accent box titled "Demo
+unset or blank the field is absent. The server logs a WARN the first time it serves them (not
+at startup: the size ratchet freezes `medbrains-auth/src/lib.rs`, where the router is built).
+The sign-in page shows them first, in a highlighted accent box titled "Demo
 credentials", each value in large monospace with a copy button, and a "Use" button per role
 that fills both fields.
 
@@ -25,7 +26,7 @@ gone by morning.
 
 The third setting, `MEDBRAINS_DEMO_MODE`, exists so that a hospital copying one setting from
 the demo's environment shows nothing: printing a login is an explicit, separate choice. The
-startup WARN makes a mistaken one visible in the hospital's own logs.
+WARN makes a mistaken one visible in the hospital's own logs.
 
 ## Rejected
 

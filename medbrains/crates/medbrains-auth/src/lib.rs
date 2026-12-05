@@ -1658,8 +1658,6 @@ pub async fn list_revocations(
 /// auth routes.
 /// Public auth routes — no JWT/Claims required (mounted OUTSIDE the auth layer).
 pub fn router() -> axum::Router<AppState> {
-    // Built once at startup: the moment to say the demo logins are public.
-    sign_in_options::warn_if_demo_mode();
     axum::Router::new()
         .route("/api/auth/login", post(login))
         .route(

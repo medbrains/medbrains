@@ -108,15 +108,20 @@ fn demo_login_from(
     (!users.is_empty()).then_some(DemoLogin { password, users })
 }
 
-/// Logs a warning at startup when this server will show its demo login, so
-/// a hospital that set it by mistake sees it in its logs.
-pub(crate) fn warn_if_demo_mode() {
-    if demo_login().is_some() {
-        tracing::warn!(
-            "{DEMO_MODE}=true: the sign-in page shows the demo logins to everyone. \
+/// The demo logins, with a warning logged the first time they are served so
+/// a hospital that set them by mistake sees it in its logs.
+fn demo_login_logged() -> Option<DemoLogin> {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    let demo = demo_login();
+    if demo.is_some() {
+        WARNED.call_once(|| {
+            tracing::warn!(
+                "{DEMO_MODE}=true: the sign-in page shows the demo logins to everyone. \
              Only the public demo, with made-up data, may run like this."
-        );
+            );
+        });
     }
+    demo
 }
 
 /// `GET /api/auth/sign-in-options?code=HOSPA` — public. Without a code, the
@@ -172,7 +177,7 @@ pub(crate) async fn sign_in_options(
         name,
         password: !password_off,
         providers,
-        demo_login: demo_login(),
+        demo_login: demo_login_logged(),
     })))
 }
 
