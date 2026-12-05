@@ -381,13 +381,15 @@ impl ProxyHttp for Site {
         set_forwarding(req, client, &host)
     }
 
-    /// Relaxes the limits for a normal request once, and only once, the back end opens a WebSocket.
+    /// Marks every proxied response `noindex`, and relaxes the limits for a normal request once,
+    /// and only once, the back end opens a WebSocket.
     async fn response_filter(
         &self,
         session: &mut Session,
         resp: &mut ResponseHeader,
         ctx: &mut Self::CTX,
     ) -> Result<()> {
+        crate::robots::mark_noindex(resp)?;
         if resp.status == StatusCode::SWITCHING_PROTOCOLS {
             ctx.is_upgraded = true;
             session.set_read_timeout(Some(WEBSOCKET_IDLE));

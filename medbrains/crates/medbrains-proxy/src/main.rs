@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod config;
 mod listeners;
+mod robots;
 use config::{EdgePolicyConfig, ProxyConfig, RouteConfig, default_edge_policy_configs};
 
 #[derive(Clone)]
@@ -569,6 +570,8 @@ impl ProxyHttp for MedBrainsProxy {
         Ok(())
     }
 
+    /// Adds the edge's own headers to every proxied response: request id, security headers, CORS,
+    /// the CSP (except on passthrough routes) and `X-Robots-Tag`, so no hospital page is indexed.
     async fn response_filter(
         &self,
         session: &mut Session,
@@ -590,6 +593,8 @@ impl ProxyHttp for MedBrainsProxy {
         resp.insert_header("X-Frame-Options", "SAMEORIGIN")?;
         resp.insert_header("Referrer-Policy", "strict-origin-when-cross-origin")?;
         resp.insert_header("X-Permitted-Cross-Domain-Policies", "none")?;
+        // ponytail: every route, passthrough too; a per-route opt-out waits for a marketing route.
+        robots::mark_noindex(resp)?;
         strip_cors_headers(resp);
         apply_cors_headers(session, resp, self.route_for_session(session))?;
         // A passthrough application keeps its own policy: ours would block
