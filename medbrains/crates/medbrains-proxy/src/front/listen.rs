@@ -60,10 +60,16 @@ enum HeadRead {
     Gone,
 }
 
-/// Binds a port. IPv6's any-address also takes IPv4, so one listener covers both families.
+/// Binds a port. An IPv6 address is bound dual-stack, so `[::]` covers both families.
+///
+/// Dual-stack is set on the socket rather than left to `net.ipv6.bindv6only`: a machine with
+/// that sysctl at 1 (the workaround applied for the edge proxy's listener clash) would otherwise
+/// answer only IPv6 on a port configured as `[::]`, and refuse every IPv4 client.
 pub(crate) fn bind(addr: SocketAddr) -> std::io::Result<TcpListener> {
     let socket = if addr.is_ipv6() {
-        TcpSocket::new_v6()?
+        let socket = TcpSocket::new_v6()?;
+        socket2::SockRef::from(&socket).set_only_v6(false)?;
+        socket
     } else {
         TcpSocket::new_v4()?
     };
