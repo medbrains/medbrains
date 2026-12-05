@@ -7,6 +7,7 @@ mod default_dashboard;
 mod demo_patients;
 mod departments;
 mod device_integration_fixtures;
+mod first_hospital;
 mod insurance_providers;
 mod lab_catalog;
 mod locations;
@@ -156,7 +157,8 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         tenant_id = uuid::Uuid::new_v4();
 
         let password_hash = first_password_hash()?;
-        let code = hospital_code(&env_or("MEDBRAINS_SEED_HOSPITAL_CODE", "DEFAULT"))?;
+        let code =
+            first_hospital::hospital_code(&env_or("MEDBRAINS_SEED_HOSPITAL_CODE", "DEFAULT"))?;
 
         // One transaction: a power cut here must not leave a hospital with no administrator,
         // because the next start would see the hospital and never create one.
@@ -195,22 +197,7 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         .execute(&mut *tx)
         .await?;
 
-        // The tenants trigger (migration 1214) has already created the default
-        // sequences; this gives the seeded hospital its own prefixes.
-        sqlx::query(
-            "INSERT INTO sequences (tenant_id, seq_type, prefix, current_val, pad_width) VALUES \
-             ($1, 'UHID', 'MB-', 0, 5), \
-             ($1, 'INVOICE', 'INV-', 0, 6), \
-             ($1, 'OPD_TOKEN', 'T', 0, 3), \
-             ($1, 'INDENT', 'IND-', 0, 6), \
-             ($1, 'ADVANCE', 'ADV-', 0, 6), \
-             ($1, 'CORPORATE_INVOICE', 'CINV-', 0, 6) \
-             ON CONFLICT (tenant_id, seq_type) DO UPDATE \
-             SET prefix = EXCLUDED.prefix, pad_width = EXCLUDED.pad_width",
-        )
-        .bind(tenant_id)
-        .execute(&mut *tx)
-        .await?;
+        first_hospital::seed_first_sequences(&mut tx, tenant_id).await?;
 
         tx.commit().await?;
 
@@ -293,24 +280,6 @@ fn env_or(key: &str, default: &str) -> String {
         .ok()
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| default.to_owned())
-}
-
-/// The first hospital's sign-in code, upper-cased: 2 to 20 of A-Z, 0-9 and inner hyphens.
-///
-/// The same rule as the `tenants.code` checks, applied here so a bad `MEDBRAINS_SEED_HOSPITAL_CODE`
-/// stops the seed with the setting's name instead of a bare constraint violation.
-fn hospital_code(raw: &str) -> Result<String, String> {
-    let code = raw.trim().to_ascii_uppercase();
-    let allowed = code.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    let edges = !code.starts_with('-') && !code.ends_with('-');
-    if (2..=20).contains(&code.len()) && allowed && edges {
-        Ok(code)
-    } else {
-        Err(format!(
-            "MEDBRAINS_SEED_HOSPITAL_CODE {raw:?} is not a hospital code: use 2 to 20 letters, \
-             digits and inner hyphens"
-        ))
-    }
 }
 
 /// A production password must be changed at first use unless the person typed it themselves
@@ -464,24 +433,7 @@ async fn seed_default_groups(
 
 #[cfg(test)]
 mod first_password_tests {
-    use super::{hospital_code, must_change_first_password};
-
-    /// A code is upper-cased; one the `tenants` checks would refuse is refused here, by name.
-    #[test]
-    fn a_hospital_code_follows_the_tenants_rule() {
-        assert_eq!(hospital_code(" city-care2 ").as_deref(), Ok("CITY-CARE2"));
-        assert_eq!(hospital_code("DEFAULT").as_deref(), Ok("DEFAULT"));
-        for bad in [
-            "A",
-            "-CITY",
-            "CITY-",
-            "CITY CARE",
-            "CITY_CARE",
-            "ABCDEFGHIJKLMNOPQRSTU",
-        ] {
-            assert!(hospital_code(bad).is_err(), "{bad} should be refused");
-        }
-    }
+    use super::must_change_first_password;
 
     /// A generated production password must never skip the change; a chosen one never asks.
     #[test]
