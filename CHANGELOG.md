@@ -10,6 +10,85 @@ GitHub release notes, so write each section for a hospital IT team.
 
 ## [Unreleased]
 
+## [3.35.8] - 2026-12-06
+
+This section lists what changed after 3.35.7. **Read "Upgrading" before you update:** the edge
+sync listener now refuses network addresses, and OPD auto-close closes more visits on its first
+run.
+
+### Upgrading
+- **The edge sync listener (`medbrains-edge`) listens on loopback only.** It had no TLS, so a
+  box set to listen on `0.0.0.0:7811` carried clinical sync frames in clear on the ward LAN.
+  `listen` now defaults to `127.0.0.1:7811`, and a non-loopback address (`0.0.0.0`, `[::]`, a LAN
+  IP) stops start-up with an error. Point devices at `wss://<host>/ws`: the proxy terminates TLS
+  and already forwards `/ws` to the listener. Remove any `listen` line with a network address
+  before you update (#6553).
+- **OPD auto-close now also closes visits nobody called.** Where `opd.auto_close_after_minutes`
+  is set, a visit still waiting that many minutes after check-in is closed as well. On its first
+  run after the update it closes every such visit at once, up to 500 per five-minute pass. They
+  are closed through the same path as before, so **charges follow the hospital's billing
+  settings**: where auto-billing is on, an uncalled visit is charged like a seen one. The audit
+  row says `never_called: true`. If that is not what you want, clear the setting before you
+  update (#6560).
+- **New installer settings** for the standalone kit, read only when the first hospital is
+  created (#6569, #6570):
+  - `MEDBRAINS_SINGLE_HOSPITAL` — a new install writes `true`, so sign-in does not ask for a
+    hospital code. Set it to `false` to keep asking. An existing host is left alone.
+  - `MEDBRAINS_SEED_HOSPITAL_CODE` — the first hospital's code, instead of `DEFAULT`. The
+    installer makes one from `MEDBRAINS_SEED_HOSPITAL_NAME` (or the domain) when it is unset, and
+    prints the code and the first admin's username at the end.
+  - `MEDBRAINS_BRICKS` — a comma-separated list of brick ids to switch on, plus what they need;
+    every other brick starts off. An unknown id stops the seed and names the known ones. Unset,
+    every brick in the edition is on, as before.
+- **One migration (1510), run by the server at start as before.** It adds the signature
+  algorithm to every signed record; existing rows are filled as Ed25519 without rewriting the
+  table (#6559).
+
+### Security
+- **Hospital sites ask search engines to stay out.** The web app serves a `robots.txt` that
+  disallows everything, and the proxy adds `X-Robots-Tag: noindex, nofollow` to every response
+  (#6575).
+- **The proxy no longer fails silently on Linux.** Its IPv6 listeners are now IPv6-only, so they
+  no longer collide with the IPv4 port, and a listener that cannot open its port ends the
+  process instead of leaving systemd showing `active` while the site refuses every connection.
+  A machine without IPv6 listens on IPv4 only and logs a warning. Boxes that already set
+  `net.ipv6.bindv6only=1` keep working and need no change (#6566).
+- Fixed dependency releases for open advisories: DOMPurify 3.5.0 (`SAFE_FOR_TEMPLATES` bypass,
+  #6561), filelock 4.3.0 (#6563), and websocket-driver 0.8.2, a memory-exhaustion fix in the
+  documentation site's tooling (#6547; it shipped in 3.35.7 but was missing from its notes).
+
+### Post-quantum
+- **A plan for post-quantum cryptography:** every use of crypto in MedBrains listed, then fixed
+  in the order an attacker who records traffic today would exploit it (#6552). A blog post
+  explains what is encrypted post-quantum today and what is still classical (#6577).
+- **TLS stays post-quantum.** The PostgreSQL and SMTP clients are built on aws-lc-rs instead of
+  ring, which has no post-quantum key exchange (#6556), and CI fails if TLS falls back to ring
+  (#6554).
+- **Caddy must be 2.10 or newer,** the first release that offers post-quantum key exchange by
+  default. The on-prem kit pins `caddy:2.11-alpine`, and `move-host.sh` refuses an older Caddy or
+  a Caddyfile with a `curves` line (#6555).
+- **Every signature names its algorithm.** Signatures carry Ed25519, ML-DSA-65 or the composite
+  of both, and an algorithm the server cannot check never verifies (#6557). Signed records store
+  it, and the public verify page says "Signed with Ed25519" or "ML-DSA-65 (post-quantum)" (#6559).
+  The ML-DSA-65 key for signing OS updates is designed, to be made offline by the owner (#6558).
+
+### Operations / installer
+- **One hospital per standalone install, with a real code** instead of `DEFAULT` (#6569), and
+  **the install can choose its bricks** (#6570). See "Upgrading" for the settings.
+- **The installer sets up the PDF renderer itself** on Ubuntu 24.04, running Chromium from its
+  snap as an ordinary user on loopback only. It writes `GOTENBERG_URL` and restarts the server
+  only after a test render produces a PDF; where it cannot (for example Debian 12 without snapd)
+  the install carries on without server-side PDFs and says so (#6571).
+
+### OPD
+- **Auto-close closes visits nobody called,** once auto-close is set: the call button is not
+  needed. The setting's help text reads "From call-in, or from check-in if never called. Waiting
+  patients close too." (#6560).
+
+### Web
+- The Offline Mode URL field suggests `wss://hms.hospital.local/ws` (#6553).
+- The release check finds the bump PR on `main`, where releases are now cut from (#6551).
+
 ## [3.35.7] - 2026-12-03
 
 **The first release cut from `main` since 3.35.6.** Releases 3.34.0 to 3.35.6 are described in
