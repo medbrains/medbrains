@@ -3,10 +3,11 @@
 //! At a small clinic the doctor sees the patient and moves on; nobody presses
 //! "complete", so the visit stays open and the board stays full all day. A
 //! hospital that turns this on (`tenant_settings` `opd.auto_close_after_minutes`,
-//! 15 to 1440; absent or 0 is off, the default) has every started visit, the
-//! visit's own queue row called or in consultation, closed once that many
-//! minutes have passed since the patient was called in. A patient still waiting
-//! is never touched: they have not been seen.
+//! 15 to 1440; absent or 0 is off, the default) has every visit closed once that
+//! many minutes have passed: a started visit (the visit's own queue row called
+//! or in consultation) counted from when the patient was called in, a visit
+//! still waiting counted from check-in. Small clinics never press "Call", so a
+//! waiting visit is closed as if seen; the audit row says it was never called.
 //!
 //! The close is the doctor's close (`close_visit_in_tx`): visit, appointment,
 //! consultation charge, bill, token and the `opd.consultation.completed` event.
@@ -47,6 +48,8 @@ const PASS_INTERVAL_SECS: u64 = 300;
 #[derive(Debug)]
 pub struct ClosedVisit {
     pub queue: OpdQueue,
+    /// The queue row was still waiting: nobody called the patient in.
+    pub never_called: bool,
     pub token: Option<medbrains_tokens::Token>,
     /// The doctor (else whoever registered the visit) the charge and the
     /// completed event are made in the name of, as when the doctor closes it.
@@ -96,7 +99,9 @@ async fn run_pass(state: &AppState) -> Result<(), AppError> {
 /// After commit: the board, the completed event and the screens, per visit.
 async fn announce(state: &AppState, tenant_id: Uuid, closed: &[ClosedVisit]) {
     if !closed.is_empty() {
-        tracing::info!(%tenant_id, closed = closed.len(), "OPD visits closed automatically");
+        let never_called = closed.iter().filter(|c| c.never_called).count();
+        tracing::info!(%tenant_id, closed = closed.len(), never_called,
+            "OPD visits closed automatically");
     }
     let permit = kernel::Permit::unattended(tenant_id, "OPD auto-close announcements");
     for visit in closed {
@@ -130,7 +135,7 @@ pub async fn close_due_for_tenant(
     let queues = claim_due(&mut tx, tenant_id, minutes).await?;
     let actors = mark_encounters(&mut tx, tenant_id, &queues).await?;
     let mut closed = Vec::with_capacity(queues.len());
-    for queue in queues {
+    for (queue, never_called) in queues {
         // `claim_due` takes only rows with somebody to name.
         let actor = queue
             .doctor_id
@@ -146,9 +151,10 @@ pub async fn close_due_for_tenant(
             &queue,
         )
         .await?;
-        audit_close(&mut tx, &queue, minutes).await?;
+        audit_close(&mut tx, &queue, minutes, never_called).await?;
         closed.push(ClosedVisit {
             queue,
+            never_called,
             token,
             actor,
         });
@@ -171,20 +177,27 @@ async fn read_minutes(conn: &mut PgConnection, tenant_id: Uuid) -> Result<Option
 }
 
 /// Close the queue rows past the window, in one statement: the visit's own row,
-/// called or in consultation, called in (or, never called, last moved) more
-/// than `minutes` ago. Rows another pass holds are skipped, not waited for.
+/// called or in consultation and called in (or, no call time, last moved) more
+/// than `minutes` ago, or still waiting and checked in more than `minutes` ago.
+/// Rows another pass holds are skipped, not waited for. Each row comes back
+/// completed, paired with whether it was still waiting.
 async fn claim_due(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
     minutes: i32,
-) -> Result<Vec<OpdQueue>, AppError> {
+) -> Result<Vec<(OpdQueue, bool)>, AppError> {
+    // RETURNING reads the status the row had before this update (from `due`),
+    // so the pass knows which visits were never called; it is set back to
+    // completed below, which is what the row now holds.
     let rows = sqlx::query_as!(
         OpdQueue,
         r#"WITH due AS (
-             SELECT q.id FROM opd_queues q JOIN encounters e ON e.id = q.encounter_id
+             SELECT q.id, q.status FROM opd_queues q JOIN encounters e ON e.id = q.encounter_id
               WHERE q.tenant_id = $1 AND q.deleted_at IS NULL AND q.kind = 'primary'
-                AND q.status IN ('called'::queue_status, 'in_consultation'::queue_status)
-                AND COALESCE(q.called_at, q.updated_at) < now() - make_interval(mins => $2)
+                AND ((q.status IN ('called'::queue_status, 'in_consultation'::queue_status)
+                      AND COALESCE(q.called_at, q.updated_at) < now() - make_interval(mins => $2))
+                  OR (q.status = 'waiting'::queue_status
+                      AND q.created_at < now() - make_interval(mins => $2)))
                 AND COALESCE(q.doctor_id, e.doctor_id, e.created_by) IS NOT NULL
               ORDER BY q.id LIMIT $3
               FOR UPDATE OF q SKIP LOCKED
@@ -195,7 +208,7 @@ async fn claim_due(
            RETURNING q.id AS "id!", q.tenant_id AS "tenant_id!",
                      q.encounter_id AS "encounter_id!", q.department_id AS "department_id!",
                      q.doctor_id, q.token_number AS "token_number!",
-                     q.status AS "status!: QueueStatus", q.queue_date AS "queue_date!",
+                     due.status AS "status!: QueueStatus", q.queue_date AS "queue_date!",
                      q.called_at, q.completed_at, q.created_at AS "created_at!",
                      q.updated_at AS "updated_at!", q.kind AS "kind!", q.referral_id"#,
         tenant_id,
@@ -204,7 +217,14 @@ async fn claim_due(
     )
     .fetch_all(&mut **tx)
     .await?;
-    Ok(rows)
+    Ok(rows
+        .into_iter()
+        .map(|mut queue| {
+            let never_called = queue.status == QueueStatus::Waiting;
+            queue.status = QueueStatus::Completed;
+            (queue, never_called)
+        })
+        .collect())
 }
 
 /// Mark the closed visits as closed automatically, in one statement, and
@@ -212,12 +232,12 @@ async fn claim_due(
 async fn mark_encounters(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
-    queues: &[OpdQueue],
+    queues: &[(OpdQueue, bool)],
 ) -> Result<std::collections::HashMap<Uuid, Uuid>, AppError> {
     if queues.is_empty() {
         return Ok(std::collections::HashMap::new());
     }
-    let ids: Vec<Uuid> = queues.iter().map(|q| q.encounter_id).collect();
+    let ids: Vec<Uuid> = queues.iter().map(|(q, _)| q.encounter_id).collect();
     let rows = sqlx::query!(
         "UPDATE encounters SET close_reason = $3, updated_at = now() \
          WHERE tenant_id = $1 AND id = ANY($2) \
@@ -234,16 +254,19 @@ async fn mark_encounters(
         .collect())
 }
 
-/// The audit row: the system closed this visit, after this many minutes.
+/// The audit row: the system closed this visit, after this many minutes, and
+/// whether the patient was ever called in.
 async fn audit_close(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     queue: &OpdQueue,
     minutes: i32,
+    never_called: bool,
 ) -> Result<(), AppError> {
     let new_values = serde_json::json!({
         "queue_id": queue.id,
         "close_reason": CLOSE_REASON,
         "auto_close_after_minutes": minutes,
+        "never_called": never_called,
     });
     kernel::audit::append(
         tx,
@@ -265,7 +288,8 @@ async fn audit_close(
 /// The hospital's auto-close setting as the OPD screen shows and saves it.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct OpdAutoCloseSetting {
-    /// Minutes after the patient is called in; `None` is off.
+    /// Minutes after the patient is called in, or checked in if never called;
+    /// `None` is off.
     pub after_minutes: Option<i32>,
 }
 

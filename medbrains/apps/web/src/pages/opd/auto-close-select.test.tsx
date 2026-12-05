@@ -39,6 +39,7 @@ describe("OpdAutoCloseSelect", () => {
     render(<OpdAutoCloseSelect />);
     const [field] = await screen.findAllByLabelText("Close OPD visits automatically after");
     await waitFor(() => expect(field).toHaveValue("60 minutes"));
+    expect(screen.getAllByText(/Waiting patients close too/).length).toBeGreaterThan(0);
   });
 
   it("is not shown, and not fetched, without the settings permission", () => {
