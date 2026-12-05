@@ -302,10 +302,35 @@ Certbot once the domain is proven and add its route to the proxy config.
 | `migrate-docker-postgres-to-native.sh` | one-time move of an old-kit host off the Postgres container |
 | `docker-compose.prod.yml` | opt-in container extras only (ICD-API, Rustrak); never started by default |
 | `env.example` | starter `/etc/medbrains/env` |
+| `install-rustenberg.sh`, `rustenberg.service` | the PDF renderer on the Chromium snap; sets `GOTENBERG_URL` only after a render check (see "PDF renderer") |
 | `medbrains-pg-backup` (+ `.service`, `.timer`) | sealed nightly + pre-deploy backup → S3 or `BACKUP_DIR` |
 | `medbrains-restore-drill` | operator-side: latest backup → scratch DB → integrity report |
 | `test-pg-backup-local.sh`, `test-backup-drill-e2e.sh` | `make test-backups` |
 | `STORAGE.md` | LocalFs / RustFS / S3+Glacier deployment shapes |
+
+## PDF renderer
+
+When the kit carries a `rustenberg` binary, `install.sh` installs it and runs
+`install-rustenberg.sh`. Ubuntu 24.04 ships Chromium only as a snap, and three
+things stop the obvious setup:
+
+1. The snap's chrome binary, started directly, needs the snap's glibc (2.42 or
+   later), not the host's 2.39. It has to start through the snap launcher, by
+   way of `/usr/local/bin/chromium-snap` (`exec /snap/bin/chromium "$@"`; snap
+   picks the app from `argv[0]`).
+2. The launcher runs `snap-confine`, which is setuid root, so the unit has
+   `NoNewPrivileges=false`.
+3. snapd runs snaps only for users with uid 1000 or above, and tracks them
+   through the user's systemd instance. The renderer runs as `rbpdf`, an
+   ordinary user with no login shell and `loginctl enable-linger`, with its
+   own `XDG_RUNTIME_DIR` and session bus.
+
+It listens on `127.0.0.1:3001` only, holds Chromium's refreshes
+(`snap refresh --hold chromium`) and refuses a Chromium older than 131.
+`GOTENBERG_URL` is written, and the server restarted, only after a test render
+returns a PDF. If any step fails, `install.sh` prints a warning and carries on
+without server-side PDFs. Re-run it on its own with
+`sudo bash /tmp/standalone/install-rustenberg.sh`.
 
 ## Optional local WHO ICD-API
 

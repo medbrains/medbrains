@@ -1,0 +1,37 @@
+# rustenberg, the PDF renderer, on the Chromium snap. Installed by install-rustenberg.sh, which
+# fills in @UID@ (the rbpdf user's uid); read that script's header before changing anything here.
+[Unit]
+Description=rustenberg - HTML to PDF rendering (Gotenberg-compatible), loopback only
+After=network-online.target user@@UID@.service
+Wants=network-online.target user@@UID@.service
+
+[Service]
+Type=exec
+# An ordinary user: snapd refuses to run a snap for a system user (uid < 1000).
+User=rbpdf
+Group=rbpdf
+ExecStart=/usr/local/bin/rustenberg
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+Environment=MAX_CONCURRENT_TABS=2
+Environment=RENDER_TIMEOUT_SECONDS=30
+# The wrapper that starts the snap's launcher, which brings the snap's own glibc.
+Environment=CHROMIUM_PATH=/usr/local/bin/chromium-snap
+Environment=HOME=/home/rbpdf
+# The user's own runtime directory and session bus, kept alive by linger: snapd tracks the
+# browser through the user's systemd instance.
+Environment=XDG_RUNTIME_DIR=/run/user/@UID@
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=8192
+PrivateTmp=true
+# false on purpose. The snap launcher runs snap-confine, which is setuid root and sets up the
+# browser's confinement; under NoNewPrivileges the kernel ignores the setuid bit and the browser
+# never starts. The browser is confined by the snap's own AppArmor profile and seccomp filter
+# instead, and the service listens on loopback only.
+# docs/decisions/2026-12-05-pdf-renderer-on-the-chromium-snap.md
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target
