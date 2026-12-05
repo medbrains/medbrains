@@ -26,7 +26,7 @@ function VitalsCard({ encounterId }: { encounterId: string }) {
   const { doc, ready, status, unsyncedOps } = useCrdtDoc(
     `vitals/${encounterId}`,
     {
-      edgeUrl: "ws://medbrains-edge.local:7811",
+      edgeUrl: "wss://hms.hospital.local/ws",
       tenantId: useTenant().id,
       deviceId: useDevice().id,
     },
@@ -61,7 +61,9 @@ safe.
 
 ## Discovery
 
-For dev, hardcode `edgeUrl` to `ws://localhost:7811`. For prod
+For dev, hardcode `edgeUrl` to `ws://localhost:7811` (the appliance binds
+loopback only). For prod, devices use `wss://<host>/ws` through the front
+proxy; the appliance refuses to listen on a network address. For prod
 deployments, the recommended pattern is a hospital-side `edge.js`
 served by the medbrains-edge appliance over HTTPS that returns the
 correct `edgeUrl` for the LAN — that way, mDNS discovery (which

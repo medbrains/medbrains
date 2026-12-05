@@ -17,7 +17,8 @@
 //! │  Nurse stations ──┼──► medbrains-edge (this crate)                │
 //! │  Reception PCs ───┘    + Loro doc store on disk                   │
 //! │                        + mDNS service registration                │
-//! │                        + WSS sync server on :7811                 │
+//! │                        + ws sync on 127.0.0.1:7811, reached as    │
+//! │                          wss://<host>/ws via the front proxy      │
 //! │                                                                   │
 //! │  When WAN is up: medbrains-edge bridges sync ops to               │
 //! │                  medbrains-server in cloud                        │

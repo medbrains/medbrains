@@ -47,8 +47,8 @@ make dev-edge
 
 You should see:
 ```
-INFO medbrains_edge_app: WSS sync server listening listen=0.0.0.0:7811
-INFO medbrains_edge_app: mDNS service announced ...
+INFO medbrains_edge_app: sync server listening on loopback; TLS is the front proxy's listen=127.0.0.1:7811
+INFO medbrains_edge_app: mDNS service announcement disabled
 ```
 
 State directories live under `./var/medbrains-edge/` (gitignored). To
@@ -145,7 +145,8 @@ In production hospitals, the edge appliance is a single `medbrains-edge`
 binary running on a NUC / Proxmox VM (see
 [infra/terraform/modules-onprem/bridge-agent/](../infra/terraform/modules-onprem/bridge-agent/)).
 The hospital admin sets `tenant_settings.clinical.edge_url` to the LAN
-hostname Headscale resolves it as. Browsers connect over the LAN; the
-appliance bridges to cloud over Headscale outbound-only WireGuard. Same
-URL shape, same behavior — the only difference is `localhost` becomes
-`medbrains-edge.<hospital-domain>.local`.
+hostname Headscale resolves it as, on the front proxy's TLS path:
+`wss://<host>/ws`. The appliance binds `127.0.0.1:7811` and refuses any
+network address, so the proxy on the same box is the only way in; it
+bridges to cloud over Headscale outbound-only WireGuard. In dev the URL
+stays `ws://localhost:7811`, because the browser is on the same machine.
