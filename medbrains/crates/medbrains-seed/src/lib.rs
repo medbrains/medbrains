@@ -253,10 +253,6 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         );
     }
 
-    // Screen definitions removed — screen builder eradicated
-    // (see migration 123_drop_builders.sql + RFC nuke-builders).
-    let _ = pool;
-
     Ok(())
 }
 
