@@ -1,7 +1,8 @@
 //! OPD auto-close against a real, migrated database: a visit the doctor
 //! started more than the hospital's minutes ago closes like the doctor's own
 //! "complete" (queue row, visit, token), marked as closed automatically and
-//! audited as the system; anything newer, anything still waiting, a hospital
+//! audited as the system; a visit still waiting that long after check-in
+//! closes the same way, audited as never called; anything newer, a hospital
 //! with the setting off and another hospital's visits are left alone; notes
 //! stay drafts; a second pass closes nothing.
 //!
@@ -11,6 +12,7 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
+use medbrains_core::encounter::QueueStatus;
 use medbrains_opd::auto_close::close_due_for_tenant;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -92,10 +94,10 @@ async fn hospital(db: &PgPool, minutes: Option<i32>) -> Hospital {
     }
 }
 
-/// A visit with its queue row at `status`, called in `called_mins_ago` (None:
-/// never called, last moved two hours ago), a token on the board and a draft
-/// note.
-async fn visit(db: &PgPool, h: &Hospital, status: &str, called_mins_ago: Option<i32>) -> Visit {
+/// A visit with its queue row at `status`, a token on the board and a draft
+/// note. `mins_ago` is when the patient was called in, or for a waiting row
+/// (never called, last moved two hours ago) when they checked in.
+async fn visit(db: &PgPool, h: &Hospital, status: &str, mins_ago: i32) -> Visit {
     let encounter: Uuid = sqlx::query_scalar(
         "INSERT INTO encounters (tenant_id, patient_id, encounter_type, status, department_id, \
                                  doctor_id) \
@@ -110,9 +112,11 @@ async fn visit(db: &PgPool, h: &Hospital, status: &str, called_mins_ago: Option<
     .unwrap();
     let queue: Uuid = sqlx::query_scalar(
         "INSERT INTO opd_queues (tenant_id, encounter_id, department_id, doctor_id, \
-                                 token_number, status, called_at, updated_at) \
+                                 token_number, status, called_at, updated_at, created_at) \
          VALUES ($1, $2, $3, $4, 1, $5::queue_status, \
-                 now() - make_interval(mins => $6), now() - interval '2 hours') \
+                 CASE WHEN $5 = 'waiting' THEN NULL \
+                      ELSE now() - make_interval(mins => $6) END, \
+                 now() - interval '2 hours', now() - make_interval(mins => $6)) \
          RETURNING id",
     )
     .bind(h.tenant)
@@ -120,7 +124,7 @@ async fn visit(db: &PgPool, h: &Hospital, status: &str, called_mins_ago: Option<
     .bind(h.department)
     .bind(h.doctor)
     .bind(status)
-    .bind(called_mins_ago)
+    .bind(mins_ago)
     .fetch_one(db)
     .await
     .unwrap();
@@ -174,6 +178,32 @@ async fn state_of(
     .unwrap()
 }
 
+/// The visit's auto-close audit row: who closed it and what was recorded.
+async fn audit_of(db: &PgPool, tenant: Uuid, encounter: Uuid) -> (Option<Uuid>, serde_json::Value) {
+    sqlx::query_as(
+        "SELECT user_id, new_values FROM audit_log \
+         WHERE tenant_id = $1 AND action = 'opd.visit.auto_closed' AND entity_id = $2",
+    )
+    .bind(tenant)
+    .bind(encounter)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// The visit as the pass leaves it: completed, closed automatically, token off
+/// the board, note still a draft.
+fn done() -> (String, String, Option<String>, String, String, bool) {
+    (
+        "completed".to_owned(),
+        "completed".to_owned(),
+        Some("auto_inactivity".to_owned()),
+        "completed".to_owned(),
+        "draft".to_owned(),
+        false,
+    )
+}
+
 fn open(status: &str) -> (String, String, Option<String>, String, String, bool) {
     (
         status.to_owned(),
@@ -190,16 +220,15 @@ fn open(status: &str) -> (String, String, Option<String>, String, String, bool) 
 async fn a_started_visit_past_the_window_closes_like_the_doctor_closed_it() {
     let db = pool().await;
     let h = hospital(&db, Some(60)).await;
-    let due = visit(&db, &h, "in_consultation", Some(61)).await;
-    let called_due = visit(&db, &h, "called", Some(61)).await;
-    let recent = visit(&db, &h, "in_consultation", Some(59)).await;
-    let waiting = visit(&db, &h, "waiting", None).await;
+    let due = visit(&db, &h, "in_consultation", 61).await;
+    let called_due = visit(&db, &h, "called", 61).await;
+    let recent = visit(&db, &h, "in_consultation", 59).await;
     let other = hospital(&db, Some(60)).await;
-    let other_due = visit(&db, &other, "in_consultation", Some(120)).await;
+    let other_due = visit(&db, &other, "in_consultation", 120).await;
     let off = hospital(&db, None).await;
-    let off_due = visit(&db, &off, "in_consultation", Some(120)).await;
+    let off_due = visit(&db, &off, "in_consultation", 120).await;
     let zero = hospital(&db, Some(0)).await;
-    let zero_due = visit(&db, &zero, "in_consultation", Some(120)).await;
+    let zero_due = visit(&db, &zero, "in_consultation", 120).await;
 
     let closed = close_due_for_tenant(&db, h.tenant).await.unwrap();
     let mut ids: Vec<Uuid> = closed.iter().map(|c| c.queue.id).collect();
@@ -210,45 +239,30 @@ async fn a_started_visit_past_the_window_closes_like_the_doctor_closed_it() {
         ids, want,
         "only the two started visits past 60 minutes close"
     );
+    assert!(closed.iter().all(|c| !c.never_called));
     assert!(
         closed.iter().all(|c| c.actor == h.doctor),
         "made in the doctor's name"
     );
 
-    let done = (
-        "completed".to_owned(),
-        "completed".to_owned(),
-        Some("auto_inactivity".to_owned()),
-        "completed".to_owned(),
-        "draft".to_owned(),
-        false,
-    );
     assert_eq!(
         state_of(&db, &due).await,
-        done,
+        done(),
         "closed, token off the board, note a draft"
     );
-    assert_eq!(state_of(&db, &called_due).await, done);
+    assert_eq!(state_of(&db, &called_due).await, done());
     assert_eq!(state_of(&db, &recent).await, open("in_consultation"));
-    assert_eq!(state_of(&db, &waiting).await, open("waiting"));
     assert_eq!(
         state_of(&db, &other_due).await,
         open("in_consultation"),
         "other hospital"
     );
 
-    let audit: (Option<Uuid>, serde_json::Value) = sqlx::query_as(
-        "SELECT user_id, new_values FROM audit_log \
-         WHERE tenant_id = $1 AND action = 'opd.visit.auto_closed' AND entity_id = $2",
-    )
-    .bind(h.tenant)
-    .bind(due.encounter)
-    .fetch_one(&db)
-    .await
-    .unwrap();
+    let audit = audit_of(&db, h.tenant, due.encounter).await;
     assert_eq!(audit.0, None, "the system, not a person");
     assert_eq!(audit.1["auto_close_after_minutes"], 60);
     assert_eq!(audit.1["queue_id"], due.queue.to_string());
+    assert_eq!(audit.1["never_called"], false);
 
     assert!(
         close_due_for_tenant(&db, h.tenant)
@@ -273,4 +287,50 @@ async fn a_started_visit_past_the_window_closes_like_the_doctor_closed_it() {
         );
         assert_eq!(state_of(&db, v).await, open("in_consultation"));
     }
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_visit_nobody_called_closes_from_check_in_audited_as_never_called() {
+    let db = pool().await;
+    let h = hospital(&db, Some(60)).await;
+    let due = visit(&db, &h, "waiting", 61).await;
+    let recent = visit(&db, &h, "waiting", 59).await;
+    let off = hospital(&db, None).await;
+    let off_due = visit(&db, &off, "waiting", 120).await;
+
+    let closed = close_due_for_tenant(&db, h.tenant).await.unwrap();
+    let ids: Vec<(Uuid, bool)> = closed
+        .iter()
+        .map(|c| (c.queue.id, c.never_called))
+        .collect();
+    assert_eq!(
+        ids,
+        vec![(due.queue, true)],
+        "only the one checked in 61 minutes ago"
+    );
+    assert_eq!(closed[0].queue.status, QueueStatus::Completed);
+    assert_eq!(closed[0].actor, h.doctor, "made in the doctor's name");
+    assert_eq!(state_of(&db, &due).await, done(), "closed as if seen");
+    assert_eq!(state_of(&db, &recent).await, open("waiting"));
+
+    let audit = audit_of(&db, h.tenant, due.encounter).await;
+    assert_eq!(audit.0, None, "the system, not a person");
+    assert_eq!(audit.1["never_called"], true);
+
+    assert!(
+        close_due_for_tenant(&db, h.tenant)
+            .await
+            .unwrap()
+            .is_empty(),
+        "nothing twice"
+    );
+    assert!(
+        close_due_for_tenant(&db, off.tenant)
+            .await
+            .unwrap()
+            .is_empty(),
+        "setting off"
+    );
+    assert_eq!(state_of(&db, &off_due).await, open("waiting"));
 }

@@ -1,4 +1,4 @@
-// OpdAutoCloseSelect — the hospital's "close started OPD visits on their own" setting.
+// OpdAutoCloseSelect — the hospital's "close OPD visits on their own" setting.
 
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
@@ -31,7 +31,8 @@ export function autoCloseOptions(
 }
 
 /**
- * Close OPD visits automatically N minutes after the patient is called in.
+ * Close OPD visits automatically N minutes after the patient is called in, or
+ * after check-in when nobody called them (small clinics never press "Call").
  * Admin-only, like the registration lock beside it; a failed read says so
  * rather than showing "Off".
  */
@@ -58,6 +59,10 @@ export function OpdAutoCloseSelect() {
   return (
     <Select
       label={t("autoClose.label", "Close OPD visits automatically after")}
+      description={t(
+        "autoClose.help",
+        "From call-in, or from check-in if never called. Waiting patients close too.",
+      )}
       data={autoCloseOptions(
         current,
         (count) => t("autoClose.minutes", { count, defaultValue: `${count} minutes` }),

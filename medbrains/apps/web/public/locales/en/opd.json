@@ -312,6 +312,7 @@
   "autoClose.label": "Close OPD visits automatically after",
   "autoClose.off": "Off",
   "autoClose.minutes": "{{count}} minutes",
+  "autoClose.help": "From call-in, or from check-in if never called. Waiting patients close too.",
   "autoClose.loadFailed": "Could not load this setting",
   "autoClose.saveFailed": "Not saved. Try again.",
   "access.unchecked": "Couldn't check access",
