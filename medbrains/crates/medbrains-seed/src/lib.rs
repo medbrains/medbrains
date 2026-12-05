@@ -209,6 +209,7 @@ async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>
         .bind(tenant_id)
         .execute(&mut *tx)
         .await?;
+        module_config::seed_chosen_bricks(&mut tx, tenant_id).await?;
 
         tx.commit().await?;
 

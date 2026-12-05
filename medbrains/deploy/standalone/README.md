@@ -41,6 +41,24 @@ sudo bash /tmp/standalone/install.sh hims.example-hospital.org admin@example-hos
 Idempotent — re-running advances state without re-bootstrapping
 secrets. Picks up where it left off if interrupted.
 
+### Choose the bricks
+
+A new install switches on every brick, as it always has, unless
+`MEDBRAINS_BRICKS` names the ones the hospital uses:
+
+```sh
+sudo MEDBRAINS_BRICKS="registration,opd,billing" \
+    bash /tmp/standalone/install.sh hims.example-hospital.org admin@example-hospital.org
+```
+
+The ids are the brick ids in `crates/medbrains-core/src/bricks.rs`. The seed
+switches on those and every brick they need (`ot` brings `ipd` and
+`registration`), and switches the rest off, add-ons included. It reads the list
+once, when it creates the first hospital; an id that names no brick stops the
+seed, so the server does not start and its journal lists the known ids. Fix the
+`MEDBRAINS_BRICKS` line in `/etc/medbrains/env` and restart `medbrains-server`.
+After the first start, bricks are switched on and off in Admin -> Modules.
+
 ## What the installer does
 
 1. Installs system packages: `certbot`, `openssl`, `age`, and turns on

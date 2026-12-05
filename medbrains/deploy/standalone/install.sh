@@ -97,6 +97,13 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
+# The bricks a new install switches on (README, "Choose the bricks"). Only the shape is checked
+# here; the seed checks each id against the brick list and refuses an unknown one.
+if [[ -n "${MEDBRAINS_BRICKS:-}" && ! "$MEDBRAINS_BRICKS" =~ ^[a-z_,\ ]+$ ]]; then
+    echo "ERROR: MEDBRAINS_BRICKS is a comma-separated list of brick ids, e.g. registration,opd" >&2
+    exit 1
+fi
+
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
 STAGE="${MEDBRAINS_STAGE:-/tmp}"
 
@@ -269,6 +276,13 @@ if [[ -z "$(env_value ANATOMY_CDN_ORIGIN)" ]]; then
     sed -i "/^ANATOMY_CDN_ORIGIN=/d" /etc/medbrains/env
     echo "ANATOMY_CDN_ORIGIN=${ANATOMY_CDN_ORIGIN:-https://d1jxozdwctz92m.cloudfront.net}" >> /etc/medbrains/env
     echo "    set ANATOMY_CDN_ORIGIN in /etc/medbrains/env"
+fi
+
+# The bricks chosen at install. Only on a new install: the seed reads it once, when it creates the
+# first hospital; after that its modules are switched on the Modules screen.
+if [[ "$ENV_CREATED" == "1" && -n "${MEDBRAINS_BRICKS:-}" ]]; then
+    echo "MEDBRAINS_BRICKS=\"$MEDBRAINS_BRICKS\"" >> /etc/medbrains/env
+    echo "    bricks to switch on: $MEDBRAINS_BRICKS (and what they need)"
 fi
 
 # The first administrator's password: production refuses to seed admin123. Only
