@@ -1,0 +1,21 @@
+# Packages allowed to turn on rustls's `ring` provider (no ML-KEM), read by check_pq_tls.py.
+# `<from> <dep>[<feature>] until <YYYY-MM-DD>: <reason>`; from, dep and feature are globs over
+# "package <from> declares <dep> with <feature>". Past its date an entry fails the check until it
+# is fixed or argued again (docs/security/PQ-TLS.md).
+
+# PQC slice 1.3 (next PR): sqlx `tls-rustls-aws-lc-rs`, lettre `tokio1-rustls` + `aws-lc-rs`.
+medbrains-* sqlx[tls-rustls] until 2027-01-31: PostgreSQL client TLS; on one box it is loopback
+medbrains-outbox lettre[tokio1-rustls-tls] until 2027-01-31: SMTP client TLS
+
+# Pingora 0.9 hard-codes ring (cloudflare/pingora#965). The proxy installs aws-lc-rs as the process
+# default first, so Pingora's own install is a no-op; tls_tests.rs proves the hybrid comes first.
+pingora-rustls *rustls[ring] until 2027-06-30: linked, unused for our listeners and connectors
+
+# iroh QUIC (device sync) has no provider choice upstream; PQC slice 1.5.
+* iroh*[*] until 2027-06-30: iroh is built on ring
+medbrains-* medbrains-edge[iroh] until 2027-06-30: the edge's iroh feature, same limit
+
+# The desktop updater fetches public, signed release files: nothing confidential to harvest. It
+# declares rustls with ring; the fix is installing aws-lc-rs first in the desktop app.
+medbrains-desktop tauri-plugin-updater[default] until 2027-03-31: public signed downloads
+tauri-plugin-updater rustls[ring] until 2027-03-31: upstream declares rustls with ring

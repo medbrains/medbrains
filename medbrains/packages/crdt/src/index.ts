@@ -13,7 +13,7 @@
  *
  * function VitalsCard({ encounterId }: { encounterId: string }) {
  *   const { doc, ready, status } = useCrdtDoc(`vitals/${encounterId}`, {
- *     edgeUrl: "ws://medbrains-edge.local:7811",
+ *     edgeUrl: "wss://hms.hospital.local/ws",
  *     tenantId: "...",
  *     deviceId: "...",
  *   });

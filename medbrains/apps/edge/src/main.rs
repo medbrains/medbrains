@@ -1,6 +1,10 @@
-//! medbrains-edge appliance — opens a WSS sync server, registers
-//! itself via mDNS, and exposes a Loro-CRDT-backed doc store for
-//! every device on the hospital LAN.
+//! medbrains-edge appliance — serves a Loro-CRDT-backed doc store to
+//! every device on the hospital LAN, and registers itself via mDNS.
+//!
+//! The sync listener speaks plain `ws://` and binds loopback only. Devices
+//! reach it as `wss://<host>/ws` through the front proxy, which terminates TLS
+//! (rustls, hybrid X25519MLKEM768). A non-loopback `listen` is refused at
+//! start-up rather than served as plaintext on the network.
 //!
 //! Usage:
 //!   medbrains-edge --config /etc/medbrains-edge/config.toml
@@ -33,7 +37,9 @@ struct Cli {
 
 #[derive(Debug, Deserialize)]
 struct Config {
-    /// e.g. "0.0.0.0:7811"
+    /// Loopback address the plain-`ws://` sync listener binds. Defaults to
+    /// `127.0.0.1:7811`; a non-loopback address is refused (see `parse_listen`).
+    #[serde(default = "default_listen")]
     listen: String,
     /// Disable in public standalone installs that do not need LAN discovery.
     mdns_enabled: Option<bool>,
@@ -48,6 +54,32 @@ struct Config {
     iroh: Option<peer::IrohConfig>,
 }
 
+/// Loopback by default: the front proxy is the only way in from the network.
+fn default_listen() -> String {
+    "127.0.0.1:7811".to_owned()
+}
+
+/// Parses the `listen` setting and refuses any address that is not loopback.
+///
+/// The listener has no TLS, so binding it to a LAN or public interface would
+/// put clinical sync traffic on the wire in clear. Failing to start is the
+/// safe answer; devices go through the proxy's `wss://<host>/ws` instead.
+fn parse_listen(listen: &str) -> Result<SocketAddr> {
+    let addr: SocketAddr = listen
+        .parse()
+        .with_context(|| format!("listen = {listen:?} is not an ip:port"))?;
+    if !addr.ip().is_loopback() {
+        anyhow::bail!(
+            "listen = {addr} refused: this listener speaks plaintext ws:// and must not be \
+             reachable from the network. Bind 127.0.0.1:7811 (the default) and let devices \
+             connect through the front proxy at wss://<host>/ws"
+        );
+    }
+    Ok(addr)
+}
+
+/// Reads the config, binds the loopback sync listener, announces it over mDNS
+/// when enabled, starts optional iroh peer sync, and serves connections forever.
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -66,9 +98,9 @@ async fn main() -> Result<()> {
     let audit = MerkleAudit::new(cfg.chain_path);
     let server = Arc::new(SyncServer::new(docs, audit));
 
-    let listen: SocketAddr = cfg.listen.parse()?;
+    let listen = parse_listen(&cfg.listen)?;
     let listener = TcpListener::bind(listen).await?;
-    info!(%listen, "WSS sync server listening");
+    info!(%listen, "sync server listening on loopback; TLS is the front proxy's");
 
     // mDNS — let devices on the LAN find us by service type
     // `_medbrains-sync._tcp.local.`
@@ -179,4 +211,41 @@ where
     let s = serde_json::to_string(frame)?;
     tx.send(Message::Text(s)).await.context("ws write")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Config, parse_listen};
+
+    const MINIMAL: &str = r#"
+        mdns_hostname = "edge.local."
+        service_name  = "edge"
+        docs_path     = "/tmp/docs"
+        chain_path    = "/tmp/chain"
+    "#;
+
+    #[test]
+    fn listen_defaults_to_loopback() -> anyhow::Result<()> {
+        let cfg: Config = toml::from_str(MINIMAL)?;
+        assert!(parse_listen(&cfg.listen)?.ip().is_loopback());
+        Ok(())
+    }
+
+    #[test]
+    fn loopback_addresses_are_accepted() {
+        assert!(parse_listen("127.0.0.1:7811").is_ok());
+        assert!(parse_listen("[::1]:7811").is_ok());
+    }
+
+    #[test]
+    fn network_addresses_are_refused() {
+        for addr in [
+            "0.0.0.0:7811",
+            "[::]:7811",
+            "192.168.1.20:7811",
+            "10.0.0.5:7811",
+        ] {
+            assert!(parse_listen(addr).is_err(), "{addr} must be refused");
+        }
+    }
 }

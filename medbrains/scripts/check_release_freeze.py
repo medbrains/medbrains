@@ -13,7 +13,9 @@ tag carried code that run never saw. Two refusals close that:
     check_release_freeze.py tag <version> <branch>
         Fails unless the CI run for the exact HEAD commit finished green (the push run:
         "CI" on main, "CI release" on a release or hotfix branch), and HEAD's tree is the
-        tree of the merged `release:bump` PR for <version>. scripts/release.sh runs it.
+        tree of the one merged `release:bump` PR for <version>. That PR merges into main
+        (MAIN FIRST, 2026-11-30) and the release branch is cut from its merge commit, so
+        both main and <branch> are searched. scripts/release.sh runs it.
 
     check_release_freeze.py --self-test
 
@@ -66,6 +68,11 @@ def tree_problem(version: str, head_tree: str, bumps: list[dict]) -> str | None:
     return None
 
 
+def bump_bases(branch: str) -> list[str]:
+    """Where the bump PR may have merged: main first (MAIN FIRST), or the branch being tagged."""
+    return ["main"] if branch == "main" else ["main", branch]
+
+
 def check_pr(number: int) -> int:
     """Refuse a pull request whose base branch is frozen by an open bump PR."""
     pr = json.loads(run("gh", "pr", "view", str(number), "--json", "baseRefName,labels"))
@@ -88,9 +95,10 @@ def check_tag(version: str, branch: str) -> int:
     sha = run("git", "rev-parse", "HEAD")
     runs = json.loads(run("gh", "run", "list", "--commit", sha, "--limit", "100",
                           "--json", "workflowName,status,conclusion,event"))
-    merged = json.loads(run("gh", "pr", "list", "--state", "merged", "--base", branch, "--label", BUMP,
-                            "--search", f"{version} in:title", "--limit", "10",
-                            "--json", "number,mergeCommit"))
+    merged = [pr for base in bump_bases(branch)
+              for pr in json.loads(run("gh", "pr", "list", "--state", "merged", "--base", base,
+                                       "--label", BUMP, "--search", f"{version} in:title",
+                                       "--limit", "10", "--json", "number,mergeCommit"))]
     bumps = [{"number": b["number"], "tree": run("git", "rev-parse", b["mergeCommit"]["oid"] + "^{tree}")}
              for b in merged]
     found = [p for p in (ci_problem(runs), tree_problem(version, run("git", "rev-parse", "HEAD^{tree}"), bumps)) if p]
@@ -102,7 +110,7 @@ def check_tag(version: str, branch: str) -> int:
 
 
 def self_test() -> None:
-    """The three decisions, each with the case it must refuse."""
+    """The four decisions, each with the case it must refuse."""
     assert frozen_by(7, [], []) == []
     assert frozen_by(7, [], [9]) == [9]
     assert frozen_by(9, [], [9]) == [], "the bump PR itself is not frozen"
@@ -120,6 +128,10 @@ def self_test() -> None:
     assert "not finished" in ci_problem([ci("CI release", "in_progress", "")])
     assert "cancelled" in ci_problem([ci("CI release", "completed", "cancelled")])
     assert "failure" in ci_problem([ci("CI", "completed", "success"), ci("CI", "completed", "failure")])
+
+    assert bump_bases("main") == ["main"], "main is searched once, not twice"
+    assert bump_bases("release/1.2.3") == ["main", "release/1.2.3"], "a bump merged into main counts"
+    assert bump_bases("hotfix/1.2.4") == ["main", "hotfix/1.2.4"]
 
     assert tree_problem("1.2.3", "aaa", [{"number": 5, "tree": "aaa"}]) is None
     assert "landed after" in tree_problem("1.2.3", "bbb", [{"number": 5, "tree": "aaa"}])

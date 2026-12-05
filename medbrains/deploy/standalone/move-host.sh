@@ -32,6 +32,17 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ -f "$ENV_FILE" ]] || die "$ENV_FILE not found — is this the MedBrains host?"
 [[ -f "$CADDYFILE" ]] || die "$CADDYFILE not found (set CADDYFILE=...)"
+
+# Caddy 2.10 is the first to offer the post-quantum X25519MLKEM768 key exchange by default, and a
+# `curves` line takes it away (docs/security/PQ-TLS.md). Refuse to write to an older or limited one.
+caddy_offers_pq() { # true when `caddy version` says 2.10 or later
+  local major minor
+  read -r major minor < <(caddy version | sed -nE 's/^v?([0-9]+)\.([0-9]+).*/\1 \2/p')
+  (( ${major:-0} > 2 || (${major:-0} == 2 && ${minor:-0} >= 10) ))
+}
+caddy_offers_pq || die "Caddy $(caddy version | cut -d' ' -f1) has no post-quantum key exchange; upgrade to 2.10 or later"
+! grep -qE '^[[:space:]]*curves[[:space:]]' "$CADDYFILE" \
+  || die "$CADDYFILE sets 'curves', which drops X25519MLKEM768; remove it"
 grep -qE "^${OLD//./\\.}[[:space:]]*\{" "$CADDYFILE" \
   || die "no '$OLD {' site block in $CADDYFILE — edit it by hand"
 resolved="$(getent hosts "$NEW" | awk '{print $1}' | head -1)"

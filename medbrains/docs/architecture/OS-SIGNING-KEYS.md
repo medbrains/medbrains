@@ -3,6 +3,9 @@
 **Status: design and runbook, nothing made yet** (plan X2, #5498). No real key has been generated or
 moved. The updater does not yet accept a chain or a revocation list; that code is #5510.
 
+**Post-quantum.** Every Ed25519 root here gets an ML-DSA-65 twin, enrolled while Ed25519 is still
+sound: [OS-UPDATE-PQ-KEY.md](../security/OS-UPDATE-PQ-KEY.md) (design, proposed).
+
 **Why now.** Before any paid update feed opens (RFC-PLATFORM-COMMERCIAL, "Priority before the feed
 opens"). In 2008 attackers inside Red Hat's network signed tampered packages with Red Hat's own
 signing key. A hospital machine installs whatever our key signs, so whoever holds that key holds

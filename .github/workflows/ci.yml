@@ -136,6 +136,20 @@ jobs:
       - run: python3 medbrains/scripts/check_android_stable_versions.py --self-test && python3 medbrains/scripts/check_android_stable_versions.py
       # The server tarball carries every binary install.sh installs.
       - run: python3 medbrains/scripts/check_release_bins.py --self-test && python3 medbrains/scripts/check_release_bins.py
+      # TLS stays post-quantum (PQC plan slice 1.1, docs/security/PQ-TLS.md): no rustls `ring`
+      # provider outside the dated allowlist, and the proxy offers X25519MLKEM768 first. Reads
+      # `cargo metadata`, compiles nothing; the runner's stable cargo resolves the locked graph.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry
+          key: ${{ runner.os }}-cargo-metadata-${{ hashFiles('medbrains/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-metadata-
+      - name: TLS stays post-quantum
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          python3 medbrains/scripts/check_pq_tls.py --self-test
+          python3 medbrains/scripts/check_pq_tls.py
       # Country literals (₹, +91, en-IN, Asia/Kolkata, ...) move into country packs; existing
       # sites are baselined per file and pattern and only fall (RFC-WORLD-READY §5.3).
       - name: No new India literal outside an India adapter
