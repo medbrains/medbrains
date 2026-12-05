@@ -211,28 +211,31 @@ pub(super) async fn seed_chosen_bricks(
     let Some(on) = chosen_bricks(std::env::var("MEDBRAINS_BRICKS").ok().as_deref())? else {
         return Ok(());
     };
-    for brick in BRICKS {
-        let status = if on.contains(&brick.id) {
-            "enabled"
-        } else {
-            "disabled"
-        };
-        let description = MODULES.iter().find(|m| m.0 == brick.id).map(|m| m.2);
-        let deps: Vec<String> = brick.depends_on.iter().map(|s| (*s).to_owned()).collect();
-        sqlx::query(
-            "INSERT INTO module_config (tenant_id, code, name, description, status, depends_on) \
-             VALUES ($1, $2, $3, $4, $5::module_status, $6) \
-             ON CONFLICT (tenant_id, code) DO UPDATE SET status = EXCLUDED.status",
-        )
-        .bind(tenant_id)
-        .bind(brick.id)
-        .bind(brick.name)
-        .bind(description)
-        .bind(status)
-        .bind(&deps)
-        .execute(&mut **tx)
-        .await?;
-    }
+    // One statement for every brick, not one per brick.
+    let rows: Vec<serde_json::Value> = BRICKS
+        .iter()
+        .map(|brick| {
+            serde_json::json!({
+                "code": brick.id,
+                "name": brick.name,
+                "description": MODULES.iter().find(|m| m.0 == brick.id).map(|m| m.2),
+                "status": if on.contains(&brick.id) { "enabled" } else { "disabled" },
+                "depends_on": brick.depends_on,
+            })
+        })
+        .collect();
+    sqlx::query(
+        "INSERT INTO module_config (tenant_id, code, name, description, status, depends_on) \
+         SELECT $1, r.code, r.name, r.description, r.status::module_status, \
+                ARRAY(SELECT jsonb_array_elements_text(r.depends_on)) \
+         FROM jsonb_to_recordset($2) \
+              AS r(code text, name text, description text, status text, depends_on jsonb) \
+         ON CONFLICT (tenant_id, code) DO UPDATE SET status = EXCLUDED.status",
+    )
+    .bind(tenant_id)
+    .bind(serde_json::Value::Array(rows))
+    .execute(&mut **tx)
+    .await?;
     tracing::info!(enabled = ?on, "Seeded the bricks chosen at install");
     Ok(())
 }
