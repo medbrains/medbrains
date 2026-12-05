@@ -97,6 +97,13 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
 fi
 
+# Written double-quoted into /etc/medbrains/env, which systemd reads and some scripts source:
+# refused before anything is written if it holds a character either would expand or split on.
+if [[ "${MEDBRAINS_SEED_HOSPITAL_NAME:-}" == *[\"\$\`\\$'\n']* ]]; then
+    echo "ERROR: MEDBRAINS_SEED_HOSPITAL_NAME may not contain \", \$, \`, \\ or a line break" >&2
+    exit 1
+fi
+
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
 STAGE="${MEDBRAINS_STAGE:-/tmp}"
 
@@ -280,6 +287,31 @@ if [[ "$ENV_CREATED" == "1" && -z "$(env_value MEDBRAINS_SEED_ADMIN_PASSWORD)" ]
     install -m 600 /dev/null /etc/medbrains/initial-admin-password
     echo "$ADMIN_PW" > /etc/medbrains/initial-admin-password
     echo "    first admin password: sudo cat /etc/medbrains/initial-admin-password"
+fi
+
+# The hospital code from a name or domain label: upper-case, each run of other characters one
+# hyphen, at most 20 characters, which is what the seed accepts. "HOSPITAL" if nothing is left.
+hospital_code_from() {
+    local code
+    code="$(printf '%s' "$1" | LC_ALL=C tr '[:lower:]' '[:upper:]' | LC_ALL=C tr -cs 'A-Z0-9' '-')"
+    code="${code#-}"
+    code="${code:0:20}"
+    code="${code%-}"
+    if [[ ${#code} -ge 2 ]]; then echo "$code"; else echo HOSPITAL; fi
+}
+
+# This kit installs one hospital. On a new install: sign-in asks for no hospital code
+# (MEDBRAINS_SINGLE_HOSPITAL), and the seed names the hospital and gives it a code made from its
+# name, else from the domain's first label, instead of DEFAULT. Never on an existing host: it may
+# serve several hospitals, where single-hospital mode refuses every sign-in, and its first
+# hospital already has its code. Each value can be given in the environment (sudo -E).
+if [[ "$ENV_CREATED" == "1" ]]; then
+    echo "MEDBRAINS_SINGLE_HOSPITAL=${MEDBRAINS_SINGLE_HOSPITAL:-true}" >> /etc/medbrains/env
+    if [[ -n "${MEDBRAINS_SEED_HOSPITAL_NAME:-}" ]]; then
+        echo "MEDBRAINS_SEED_HOSPITAL_NAME=\"$MEDBRAINS_SEED_HOSPITAL_NAME\"" >> /etc/medbrains/env
+    fi
+    echo "MEDBRAINS_SEED_HOSPITAL_CODE=${MEDBRAINS_SEED_HOSPITAL_CODE:-$(hospital_code_from \
+        "${MEDBRAINS_SEED_HOSPITAL_NAME:-${DOMAIN%%.*}}")}" >> /etc/medbrains/env
 fi
 
 # ── Attach: claim ports before anything binds one ───────────────────
@@ -889,6 +921,15 @@ systemctl is-active medbrains-server.service
 echo "    archive timer:"
 systemctl list-timers medbrains-archive.timer --no-pager | head -3 || true
 echo "    health probe: OK — http://127.0.0.1:${APP_PORT:-3000}/api/health responded"
+# The code the hospital really has: on a re-run the env line may be gone or out of date.
+HOSPITAL_CODE="$(psql "$(env_value "$(db_roles_owner_key /etc/medbrains/env)")" -XAt \
+    -c 'SELECT code FROM tenants ORDER BY created_at, id LIMIT 1' 2>/dev/null || true)"
+echo
+echo "Hospital code:        ${HOSPITAL_CODE:-$(env_value MEDBRAINS_SEED_HOSPITAL_CODE)}"
+echo "First admin username: $(env_value MEDBRAINS_SEED_ADMIN_USERNAME | grep . || echo admin)"
+if [[ "$(env_value MEDBRAINS_SINGLE_HOSPITAL)" == "true" ]]; then
+    echo "Sign-in asks for no hospital code (MEDBRAINS_SINGLE_HOSPITAL=true)."
+fi
 echo
 if [[ "$ATTACH_REUSE_TLS" == "1" ]]; then
     echo "Reachable at http://127.0.0.1:${APP_PORT:-3000} — add the proxy block"

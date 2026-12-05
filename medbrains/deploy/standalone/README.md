@@ -41,6 +41,32 @@ sudo bash /tmp/standalone/install.sh hims.example-hospital.org admin@example-hos
 Idempotent — re-running advances state without re-bootstrapping
 secrets. Picks up where it left off if interrupted.
 
+### One hospital, and its code
+
+The kit installs one hospital. On a **new** install (no `/etc/medbrains/env`
+yet) it writes three lines the first start reads:
+
+| Line | Default | Set it with |
+|---|---|---|
+| `MEDBRAINS_SINGLE_HOSPITAL=true` | sign-in asks for no hospital code | `MEDBRAINS_SINGLE_HOSPITAL=false` |
+| `MEDBRAINS_SEED_HOSPITAL_NAME` | not written; the seed uses "My Hospital" | `MEDBRAINS_SEED_HOSPITAL_NAME="City Care Hospital"` (no `"`, `$`, backtick or `\`) |
+| `MEDBRAINS_SEED_HOSPITAL_CODE` | made from the name, else the domain's first label: upper-case, other characters become `-`, at most 20 (`CITY-CARE-HOSPITAL`, `HIMS`) | `MEDBRAINS_SEED_HOSPITAL_CODE=CITYCARE` |
+
+```sh
+sudo MEDBRAINS_SEED_HOSPITAL_NAME="City Care Hospital" MEDBRAINS_SEED_HOSPITAL_CODE=CITYCARE \
+    bash /tmp/standalone/install.sh hims.example-hospital.org admin@example-hospital.org
+```
+
+The seed reads the code once, when it creates the first hospital, and refuses
+one that is not 2 to 20 letters, digits and inner hyphens. Without it the code
+is `DEFAULT`, as before. The installer ends by printing the hospital code and
+the first admin username.
+
+An existing host is left alone: it may serve several hospitals, and
+single-hospital mode refuses every sign-in unless exactly one hospital is
+active. Turn it on there by adding `MEDBRAINS_SINGLE_HOSPITAL=true` to
+`/etc/medbrains/env` and restarting `medbrains-server`.
+
 ## What the installer does
 
 1. Installs system packages: `certbot`, `openssl`, `age`, and turns on
