@@ -262,3 +262,21 @@ fn a_hex_escape_with_a_non_ascii_byte_is_kept_as_text_not_a_panic() {
 fn msg_for_escape() -> Message {
     parse("MSH|^~\\&|DEV").expect("parses")
 }
+
+/// The `utc.format[%Y%m%d%H%M%S]` lines of the wire-format golden
+/// (`medbrains-core/tests/golden/wire_format.txt`): UTC, truncated to the
+/// second, four-digit year, whatever offset the instant arrived in.
+#[test]
+fn the_hl7_timestamp_matches_the_wire_format_golden() {
+    let at =
+        |nanos: i128| time::OffsetDateTime::from_unix_timestamp_nanos(nanos).expect("in range");
+    assert_eq!(timestamp(at(1_795_152_600_123_456_789)), "20261120053000");
+    assert_eq!(timestamp(at(1_798_747_200_000_000_000)), "20261231200000");
+    assert_eq!(timestamp(at(1_835_395_200_000_000_000)), "20280229000000");
+    assert_eq!(timestamp(at(915_148_799_999_999_999)), "19981231235959");
+    let ist = time::UtcOffset::from_hms(5, 30, 0).expect("IST");
+    assert_eq!(
+        timestamp(at(1_798_747_200_000_000_000).to_offset(ist)),
+        "20261231200000"
+    );
+}

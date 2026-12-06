@@ -23,6 +23,9 @@ faq:
     a: "Not yet. We are exploring an optional, consent-first way for a patient to donate their own de-identified record. Nothing would ever be shared without the patient choosing it."
   - q: "Is de-identified data anonymous?"
     a: "Not always. A genome identifies the person it came from, and rare conditions can too. Anyone donating data should be told that plainly."
+cover:
+  src: ./images/patients-who-open-source-their-own-medical-data.png
+  alt: "Diagram: the patient at the centre, giving consent, sharing with research and medicine"
 ---
 
 Medical data is usually locked away. It sits in hospital systems, shared only with the patient's doctors, and for good reason.

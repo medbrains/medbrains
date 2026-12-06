@@ -337,10 +337,13 @@ async fn a_sign_in_is_not_held_up_by_a_running_import() {
     // Let the import get going, then sign in as another user while it runs.
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     // The chain lock is two int4 keys (audit_log_hash_chain): pg_locks shows the
-    // first as classid, the second as objid, with objsubid 2.
+    // first as classid, the second as objid, with objsubid 2. pg_locks lists the
+    // whole cluster, and under nextest other slots' databases share it and take
+    // the same key whenever they audit, so only this database's holders count.
     let chain_holders: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 2 AND granted \
-            AND classid = (hashtext('audit_chain')::bigint & 4294967295)::oid",
+            AND classid = (hashtext('audit_chain')::bigint & 4294967295)::oid \
+            AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
     )
     .fetch_one(&app.db)
     .await

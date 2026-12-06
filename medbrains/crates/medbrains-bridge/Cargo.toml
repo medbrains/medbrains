@@ -41,7 +41,7 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 base64 = "0.22"
 
 # Time
-chrono = { version = "0.4", features = ["serde"] }
+time = { workspace = true, features = ["macros", "parsing", "serde"] }
 
 # UUID
 uuid = { version = "1", features = ["v4", "serde"] }
