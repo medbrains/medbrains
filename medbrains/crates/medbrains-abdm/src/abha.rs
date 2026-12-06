@@ -8,8 +8,8 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
+use time::{OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 pub use crate::types::{
@@ -169,7 +169,7 @@ impl AbdmAbhaClient {
             .http
             .post(&self.session_url)
             .header("REQUEST-ID", Uuid::new_v4().to_string())
-            .header("TIMESTAMP", timestamp(Utc::now()))
+            .header("TIMESTAMP", timestamp(OffsetDateTime::now_utc()))
             .header("X-CM-ID", self.environment.cm_id())
             .json(request);
         send_json(builder).await
@@ -293,9 +293,23 @@ impl AbdmAbhaClient {
     }
 }
 
-/// ISO 8601 with milliseconds, as the SOP's `TIMESTAMP` header asks.
-fn timestamp(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::Millis, true)
+/// ISO 8601 in UTC with milliseconds (`2026-10-19T05:06:07.000Z`).
+///
+/// The SOP's `TIMESTAMP` header; every ABDM call stamps its request with it.
+/// Byte-identical to chrono's `to_rfc3339_opts(Millis, true)`, the
+/// `rfc3339_millis_z` lines of the wire-format golden.
+pub(crate) fn timestamp(at: OffsetDateTime) -> String {
+    let at = at.to_offset(UtcOffset::UTC);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        at.year(),
+        u8::from(at.month()),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second(),
+        at.millisecond()
+    )
 }
 
 fn with_headers(
@@ -306,7 +320,7 @@ fn with_headers(
     let builder = builder
         .bearer_auth(session)
         .header("REQUEST-ID", Uuid::new_v4().to_string())
-        .header("TIMESTAMP", timestamp(Utc::now()));
+        .header("TIMESTAMP", timestamp(OffsetDateTime::now_utc()));
     match user {
         Some(UserToken::X(token)) => builder.header("X-token", format!("Bearer {token}")),
         Some(UserToken::T(token)) => builder.header("T-token", format!("Bearer {token}")),
@@ -340,15 +354,44 @@ pub(crate) fn abdm_message(body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{AbhaProfile, VerifyOtpResponse, abdm_message, timestamp};
-    use chrono::{TimeZone, Utc};
+    use time::OffsetDateTime;
 
     #[test]
-    fn the_timestamp_header_carries_milliseconds_in_utc() {
-        let at = Utc
-            .with_ymd_and_hms(2026, 10, 19, 5, 6, 7)
-            .single()
-            .unwrap_or_default();
+    fn the_timestamp_header_carries_milliseconds_in_utc() -> Result<(), time::error::ComponentRange>
+    {
+        let at = OffsetDateTime::from_unix_timestamp(1_792_386_367)?;
         assert_eq!(timestamp(at), "2026-10-19T05:06:07.000Z");
+        Ok(())
+    }
+
+    /// The `rfc3339_millis_z` lines of `medbrains-core/tests/golden/wire_format.txt`:
+    /// fractions truncate (never round) to milliseconds, offsets fold to `Z`,
+    /// and a pre-2000 instant keeps its sign right.
+    #[test]
+    fn the_timestamp_matches_the_wire_format_golden() -> Result<(), time::error::ComponentRange> {
+        let at = |secs: i64, nanos: i64| {
+            OffsetDateTime::from_unix_timestamp_nanos(
+                i128::from(secs) * 1_000_000_000 + i128::from(nanos),
+            )
+        };
+        assert_eq!(timestamp(at(1_795_152_600, 0)?), "2026-11-20T05:30:00.000Z");
+        assert_eq!(
+            timestamp(at(1_795_152_600, 120_000_000)?),
+            "2026-11-20T05:30:00.120Z"
+        );
+        assert_eq!(
+            timestamp(at(1_795_152_600, 123_456_789)?),
+            "2026-11-20T05:30:00.123Z"
+        );
+        assert_eq!(timestamp(at(1_798_747_200, 0)?), "2026-12-31T20:00:00.000Z");
+        assert_eq!(timestamp(at(1_835_395_200, 0)?), "2028-02-29T00:00:00.000Z");
+        assert_eq!(
+            timestamp(at(915_148_799, 999_999_999)?),
+            "1998-12-31T23:59:59.999Z"
+        );
+        let ist = at(1_798_747_200, 0)?.to_offset(time::UtcOffset::from_hms(5, 30, 0)?);
+        assert_eq!(timestamp(ist), "2026-12-31T20:00:00.000Z");
+        Ok(())
     }
 
     /// An ABHA-number login answers with no `accounts` at all; that must
