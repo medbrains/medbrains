@@ -9,7 +9,10 @@ area: security
 
 The Android root project locks its plugin classpath (Android Gradle plugin 9.5.3, Kotlin
 plugins 2.4.21) in `buildscript-gradle.lockfile`, and carries a `gradle.lockfile` stating it has
-no dependencies of its own (`empty=`).
+no dependencies of its own (`empty=`). `check_android_stable_versions.py` allows the two AGP
+transitive build-tool artifacts `com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10` and
+`jetifier-processor:1.0.0-beta10` in `buildscript-gradle.lockfile` only: `1.0.0-beta10` is
+jetifier's final upstream release, and neither artifact is ever packaged into an APK.
 
 Failure and fix: this first landed on `release/3.33.3` only (#5692) and never reached main,
 because that release branch was never brought into main. Found by the lost-fixes audit and

@@ -22,6 +22,13 @@ ANDROID = Path(__file__).resolve().parent.parent / "apps" / "android"
 PRE_RELEASE = re.compile(r"[-.](?:alpha|beta|rc|dev|eap|snapshot|m\d)", re.IGNORECASE)
 CATALOGUE_VERSION = re.compile(r'"(\d+(?:\.\d+)*[^"]*)"')
 
+# AGP pulls jetifier into the root buildscript classpath (build-machine tool, never
+# packaged into any APK), and 1.0.0-beta10 is jetifier's final upstream release.
+BUILDSCRIPT_ALLOWLIST = frozenset({
+    "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10",
+    "com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10",
+})
+
 
 def find_pre_releases(name: str, text: str) -> list[str]:
     """Every `name:line: coordinate` whose version is a pre-release.
@@ -34,7 +41,10 @@ def find_pre_releases(name: str, text: str) -> list[str]:
         if line.lstrip().startswith("#"):
             continue
         if name.endswith(".lockfile"):
-            versions = [line.split("=", 1)[0].rsplit(":", 1)[-1]]
+            coord = line.split("=", 1)[0].strip()
+            if name == "buildscript-gradle.lockfile" and coord in BUILDSCRIPT_ALLOWLIST:
+                continue
+            versions = [coord.rsplit(":", 1)[-1]]
         else:
             versions = CATALOGUE_VERSION.findall(line)
         if any(PRE_RELEASE.search(v) for v in versions):
@@ -71,6 +81,18 @@ def self_test() -> int:
     assert not find_pre_releases("libs.versions.toml", '# was "1.5.0-alpha28"')
     assert not find_pre_releases("a/gradle.lockfile", "com.google.guava:guava:33.8.0-android=debugCompileClasspath")
     assert not find_pre_releases("a/gradle.lockfile", "org.jetbrains:annotations:23.0.0=releaseRuntimeClasspath")
+    assert not find_pre_releases(
+        "buildscript-gradle.lockfile",
+        "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10=classpath",
+    )
+    assert find_pre_releases(
+        "app-staff/gradle.lockfile",
+        "com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10=releaseRuntimeClasspath",
+    )
+    assert find_pre_releases(
+        "buildscript-gradle.lockfile",
+        "com.android.tools.build:gradle:9.6.0-alpha01=classpath",
+    )
     print("self-test ok")
     return 0
 
