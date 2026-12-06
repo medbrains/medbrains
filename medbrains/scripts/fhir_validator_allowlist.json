@@ -18,6 +18,10 @@
       "reason": "Base R4 binding (extensible). NRCeS types a claim number with its own ndhm-identifier-type-code CLN, which the NHCX IG defines for exactly this."
     },
     {
+      "match": "CodeSystem 'https://medbrains.health/charge-code' could not be found",
+      "reason": "Our own local code system: a hospital's tariff charge codes on Claim.item (nhcx-claim, nhcx-preauth). No terminology server can know it. Publishing a CodeSystem resource for it is a later option; until then the URL is an identifier only, not a resolvable address."
+    },
+    {
       "match": "running without terminology services",
       "offline": true,
       "reason": "Offline run: UCUM and other codes are checked by the nightly tx.fhir.org run."

@@ -128,7 +128,7 @@ pub async fn seed_preauth(n: &Nhcx, patient: Uuid, policy: Uuid) -> (Uuid, Uuid)
     sqlx::query(
         "INSERT INTO diagnoses (tenant_id, encounter_id, icd_code, description, is_primary, \
              snomed_code) \
-         VALUES ($1, $2, 'K35.80', 'Acute appendicitis', true, '85189001')",
+         VALUES ($1, $2, 'K35.8', 'Acute appendicitis', true, '85189001')",
     )
     .bind(n.tenant)
     .bind(encounter)
