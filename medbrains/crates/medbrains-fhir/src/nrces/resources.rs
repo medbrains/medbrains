@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::{patient_reference, profile, reference, urn};
 use crate::mapper::{ICD10_SYSTEM, LOINC_SYSTEM, SNOMED_SYSTEM, UCUM_SYSTEM};
 use crate::r4::diagnostic_report::is_loinc;
+use crate::terminology::display_or;
 
 const CONDITION_CLINICAL: &str = "http://terminology.hl7.org/CodeSystem/condition-clinical";
 const CONDITION_VERIFICATION: &str = "http://terminology.hl7.org/CodeSystem/condition-ver-status";
@@ -68,17 +69,20 @@ fn non_empty(s: Option<&String>) -> Option<&str> {
 /// The codings of a diagnosis. The NRCeS Condition closes `code.coding` to
 /// two slices, ICD-10 and SNOMED CT, each needing a display — so an ICD-10
 /// or SNOMED code goes as a coding, and an ICD-11 code (no slice for it)
-/// travels in the text instead: see [`diagnosis_text`].
+/// travels in the text instead: see [`diagnosis_text`]. Each display is the
+/// code system's own when [`display_or`] knows it.
 fn diagnosis_codings(d: &DiagnosisLine) -> Vec<Value> {
     let mut coding = Vec::new();
     let icd = non_empty(d.icd_code.as_ref());
     let icd_display = non_empty(d.icd_display.as_ref()).unwrap_or(&d.description);
     match (d.icd_system.as_str(), icd) {
         ("icd10", Some(code)) => {
-            coding.push(json!({ "system": ICD10_SYSTEM, "code": code, "display": icd_display }));
+            let display = display_or(ICD10_SYSTEM, code, icd_display);
+            coding.push(json!({ "system": ICD10_SYSTEM, "code": code, "display": display }));
         }
         ("snomed", Some(code)) => {
-            coding.push(json!({ "system": SNOMED_SYSTEM, "code": code, "display": icd_display }));
+            let display = display_or(SNOMED_SYSTEM, code, icd_display);
+            coding.push(json!({ "system": SNOMED_SYSTEM, "code": code, "display": display }));
         }
         _ => {}
     }
@@ -87,7 +91,8 @@ fn diagnosis_codings(d: &DiagnosisLine) -> Vec<Value> {
             .iter()
             .any(|c| c["system"] == SNOMED_SYSTEM && c["code"] == code)
     {
-        let display = non_empty(d.snomed_display.as_ref()).unwrap_or(&d.description);
+        let fallback = non_empty(d.snomed_display.as_ref()).unwrap_or(&d.description);
+        let display = display_or(SNOMED_SYSTEM, code, fallback);
         coding.push(json!({ "system": SNOMED_SYSTEM, "code": code, "display": display }));
     }
     coding
@@ -235,11 +240,13 @@ fn interpretation(flag: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-/// A CodeableConcept carrying LOINC only when the code really is LOINC.
+/// A `CodeableConcept` carrying LOINC only when the code really is LOINC, under
+/// LOINC's own display; the hospital's test name goes in the text.
 fn lab_code(name: &str, loinc: Option<&str>) -> Value {
     match loinc.map(str::trim).filter(|c| is_loinc(c)) {
         Some(code) => {
-            json!({ "coding": [{ "system": LOINC_SYSTEM, "code": code, "display": name }], "text": name })
+            let display = display_or(LOINC_SYSTEM, code, name);
+            json!({ "coding": [{ "system": LOINC_SYSTEM, "code": code, "display": display }], "text": name })
         }
         None => json!({ "text": name }),
     }
