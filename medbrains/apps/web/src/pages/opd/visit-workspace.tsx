@@ -2,9 +2,11 @@
 // More. A tab mounts the first time it is opened and then stays mounted, so
 // switching tabs never shows a spinner and never drops what was being typed.
 
-import { Box, Tabs } from "@mantine/core";
-import { useState } from "react";
+import { Box, Tabs, Text } from "@mantine/core";
+import { useHotkeys } from "@mantine/hooks";
+import { useId, useState } from "react";
 import { PartErrorBoundary } from "@/components/PartErrorBoundary";
+import { Tooltip } from "@/components/ui";
 import styles from "../opd-encounter.module.scss";
 import { type VisitTabContext, VisitTabPanel } from "./visit-tab-panels";
 import { MORE_TAB, topTabFor, type VisitTab } from "./visit-tabs";
@@ -16,6 +18,8 @@ interface VisitWorkspaceProps {
   primary: readonly VisitTab[];
   more: readonly VisitTab[];
   context: VisitTabContext;
+  /** A short count shown beside a tab ("2", "3 drugs"); absent while unknown or failed. */
+  statuses?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -43,12 +47,56 @@ function shownSection(requested: string, primary: readonly VisitTab[], more: rea
   return all.some((tab) => tab.value === requested) ? requested : (all[0]?.value ?? requested);
 }
 
+/**
+ * Alt+1..5 opens the visit's tabs in order, from anywhere on the screen,
+ * including while typing in a note. Matched on the physical key, so Option+1
+ * on a Mac (which types "¡") works too.
+ */
+function useTabHotkeys(order: readonly string[], select: (value: string) => void) {
+  useHotkeys(
+    order.map((value, i) => [`alt+Digit${i + 1}`, () => select(value), { usePhysicalKeys: true }]),
+    [],
+    true,
+  );
+}
+
+/** One top tab: its full-word label, its count when known, and its shortcut on hover. */
+function TopTab(props: { value: string; label: string; status?: string; index: number }) {
+  const statusId = useId();
+  return (
+    <Tooltip label={`Alt+${props.index + 1}`} openDelay={500}>
+      <Tabs.Tab
+        value={props.value}
+        aria-keyshortcuts={`Alt+${props.index + 1}`}
+        aria-describedby={props.status ? statusId : undefined}
+      >
+        {props.label}
+        {props.status && (
+          // Out of the tab's name (journeys and screen readers find "Diagnoses"),
+          // read as its description instead.
+          <Text span c="dimmed" size="sm" id={statusId} aria-hidden>
+            {" · "}
+            {props.status}
+          </Text>
+        )}
+      </Tabs.Tab>
+    </Tooltip>
+  );
+}
+
 /** The visit's tab bar and the open tab's content, scrolling under a fixed header. */
 export function VisitWorkspace(props: VisitWorkspaceProps) {
   const { onTabChange, primary, more, context } = props;
   const activeTab = shownSection(props.activeTab, primary, more);
   const opened = useOpenedSections(activeTab);
   const moreSection = useLastMoreSection(activeTab, more);
+  /** Opens a top tab; More reopens the section last open under it. */
+  const select = (value: string) => {
+    const target = value === MORE_TAB ? moreSection : value;
+    if (target) onTabChange(target);
+  };
+  const order = [...primary.map((tab) => tab.value), ...(more.length > 0 ? [MORE_TAB] : [])];
+  useTabHotkeys(order, select);
   // A tab that crashes says so in its own place; the header, the strip and the
   // other tabs (and what is typed in them) stay.
   const panel = (tab: VisitTab) => (
@@ -63,22 +111,16 @@ export function VisitWorkspace(props: VisitWorkspaceProps) {
   return (
     <Tabs
       value={topTabFor(activeTab)}
-      onChange={(value) => {
-        if (!value) return;
-        const target = value === MORE_TAB ? moreSection : value;
-        if (target) onTabChange(target);
-      }}
+      onChange={(value) => value && select(value)}
       keepMounted
       className={styles.workspace}
       classNames={{ list: styles.tabList, tab: styles.tab }}
     >
       <Tabs.List>
-        {primary.map((tab) => (
-          <Tabs.Tab key={tab.value} value={tab.value}>
-            {tab.label}
-          </Tabs.Tab>
+        {primary.map((tab, i) => (
+          <TopTab key={tab.value} {...tab} status={props.statuses?.[tab.value]} index={i} />
         ))}
-        {more.length > 0 && <Tabs.Tab value={MORE_TAB}>More</Tabs.Tab>}
+        {more.length > 0 && <TopTab value={MORE_TAB} label="More" index={primary.length} />}
       </Tabs.List>
       <Box className={styles.panels}>
         {primary.map(panel)}

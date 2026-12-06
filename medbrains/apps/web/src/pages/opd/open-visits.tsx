@@ -1,5 +1,5 @@
 import { Group, List, Stack, Text, Title } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { useDisclosure, useHotkeys } from "@mantine/hooks";
 import { useAuthStore, useHasAllPermissions, useHasAnyPermission } from "@medbrains/stores";
 import type { Encounter, QueueEntry } from "@medbrains/types";
 import { P } from "@medbrains/types";
@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { Column } from "@/components";
 import { DataTable } from "@/components";
 import { QueryError } from "@/components/QueryError";
-import { Alert, Badge, Button, Modal, toast } from "@/components/ui";
+import { Alert, Badge, Button, Modal, Tooltip, toast } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
 import { finishableQueueRow, finishVisitWarnings } from "../opd-queue-actions";
 import { isStaleRowError } from "./queue-action-error";
@@ -59,6 +59,9 @@ export function FinishVisitBar({ encounter, onFinished }: FinishVisitBarProps) {
   const queryClient = useQueryClient();
   const [checkOpened, check] = useDisclosure(false);
   const { canFinish, queue, row, warnings } = useFinishVisitData(encounter);
+  // Ctrl/Cmd+Enter, even inside a note, always asks first: a keystroke must
+  // never finish a visit on its own.
+  useHotkeys(row ? [["mod+Enter", check.open]] : [], [], true);
   const finish = useMutation({
     mutationFn: (entry: QueueEntry) => opdService.completeQueueEntry(entry.id),
     onSuccess: () => {
@@ -79,31 +82,66 @@ export function FinishVisitBar({ encounter, onFinished }: FinishVisitBarProps) {
   return (
     <Group gap="xs" wrap="nowrap">
       {error && <Alert tone="danger">{error}</Alert>}
-      <Button
-        tone="primary"
-        size="sm"
-        leftSection={<IconCheck size={16} />}
-        loading={finish.isPending}
-        onClick={warnings.length > 0 ? check.open : finishNow}
-      >
-        Finish visit
-      </Button>
-      <Modal
+      <Tooltip label="Ctrl+Enter">
+        <Button
+          tone="primary"
+          size="sm"
+          leftSection={<IconCheck size={16} />}
+          loading={finish.isPending}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          onClick={warnings.length > 0 ? check.open : finishNow}
+        >
+          Finish visit
+        </Button>
+      </Tooltip>
+      <FinishCheck
         opened={checkOpened}
         onClose={check.close}
-        title="Finish this visit?"
-        size="sm"
-        primaryAction={{ label: "Finish anyway", onClick: finishNow, loading: finish.isPending }}
-        secondaryAction={{ label: "Cancel", onClick: check.close }}
-      >
+        onFinish={finishNow}
+        pending={finish.isPending}
+        warnings={warnings}
+        error={error || null}
+      />
+    </Group>
+  );
+}
+
+interface FinishCheckProps {
+  opened: boolean;
+  onClose: () => void;
+  onFinish: () => void;
+  pending: boolean;
+  warnings: readonly string[];
+  error: string | null;
+}
+
+/** "Finish this visit?": the warnings if any, else a plain confirm (reached by Ctrl+Enter). */
+function FinishCheck(props: FinishCheckProps) {
+  const hasWarnings = props.warnings.length > 0;
+  return (
+    <Modal
+      opened={props.opened}
+      onClose={props.onClose}
+      title="Finish this visit?"
+      size="sm"
+      primaryAction={{
+        label: hasWarnings ? "Finish anyway" : "Finish visit",
+        onClick: props.onFinish,
+        loading: props.pending,
+      }}
+      secondaryAction={{ label: "Cancel", onClick: props.onClose }}
+    >
+      {hasWarnings ? (
         <List size="sm">
-          {warnings.map((w) => (
+          {props.warnings.map((w) => (
             <List.Item key={w}>{w}</List.Item>
           ))}
         </List>
-        {error && <Alert tone="danger">{error}</Alert>}
-      </Modal>
-    </Group>
+      ) : (
+        <Text size="sm">Nothing is missing. The visit will close and leave the queue.</Text>
+      )}
+      {props.error && <Alert tone="danger">{props.error}</Alert>}
+    </Modal>
   );
 }
 
