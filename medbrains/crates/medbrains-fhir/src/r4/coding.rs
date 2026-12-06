@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::terminology::display_or;
+
 /// FHIR `Coding` — a single code from a terminology system.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Coding {
@@ -37,19 +39,82 @@ impl CodeableConcept {
         }
     }
 
+    /// One coding plus `text`. The coding carries the code system's official
+    /// display when `terminology` knows it; `text` keeps the hospital's
+    /// wording, so the validator accepts the display and nothing is lost.
     pub fn from_coding(
         system: impl Into<String>,
         code: impl Into<String>,
-        display: impl Into<String>,
+        text: impl Into<String>,
     ) -> Self {
-        let display_str = display.into();
+        Self::coded(Some(system.into()), code, text)
+    }
+
+    /// `from_coding` for a code whose system may be unknown (an internal
+    /// code goes out without one, and keeps the hospital's wording).
+    pub fn coded(system: Option<String>, code: impl Into<String>, text: impl Into<String>) -> Self {
+        let (code, text) = (code.into(), text.into());
+        let display = display_or(system.as_deref().unwrap_or_default(), &code, &text);
         Self {
             coding: vec![Coding {
-                system: Some(system.into()),
-                code: code.into(),
-                display: Some(display_str.clone()),
+                display: Some(display.to_owned()),
+                system,
+                code,
             }],
-            text: Some(display_str),
+            text: Some(text),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use uuid::Uuid;
+
+    use super::CodeableConcept;
+    use crate::mapper::{ICD10_SYSTEM, LOINC_SYSTEM, ObservationView, observation_to_fhir};
+
+    #[test]
+    fn a_known_code_carries_the_official_display_and_keeps_the_hospital_text() {
+        let c = CodeableConcept::from_coding(ICD10_SYSTEM, "K35.8", "Acute appendicitis");
+        assert_eq!(
+            c.coding[0].display.as_deref(),
+            Some("Acute appendicitis, other and unspecified")
+        );
+        assert_eq!(c.text.as_deref(), Some("Acute appendicitis"));
+    }
+
+    #[test]
+    fn an_unknown_code_keeps_the_hospital_wording_as_its_display() {
+        let c = CodeableConcept::from_coding(LOINC_SYSTEM, "2345-7", "Glucose");
+        assert_eq!(c.coding[0].display.as_deref(), Some("Glucose"));
+        assert_eq!(c.text.as_deref(), Some("Glucose"));
+    }
+
+    #[test]
+    fn an_observation_carries_the_loinc_display_and_the_hospital_test_name() {
+        let view = |code: &str| ObservationView {
+            id: Uuid::new_v4(),
+            patient_id: Uuid::new_v4(),
+            encounter_id: None,
+            code: code.into(),
+            display: "Hb".into(),
+            category: "laboratory".into(),
+            effective_at: Utc::now(),
+            value_numeric: Some(1.0),
+            unit: None,
+            value_string: None,
+            status: "final".into(),
+            abnormal_flag: None,
+        };
+        let hb = observation_to_fhir(&view("718-7")).code;
+        assert_eq!(
+            hb.coding[0].display.as_deref(),
+            Some("Hemoglobin [Mass/volume] in Blood")
+        );
+        assert_eq!(hb.text.as_deref(), Some("Hb"));
+        let internal = observation_to_fhir(&view("123")).code;
+        assert_eq!(internal.coding[0].system, None);
+        assert_eq!(internal.coding[0].display.as_deref(), Some("Hb"));
     }
 }
