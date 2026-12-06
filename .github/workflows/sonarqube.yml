@@ -326,7 +326,17 @@ jobs:
           fail_ci_if_error: false
           disable_search: true
           files: rust-coverage/lcov.info,medbrains/apps/web/coverage/lcov.info,android-coverage/report.xml
+      # The upload to api/ce/submit times out now and then on a healthy report (sonar.ws.timeout in
+      # sonar-project.properties); one retry, so a network blip does not turn main red. A second
+      # failure fails the run.
       - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        id: scan
         if: env.SONAR_TOKEN != ''
+        continue-on-error: true
+        with:
+          args: -Dsonar.projectVersion=${{ steps.version.outputs.version }} ${{ steps.version.outputs.rust }}
+      - name: SonarQube analysis (retry)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        if: env.SONAR_TOKEN != '' && steps.scan.outcome == 'failure'
         with:
           args: -Dsonar.projectVersion=${{ steps.version.outputs.version }} ${{ steps.version.outputs.rust }}
