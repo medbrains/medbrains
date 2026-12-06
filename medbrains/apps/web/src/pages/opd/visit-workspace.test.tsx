@@ -138,3 +138,18 @@ describe("visit tab statuses and shortcuts", () => {
     expect(screen.getByRole("tab", { name: "More" })).toHaveAttribute("aria-selected", "true");
   });
 });
+
+describe("More", () => {
+  it("lists every section of the old rail in its groups, the open one marked", async () => {
+    render(<Harness initial="timeline" />);
+    for (const group of ["Workup", "Assessment & orders", "Records", "Admin & other"]) {
+      expect(screen.getByRole("tablist", { name: group })).toBeInTheDocument();
+    }
+    const records = screen.getByRole("tablist", { name: "Records" });
+    expect(records).toHaveTextContent("TimelineChartsCertificatesConsentsDocket");
+    expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Lab and imaging orders are on the Orders tab.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Pre-authorisation" }));
+    expect(screen.getByRole("textbox", { name: "pre-auth notes" })).toBeVisible();
+  });
+});
