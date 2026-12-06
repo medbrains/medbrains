@@ -454,7 +454,7 @@ check-raw-key-bytes: ## Ban building keys from raw bytes, new in-repo dev keys a
 	python3 scripts/check_raw_key_bytes.py
 	bash deploy/standalone/test-jwt-keys.sh
 
-FONTS_PY = uv run --no-project --python 3.12 --with-requirements tools/fonts/requirements.txt python -I
+FONTS_PY = uv run --no-project --python 3.12 --with-requirements tools/fonts/requirements.generated.txt python -I
 
 fonts: ## Rebuild MedBrains Sans from the pinned IBM Plex release, then its review sheet
 	$(FONTS_PY) tools/fonts/build_medbrains_sans.py
