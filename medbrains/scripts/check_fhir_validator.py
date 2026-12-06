@@ -35,9 +35,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent  # medbrains/
 VALIDATOR = {
-    "name": "validator_cli-6.3.11.jar",
-    "url": "https://github.com/hapifhir/org.hl7.fhir.core/releases/download/6.3.11/validator_cli.jar",
-    "sha256": "7c676c0e9d317d1790b5a72b888a7b49d93692180d9ad6cf943d4652fce7d2e6",
+    "name": "validator_cli-6.10.4.jar",
+    "url": "https://github.com/hapifhir/org.hl7.fhir.core/releases/download/6.10.4/validator_cli.jar",
+    "sha256": "1106b9d58f9e363e47bea7c4fc065841e5fc91fe9d062775c3bfdd212bd653cc",
 }
 # The same package `scripts/nrces_profile_fixture.py` extracted profiles.json
 # from. NRCeS serves only its current release at this URL (packages.fhir.org
