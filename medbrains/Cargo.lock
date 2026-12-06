@@ -5532,11 +5532,11 @@ dependencies = [
 name = "medbrains-abdm"
 version = "3.35.8"
 dependencies = [
- "chrono",
  "reqwest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "uuid",
 ]
 
@@ -5546,9 +5546,9 @@ version = "3.35.8"
 dependencies = [
  "axum",
  "base64 0.22.1",
- "chrono",
  "openssl",
  "serde_json",
+ "time",
  "tokio",
 ]
 
@@ -5556,9 +5556,9 @@ dependencies = [
 name = "medbrains-adapter-sdk"
 version = "3.35.8"
 dependencies = [
- "chrono",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]
@@ -5721,7 +5721,6 @@ dependencies = [
 name = "medbrains-api-keys"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "getrandom 0.4.3",
  "hex",
  "medbrains-core",
@@ -5997,7 +5996,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.22.1",
- "chrono",
  "clap",
  "hex",
  "hostname",
@@ -6008,6 +6006,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "toml 0.8.2",
  "tracing",
@@ -6710,7 +6709,6 @@ name = "medbrains-error-tracking"
 version = "3.35.8"
 dependencies = [
  "axum",
- "chrono",
  "hex",
  "medbrains-core",
  "medbrains-kernel",
@@ -7469,7 +7467,6 @@ dependencies = [
 name = "medbrains-offline-core"
 version = "3.35.8"
 dependencies = [
- "chrono",
  "ed25519-dalek",
  "lru",
  "redb",
