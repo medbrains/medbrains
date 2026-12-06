@@ -207,9 +207,26 @@ fn decode_escape(code: &str, d: Delimiters) -> Option<String> {
     }
 }
 
+/// An HL7 v2 `TS` value to the second, in UTC (`YYYYMMDDHHMMSS`).
+///
+/// For MSH-7 and the OBR times the bridge and devices send. Byte-identical to
+/// chrono's `format("%Y%m%d%H%M%S")`, the `utc.format[%Y%m%d%H%M%S]` golden lines.
+pub fn timestamp(at: time::OffsetDateTime) -> String {
+    let at = at.to_offset(time::UtcOffset::UTC);
+    format!(
+        "{:04}{:02}{:02}{:02}{:02}{:02}",
+        at.year(),
+        u8::from(at.month()),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second()
+    )
+}
+
 /// Generate an HL7 ACK for a received message.
 pub fn generate_ack(message_id: &str, ack_code: &str) -> String {
-    let now = chrono::Utc::now().format("%Y%m%d%H%M%S").to_string();
+    let now = timestamp(time::OffsetDateTime::now_utc());
     format!(
         "MSH|^~\\&|MEDBRAINS|MEDBRAINS|DEVICE|DEVICE|{now}||ACK|{message_id}|P|2.5\r\
          MSA|{ack_code}|{message_id}\r"
