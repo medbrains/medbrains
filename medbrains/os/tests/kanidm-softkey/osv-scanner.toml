@@ -23,8 +23,9 @@ id = "RUSTSEC-2026-0249"
 ignoreUntil = 2026-12-19
 reason = "smartstring unmaintained, pulled by kanidm_proto; test-only tool"
 
-# chrono unmaintained, same notice the workspace accepts in deny.toml (owner 2026-11-19).
+# chrono unmaintained, same notice the workspace accepts in deny.toml (owner 2026-11-19,
+# extended to 2027-03-31 on 2026-12-06).
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
-ignoreUntil = 2026-12-19
+ignoreUntil = 2027-03-31
 reason = "chrono unmaintained notice, not a vulnerability; test-only tool"
