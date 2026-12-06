@@ -19,6 +19,9 @@ faq:
     a: "No. Every AI answer is a draft. It becomes part of the record only when a clinician accepts it, and no AI can change who is allowed to see a record."
   - q: "Is MedBrains ABDM certified?"
     a: "Not yet. MedBrains is built to ABDM standards; certification is a separate step we have not completed."
+cover:
+  src: ./images/ai-regulation-and-the-hospital-os.png
+  alt: "Diagram: AI passes through a checked gateway with consent, redaction and audit before reaching a doctor"
 ---
 
 Everyone is talking about AI doctors: scribes that write the note while you talk, assistants that summarise a patient's history, agents that book, triage and bill. The models get better every month.
