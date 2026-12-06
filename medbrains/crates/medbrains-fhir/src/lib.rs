@@ -15,6 +15,7 @@
 pub mod mapper;
 pub mod nrces;
 pub mod r4;
+pub mod terminology;
 
 pub use r4::{
     Resource,
