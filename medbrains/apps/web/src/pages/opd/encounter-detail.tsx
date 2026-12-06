@@ -1,12 +1,13 @@
 import { nullOn404 } from "@medbrains/api";
 // OPD EncounterDetail — split from opd.tsx; each tab's content lives in visit-tab-panels.
 
-import { Box, Menu, Modal, Stack } from "@mantine/core";
+import { Box, Menu, Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
   useHasAnyPermission,
   useHasPermission,
   useModuleStore,
+  useOrderBasketStore,
   usePermissionStore,
 } from "@medbrains/stores";
 import type {
@@ -22,10 +23,11 @@ import {
   IconArrowRight,
   IconChevronDown,
   IconClipboardList,
-  IconDotsVertical,
   IconEye,
   IconFileText,
   IconFlask,
+  IconRoute,
+  IconUser,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
@@ -40,7 +42,7 @@ import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator"
 import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
 import { EncounterPanels } from "@/components/panels/EncounterPanels";
 import { usePanels } from "@/components/panels/use-panels";
-import { Button, toast } from "@/components/ui";
+import { Button, Modal, toast } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { mrdService } from "@/services/mrd.service";
 import { opdService } from "@/services/opd.service";
@@ -131,6 +133,10 @@ export function EncounterDetail({
   const [openPanel, setOpenPanel] = useState<string | null>(null);
   const campControl = useDisclosure(false);
   const [patientPeekOpened, patientPeek] = useDisclosure(false);
+  const [journeyOpened, journey] = useDisclosure(false);
+  // The basket button shows only while it holds unsigned orders; ordering
+  // itself is in the Actions menu and on the Orders tab.
+  const basketItems = useOrderBasketStore((s) => s.items.length);
   const [activeEncounterTab, setActiveEncounterTab] = useHashTabs(
     "consultation",
     OPD_ENCOUNTER_TAB_VALUES,
@@ -253,9 +259,21 @@ export function EncounterDetail({
   });
   const activeAllergies = (allergies as PatientAllergy[]).filter((a) => a.is_active);
 
+  /** A general hospital setting for the printed summary's letterhead, if this reader may read it. */
   const getSetting = (key: string) => {
     const row = hospitalSettings.find((s) => s.key === key);
     return row ? String(row.value) : undefined;
+  };
+
+  /** What a journey stage chip does inside the visit; null lets it open its own page. */
+  const journeyStageAction = (stage: string): (() => void) | null => {
+    if (stage === "pharmacy" && canOrder) return () => openOrderBasket("drug");
+    if (stage === "ipd") return admitControl[1].open;
+    if (stage === "patient") return patientPeek.open;
+    const panel = encounterPanels.find((p) => p.brick === stage);
+    if (panel) return () => setOpenPanel(panel.id);
+    if (stage === "camp") return campControl[1].open;
+    return null;
   };
 
   return (
@@ -288,6 +306,64 @@ export function EncounterDetail({
         backLabel={backLabel}
         onBack={onBack}
       >
+        {canOrder && basketItems > 0 && <OrderBasketChip onClick={() => openOrderBasket("drug")} />}
+        <Menu shadow="md" width={240} position="bottom-end" keepMounted>
+          <Menu.Target>
+            <Button tone="secondary" size="sm" rightSection={<IconChevronDown size={16} />}>
+              Actions
+            </Button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item leftSection={<IconUser size={16} />} onClick={patientPeek.open}>
+              Patient record
+            </Menu.Item>
+            <Menu.Item leftSection={<IconRoute size={16} />} onClick={journey.open}>
+              Patient journey
+            </Menu.Item>
+            {canOrder && (
+              <Menu.Item
+                leftSection={<IconFlask size={16} />}
+                onClick={() => openOrderBasket("lab")}
+              >
+                Order lab tests
+              </Menu.Item>
+            )}
+            {canOrder && (
+              <Menu.Item
+                leftSection={<IconEye size={16} />}
+                onClick={() => openOrderBasket("radiology")}
+              >
+                Order imaging
+              </Menu.Item>
+            )}
+            <AdmitToIpdButton
+              encounterId={encounterId}
+              patientName={patientName}
+              asMenuItem
+              control={admitControl}
+            />
+            <GroupAppointmentModal patientId={patientId} asMenuItem />
+            {canGenerateMrdCaseSheet && (
+              <Menu.Item
+                leftSection={<IconClipboardList size={16} />}
+                onClick={() => generateMrdCaseSheetMutation.mutate()}
+                disabled={generateMrdCaseSheetMutation.isPending}
+              >
+                {latestMrdCaseSheet ? "Update MRD" : "Send to MRD"}
+              </Menu.Item>
+            )}
+            {canViewMrdCaseSheets && latestMrdCaseSheet && (
+              <Menu.Item
+                leftSection={<IconArrowRight size={16} />}
+                onClick={() =>
+                  navigate(`/mrd?packet_type=opd&encounter_id=${encounterId}#case-sheets`)
+                }
+              >
+                MRD packet
+              </Menu.Item>
+            )}
+          </Menu.Dropdown>
+        </Menu>
         <PrintDocumentIconMenu
           idKind="encounter"
           recordId={encounterId}
@@ -302,105 +378,25 @@ export function EncounterDetail({
         {finishAction}
       </VisitBar>
       <VisitSummaryStrip encounterId={encounterId} patientId={patientId} />
-      <PatientFlowNavigator
-        patientId={patientId}
-        active="opd"
-        activeEncounterId={encounterId}
-        activePharmacyOrderId={activePharmacyOrderId}
-        activePharmacyRxQueueId={activePharmacyRxQueueId}
-        completedEvents={journeyCompletedEvents}
-        compact
-        onStageAction={(stage) => {
-          // Reuse the encounter's own modals/drawers instead of navigating away.
-          if (stage === "pharmacy" && canOrder) {
-            openOrderBasket("drug");
-            return true;
-          }
-          if (stage === "ipd") {
-            admitControl[1].open();
-            return true;
-          }
-          if (stage === "patient") {
-            patientPeek.open();
-            return true;
-          }
-          const panel = encounterPanels.find((p) => p.brick === stage);
-          if (panel) {
-            setOpenPanel(panel.id);
-            return true;
-          }
-          if (stage === "camp") {
-            campControl[1].open();
-            return true;
-          }
-          return false;
-        }}
-        actions={
-          <>
-            {canOrder && <OrderBasketChip onClick={() => openOrderBasket("drug")} />}
-            {canOrder && (
-              <Button
-                tone="secondary"
-                size="xs"
-                leftSection={<IconFlask size={14} />}
-                onClick={() => openOrderBasket("lab")}
-              >
-                Lab
-              </Button>
-            )}
-            {canOrder && (
-              <Button
-                tone="secondary"
-                size="xs"
-                leftSection={<IconEye size={14} />}
-                onClick={() => openOrderBasket("radiology")}
-              >
-                Imaging
-              </Button>
-            )}
-            <Menu shadow="md" width={224} position="bottom-start" keepMounted>
-              <Menu.Target>
-                <Button
-                  tone="secondary"
-                  size="xs"
-                  rightSection={<IconChevronDown size={14} />}
-                  leftSection={<IconDotsVertical size={14} />}
-                >
-                  Actions
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <AdmitToIpdButton
-                  encounterId={encounterId}
-                  patientName={patientName}
-                  asMenuItem
-                  control={admitControl}
-                />
-                <GroupAppointmentModal patientId={patientId} asMenuItem />
-                {canGenerateMrdCaseSheet && (
-                  <Menu.Item
-                    leftSection={<IconClipboardList size={14} />}
-                    onClick={() => generateMrdCaseSheetMutation.mutate()}
-                    disabled={generateMrdCaseSheetMutation.isPending}
-                  >
-                    {latestMrdCaseSheet ? "Update MRD" : "Send to MRD"}
-                  </Menu.Item>
-                )}
-                {canViewMrdCaseSheets && latestMrdCaseSheet && (
-                  <Menu.Item
-                    leftSection={<IconArrowRight size={14} />}
-                    onClick={() =>
-                      navigate(`/mrd?packet_type=opd&encounter_id=${encounterId}#case-sheets`)
-                    }
-                  >
-                    MRD Packet
-                  </Menu.Item>
-                )}
-              </Menu.Dropdown>
-            </Menu>
-          </>
-        }
-      />
+      <Modal opened={journeyOpened} onClose={journey.close} title="Patient journey" size="xl">
+        <PatientFlowNavigator
+          patientId={patientId}
+          active="opd"
+          activeEncounterId={encounterId}
+          activePharmacyOrderId={activePharmacyOrderId}
+          activePharmacyRxQueueId={activePharmacyRxQueueId}
+          completedEvents={journeyCompletedEvents}
+          onStageAction={(stage) => {
+            // A stage this visit can act on opens in place, after the journey closes.
+            const act = journeyStageAction(stage);
+            if (act) {
+              journey.close();
+              act();
+            }
+            return act !== null;
+          }}
+        />
+      </Modal>
       <EncounterPanels
         panels={encounterPanels}
         openPanel={openPanel}
@@ -418,7 +414,7 @@ export function EncounterDetail({
           <PatientContextSummary patientId={patientId} />
           <Button
             tone="primary"
-            size="xs"
+            size="sm"
             onClick={() => {
               patientPeek.close();
               void navigate(`/patients/${patientId}`);
