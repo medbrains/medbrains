@@ -15,6 +15,7 @@ import { openVisitSection } from "../helpers/visit-sections";
 import { OpdWorklist } from "./pages/opd-worklist";
 import { RegistrationDesk } from "./pages/registration-desk";
 import { expectScreenAccessible } from "./support/a11y";
+import { writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, freshPerson, test } from "./support/world";
 
 /**
@@ -107,9 +108,8 @@ test("a patient is registered, has vitals taken, is seen, prescribed and tested,
   await visit.getByRole("tab", { name: "Consultation" }).click();
   await visit.getByRole("button", { name: "New note" }).click();
   await visit.getByRole("menuitem", { name: "Consultation", exact: true }).click();
-  await visit.getByRole("textbox", { name: "Plan", exact: true }).click();
-  await visit.keyboard.type("Paracetamol for fever, CBC today, review in three days");
-  await visit.getByRole("button", { name: "Sign", exact: true }).click();
+  await writeNoteSection(visit, "Plan", "Paracetamol for fever, CBC today, review in three days");
+  await visit.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(visit, doctor.password);
   await expect(visit.getByText(/Signed \w+ \d/).first()).toBeVisible({ timeout: 15_000 });
 

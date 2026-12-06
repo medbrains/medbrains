@@ -94,7 +94,10 @@ test.describe("Golden patient journey", () => {
     await expect(page.getByText(patient.uhid).first()).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByText(/No vitals on record/i).first()).toBeVisible();
+    // A new patient's record opens on its safety strip, which says allergies were never asked.
+    await expect(page.getByRole("region", { name: "Safety alerts" })).toContainText(
+      "Allergy status not asked",
+    );
 
     const encounterId = await createEncounter(ctx, patient.id);
     await createConsultation(ctx, encounterId, {

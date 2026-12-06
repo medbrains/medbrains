@@ -59,6 +59,10 @@ pub enum QueueStatus {
     InConsultation,
     Completed,
     NoShow,
+    /// Taken off the queue by somebody; never seen.
+    Cancelled,
+    /// Left open when its day ended; the rollover closed it, never seen.
+    Expired,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
