@@ -19,7 +19,6 @@ hex = { workspace = true }
 getrandom = { workspace = true }
 subtle = "2"
 thiserror = { workspace = true }
-chrono = { workspace = true }
 uuid = { workspace = true }
 
 [lints]

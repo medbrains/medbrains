@@ -28,19 +28,24 @@ pub(crate) struct Analyzer {
     pub port: Option<i32>,
 }
 
+// The worklist's dates of birth: `YYYY-MM-DD`, as the server serialises them.
+time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct Order {
     pub order_id: String,
     pub sample_barcode: String,
     pub sample_type: Option<String>,
     pub is_stat: bool,
-    pub collected_at: chrono::DateTime<chrono::Utc>,
+    #[serde(deserialize_with = "time::serde::rfc3339::deserialize")]
+    pub collected_at: time::OffsetDateTime,
     pub test_code: String,
     pub test_name: String,
     pub uhid: String,
     pub first_name: String,
     pub last_name: Option<String>,
-    pub date_of_birth: Option<chrono::NaiveDate>,
+    #[serde(default, deserialize_with = "iso_date::option::deserialize")]
+    pub date_of_birth: Option<time::Date>,
     pub gender: Option<String>,
 }
 
@@ -70,7 +75,7 @@ pub(crate) fn build_orm(order: &Order, analyzer: &str, control_id: &str, now: &s
     };
     let dob = order
         .date_of_birth
-        .map(|d| d.format("%Y%m%d").to_string())
+        .map(|d| format!("{:04}{:02}{:02}", d.year(), u8::from(d.month()), d.day()))
         .unwrap_or_default();
     let name = format!(
         "{}^{}",
@@ -85,7 +90,7 @@ pub(crate) fn build_orm(order: &Order, analyzer: &str, control_id: &str, now: &s
     obr[3] = barcode.clone();
     obr[4] = format!("{}^{}", esc(&order.test_code), esc(&order.test_name));
     obr[5] = if order.is_stat { "S" } else { "R" }.into();
-    obr[7] = order.collected_at.format("%Y%m%d%H%M%S").to_string();
+    obr[7] = hl7::timestamp(order.collected_at);
     obr[15] = esc(order.sample_type.as_deref().unwrap_or_default());
     let analyzer = esc(analyzer);
     format!(
@@ -159,7 +164,7 @@ pub(crate) async fn send_pending(
         tokio::time::timeout(IO_TIMEOUT, TcpStream::connect((host, u16::try_from(port)?)))
             .await
             .context("analyzer connect timed out")??;
-    let now = chrono::Utc::now().format("%Y%m%d%H%M%S").to_string();
+    let now = hl7::timestamp(time::OffsetDateTime::now_utc());
     let mut sent = Vec::new();
     for order in &list.orders {
         let control_id = uuid::Uuid::new_v4().simple().to_string()[..20].to_owned();
@@ -216,13 +221,13 @@ mod tests {
             sample_barcode: "SB240001".into(),
             sample_type: Some("EDTA blood".into()),
             is_stat: true,
-            collected_at: chrono::DateTime::from_timestamp(1_792_230_000, 0).unwrap_or_default(),
+            collected_at: time::OffsetDateTime::from_unix_timestamp(1_792_230_000).unwrap(),
             test_code: "CBC".into(),
             test_name: "Complete blood count".into(),
             uhid: "UH-1001".into(),
             first_name: "Lakshmi".into(),
             last_name: Some("Devi|Rao".into()),
-            date_of_birth: chrono::NaiveDate::from_ymd_opt(1980, 3, 9),
+            date_of_birth: time::Date::from_calendar_date(1980, time::Month::March, 9).ok(),
             gender: Some("female".into()),
         }
     }
@@ -254,6 +259,7 @@ mod tests {
         );
         assert_eq!(f("PID.7"), "19800309");
         assert_eq!(f("PID.8"), "F");
+        assert_eq!(f("OBR.7"), "20261017094000", "collected, in UTC");
         assert_eq!(f("ORC.1"), "NW");
         assert_eq!(
             f("OBR.3"),
@@ -263,6 +269,36 @@ mod tests {
         assert_eq!(f("OBR.4"), "CBC^Complete blood count");
         assert_eq!(f("OBR.5"), "S");
         assert_eq!(f("OBR.15"), "EDTA blood");
+    }
+
+    /// The worklist as the server serialises it (chrono: RFC 3339 in `Z`,
+    /// fraction only when there is one; dates `YYYY-MM-DD`), plus an offset
+    /// and a missing date of birth, still parse and print in UTC.
+    #[test]
+    fn the_worklist_dates_the_server_sends_parse() {
+        let order = |collected: &str, dob: &str| {
+            serde_json::from_str::<Order>(&format!(
+                r#"{{"order_id":"o","sample_barcode":"b","sample_type":null,"is_stat":false,
+                "collected_at":"{collected}","test_code":"CBC","test_name":"CBC","uhid":"U",
+                "first_name":"A","last_name":null{dob},"gender":null}}"#
+            ))
+            .unwrap()
+        };
+        let o = order(
+            "2026-11-20T05:30:00.123456789Z",
+            r#","date_of_birth":"1980-03-09""#,
+        );
+        assert_eq!(hl7::timestamp(o.collected_at), "20261120053000");
+        assert_eq!(
+            o.date_of_birth,
+            time::Date::from_calendar_date(1980, time::Month::March, 9).ok()
+        );
+        let o = order("2026-12-31T20:00:00Z", r#","date_of_birth":null"#);
+        assert_eq!(hl7::timestamp(o.collected_at), "20261231200000");
+        assert_eq!(o.date_of_birth, None);
+        let o = order("2027-01-01T01:30:00+05:30", "");
+        assert_eq!(hl7::timestamp(o.collected_at), "20261231200000");
+        assert_eq!(o.date_of_birth, None);
     }
 
     #[test]

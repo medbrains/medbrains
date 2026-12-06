@@ -10,9 +10,9 @@ description = "ABDM and ABHA integration contracts for MedBrains"
 workspace = true
 
 [dependencies]
-chrono = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }
 uuid = { workspace = true }

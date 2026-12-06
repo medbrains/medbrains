@@ -4,7 +4,7 @@ description: "Why medical records need protecting against future quantum compute
 summary: "A patient's record has to stay private for decades, longer than today's encryption is expected to last. MedBrains now uses hybrid post-quantum key exchange on every connection to a hospital server, seals backups with post-quantum keys, and records which algorithm made every signature. Certificates and signatures are still classical, and we say so."
 date: 2026-12-06
 category: technology
-seoTitle: "Post-quantum encryption for hospital software | MedBrains Blog"
+seoTitle: "Post-quantum encryption for hospitals | MedBrains Blog"
 featured: false
 tags: ["Post-quantum", "Encryption", "Data security", "Hospital IT", "Open source", "Rust"]
 sources:
@@ -23,6 +23,9 @@ faq:
     a: "No. It is on by default in the MedBrains server. Current browsers and phones use it automatically; older devices still connect with classic encryption."
   - q: "Is everything in MedBrains post-quantum now?"
     a: "No. Connections and backups are. Website certificates and digital signatures on records are still classical, because browsers and the signing library are not ready yet. That work is planned and partly built."
+cover:
+  src: ./images/post-quantum-encryption-for-hospitals.png
+  alt: "Diagram: a hospital and a user share a key protected by both X25519 and ML-KEM"
 ---
 
 A patient's medical record has to stay private for a very long time. A diagnosis made today still matters in thirty years, to the patient, their family, and their insurer.

@@ -12,11 +12,10 @@
 
 use std::time::Duration;
 
-use chrono::{SecondsFormat, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::abha::{AbdmEnvironment, AbdmError, abdm_message};
+use crate::abha::{AbdmEnvironment, AbdmError, abdm_message, timestamp};
 
 pub const ABDM_SANDBOX_GATEWAY_BASE_URL: &str = "https://dev.abdm.gov.in";
 pub const ABDM_PRODUCTION_GATEWAY_BASE_URL: &str = "https://apis.abdm.gov.in";
@@ -221,10 +220,7 @@ impl AbdmGatewayClient {
             .post(format!("{}{path}", self.base_url))
             .bearer_auth(session)
             .header("REQUEST-ID", request_id.to_string())
-            .header(
-                "TIMESTAMP",
-                Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
-            )
+            .header("TIMESTAMP", timestamp(time::OffsetDateTime::now_utc()))
             .header("X-CM-ID", self.cm_id)
             .header(id_header, id)
             .json(body);
@@ -292,10 +288,7 @@ impl AbdmGatewayClient {
             .http
             .request(method, format!("{}{path}", self.base_url))
             .header("REQUEST-ID", Uuid::new_v4().to_string())
-            .header(
-                "TIMESTAMP",
-                Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
-            )
+            .header("TIMESTAMP", timestamp(time::OffsetDateTime::now_utc()))
             .header("X-CM-ID", self.cm_id);
         if let Some(token) = session {
             builder = builder.bearer_auth(token);
