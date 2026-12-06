@@ -286,8 +286,12 @@ jobs:
           truncate -s '<400000' review/diff.patch
           gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts?state=open&per_page=100" \
             -q "[.[] | select(.created_at > \"$since\") | {rule: .rule.id, severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line}]" > review/new_alerts.json
+          # SonarCloud takes an offset (+0000), not "Z" (that answered 400, so this file was always
+          # empty); -G with --data-urlencode keeps the "+" from turning into a space.
           # Saved, then read: piping a download into an interpreter is Scorecard's downloadThenRun.
-          if curl -fsS -o review/sonar_raw.json "https://sonarcloud.io/api/issues/search?componentKeys=medbrains_medbrains&branch=main&resolved=false&createdAfter=$since&ps=100"; then
+          if curl -fsS -o review/sonar_raw.json -G https://sonarcloud.io/api/issues/search \
+            -d componentKeys=medbrains_medbrains -d branch=main -d resolved=false -d ps=100 \
+            --data-urlencode "createdAfter=$(date -u -d "$since" +%Y-%m-%dT%H:%M:%S%z)"; then
             python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([{k:i.get(k) for k in ("rule","severity","type","component","line","message")} for i in d.get("issues",[])]))' < review/sonar_raw.json > review/new_sonar.json || echo "[]" > review/new_sonar.json
           else
             echo "[]" > review/new_sonar.json
@@ -298,6 +302,9 @@ jobs:
       - uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
         if: env.HAS_TOKEN == 'true' && steps.day.outputs.skip != 'true'
         with:
+          # The job's own token (issues: write is all it needs). Without it the action exchanges
+          # for the Claude GitHub App's token, which fails with 401 because the App is not installed.
+          github_token: ${{ github.token }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
