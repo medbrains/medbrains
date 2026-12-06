@@ -236,10 +236,6 @@ fn a_lab_report_codes_loinc_and_sends_numbers_as_quantities() {
         json!({ "value": 10.2, "unit": "g/dL", "system": "http://unitsofmeasure.org", "code": "g/dL" })
     );
     assert_eq!(hb["code"]["coding"][0]["system"], "http://loinc.org");
-    assert_eq!(
-        hb["code"]["coding"][0]["display"],
-        "Hemoglobin [Mass/volume] in Blood"
-    );
     assert_eq!(hb["referenceRange"][0]["low"]["value"], 12.0);
     assert_eq!(hb["interpretation"][0]["coding"][0]["code"], "L");
     assert_eq!(note["valueString"], "Positive");

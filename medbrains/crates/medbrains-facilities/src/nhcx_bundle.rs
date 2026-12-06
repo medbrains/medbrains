@@ -24,7 +24,6 @@ use medbrains_core::nhcx::{
 };
 use medbrains_fhir::mapper::{ICD10_SYSTEM, POLICY_SYSTEM, PROCESS_PRIORITY_SYSTEM, SNOMED_SYSTEM};
 use medbrains_fhir::nrces::{self, NRCES_PROFILE_BASE, Party};
-use medbrains_fhir::terminology::display_or;
 
 use crate::nhcx_claim_documents::DocKind;
 use crate::nhcx_common::{PatientParty, PolicyParty, ProviderParty};
@@ -196,8 +195,8 @@ fn bundle(id: Uuid, profile: &str, focal: Value, rest: Vec<Value>, now: &str) ->
     b
 }
 
-/// One `Claim.diagnosis`: the code under its system's own display when
-/// [`display_or`] knows it, and the doctor's words as the text.
+/// One `Claim.diagnosis`: the code under its official display from `medbrains_fhir::terminology`,
+/// and the doctor's words as the text.
 fn diagnosis(seq: usize, d: &DiagnosisLine) -> Value {
     let mut coding = Vec::new();
     // Each code in the system it was chosen from — the Claim profile's
@@ -209,8 +208,7 @@ fn diagnosis(seq: usize, d: &DiagnosisLine) -> Value {
         _ => None,
     };
     if let (Some(code), Some(system)) = (d.icd_code.as_deref().filter(|c| !c.is_empty()), system) {
-        let display = display_or(system, code, &d.description);
-        coding.push(json!({ "system": system, "code": code, "display": display }));
+        coding.push(json!({ "system": system, "code": code, "display": medbrains_fhir::terminology::display_or(system, code, &d.description) }));
     }
     if let Some(code) = d.snomed_code.as_deref().filter(|c| !c.is_empty()) {
         coding.push(json!({ "system": SNOMED_SYSTEM, "code": code }));
