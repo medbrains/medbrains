@@ -79,7 +79,7 @@ pub fn gateway_claims() -> Value {
 /// A JWT over `claims` (plus a one-minute `exp`), signed RS256 or RS512 with
 /// `key` (a PKCS#8 PEM).
 pub fn jwt(alg: &str, mut claims: Value, key: &[u8]) -> Result<String, ErrorStack> {
-    claims["exp"] = json!(chrono::Utc::now().timestamp() + 60);
+    claims["exp"] = json!(time::OffsetDateTime::now_utc().unix_timestamp() + 60);
     let part = |v: &Value| URL_SAFE_NO_PAD.encode(v.to_string());
     let input = format!(
         "{}.{}",

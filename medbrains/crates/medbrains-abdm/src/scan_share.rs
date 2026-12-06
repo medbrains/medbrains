@@ -87,11 +87,17 @@ fn gender(code: &str) -> &'static str {
     }
 }
 
+/// The date of birth as `YYYY-MM-DD` when the profile carries a whole,
+/// valid one (year, month and day); `None` for a partial or impossible date,
+/// so a year-only ABHA never becomes a made-up birthday.
 fn whole_date(p: &Value) -> Option<String> {
     let year = text(p, &["yearOfBirth"])?.parse::<i32>().ok()?;
-    let month = text(p, &["monthOfBirth"])?.parse::<u32>().ok()?;
-    let day = text(p, &["dayOfBirth"])?.parse::<u32>().ok()?;
-    chrono::NaiveDate::from_ymd_opt(year, month, day).map(|d| d.to_string())
+    let month = text(p, &["monthOfBirth"])?.parse::<u8>().ok()?;
+    let day = text(p, &["dayOfBirth"])?.parse::<u8>().ok()?;
+    let month = time::Month::try_from(month).ok()?;
+    time::Date::from_calendar_date(year, month, day)
+        .ok()
+        .map(|d| d.to_string())
 }
 
 /// First, middle and last from the parts the app sent, or from the full
@@ -156,7 +162,7 @@ pub fn parse_share(body: &Value) -> Option<SharedProfile> {
 mod tests {
     use serde_json::json;
 
-    use super::{AbdmEnvironment, counter_qr_payload, parse_share};
+    use super::{AbdmEnvironment, counter_qr_payload, parse_share, whole_date};
 
     #[test]
     fn a_counter_qr_names_the_hip_and_counter() {
@@ -206,6 +212,18 @@ mod tests {
         assert_eq!(p.district.as_deref(), Some("Pune"));
         assert_eq!(p.address.as_deref(), Some("12 MG Road"));
         assert_eq!(p.counter.as_deref(), Some("REG1"));
+    }
+
+    /// Single-digit parts are zero-padded and an impossible day is dropped,
+    /// exactly as the chrono version rendered them.
+    #[test]
+    fn whole_dates_pad_and_refuse_impossible_days() {
+        let date = |d: &str, m: &str| {
+            whole_date(&json!({ "dayOfBirth": d, "monthOfBirth": m, "yearOfBirth": "1991" }))
+        };
+        assert_eq!(date("9", "3").as_deref(), Some("1991-03-09"));
+        assert_eq!(date("30", "2"), None);
+        assert_eq!(date("1", "13"), None);
     }
 
     /// A partial date stays a year, a bad ABHA number is dropped, v1 names

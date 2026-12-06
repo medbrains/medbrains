@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 axum = { workspace = true }
 base64 = { workspace = true }
-chrono = { workspace = true }
 openssl = { version = "0.10", features = ["vendored"] }
 serde_json = { workspace = true }
+time = { workspace = true }
 tokio = { workspace = true }
