@@ -5532,11 +5532,11 @@ dependencies = [
 name = "medbrains-abdm"
 version = "3.35.8"
 dependencies = [
- "chrono",
  "reqwest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "uuid",
 ]
 
@@ -5546,9 +5546,9 @@ version = "3.35.8"
 dependencies = [
  "axum",
  "base64 0.22.1",
- "chrono",
  "openssl",
  "serde_json",
+ "time",
  "tokio",
 ]
 
