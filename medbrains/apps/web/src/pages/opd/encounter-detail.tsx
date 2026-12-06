@@ -24,20 +24,20 @@ import {
   IconClipboardList,
   IconDotsVertical,
   IconEye,
+  IconFileText,
   IconFlask,
-  IconPrinter,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useClinicalEmit, VisitSummaryPrint } from "@/components";
 import { CampRegistrationModal } from "@/components/Camp/CampRegistrationModal";
 import { OrderBasketChip } from "@/components/OrderBasket/OrderBasketChip";
 import type { OrderBasketTab } from "@/components/OrderBasket/OrderBasketWorkspace";
 import { OrderBasketWorkspace } from "@/components/OrderBasket/OrderBasketWorkspace";
-import { PatientContextBanner } from "@/components/Patient/PatientContextBanner";
 import { PatientContextSummary } from "@/components/Patient/PatientContextSummary";
 import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator";
+import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
 import { EncounterPanels } from "@/components/panels/EncounterPanels";
 import { usePanels } from "@/components/panels/use-panels";
 import { Button, toast } from "@/components/ui";
@@ -59,6 +59,7 @@ import {
 import { AdmitToIpdButton } from "./admit-to-ipd-button";
 import { GroupAppointmentModal } from "./group-appointment-modal";
 import { useLabReadGates } from "./lab-read-gates";
+import { VisitBar } from "./visit-bar";
 import { VisitSummaryStrip } from "./visit-summary-strip";
 import { isVisitTabAllowed } from "./visit-tab-panels";
 import { visibleVisitTabs } from "./visit-tabs";
@@ -72,6 +73,10 @@ export function EncounterDetail({
   doctorId,
   departmentId,
   canUpdate,
+  status,
+  backLabel,
+  onBack,
+  finishAction,
 }: {
   encounterId: string;
   patientId: string;
@@ -80,6 +85,12 @@ export function EncounterDetail({
   doctorId: string | null;
   departmentId: string;
   canUpdate: boolean;
+  /** The visit's status, shown beside the patient. */
+  status: string;
+  backLabel: string;
+  onBack: () => void;
+  /** The page's Finish visit control, last in the header. */
+  finishAction: ReactNode;
 }) {
   // A selector, not the hook: the tab list is filtered per tab, and
   // `useHasAnyPermission` cannot be called once per item.
@@ -268,13 +279,28 @@ export function EncounterDetail({
         />
       )}
 
-      <PatientContextBanner
+      <VisitBar
         patientId={patientId}
-        hideLoadingState
-        surface="detail"
-        collectLane="opd"
-        collectEncounterId={encounterId}
-      />
+        patientName={patientName}
+        uhid={uhid}
+        encounterId={encounterId}
+        status={status}
+        backLabel={backLabel}
+        onBack={onBack}
+      >
+        <PrintDocumentIconMenu
+          idKind="encounter"
+          recordId={encounterId}
+          recordLabel="visit documents"
+          label="Print"
+          extraItems={
+            <Menu.Item leftSection={<IconFileText size={16} />} onClick={openSummary}>
+              Visit summary
+            </Menu.Item>
+          }
+        />
+        {finishAction}
+      </VisitBar>
       <VisitSummaryStrip encounterId={encounterId} patientId={patientId} />
       <PatientFlowNavigator
         patientId={patientId}
@@ -351,9 +377,6 @@ export function EncounterDetail({
                   control={admitControl}
                 />
                 <GroupAppointmentModal patientId={patientId} asMenuItem />
-                <Menu.Item leftSection={<IconPrinter size={14} />} onClick={openSummary}>
-                  Print
-                </Menu.Item>
                 {canGenerateMrdCaseSheet && (
                   <Menu.Item
                     leftSection={<IconClipboardList size={14} />}

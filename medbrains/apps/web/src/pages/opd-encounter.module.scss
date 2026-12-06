@@ -1,12 +1,19 @@
 // OPD visit — layout only; colour comes from the theme's tokens.
 
-// The visit fills the page's card: patient, strip and journey bar on top, tabs below.
+// The visit fills the page: header and summary strip on top, tabs below.
 .visit {
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-xs);
-  height: 100%;
+  height: calc(100vh - 96px);
   min-height: 0;
+}
+
+// The visit's header: who, and what can be done with the visit.
+.visitBar {
+  flex-shrink: 0;
+  padding-bottom: var(--mantine-spacing-xs);
+  border-bottom: 1px solid var(--mb-border-subtle);
 }
 
 // The visit's tabs (visit-workspace.tsx). The open tab's content scrolls; the
