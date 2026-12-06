@@ -4,7 +4,7 @@ description: "Why medical records need protecting against future quantum compute
 summary: "A patient's record has to stay private for decades, longer than today's encryption is expected to last. MedBrains now uses hybrid post-quantum key exchange on every connection to a hospital server, seals backups with post-quantum keys, and records which algorithm made every signature. Certificates and signatures are still classical, and we say so."
 date: 2026-12-06
 category: technology
-seoTitle: "Post-quantum encryption for hospital software | MedBrains Blog"
+seoTitle: "Post-quantum encryption for hospitals | MedBrains Blog"
 featured: false
 tags: ["Post-quantum", "Encryption", "Data security", "Hospital IT", "Open source", "Rust"]
 sources:
