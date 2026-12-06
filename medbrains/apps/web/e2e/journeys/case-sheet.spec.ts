@@ -9,6 +9,7 @@ import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
 import { getE2EIdentity } from "../helpers/e2e-identities";
+import { writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, test } from "./support/world";
 
 async function newNote(page: Page, type: string) {
@@ -17,8 +18,7 @@ async function newNote(page: Page, type: string) {
 }
 
 async function write(page: Page, section: string, text: string) {
-  await page.getByRole("textbox", { name: section, exact: true }).last().click();
-  await page.keyboard.type(text);
+  await writeNoteSection(page, section, text);
   // Signing right after typing is the case under test: Sign saves first.
 }
 
@@ -42,7 +42,7 @@ test("a doctor and a nurse write, sign and correct their own notes on one visit"
   await newNote(doctor, "Consultation");
   await write(doctor, "Subjective", "Dry cough for three weeks");
   await write(doctor, "Plan", "Chest X-ray");
-  await doctor.getByRole("button", { name: "Sign", exact: true }).click();
+  await doctor.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(doctor, getE2EIdentity("doctor").password);
   const consult = doctor.getByLabel(`Consultation by ${drA.fullName}`);
   await expect(consult).toContainText(/Signed \w+ \d/, { timeout: 15_000 });
@@ -52,13 +52,13 @@ test("a doctor and a nurse write, sign and correct their own notes on one visit"
   // Within the grace period the doctor revises; the note says it was revised.
   await consult.getByRole("button", { name: "Revise" }).click();
   await write(doctor, "Plan", "; salbutamol inhaler");
-  await doctor.getByRole("button", { name: "Sign", exact: true }).click();
+  await doctor.getByRole("button", { name: "Sign note", exact: true }).click();
   await expect(consult).toContainText("revised");
 
   // The doctor adds to it, then starts a progress note and leaves it unsigned.
   await consult.getByRole("button", { name: "Add addendum" }).click();
   await write(doctor, "Addendum", "Chest X-ray normal");
-  await doctor.getByRole("button", { name: "Sign", exact: true }).click();
+  await doctor.getByRole("button", { name: "Sign note", exact: true }).click();
   await expect(consult.getByText("Chest X-ray normal")).toBeVisible();
   await newNote(doctor, "Progress note");
   await write(doctor, "Subjective", "Feels better");
@@ -72,7 +72,7 @@ test("a doctor and a nurse write, sign and correct their own notes on one visit"
   await expect(nurse.getByRole("menuitem")).toHaveText(["Nursing note"]);
   await nurse.getByRole("menuitem", { name: "Nursing note" }).click();
   await write(nurse, "Observation", "Afebrile, SpO2 97%");
-  await nurse.getByRole("button", { name: "Sign", exact: true }).click();
+  await nurse.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(nurse, getE2EIdentity("nurse").password);
   await expect(nurse.getByLabel(/^Nursing note by/)).toContainText(/Signed \w+ \d/, { timeout: 15_000 });
   await expect(nurse.getByText("Afebrile, SpO2 97%")).toBeVisible();

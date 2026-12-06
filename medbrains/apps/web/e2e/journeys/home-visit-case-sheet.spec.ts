@@ -29,7 +29,7 @@ test("a home visit's nursing note is signed on its case sheet", async ({ hospita
   await sheet.getByRole("textbox", { name: "Observation", exact: true }).click();
   await page.keyboard.type("Wound clean, dressing changed");
   await expect(sheet.getByText(/^Draft saved/)).toBeVisible({ timeout: 10_000 });
-  await sheet.getByRole("button", { name: "Sign", exact: true }).click();
+  await sheet.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(page, getE2EIdentity("super_admin").password);
   await expect(sheet.getByText(/Signed \w+ \d/).first()).toBeVisible({ timeout: 15_000 });
 

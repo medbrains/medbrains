@@ -5,6 +5,7 @@
  */
 import { api } from "../helpers/api";
 import { createEmergencyVisit, createPatientApi } from "../helpers/journey-steps";
+import { writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, test } from "./support/world";
 
 test("the emergency doctor signs their note on the ER visit's case sheet", async ({
@@ -28,13 +29,18 @@ test("the emergency doctor signs their note on the ER visit's case sheet", async
   await page.getByRole("link", { name: "Case sheet", exact: true }).click();
   const sheet = page.locator("#er-case-sheet");
   await sheet.getByRole("button", { name: "New note" }).click();
+  // allInnerTexts does not wait: let the menu open first.
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
   const offered = await page.getByRole("menuitem").allInnerTexts();
   expect(offered).toContain("Consultation");
   expect(offered, "a discharge note belongs to an admission").not.toContain("Discharge note");
   await page.getByRole("menuitem", { name: "Consultation", exact: true }).click();
-  await sheet.getByRole("textbox", { name: "Subjective", exact: true }).click();
-  await page.keyboard.type("Central chest pain, radiating to left arm, sweating");
-  await sheet.getByRole("button", { name: "Sign", exact: true }).click();
+  await writeNoteSection(
+    sheet,
+    "Subjective",
+    "Central chest pain, radiating to left arm, sweating",
+  );
+  await sheet.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(page, drA.password);
   await expect(sheet.getByLabel(`Consultation by ${drA.fullName}`)).toContainText(
     /Signed \w+ \d/,
