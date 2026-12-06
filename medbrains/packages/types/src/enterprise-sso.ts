@@ -77,6 +77,20 @@ export interface SignInOptions {
   password: boolean;
   /** That hospital's own identity providers ("Sign in with Microsoft"). */
   providers: SsoPublicProvider[];
+  /** Only on the public demo server: its made-up logins, printed on the page. */
+  demo_login?: DemoLogin;
+}
+
+/** The public demo's logins: one shared password, one username per role. */
+export interface DemoLogin {
+  password: string;
+  users: DemoUser[];
+}
+
+/** One demo login: the role a visitor picks ("Doctor") and its username. */
+export interface DemoUser {
+  label: string;
+  username: string;
 }
 
 export interface CreateSsoGroupMappingRequest {

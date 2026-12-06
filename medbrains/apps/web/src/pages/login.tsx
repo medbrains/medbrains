@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
 import { Brand } from "@/components/Brand";
+import { DemoLogins } from "@/components/login/DemoLogins";
 import { DesktopConnection } from "@/components/login/DesktopConnection";
 import { HospitalCodeStep } from "@/components/login/HospitalCodeStep";
 import { PasswordSignIn } from "@/components/login/PasswordSignIn";
@@ -149,10 +150,21 @@ function HospitalSignIn({
 }) {
   // Passwords off: the hospital's break-glass admin can still use one.
   const [breakGlass, setBreakGlass] = useState(false);
+  // A demo login the visitor picked; each pick remounts the form with it.
+  const [demoPick, setDemoPick] = useState<{
+    count: number;
+    credentials: { username: string; password: string } | null;
+  }>({ count: 0, credentials: null });
   const hasSso = hospital.providers.length > 0;
   const showPassword = hospital.password || breakGlass;
   return (
     <Stack gap="md">
+      {hospital.demo_login && (
+        <DemoLogins
+          demo={hospital.demo_login}
+          onUse={(credentials) => setDemoPick((p) => ({ count: p.count + 1, credentials }))}
+        />
+      )}
       {hasSso && (
         <SsoLoginButtons
           providers={hospital.providers}
@@ -161,7 +173,13 @@ function HospitalSignIn({
         />
       )}
       {hasSso && showPassword && <Divider label="or" labelPosition="center" />}
-      {showPassword && <PasswordSignIn hospitalCode={hospital.code} />}
+      {showPassword && (
+        <PasswordSignIn
+          key={demoPick.count}
+          hospitalCode={hospital.code}
+          initialCredentials={demoPick.credentials}
+        />
+      )}
       {!hasSso && !showPassword && (
         <Alert tone="warning" data-testid="login-no-methods">
           {hospital.name} hasn't set up sign-in yet. Ask your IT desk.

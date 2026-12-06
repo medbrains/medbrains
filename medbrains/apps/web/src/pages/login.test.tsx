@@ -22,6 +22,21 @@ const DEFAULT: SignInOptions = {
   providers: [],
 };
 
+/** The public demo: the only server that sends its logins. */
+const DEMO: SignInOptions = {
+  ...DEFAULT,
+  code: "DEMO",
+  name: "Demo Hospital",
+  demo_login: {
+    password: "medbrains123",
+    users: [
+      { label: "Admin", username: "admin" },
+      { label: "Doctor", username: "dr_arjun" },
+      { label: "Nurse", username: "nurse_priya" },
+    ],
+  },
+};
+
 /** What the server answers with no code; set for a single-hospital install. */
 const noCodeAnswer: { current: SignInOptions | null } = vi.hoisted(() => ({ current: null }));
 
@@ -34,6 +49,7 @@ vi.mock("@medbrains/api", async (importOriginal) => {
       getSignInOptions: async (code?: string) => {
         if (!code && noCodeAnswer.current) return noCodeAnswer.current;
         if (code?.toUpperCase() === "DEFAULT") return DEFAULT;
+        if (code?.toUpperCase() === "DEMO") return DEMO;
         throw new actual.ApiError("not found", 404);
       },
       onboardingStatus: async () => ({ needs_setup: false, trial_open: false }),
@@ -43,6 +59,20 @@ vi.mock("@medbrains/api", async (importOriginal) => {
       },
     },
   };
+});
+
+/** The real English strings, so the test reads what a visitor reads. */
+vi.mock("react-i18next", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-i18next")>();
+  const en = (await import("../../public/locales/en/common.json")).default;
+  const lookup = (key: string): unknown =>
+    key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)?.[part], en);
+  const t = (key: string, opts?: string | Record<string, string>) => {
+    const vars = typeof opts === "object" ? opts : {};
+    const text = lookup(key) ?? (typeof opts === "string" ? opts : (vars.defaultValue ?? key));
+    return String(text).replace(/\{\{(\w+)\}\}/g, (_, name: string) => vars[name] ?? "");
+  };
+  return { ...actual, useTranslation: () => ({ t, i18n: { language: "en" } }) };
 });
 
 /** A host that can remount the login page while the router (the URL) stays. */
@@ -112,5 +142,23 @@ describe("LoginPage", () => {
     fireEvent.click(await screen.findByTestId("login-change-hospital"));
     fireEvent.click(screen.getByRole("button", { name: "remount" }));
     await waitFor(() => expect(screen.getByTestId("login-hospital-code")).toBeInTheDocument());
+  });
+
+  it("shows no demo logins on a hospital install", async () => {
+    render(<Remountable />, { initialEntries: ["/login?hospital=default"] });
+    expect(await screen.findByLabelText(/Username/)).toBeInTheDocument();
+    expect(screen.queryByTestId("login-demo")).toBeNull();
+  });
+
+  it("prints the demo logins and fills the form with the role a visitor picks", async () => {
+    render(<Remountable />, { initialEntries: ["/login?hospital=demo"] });
+    const demo = await screen.findByTestId("login-demo");
+    expect(demo).toHaveTextContent("Demo credentials");
+    expect(demo).toHaveTextContent("medbrains123");
+    expect(demo).toHaveTextContent("nurse_priya");
+
+    fireEvent.click(screen.getByRole("button", { name: "Use the Doctor demo login" }));
+    await waitFor(() => expect(screen.getByLabelText(/Username/)).toHaveValue("dr_arjun"));
+    expect(screen.getByLabelText(/^Password/)).toHaveValue("medbrains123");
   });
 });

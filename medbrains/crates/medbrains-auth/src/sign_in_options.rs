@@ -38,6 +38,90 @@ pub(crate) struct SignInOptions {
     /// off, its named break-glass admin still may — that path is not shown.
     pub(crate) password: bool,
     pub(crate) providers: Vec<IdentityProvider>,
+    /// The public demo's shared login, shown on its sign-in page. Absent on
+    /// every hospital install: see [`demo_login`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) demo_login: Option<DemoLogin>,
+}
+
+/// The public demo server's logins. Its data is made up and reset every
+/// night, so they are no secret (decision 2026-12-06).
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct DemoLogin {
+    /// One password shared by every demo login.
+    pub(crate) password: String,
+    pub(crate) users: Vec<DemoUser>,
+}
+
+/// One demo login: the role a visitor picks, and its username.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct DemoUser {
+    pub(crate) label: String,
+    pub(crate) username: String,
+}
+
+/// Turns the demo on; without it the demo logins are never served.
+const DEMO_MODE: &str = "MEDBRAINS_DEMO_MODE";
+/// The demo logins, `label:username` pairs separated by commas.
+const DEMO_USERS: &str = "MEDBRAINS_DEMO_SIGNIN_USERS";
+/// The password every demo login shares.
+const DEMO_PASSWORD: &str = "MEDBRAINS_DEMO_SIGNIN_PASSWORD";
+/// At most this many logins are listed; the rest of the setting is ignored.
+const MAX_DEMO_USERS: usize = 8;
+
+/// The demo logins from this process's settings. Only the demo server sets
+/// all three, so a hospital install that copied one setting shows nothing.
+fn demo_login() -> Option<DemoLogin> {
+    let read = |name| std::env::var(name).ok();
+    demo_login_from(
+        read(DEMO_MODE).as_deref(),
+        read(DEMO_USERS),
+        read(DEMO_PASSWORD),
+    )
+}
+
+/// The demo logins, only when demo mode is exactly `true`, the password is
+/// not blank and at least one `label:username` pair is well formed. Pairs
+/// missing either half are skipped. Separate from [`demo_login`] so the rule
+/// is testable without touching the process environment.
+fn demo_login_from(
+    mode: Option<&str>,
+    users: Option<String>,
+    password: Option<String>,
+) -> Option<DemoLogin> {
+    if mode != Some("true") {
+        return None;
+    }
+    let password = password.filter(|p| !p.trim().is_empty())?;
+    let users: Vec<DemoUser> = users?
+        .split(',')
+        .filter_map(|pair| {
+            let (label, username) = pair.split_once(':')?;
+            let (label, username) = (label.trim(), username.trim());
+            (!label.is_empty() && !username.is_empty()).then(|| DemoUser {
+                label: label.to_owned(),
+                username: username.to_owned(),
+            })
+        })
+        .take(MAX_DEMO_USERS)
+        .collect();
+    (!users.is_empty()).then_some(DemoLogin { password, users })
+}
+
+/// The demo logins, with a warning logged the first time they are served so
+/// a hospital that set them by mistake sees it in its logs.
+fn demo_login_logged() -> Option<DemoLogin> {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    let demo = demo_login();
+    if demo.is_some() {
+        WARNED.call_once(|| {
+            tracing::warn!(
+                "{DEMO_MODE}=true: the sign-in page shows the demo logins to everyone. \
+             Only the public demo, with made-up data, may run like this."
+            );
+        });
+    }
+    demo
 }
 
 /// `GET /api/auth/sign-in-options?code=HOSPA` — public. Without a code, the
@@ -93,5 +177,49 @@ pub(crate) async fn sign_in_options(
         name,
         password: !password_off,
         providers,
+        demo_login: demo_login_logged(),
     })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DemoLogin, DemoUser, demo_login_from};
+
+    fn some(v: &str) -> Option<String> {
+        Some(v.to_owned())
+    }
+
+    fn user(label: &str, username: &str) -> DemoUser {
+        DemoUser {
+            label: label.into(),
+            username: username.into(),
+        }
+    }
+
+    #[test]
+    fn the_demo_logins_are_served_only_when_all_three_settings_are_set() {
+        assert_eq!(
+            demo_login_from(
+                Some("true"),
+                some("Admin:admin, Doctor:dr_arjun,broken,:nobody"),
+                some("medbrains123")
+            ),
+            Some(DemoLogin {
+                password: "medbrains123".into(),
+                users: vec![user("Admin", "admin"), user("Doctor", "dr_arjun")],
+            })
+        );
+        for (mode, users, pass) in [
+            (None, None, None),
+            (None, some("Admin:admin"), some("medbrains123")),
+            (Some("false"), some("Admin:admin"), some("medbrains123")),
+            (Some("TRUE"), some("Admin:admin"), some("medbrains123")),
+            (Some("true"), None, some("medbrains123")),
+            (Some("true"), some("Admin:admin"), None),
+            (Some("true"), some("Admin:admin"), some(" ")),
+            (Some("true"), some("admin"), some("medbrains123")),
+        ] {
+            assert_eq!(demo_login_from(mode, users, pass), None);
+        }
+    }
 }

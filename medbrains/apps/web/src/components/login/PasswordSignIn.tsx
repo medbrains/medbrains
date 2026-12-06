@@ -20,16 +20,18 @@ import { sessionService } from "@/services/session.service";
 interface PasswordSignInProps {
   /** The hospital chosen in step 1; every attempt is scoped to it. */
   hospitalCode: string;
+  /** Starting username and password, e.g. a demo login the visitor chose. */
+  initialCredentials?: { username: string; password: string } | null;
 }
 
 /** Username and password for one hospital, with the two-factor step. */
-export function PasswordSignIn({ hospitalCode }: PasswordSignInProps) {
+export function PasswordSignIn({ hospitalCode, initialCredentials }: PasswordSignInProps) {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
   const setPermissions = usePermissionStore((s) => s.setPermissions);
   const form = useForm<LoginFormInput>({
     resolver: zodResolver(loginFormSchema),
-    defaultValues: DEFAULT_LOGIN_FORM_VALUES,
+    defaultValues: { ...DEFAULT_LOGIN_FORM_VALUES, ...initialCredentials },
   });
   const [mfaStep, setMfaStep] = useState(false);
   const [mfaCode, setMfaCode] = useState("");

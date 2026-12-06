@@ -60,5 +60,13 @@
   "notifications": {
     "actionFailed": "Action failed",
     "tryAgain": "Please try again."
+  },
+  "demoLogin": {
+    "title": "Demo credentials",
+    "notice": "Demo hospital · made-up patients · resets every night",
+    "password": "Password, every role",
+    "use": "Use",
+    "useRole": "Use the {{role}} demo login",
+    "copy": "Copy {{label}}"
   }
 }

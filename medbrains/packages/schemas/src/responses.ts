@@ -343,6 +343,22 @@ export const opdReportResponseSchema = z.looseObject({
   }),
 });
 
+const demoUser = z.looseObject({ label: z.string(), username: z.string() });
+/**
+ * `GET /auth/sign-in-options`: null when the page's domain names no hospital.
+ * `demo_login` appears only on the public demo; the sign-in page prints it.
+ */
+export const signInOptionsResponseSchema = z
+  .looseObject({
+    single_hospital: z.boolean(),
+    code: z.string(),
+    name: z.string(),
+    password: z.boolean(),
+    providers: z.array(z.looseObject({ id, name: z.string(), protocol: z.string() })),
+    demo_login: z.optional(z.looseObject({ password: z.string(), users: z.array(demoUser) })),
+  })
+  .nullable();
+
 /**
  * Where `data` departs from `schema`, as one line naming each field and the
  * problem — never the values, which are patient data. Null when it conforms.

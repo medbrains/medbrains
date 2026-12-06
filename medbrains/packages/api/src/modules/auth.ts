@@ -1,7 +1,9 @@
 /** The `/auth` API area. Moved from `client.ts`; one module per first path segment. */
+import { signInOptionsResponseSchema } from "@medbrains/schemas";
 import type { SignInOptions, SsoPublicProvider } from "@medbrains/types";
 import type { LoginRequest, LoginResponse, MeResponse, RefreshResponse } from "../client.js";
 import {
+  checkedRequest,
   clearNativeAuthTokens,
   markSessionEnded,
   nativeClientName,
@@ -121,7 +123,8 @@ export const authApi = {
   // hospital's own domain the page is on. null when the domain names none;
   // 404 when the code names none.
   getSignInOptions: (code?: string) =>
-    request<SignInOptions | null>(
+    checkedRequest<SignInOptions | null>(
+      signInOptionsResponseSchema,
       `/auth/sign-in-options${code ? `?code=${encodeURIComponent(code)}` : ""}`,
     ),
   // ── Enterprise SSO (admin config) ──
