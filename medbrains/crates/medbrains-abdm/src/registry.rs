@@ -26,7 +26,7 @@
 
 use serde_json::{Value, json};
 
-use crate::abha::{AbdmEnvironment, AbdmError, abdm_message};
+use crate::abha::{AbdmEnvironment, AbdmError, abdm_message, timestamp};
 
 pub const HFR_SANDBOX_BASE_URL: &str = "https://apihspsbx.abdm.gov.in/v4/int";
 pub const HFR_PRODUCTION_BASE_URL: &str = "https://apinhpr.abdm.gov.in/v4/int";
@@ -153,10 +153,7 @@ async fn post(
         .post(url)
         .bearer_auth(token)
         .header("REQUEST-ID", uuid::Uuid::new_v4().to_string())
-        .header(
-            "TIMESTAMP",
-            chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-        )
+        .header("TIMESTAMP", timestamp(time::OffsetDateTime::now_utc()))
         .json(body)
         .send()
         .await?;

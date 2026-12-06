@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT q.id AS \"id!\", q.tenant_id AS \"tenant_id!\", q.encounter_id AS \"encounter_id!\",\n                  q.department_id AS \"department_id!\", q.doctor_id,\n                  q.token_number AS \"token_number!\", q.status AS \"status!: QueueStatus\",\n                  q.queue_date AS \"queue_date!\", q.called_at, q.completed_at,\n                  q.created_at AS \"created_at!\", q.updated_at AS \"updated_at!\",\n                  q.kind AS \"kind!\", q.referral_id, q.deleted_at IS NOT NULL AS \"deleted!\"\n             FROM encounters e\n             JOIN LATERAL (\n               SELECT * FROM opd_queues x\n                WHERE x.tenant_id = e.tenant_id AND x.encounter_id = e.id AND x.kind = 'primary'\n                ORDER BY x.deleted_at IS NULL DESC, x.created_at DESC LIMIT 1\n             ) q ON true\n            WHERE e.tenant_id = $1 AND e.deleted_at IS NULL AND e.id <> ALL($5)\n              AND e.status IN ('open'::encounter_status, 'in_progress'::encounter_status)\n              AND e.created_at < now() - make_interval(mins => $2)\n              AND (q.deleted_at IS NOT NULL\n                   OR (q.status = 'expired'::queue_status AND q.queue_date < $3))\n              AND NOT EXISTS (\n                SELECT 1 FROM opd_queues a\n                 WHERE a.tenant_id = e.tenant_id AND a.encounter_id = e.id\n                   AND a.kind = 'primary' AND a.deleted_at IS NULL\n                   AND a.status IN ('waiting'::queue_status, 'called'::queue_status,\n                                    'in_consultation'::queue_status))\n              AND COALESCE(q.doctor_id, e.doctor_id, e.created_by) IS NOT NULL\n            ORDER BY e.id LIMIT $4\n            FOR UPDATE OF e SKIP LOCKED",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "tenant_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "encounter_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "department_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "doctor_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "token_number!",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "status!: QueueStatus",
+        "type_info": {
+          "Custom": {
+            "name": "queue_status",
+            "kind": {
+              "Enum": [
+                "waiting",
+                "called",
+                "in_consultation",
+                "completed",
+                "no_show",
+                "cancelled",
+                "expired"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "queue_date!",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 8,
+        "name": "called_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "completed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "referral_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 14,
+        "name": "deleted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Date",
+        "Int8",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "ad527b06c76a7889f15ea577eb061f9e3d18cfedaf6da92f7a50f24487277ab7"
+}
