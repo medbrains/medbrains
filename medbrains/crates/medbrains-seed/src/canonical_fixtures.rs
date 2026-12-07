@@ -229,8 +229,8 @@ pub(crate) async fn seed_canonical_fixtures(
     // ON CONFLICT (id) keeps it idempotent.
     sqlx::query(
         "INSERT INTO invoices \
-         (id, tenant_id, invoice_number, patient_id, encounter_id, status) \
-         VALUES ($1, $2, 'INV-CANONICAL-1', $3, $4, 'draft'::invoice_status) \
+         (id, tenant_id, invoice_number, patient_id, encounter_id, status, subtotal, total_amount) \
+         VALUES ($1, $2, 'INV-CANONICAL-1', $3, $4, 'issued'::invoice_status, 500.00, 500.00) \
          ON CONFLICT (id) DO NOTHING",
     )
     .bind(invoice_uuid)

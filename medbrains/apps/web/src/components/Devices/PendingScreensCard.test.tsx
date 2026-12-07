@@ -9,29 +9,32 @@ import { render, screen, waitFor } from "@/test/test-utils";
  */
 const approve = vi.fn(async (_body: Record<string, unknown>) => ({}));
 
-vi.mock("@medbrains/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@medbrains/api")>();
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      listDevicePairingRequests: async () => [
-        {
-          id: "req-1",
-          reference: "AB12CD",
-          app_variant: "tv",
-          requested_label: "Waiting-room screen",
-          expires_at: "2026-11-13T10:15:00Z",
-          created_at: "2026-11-13T10:00:00Z",
-        },
-      ],
-      listDepartments: async () => [{ id: "dept-1", name: "General OPD" }],
-      listStations: async () => [],
-      getTenant: async () => ({ id: "t", code: "CITYHOSP" }),
-      approveDevicePairingRequest: approve,
-    },
-  };
-});
+vi.mock("@medbrains/api/modules/admin", () => ({
+  adminApi: {
+    listDevicePairingRequests: async () => [
+      {
+        id: "req-1",
+        reference: "AB12CD",
+        app_variant: "tv",
+        requested_label: "Waiting-room screen",
+        expires_at: "2026-11-13T10:15:00Z",
+        created_at: "2026-11-13T10:00:00Z",
+      },
+    ],
+    approveDevicePairingRequest: approve,
+  },
+}));
+vi.mock("@medbrains/api/modules/setup", () => ({
+  setupApi: {
+    listDepartments: async () => [{ id: "dept-1", name: "General OPD" }],
+    getTenant: async () => ({ id: "t", code: "CITYHOSP" }),
+  },
+}));
+vi.mock("@medbrains/api/modules/stations", () => ({
+  stationsApi: {
+    listStations: async () => [],
+  },
+}));
 vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@medbrains/stores")>()),
   useHasAnyPermission: () => true,

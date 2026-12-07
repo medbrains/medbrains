@@ -1,3 +1,4 @@
+import "@mantine/charts/styles.css";
 import { AreaChart, BarChart, LineChart } from "@mantine/charts";
 import { count, rupees, rupeesAxis, shortDate } from "./chart-format";
 
@@ -24,6 +25,14 @@ interface TrendChartProps {
   money?: boolean;
 }
 
+/** Infer rupee formatting from a metric key while excluding count/volume metrics. */
+export function isCurrencyMetricKey(key: string): boolean {
+  return (
+    /(revenue|amount|collection|billing)/i.test(key) &&
+    !/(count|qty|quantity|num|orders|items|patients|admissions|visits)/i.test(key)
+  );
+}
+
 /**
  * One chart for a dashboard tile, its expanded view and a report page, so a
  * figure reads the same wherever it is shown. Zero-based axes (Carbon data
@@ -38,8 +47,9 @@ export function TrendChart({
   h = 160,
   reference,
   bare = false,
-  money = false,
+  money,
 }: TrendChartProps) {
+  const isMoney = money ?? isCurrencyMetricKey(yKey);
   const common = {
     h,
     data,
@@ -51,10 +61,10 @@ export function TrendChart({
     yAxisProps: {
       domain: [0, "auto"] as [number, string],
       width: Y_AXIS_WIDTH,
-      tickFormatter: money ? rupeesAxis : count,
+      tickFormatter: isMoney ? rupeesAxis : count,
     },
     xAxisProps: { tickFormatter: shortDate },
-    valueFormatter: money ? rupees : count,
+    valueFormatter: isMoney ? rupees : count,
     referenceLines: reference
       ? [{ y: reference.value, label: reference.label, color: "gray.6", strokeDasharray: "4 4" }]
       : undefined,

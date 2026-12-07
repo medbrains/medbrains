@@ -55,7 +55,11 @@ export function WorkspaceRail({
       }}
       className={railStyles.root}
     >
-      <Box component="aside" className={railStyles.rail} style={{ width: railWidth }}>
+      <Box
+        component="aside"
+        className={railStyles.rail}
+        style={{ "--rail-width": `${railWidth}px` } as React.CSSProperties}
+      >
         {aside}
         <Box className={railStyles.railGroups}>
           {visibleGroups.map((group) => (

@@ -595,8 +595,8 @@ function routeTable() {
         <Route path="billing/tpa-pipeline" element={<BillingTpaPipelinePage />} />
         <Route path="billing/invoices/:invoiceId" element={<BillingInvoiceDetailPage />} />
         <Route path="materials" element={<MaterialsPage />} />
-        <Route path="indent/*" element={<Navigate to="/materials" replace />} />
-        <Route path="procurement" element={<Navigate to="/materials" replace />} />
+        <Route path="indent/*" element={<Navigate to="/materials?s=requisitions" replace />} />
+        <Route path="procurement" element={<Navigate to="/materials?s=procurement" replace />} />
         <Route path="quality" element={<QualityPage />} />
         <Route path="front-office" element={<FrontOfficePage />} />
         <Route path="health-pulse" element={<HealthPulsePage />} />
@@ -608,7 +608,7 @@ function routeTable() {
         <Route path="hr" element={<HrPage />} />
         <Route path="hr/payroll" element={<PayrollPage />} />
         <Route path="bme" element={<BmePage />} />
-        <Route path="assets" element={<Navigate to="/materials" replace />} />
+        <Route path="assets" element={<Navigate to="/materials?s=assets" replace />} />
         <Route path="ambulance" element={<AmbulancePage />} />
         <Route path="communications" element={<CommunicationsPage />} />
         <Route path="camp" element={<CampPage />} />
