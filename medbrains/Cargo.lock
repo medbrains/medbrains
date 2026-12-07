@@ -6279,6 +6279,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-control-plane"
+version = "3.35.8"
+dependencies = [
+ "medbrains-core",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "medbrains-core"
 version = "3.35.8"
 dependencies = [
