@@ -7,6 +7,7 @@
 //! deliberately small: one connection at a time is plenty for one screen.
 
 mod first_admin;
+mod it_gate;
 mod machine;
 mod node;
 mod peer;
@@ -50,6 +51,8 @@ struct State {
     network_pending: AtomicBool,
     /// The latest Wi-Fi join, which runs on its own thread.
     wifi_attempt: Arc<Mutex<wifi::Attempt>>,
+    /// Lockout state for the Plan O13 IT severe-action gate.
+    it_gate: Mutex<it_gate::ItGateState>,
 }
 
 /// One parsed request.
@@ -313,7 +316,11 @@ pub(crate) fn scrub(value: &mut Value) {
 
 /// Answers one request from its parsed body.
 fn route_body(state: &Arc<State>, request: &Request, body: &Value) -> (u16, Value) {
-    match (request.method.as_str(), request.path.as_str()) {
+    let (method, path) = (request.method.as_str(), request.path.as_str());
+    if let Some(ans) = it_gate::route_protected(&state.it_gate, method, path, body) {
+        return ans;
+    }
+    match (method, path) {
         ("GET", "/state") => state_answer(),
         ("GET", "/timezones") => (200, json!(status::timezones())),
         ("POST", "/timezone") => answer(422, status::set_timezone(field(body, "zone"))),
@@ -343,13 +350,6 @@ fn route_body(state: &Arc<State>, request: &Request, body: &Value) -> (u16, Valu
         ("POST", "/wifi/forget") => {
             answer(422, wifi::forget(&state.wifi_attempt, field(body, "ssid")))
         }
-        ("POST", "/power") => answer(422, machine::power(field(body, "action"))),
-        ("GET", "/update") => (200, medbrains_os_update::view::view()),
-        ("POST", "/update/action") => answer(422, updates::run_action(field(body, "action"))),
-        ("POST", "/update/settings") => answer(
-            422,
-            updates::save_settings(field(body, "address"), field(body, "window")),
-        ),
         _ => (404, json!({ "error": "not found" })),
     }
 }
@@ -410,6 +410,7 @@ fn main() -> io::Result<()> {
         network_change: AtomicU64::new(0),
         network_pending: AtomicBool::new(false),
         wifi_attempt: Arc::default(),
+        it_gate: Mutex::default(),
     });
     let listener = listen()?;
     // Meant to run forever: systemd restarts it if it ends.
@@ -459,6 +460,7 @@ mod tests {
             network_change: AtomicU64::new(0),
             network_pending: AtomicBool::new(false),
             wifi_attempt: Arc::default(),
+            it_gate: super::Mutex::default(),
         };
         let (status, _) = settle_pending(&state, panic_free_failure);
         assert_eq!(status, 409);
