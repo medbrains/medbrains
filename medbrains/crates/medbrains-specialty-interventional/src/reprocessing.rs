@@ -3,12 +3,20 @@
 use axum::{Extension, Json, extract::State};
 use medbrains_core::permissions;
 use medbrains_core::specialty::endoscopy::EndoscopyReprocessing;
-use medbrains_server_core::{
-    error::AppError, middleware::auth::Claims, middleware::authorization::require_permission,
-    state::AppState,
-};
+use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 
-use crate::CreateReprocessingRequest;
+use crate::{CreateReprocessingRequest, require_permission};
+
+/// Resolve an optional leak-test flag fail-closed (`None` defaults to `false`).
+///
+/// Never assume an omitted leak-test result passed: releasing an untested or
+/// leaking endoscope risks cross-patient infection.
+const fn resolve_leak_test_passed(leak_test_passed: Option<bool>) -> bool {
+    match leak_test_passed {
+        Some(passed) => passed,
+        None => false,
+    }
+}
 
 /// Determine endoscope status after a reprocessing record.
 ///
@@ -45,7 +53,7 @@ pub async fn create_reprocessing(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let leak_test_passed = body.leak_test_passed.unwrap_or(true);
+    let leak_test_passed = resolve_leak_test_passed(body.leak_test_passed);
     let hld_result = body.hld_result.as_deref().unwrap_or("pending");
 
     let row = sqlx::query_as::<_, EndoscopyReprocessing>(
@@ -103,8 +111,19 @@ pub async fn create_reprocessing(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::scope_status_after_reprocessing;
+    use super::{resolve_leak_test_passed, scope_status_after_reprocessing};
+
+    #[test]
+    fn omitted_leak_test_defaults_fail_closed_to_quarantine() {
+        let passed = resolve_leak_test_passed(None);
+        assert!(!passed);
+        assert_eq!(
+            scope_status_after_reprocessing(passed, "pass"),
+            "quarantine"
+        );
+    }
 
     #[test]
     fn failed_leak_test_quarantines_scope_even_if_hld_passed() {
