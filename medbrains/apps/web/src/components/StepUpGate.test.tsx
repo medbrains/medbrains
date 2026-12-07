@@ -25,9 +25,12 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock("@medbrains/api", () => ({
+vi.mock("@medbrains/api/modules/auth", () => ({
+  authApi: { stepUp: mocks.stepUp },
+}));
+
+vi.mock("@medbrains/api/runtime", () => ({
   ApiError: mocks.ApiError,
-  api: { stepUp: mocks.stepUp },
   setStepUpHandler: (fn: (() => Promise<boolean>) | null) => {
     mocks.handler.current = fn;
   },
