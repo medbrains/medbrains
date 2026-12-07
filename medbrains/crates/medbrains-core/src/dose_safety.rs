@@ -176,7 +176,6 @@ pub fn evaluate_weight_dose(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{DoseDirection, evaluate_max_dose, evaluate_weight_dose, parse_amount};
 
@@ -249,6 +248,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
     fn converts_metric_units_and_rejects_non_positive_doses() {
         // 2 g QID = 8000 mg/day > 4000 mg/day max (2x overdose).
         let hit = evaluate_max_dose("2 g", 4, "4000 mg").expect("2g QID exceeds 4000mg");
