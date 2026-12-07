@@ -39,7 +39,7 @@ faq:
     a: "It helps, but no software makes a hospital compliant by itself. Laws such as the EU's GDPR, HIPAA in the United States or India's DPDP Act expect access control, audit trails and breach response. MedBrains provides the controls; the hospital still owns consent, retention and how it responds to an incident."
 cover:
   src: ./images/security-holes-in-hospital-software.png
-  alt: "Dark navy card with the post title beside a closed blue ring joining five labels, app, data, OS, updates and keys, around a green tick"
+  alt: "Miniature clay diorama of an ivory circular hospital pavilion with five alcoves sealed by a blue ceramic crown ring and golden kintsugi seams as a small engineer checks the fit"
 ---
 
 Hospitals are attacked for a plain reason: they cannot stop. A bank can close a

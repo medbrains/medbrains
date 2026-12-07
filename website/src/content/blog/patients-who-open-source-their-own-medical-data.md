@@ -25,7 +25,7 @@ faq:
     a: "Not always. A genome identifies the person it came from, and rare conditions can too. Anyone donating data should be told that plainly."
 cover:
   src: ./images/patients-who-open-source-their-own-medical-data.png
-  alt: "Diagram: the patient at the centre, giving consent, sharing with research and medicine"
+  alt: "Miniature clay diorama of a woman opening a teal keepsake box as paper cranes and DNA ribbons float toward distant research domes, with a smaller private porcelain box kept latched beside her"
 ---
 
 Medical data is usually locked away. It sits in hospital systems, shared only with the patient's doctors, and for good reason.

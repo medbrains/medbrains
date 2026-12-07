@@ -21,7 +21,7 @@ faq:
     a: "Not yet. MedBrains is built to ABDM standards; certification is a separate step we have not completed."
 cover:
   src: ./images/ai-regulation-and-the-hospital-os.png
-  alt: "Diagram: AI passes through a checked gateway with consent, redaction and audit before reaching a doctor"
+  alt: "Miniature clay diorama of a glowing lavender AI cloud crossing a teal hospital bridge through a sieve, a consent gate and a wax seal stamp before reaching a doctor as one calm card"
 ---
 
 Everyone is talking about AI doctors: scribes that write the note while you talk, assistants that summarise a patient's history, agents that book, triage and bill. The models get better every month.
