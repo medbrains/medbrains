@@ -84,11 +84,20 @@ pub fn pick_rule<'a>(
             r.age_max
                 .is_none_or(|max| age_years.is_some_and(|a| a <= max))
         })
-        .filter(|r| r.gender.is_none() || r.gender.as_deref() == sex)
+        .filter(|r| {
+            r.gender
+                .as_deref()
+                .is_none_or(|g| sex.is_some_and(|s| g.eq_ignore_ascii_case(s)))
+        })
         .min_by_key(|r| {
+            let age_span = match (r.age_min, r.age_max) {
+                (Some(lo), Some(hi)) => hi.saturating_sub(lo),
+                _ => i32::MAX,
+            };
             (
                 r.gender.is_none(),
                 r.age_min.is_none() && r.age_max.is_none(),
+                age_span,
             )
         })
 }
@@ -173,6 +182,16 @@ mod tests {
         assert_eq!(woman.and_then(|r| r.low_critical), Some(2.8));
         let unknown_age = pick_rule(&rules, "K", None, Some("male"));
         assert_eq!(unknown_age.and_then(|r| r.low_critical), Some(2.5));
+        // Case-insensitive sex matching ("FEMALE" == "female").
+        let woman_upper = pick_rule(&rules, "k", Some(40), Some("FEMALE"));
+        assert_eq!(woman_upper.and_then(|r| r.low_critical), Some(2.8));
+        // Narrower age bracket (neonate 0..=1) beats wider pediatric bracket (0..=12).
+        let nested = [
+            rule(None, Some((0, 12)), 3.0),
+            rule(None, Some((0, 1)), 3.4),
+        ];
+        let neonate = pick_rule(&nested, "K", Some(0), Some("male"));
+        assert_eq!(neonate.and_then(|r| r.low_critical), Some(3.4));
     }
 
     #[test]

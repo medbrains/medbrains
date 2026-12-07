@@ -75,27 +75,40 @@ pub async fn open_if_required(
     Ok(id)
 }
 
-/// Refuse to verify the report of a scan whose Form F is not complete.
+/// Refuse to verify the report of a scan whose Form F is missing or incomplete.
 pub async fn require_complete(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant: Uuid,
     order: Uuid,
 ) -> Result<(), AppError> {
-    let incomplete: Option<String> = sqlx::query_scalar(
-        "SELECT form_number FROM pcpndt_forms \
+    let required: bool = sqlx::query_scalar(REQUIRED_SQL)
+        .bind(order)
+        .bind(tenant)
+        .fetch_one(&mut **tx)
+        .await?;
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "SELECT form_number, \
+                (woman_declared_at IS NOT NULL AND doctor_declared_at IS NOT NULL \
+                 AND indication IS NOT NULL AND performing_doctor_id IS NOT NULL) AS complete \
+           FROM pcpndt_forms \
           WHERE tenant_id = $1 AND radiology_order_id = $2 AND deleted_at IS NULL \
-            AND (woman_declared_at IS NULL OR doctor_declared_at IS NULL \
-                 OR indication IS NULL OR performing_doctor_id IS NULL)",
+          ORDER BY created_at DESC LIMIT 1",
     )
     .bind(tenant)
     .bind(order)
     .fetch_optional(&mut **tx)
     .await?;
-    match incomplete {
-        Some(number) => Err(AppError::Conflict(format!(
+    match row {
+        Some((_, true)) => Ok(()),
+        Some((number, false)) => Err(AppError::Conflict(format!(
             "Form F {number} (PC-PNDT) for this scan is not complete: record the indication, \
              the performing doctor and both declarations before the report is verified"
         ))),
+        None if required => Err(AppError::Conflict(
+            "PC-PNDT Form F is required for this ultrasound scan and has not been completed; \
+             open and complete Form F before verifying the report"
+                .to_owned(),
+        )),
         None => Ok(()),
     }
 }

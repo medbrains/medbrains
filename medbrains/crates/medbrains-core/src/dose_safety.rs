@@ -48,9 +48,39 @@ pub fn parse_amount(value: &str) -> Option<(f64, String)> {
     Some((amount, unit))
 }
 
+/// Convert `amount` from `from_unit` into `to_unit` when both are identical or
+/// belong to the same exact SI mass/volume family (`kg`/`g`/`mg`/`mcg`/`µg`,
+/// `l`/`ml`). Returns `None` when units are incompatible or unknown.
+fn convert_to_unit(amount: f64, from_unit: &str, to_unit: &str) -> Option<f64> {
+    if from_unit.is_empty() || to_unit.is_empty() {
+        return None;
+    }
+    if from_unit == to_unit {
+        return Some(amount);
+    }
+    let scale = |u: &str| -> Option<(u8, f64)> {
+        match u {
+            "kg" => Some((1, 1_000_000.0)),
+            "g" | "gm" | "gms" => Some((1, 1_000.0)),
+            "mg" => Some((1, 1.0)),
+            "mcg" | "ug" | "µg" | "μg" => Some((1, 0.001)),
+            "l" => Some((2, 1_000.0)),
+            "ml" => Some((2, 1.0)),
+            _ => None,
+        }
+    };
+    let (from_kind, from_factor) = scale(from_unit)?;
+    let (to_kind, to_factor) = scale(to_unit)?;
+    if from_kind != to_kind {
+        return None;
+    }
+    Some(amount * (from_factor / to_factor))
+}
+
 /// Compare a per-dose amount taken `doses_per_day` times against the
 /// catalogue's free-text `max_per_day`. Returns `Some` only when the daily
-/// total strictly exceeds the maximum and the units agree.
+/// total strictly exceeds the maximum and the units are identical or cleanly
+/// convertible within the same metric family.
 #[must_use]
 pub fn evaluate_max_dose(
     per_dose: &str,
@@ -62,17 +92,20 @@ pub fn evaluate_max_dose(
     }
     let (dose_amount, dose_unit) = parse_amount(per_dose)?;
     let (max_amount, max_unit) = parse_amount(max_per_day)?;
-    if dose_unit != max_unit || dose_unit.is_empty() || max_amount <= 0.0 {
+    if dose_amount <= 0.0 || max_amount <= 0.0 {
         return None;
     }
+    let converted_dose = convert_to_unit(dose_amount, &dose_unit, &max_unit)?;
 
-    let total = dose_amount * f64::from(doses_per_day);
-    if total <= max_amount {
+    let total = converted_dose * f64::from(doses_per_day);
+    // Allow tiny IEEE-754 representation tolerance so exact-limit unit
+    // conversions (e.g. 500 mcg * 2 == 1.0 mg) never raise spurious alerts.
+    if total <= max_amount * (1.0 + 1e-9) {
         return None;
     }
     Some(DoseExceedance {
         total_per_day: total,
-        unit: dose_unit,
+        unit: max_unit,
         max_per_day: max_amount,
         ratio: total / max_amount,
     })
@@ -115,15 +148,16 @@ pub fn evaluate_weight_dose(
     }
     let (dose_amount, dose_unit) = parse_amount(per_dose)?;
     let (per_kg_amount, per_kg_unit) = parse_amount(dose_per_kg)?;
-    if dose_unit != per_kg_unit || dose_unit.is_empty() || per_kg_amount <= 0.0 {
+    if dose_amount <= 0.0 || per_kg_amount <= 0.0 {
         return None;
     }
+    let converted_dose = convert_to_unit(dose_amount, &dose_unit, &per_kg_unit)?;
 
     let recommended = weight_kg * per_kg_amount;
     if recommended <= 0.0 {
         return None;
     }
-    let prescribed = dose_amount * f64::from(doses_per_day);
+    let prescribed = converted_dose * f64::from(doses_per_day);
     let ratio = prescribed / recommended;
     if (ratio - 1.0).abs() <= WEIGHT_DOSE_TOLERANCE {
         return None;
@@ -131,7 +165,7 @@ pub fn evaluate_weight_dose(
     Some(WeightDoseAdvice {
         prescribed_per_day: prescribed,
         recommended_per_day: recommended,
-        unit: dose_unit,
+        unit: per_kg_unit,
         direction: if ratio > 1.0 {
             DoseDirection::Over
         } else {
@@ -211,5 +245,32 @@ mod tests {
         assert!(evaluate_weight_dose("100 mg", 3, 0.0, "15 mg").is_none());
         assert!(evaluate_weight_dose("100 mg", 3, 20.0, "").is_none());
         assert!(evaluate_weight_dose("5 ml", 3, 20.0, "15 mg").is_none());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
+    fn converts_metric_units_and_rejects_non_positive_doses() {
+        // 2 g QID = 8000 mg/day > 4000 mg/day max (2x overdose).
+        let hit = evaluate_max_dose("2 g", 4, "4000 mg").expect("2g QID exceeds 4000mg");
+        assert!((hit.total_per_day - 8000.0).abs() < 1e-6);
+        assert_eq!(hit.unit, "mg");
+        assert!((hit.ratio - 2.0).abs() < 1e-6);
+
+        // 500 mcg BD = 1.0 mg/day > 0.5 mg/day.
+        let mcg_hit = evaluate_max_dose("500 µg", 2, "0.5 mg").expect("1000mcg exceeds 0.5mg");
+        assert!((mcg_hit.ratio - 2.0).abs() < 1e-6);
+
+        // 0.25 g BD = 500 mg/day against 20 kg * 15 mg/kg = 300 mg/day -> Over.
+        let wt_hit = evaluate_weight_dose("0.25 g", 2, 20.0, "15 mg").expect("over");
+        assert_eq!(wt_hit.direction, DoseDirection::Over);
+
+        // Exact limit across converted units must remain silent despite IEEE-754 rounding.
+        assert!(evaluate_max_dose("500 µg", 2, "1 mg").is_none());
+        assert!(evaluate_max_dose("0.1 g", 3, "300 mg").is_none());
+
+        // Negative or zero doses never trigger bogus calculations.
+        assert!(evaluate_max_dose("-500 mg", 4, "1000 mg").is_none());
+        assert!(evaluate_max_dose("0 mg", 4, "1000 mg").is_none());
+        assert!(evaluate_weight_dose("-100 mg", 2, 20.0, "15 mg").is_none());
     }
 }
