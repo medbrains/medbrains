@@ -66,7 +66,9 @@ pub struct BackgroundJobStatus {
 #[serde(rename_all = "snake_case")]
 pub enum ModuleStatus {
     Available,
+    Provisioning,
     Enabled,
+    ReadOnlyArchive,
     Disabled,
     ComingSoon,
 }
@@ -77,7 +79,9 @@ impl ModuleStatus {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Available => "available",
+            Self::Provisioning => "provisioning",
             Self::Enabled => "enabled",
+            Self::ReadOnlyArchive => "read_only_archive",
             Self::Disabled => "disabled",
             Self::ComingSoon => "coming_soon",
         }

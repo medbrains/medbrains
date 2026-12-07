@@ -10,6 +10,7 @@ pub mod connected_app;
 pub mod cookies;
 pub mod csrf;
 pub mod entitlement;
+pub mod entitlement_access;
 pub mod field_access;
 pub mod ip_restrict;
 pub mod payload_size_log;
