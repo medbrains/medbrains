@@ -149,6 +149,9 @@ pub async fn record_pregnancy_check(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    if body.status == "pregnant" {
+        crate::form_f::open_if_required(&mut tx, claims.tenant_id, id, claims.sub).await?;
+    }
     let values = json!({
         "patient_id": order.patient_id, "status": body.status, "method": body.method,
         "justification": justification,

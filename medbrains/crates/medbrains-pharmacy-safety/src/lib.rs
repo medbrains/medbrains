@@ -303,10 +303,15 @@ pub async fn get_recall_affected_patients(
          JOIN patients p ON po.patient_id = p.id \
          WHERE poi.batch_number = ANY($1) \
            AND po.tenant_id = $2 \
+           AND ($3::uuid IS NULL OR poi.catalog_item_id = $3) \
+           AND po.status::text IN ('dispensed', 'partially_dispensed', 'collected', 'released') \
+           AND poi.deleted_at IS NULL \
+           AND po.deleted_at IS NULL \
          ORDER BY po.created_at DESC LIMIT 5000",
     )
     .bind(&recall.batch_numbers)
     .bind(claims.tenant_id)
+    .bind(recall.drug_id)
     .fetch_all(&mut *tx)
     .await?;
 
@@ -475,25 +480,19 @@ pub async fn create_substitute(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
+    // `pharmacy_substitutes` has no `created_by` or `updated_at` columns.
     let row = sqlx::query_as::<_, PharmacySubstitute>(
         "WITH prices AS ( \
              SELECT \
-               (SELECT mrp FROM pharmacy_catalog WHERE id = $3) AS brand_mrp, \
-               (SELECT mrp FROM pharmacy_catalog WHERE id = $4) AS generic_mrp \
+               (SELECT mrp FROM pharmacy_catalog WHERE id = $2) AS brand_mrp, \
+               (SELECT mrp FROM pharmacy_catalog WHERE id = $3) AS generic_mrp \
          ) \
-         // `pharmacy_substitutes` has no `created_by` and no `updated_at`,
-         // though it does have deleted_by — an asymmetry that left the struct
-         // asking for two columns the table has never had, so RETURNING *
-         // could not decode and this handler never created a substitution
-         // rule. Both are dropped rather than added: who authored a
-         // substitution is worth recording, but it needs the column and the
-         // screen that shows it, and neither exists.
          INSERT INTO pharmacy_substitutes \
          (tenant_id, brand_drug_id, generic_drug_id, \
           price_difference, is_therapeutic_equivalent, notes) \
-         SELECT $1, $3, $4, \
+         SELECT $1, $2, $3, \
                 COALESCE(p.brand_mrp, 0) - COALESCE(p.generic_mrp, 0), \
-                $5, $6 \
+                $4, $5 \
          FROM prices p \
          RETURNING *, \
            (SELECT name FROM pharmacy_catalog WHERE id = brand_drug_id) AS brand_name, \
@@ -504,11 +503,10 @@ pub async fn create_substitute(
              AS current_stock",
     )
     .bind(claims.tenant_id)                              // $1
-    .bind(claims.sub)                                     // $2 — unused in this query
-    .bind(body.brand_drug_id)                             // $3
-    .bind(body.generic_drug_id)                           // $4
-    .bind(body.is_therapeutic_equivalent.unwrap_or(false)) // $5
-    .bind(&body.notes)                                    // $6
+    .bind(body.brand_drug_id)                             // $2
+    .bind(body.generic_drug_id)                           // $3
+    .bind(body.is_therapeutic_equivalent.unwrap_or(false)) // $4
+    .bind(&body.notes)                                    // $5
     .fetch_one(&mut *tx)
     .await?;
 

@@ -91,6 +91,22 @@ fn scale_of(unit: &str) -> Option<Scale> {
 /// number. Calcium and magnesium are divalent and are deliberately absent.
 const MONOVALENT: [&str; 4] = ["sodium", "potassium", "chloride", "bicarbonate"];
 
+/// Standalone chemical symbols for monovalent ions matched on token boundaries
+/// so `"Serum K+"` / `"K"` / `"Na+"` / `"Cl-"` / `"HCO3"` convert cleanly
+/// without false positives on unrelated analytes (e.g. Alkaline Phosphatase).
+const MONOVALENT_SYMBOLS: [&str; 8] = ["na", "na+", "k", "k+", "cl", "cl-", "hco3", "hco3-"];
+
+/// Whether `analyte` names a monovalent electrolyte whose `mmol/L` equals `mEq/L`.
+fn is_monovalent_analyte(analyte: &str) -> bool {
+    let lower = analyte.to_lowercase();
+    if MONOVALENT.iter().any(|ion| lower.contains(ion)) {
+        return true;
+    }
+    lower
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '+' && ch != '-')
+        .any(|tok| MONOVALENT_SYMBOLS.contains(&tok))
+}
+
 /// The outcome of bringing a value into the reference's unit.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Converted {
@@ -124,9 +140,7 @@ pub(crate) fn to_reference_unit(
     let (Some(src), Some(dst)) = (scale_of(from), scale_of(to)) else {
         return Converted::Incomparable;
     };
-    let charge_one = MONOVALENT
-        .iter()
-        .any(|ion| analyte.to_lowercase().contains(ion));
+    let charge_one = is_monovalent_analyte(analyte);
     let same_kind = src.kind == dst.kind
         || (charge_one
             && matches!(
@@ -152,6 +166,23 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9 * b.abs().max(1.0)
+    }
+
+    #[test]
+    fn monovalent_ion_abbreviations_convert_without_false_positives() {
+        assert!(close(conv(6.8, "mEq/L", "mmol/L", "K"), 6.8));
+        assert!(close(conv(6.8, "mmol/L", "mEq/L", "Serum K+"), 6.8));
+        assert!(close(conv(140.0, "mEq/L", "mmol/L", "Na+"), 140.0));
+        assert!(close(conv(102.0, "mEq/L", "mmol/L", "Serum Cl-"), 102.0));
+        assert!(close(conv(24.0, "mEq/L", "mmol/L", "HCO3"), 24.0));
+        assert_eq!(
+            to_reference_unit(9.5, Some("mEq/L"), Some("mmol/L"), "Calcium"),
+            Converted::Incomparable
+        );
+        assert_eq!(
+            to_reference_unit(120.0, Some("mEq/L"), Some("mmol/L"), "Alkaline Phosphatase"),
+            Converted::Incomparable
+        );
     }
 
     #[test]
