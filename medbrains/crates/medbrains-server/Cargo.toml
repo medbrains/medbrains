@@ -25,34 +25,34 @@ medbrains-s3 = { path = "../medbrains-s3" }
 medbrains-server-services = { path = "../medbrains-server-services" }
 medbrains-anthropic-auth = { path = "../medbrains-anthropic-auth" }
 medbrains-custom-code = { path = "../medbrains-custom-code" }
-medbrains-lms = { path = "../medbrains-lms" }
-medbrains-cssd = { path = "../medbrains-cssd" }
-medbrains-ambulance = { path = "../medbrains-ambulance" }
-medbrains-microsite = { path = "../medbrains-microsite" }
-medbrains-home-health = { path = "../medbrains-home-health" }
-medbrains-diet = { path = "../medbrains-diet" }
-medbrains-emergency = { path = "../medbrains-emergency" }
-medbrains-indent = { path = "../medbrains-indent" }
-medbrains-blood-bank = { path = "../medbrains-blood-bank" }
-medbrains-radiology = { path = "../medbrains-radiology" }
+medbrains-lms = { path = "../medbrains-lms", optional = true }
+medbrains-cssd = { path = "../medbrains-cssd", optional = true }
+medbrains-ambulance = { path = "../medbrains-ambulance", optional = true }
+medbrains-microsite = { path = "../medbrains-microsite", optional = true }
+medbrains-home-health = { path = "../medbrains-home-health", optional = true }
+medbrains-diet = { path = "../medbrains-diet", optional = true }
+medbrains-emergency = { path = "../medbrains-emergency", optional = true }
+medbrains-indent = { path = "../medbrains-indent", optional = true }
+medbrains-blood-bank = { path = "../medbrains-blood-bank", optional = true }
+medbrains-radiology = { path = "../medbrains-radiology", optional = true }
 medbrains-tokens = { path = "../medbrains-tokens" }
-medbrains-lab = { path = "../medbrains-lab" }
+medbrains-lab = { path = "../medbrains-lab", optional = true }
 medbrains-pharmacy = { path = "../medbrains-pharmacy" }
-medbrains-camp = { path = "../medbrains-camp" }
+medbrains-camp = { path = "../medbrains-camp", optional = true }
 medbrains-opd = { path = "../medbrains-opd" }
-medbrains-ipd = { path = "../medbrains-ipd" }
+medbrains-ipd = { path = "../medbrains-ipd", optional = true }
 medbrains-patients = { path = "../medbrains-patients" }
-medbrains-dashboard = { path = "../medbrains-dashboard" }
-medbrains-mrd = { path = "../medbrains-mrd" }
-medbrains-ot = { path = "../medbrains-ot" }
+medbrains-dashboard = { path = "../medbrains-dashboard", default-features = false }
+medbrains-mrd = { path = "../medbrains-mrd", optional = true }
+medbrains-ot = { path = "../medbrains-ot", optional = true }
 medbrains-quality = { path = "../medbrains-quality" }
 medbrains-regulatory = { path = "../medbrains-regulatory" }
-medbrains-payment-gateway = { path = "../medbrains-payment-gateway" }
+medbrains-payment-gateway = { path = "../medbrains-payment-gateway", optional = true }
 medbrains-print-data = { path = "../medbrains-print-data" }
 medbrains-order-sets = { path = "../medbrains-order-sets" }
 medbrains-communications = { path = "../medbrains-communications" }
-medbrains-devices = { path = "../medbrains-devices" }
-medbrains-specialty-interventional = { path = "../medbrains-specialty-interventional" }
+medbrains-devices = { path = "../medbrains-devices", default-features = false }
+medbrains-specialty-interventional = { path = "../medbrains-specialty-interventional", optional = true }
 medbrains-consent = { path = "../medbrains-consent" }
 medbrains-forms = { path = "../medbrains-forms" }
 medbrains-security = { path = "../medbrains-security" }
@@ -62,7 +62,7 @@ medbrains-cms = { path = "../medbrains-cms" }
 medbrains-pharmacy-safety = { path = "../medbrains-pharmacy-safety" }
 medbrains-pharmacy-payments = { path = "../medbrains-pharmacy-payments" }
 medbrains-pharmacy-free-dispensing = { path = "../medbrains-pharmacy-free-dispensing" }
-medbrains-clinical-offline = { path = "../medbrains-clinical-offline" }
+medbrains-clinical-offline = { path = "../medbrains-clinical-offline", optional = true }
 medbrains-infra-settings = { path = "../medbrains-infra-settings" }
 medbrains-sharing = { path = "../medbrains-sharing" }
 medbrains-catalog-import = { path = "../medbrains-catalog-import" }
@@ -72,14 +72,14 @@ medbrains-onboarding = { path = "../medbrains-onboarding" }
 medbrains-ai = { path = "../medbrains-ai" }
 medbrains-mfa = { path = "../medbrains-mfa" }
 medbrains-auth = { path = "../medbrains-auth" }
-medbrains-payroll = { path = "../medbrains-payroll" }
-medbrains-doctor-packages = { path = "../medbrains-doctor-packages" }
-medbrains-doctor-payouts = { path = "../medbrains-doctor-payouts" }
-medbrains-flow = { path = "../medbrains-flow" }
+medbrains-payroll = { path = "../medbrains-payroll", optional = true }
+medbrains-doctor-packages = { path = "../medbrains-doctor-packages", optional = true }
+medbrains-doctor-payouts = { path = "../medbrains-doctor-payouts", optional = true }
+medbrains-flow = { path = "../medbrains-flow", optional = true }
 medbrains-upload = { path = "../medbrains-upload" }
 medbrains-fhir-api = { path = "../medbrains-fhir-api" }
-medbrains-case-sheet-scan = { path = "../medbrains-case-sheet-scan" }
-medbrains-billing = { path = "../medbrains-billing" }
+medbrains-case-sheet-scan = { path = "../medbrains-case-sheet-scan", optional = true }
+medbrains-billing = { path = "../medbrains-billing", optional = true }
 medbrains-oauth = { path = "../medbrains-oauth" }
 medbrains-documents-render = { path = "../medbrains-documents-render" }
 medbrains-mail-provisioning = { path = "../medbrains-mail-provisioning" }
@@ -93,56 +93,57 @@ medbrains-app-manifest = { path = "../medbrains-app-manifest" }
 medbrains-invitations = { path = "../medbrains-invitations" }
 medbrains-news = { path = "../medbrains-news" }
 medbrains-notes = { path = "../medbrains-notes" }
-medbrains-marketing = { path = "../medbrains-marketing" }
-medbrains-vte = { path = "../medbrains-vte" }
+medbrains-marketing = { path = "../medbrains-marketing", optional = true }
+medbrains-vte = { path = "../medbrains-vte", optional = true }
 medbrains-health-intel = { path = "../medbrains-health-intel" }
 medbrains-pharmacy-cash-drawer = { path = "../medbrains-pharmacy-cash-drawer" }
 medbrains-device-pairing = { path = "../medbrains-device-pairing" }
-medbrains-nhcx-callback = { path = "../medbrains-nhcx-callback" }
-medbrains-patient-packages = { path = "../medbrains-patient-packages" }
+medbrains-nhcx-callback = { path = "../medbrains-nhcx-callback", optional = true }
+medbrains-patient-packages = { path = "../medbrains-patient-packages", optional = true }
 medbrains-pharmacy-dispense-ops = { path = "../medbrains-pharmacy-dispense-ops" }
-medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge" }
-medbrains-wiring = { path = "../medbrains-wiring" }
+medbrains-ipd-post-discharge = { path = "../medbrains-ipd-post-discharge", optional = true }
+medbrains-wiring = { path = "../medbrains-wiring", default-features = false }
 medbrains-client-errors = { path = "../medbrains-client-errors" }
 medbrains-error-tracking = { path = "../medbrains-error-tracking" }
 medbrains-vpn = { path = "../medbrains-vpn" }
-medbrains-hr = { path = "../medbrains-hr" }
-medbrains-hrms-gateway = { path = "../medbrains-hrms-gateway" }
+medbrains-hr = { path = "../medbrains-hr", optional = true }
+medbrains-hrms-gateway = { path = "../medbrains-hrms-gateway", optional = true }
 medbrains-setup = { path = "../medbrains-setup" }
 medbrains-history-import = { path = "../medbrains-history-import" }
-medbrains-research = { path = "../medbrains-research" }
-medbrains-knowledge = { path = "../medbrains-knowledge" }
-medbrains-sop-flows = { path = "../medbrains-sop-flows" }
+medbrains-research = { path = "../medbrains-research", optional = true }
+medbrains-knowledge = { path = "../medbrains-knowledge", default-features = false }
+medbrains-sop-flows = { path = "../medbrains-sop-flows", optional = true }
 medbrains-it-security = { path = "../medbrains-it-security" }
 medbrains-security-intel = { path = "../medbrains-security-intel" }
-medbrains-assets = { path = "../medbrains-assets" }
-medbrains-bme = { path = "../medbrains-bme" }
+medbrains-assets = { path = "../medbrains-assets", optional = true }
+medbrains-bme = { path = "../medbrains-bme", optional = true }
 medbrains-tv = { path = "../medbrains-tv" }
-medbrains-reports = { path = "../medbrains-reports" }
-medbrains-specialty-other = { path = "../medbrains-specialty-other" }
+medbrains-reports = { path = "../medbrains-reports", optional = true }
+medbrains-specialty-other = { path = "../medbrains-specialty-other", optional = true }
 medbrains-clinical-scores = { path = "../medbrains-clinical-scores" }
-medbrains-clinical-ops = { path = "../medbrains-clinical-ops" }
+medbrains-clinical-ops = { path = "../medbrains-clinical-ops", optional = true }
 medbrains-identity = { path = "../medbrains-identity" }
 medbrains-approvals-api = { path = "../medbrains-approvals-api" }
 medbrains-api-keys-api = { path = "../medbrains-api-keys-api" }
 medbrains-connected-apps = { path = "../medbrains-connected-apps" }
-medbrains-materials = { path = "../medbrains-materials" }
+medbrains-materials = { path = "../medbrains-materials", optional = true }
 medbrains-facilities = { path = "../medbrains-facilities" }
 medbrains-documents = { path = "../medbrains-documents" }
 medbrains-infra-utils = { path = "../medbrains-infra-utils" }
 medbrains-admin = { path = "../medbrains-admin" }
-medbrains-analytics = { path = "../medbrains-analytics" }
+medbrains-analytics = { path = "../medbrains-analytics", optional = true }
 medbrains-platform = { path = "../medbrains-platform" }
 medbrains-terminology = { path = "../medbrains-terminology" }
-medbrains-nursing = { path = "../medbrains-nursing" }
+medbrains-nursing = { path = "../medbrains-nursing", optional = true }
 medbrains-telehealth = { path = "../medbrains-telehealth" }
-medbrains-specialty = { path = "../medbrains-specialty" }
+medbrains-specialty = { path = "../medbrains-specialty", optional = true }
 medbrains-care-mgmt = { path = "../medbrains-care-mgmt" }
 medbrains-infection-control = { path = "../medbrains-infection-control" }
 medbrains-workflow = { path = "../medbrains-workflow" }
 medbrains-scheduling = { path = "../medbrains-scheduling" }
 medbrains-ancillary = { path = "../medbrains-ancillary" }
-medbrains-community-health = { path = "../medbrains-community-health" }
+medbrains-community-health = { path = "../medbrains-community-health", optional = true }
+medbrains-abdm = { path = "../medbrains-abdm", optional = true }
 # Body::size_hint for the dev payload-size logger (middleware::payload_size_log).
 http-body = "1"
 # jemalloc global allocator — better multithreaded heap behaviour + lower
@@ -153,7 +154,6 @@ medbrains-outbox = { path = "../medbrains-outbox", features = ["nhcx"] }
 medbrains-fhir = { path = "../medbrains-fhir" }
 medbrains-crypto = { path = "../medbrains-crypto" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }
-medbrains-abdm = { path = "../medbrains-abdm" }
 async-trait = "0.1.92"
 axum = { workspace = true }
 tower = { workspace = true }
@@ -216,33 +216,90 @@ medbrains-adapter-sdk = { path = "../medbrains-adapter-sdk" }
 medbrains-db-migrations = { path = "../medbrains-db-migrations", features = ["testing"] }
 
 [features]
+# Default is every brick (docs/decisions/2026-12-02-brick-cargo-features.md).
+# `--no-default-features` builds the Registration + OPD + Pharmacy server alone.
 default = [
-    "abdm", "billing", "blood_bank", "camp", "diet", "emergency", "flow", "home_health", "hr",
-    "inventory", "ipd", "lab", "marketing", "nursing", "occ_health", "ot", "radiology", "reports",
-    "research", "specialty", "specialty_interventional", "specialty_other", "uhi",
+    "abdm",
+    "billing",
+    "blood_bank",
+    "camp",
+    "diet",
+    "emergency",
+    "flow",
+    "home_health",
+    "hr",
+    "inventory",
+    "ipd",
+    "lab",
+    "marketing",
+    "nursing",
+    "occ_health",
+    "ot",
+    "radiology",
+    "reports",
+    "research",
+    "specialty",
+    "specialty_interventional",
+    "specialty_other",
+    "uhi",
 ]
-abdm = []
-billing = []
-blood_bank = []
-camp = []
-diet = []
-emergency = []
-flow = []
-home_health = []
-hr = []
-inventory = []
-ipd = []
-lab = []
-marketing = []
-nursing = []
-occ_health = []
-ot = []
-radiology = []
-reports = []
-research = []
-specialty = []
-specialty_interventional = []
-specialty_other = []
+abdm = ["dep:medbrains-abdm"]
+billing = [
+    "dep:medbrains-billing",
+    "dep:medbrains-payment-gateway",
+    "dep:medbrains-nhcx-callback",
+    "dep:medbrains-doctor-packages",
+    "dep:medbrains-doctor-payouts",
+    "dep:medbrains-patient-packages",
+    "medbrains-wiring/billing",
+]
+blood_bank = ["dep:medbrains-blood-bank"]
+camp = ["dep:medbrains-camp", "medbrains-wiring/camp"]
+diet = ["dep:medbrains-diet", "medbrains-wiring/diet"]
+emergency = ["dep:medbrains-emergency", "dep:medbrains-ambulance", "nursing"]
+flow = ["dep:medbrains-flow", "dep:medbrains-sop-flows", "medbrains-knowledge/flow"]
+home_health = ["dep:medbrains-home-health"]
+hr = [
+    "dep:medbrains-hr",
+    "dep:medbrains-hrms-gateway",
+    "dep:medbrains-payroll",
+    "dep:medbrains-lms",
+]
+inventory = [
+    "dep:medbrains-indent",
+    "dep:medbrains-bme",
+    "dep:medbrains-materials",
+    "dep:medbrains-assets",
+]
+ipd = [
+    "dep:medbrains-ipd",
+    "dep:medbrains-ipd-post-discharge",
+    "dep:medbrains-clinical-ops",
+    "dep:medbrains-vte",
+    "dep:medbrains-case-sheet-scan",
+    "dep:medbrains-mrd",
+    "medbrains-wiring/ipd",
+]
+lab = [
+    "dep:medbrains-lab",
+    "medbrains-wiring/lab",
+    "medbrains-devices/lab",
+    "medbrains-knowledge/lab",
+]
+marketing = ["dep:medbrains-marketing"]
+nursing = ["dep:medbrains-nursing", "dep:medbrains-clinical-offline"]
+occ_health = ["dep:medbrains-community-health"]
+ot = ["dep:medbrains-ot", "dep:medbrains-cssd"]
+radiology = ["dep:medbrains-radiology", "medbrains-wiring/radiology"]
+reports = [
+    "dep:medbrains-reports",
+    "dep:medbrains-analytics",
+    "medbrains-dashboard/reports",
+]
+research = ["dep:medbrains-research", "medbrains-wiring/research"]
+specialty = ["dep:medbrains-specialty", "medbrains-wiring/specialty"]
+specialty_interventional = ["dep:medbrains-specialty-interventional"]
+specialty_other = ["dep:medbrains-specialty-other", "dep:medbrains-microsite"]
 uhi = ["abdm", "lab", "billing"]
 # Compile the AWS Secrets Manager backend (`MEDBRAINS_SECRETS_BACKEND=aws`).
 # Off by default — env/file backends cover dev and on-prem with no AWS SDK.

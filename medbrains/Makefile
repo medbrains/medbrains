@@ -651,6 +651,9 @@ check-rls-only-writes: ## Ratchet writes keyed only on a caller-supplied id
 check-bricks: ## Every module name comes from bricks.rs; ratchets bricks with no server check
 	python3 ../scripts/check_bricks.py
 
+check-bricks-minimal: ## Verify Registration + OPD + Pharmacy compiles alone with --no-default-features
+	SQLX_OFFLINE=true cargo check -p medbrains-server --no-default-features
+
 check-actions: ## Every typed action names a brick, a permission constant and its own id
 	python3 ../scripts/check_actions.py
 
