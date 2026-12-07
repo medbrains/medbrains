@@ -1,11 +1,10 @@
 //! Clinical-aware reboot guardrails for `MedBrains` OS unattended updates.
 //!
-//! Ensures an unattended quiet-window reboot never disrupts an Operating Theatre
-//! surgery, ICU bedside monitor stream, active Code Blue, or clinician session.
-//! Any unknown tier fails closed to [`UpdateTier::CriticalManualOnly`], every host
-//! configured as [`UpdateTier::ClinicalGuarded`] requires a fresh clean snapshot,
-//! and corrupt deferral timestamps are ignored with a journal warning so they can
-//! never starve security patches indefinitely.
+//! Ensures an unattended quiet-window reboot (`boot::tick`) never disrupts an Operating Theatre
+//! surgery, ICU bedside monitor stream, active Code Blue, or clinician session. Every unknown
+//! tier fails closed to [`UpdateTier::CriticalManualOnly`], every [`UpdateTier::ClinicalGuarded`]
+//! host (the default when `update-tier` is absent) requires a fresh clean safety snapshot, and
+//! manual admin applies (`boot::apply`) remain available at all times.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -20,15 +19,15 @@ pub const MAX_SNAPSHOT_AGE_SECS: u64 = 180;
 /// Maximum allowed future clock skew on a clinical safety snapshot timestamp.
 pub const MAX_FUTURE_SKEW_SECS: u64 = 60;
 /// Maximum clinician deferral horizon (4 hours). Timestamps beyond this horizon
-/// (or non-numeric values) are ignored so a corrupt deferral cannot starve security updates.
+/// (or non-numeric values) are ignored with a warning so a corrupt deferral cannot starve updates.
 pub const MAX_DEFER_SECS: u64 = 4 * 3600;
 
-/// Machine criticality tier controlling whether unattended reboots are allowed.
+/// Machine criticality tier controlling whether unattended quiet-window reboots are allowed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateTier {
     /// OT / ICU / NICU / ED workstations: never auto-reboot unattended; manual apply only.
     CriticalManualOnly,
-    /// Clinical wards and servers: quiet-window reboot only with a fresh, clean clinical snapshot.
+    /// Clinical wards and servers (default): quiet-window reboot only with a fresh clean snapshot.
     ClinicalGuarded,
     /// Non-clinical displays/TVs/admin kiosks: quiet-window reboot unless deferred or connected.
     NonClinicalAuto,
@@ -37,17 +36,20 @@ pub enum UpdateTier {
 impl UpdateTier {
     /// Parse an optional tier setting string.
     ///
-    /// Returns `None` when `update-tier` is absent/empty (pre-rollout host); any unrecognized
-    /// non-empty value fails closed to `Some(Self::CriticalManualOnly)`.
+    /// Absent or blank defaults to [`Self::ClinicalGuarded`] (requires a fresh clean clinical
+    /// snapshot before any unattended reboot); any unrecognized value fails closed to
+    /// [`Self::CriticalManualOnly`].
     #[must_use]
-    pub fn parse(raw: Option<&str>) -> Option<Self> {
-        let trimmed = raw.map(str::trim).filter(|s| !s.is_empty())?;
-        Some(match trimmed {
+    pub fn parse(raw: Option<&str>) -> Self {
+        let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+            return Self::ClinicalGuarded;
+        };
+        match trimmed {
             "clinical_guarded" => Self::ClinicalGuarded,
             "non_clinical_auto" => Self::NonClinicalAuto,
             // Explicit "critical_manual_only" and any unknown/corrupt setting fail closed.
             _ => Self::CriticalManualOnly,
-        })
+        }
     }
 }
 
@@ -87,9 +89,10 @@ pub enum RebootVeto {
     SafetySnapshotUnreadable,
 }
 
-/// Pure, deterministic evaluation of all clinical reboot guardrails for an explicit [`UpdateTier`].
+/// Pure, deterministic evaluation of all clinical reboot guardrails.
 ///
-/// [`UpdateTier::ClinicalGuarded`] always requires a fresh, valid, clean clinical safety snapshot.
+/// [`UpdateTier::ClinicalGuarded`] always fails closed when [`paths::CLINICAL_SAFETY_FILE`] is
+/// missing, stale, unreadable, or reports active clinical care.
 ///
 /// # Errors
 /// Returns the first [`RebootVeto`] that forbids an unattended reboot right now.
@@ -110,31 +113,6 @@ pub fn evaluate_reboot_guard(
         return Err(RebootVeto::SafetySnapshotMissingOrStale);
     };
     validate_snapshot(text, now_unix)
-}
-
-/// Evaluates raw on-disk settings (`update-tier`, `update-defer-until`, `clinical-safety.json`).
-///
-/// When `update-tier` is configured, its rules are strictly enforced (including requiring a fresh
-/// snapshot for every `clinical_guarded` host). When `update-tier` is absent on a pre-rollout box,
-/// clinician deferrals and any present `clinical-safety.json` are still strictly enforced without
-/// blocking quiet-window security patches before the publisher is deployed.
-///
-/// # Errors
-/// Returns the first [`RebootVeto`] that forbids an unattended reboot right now.
-pub fn evaluate_host_guard(
-    tier_raw: Option<&str>,
-    defer_raw: Option<&str>,
-    snapshot_raw: Option<&str>,
-    now_unix: u64,
-) -> Result<(), RebootVeto> {
-    if let Some(tier) = UpdateTier::parse(tier_raw) {
-        return evaluate_reboot_guard(tier, defer_raw, snapshot_raw, now_unix);
-    }
-    check_deferral(defer_raw, now_unix)?;
-    if let Some(text) = snapshot_raw.map(str::trim).filter(|s| !s.is_empty()) {
-        return validate_snapshot(text, now_unix);
-    }
-    Ok(())
 }
 
 /// Parses and validates freshness and clinical safety counters of a JSON safety snapshot.
@@ -204,7 +182,8 @@ fn read_optional_file(path: &str) -> Result<Option<String>, RebootVeto> {
 
 /// Read on-disk OS tier, deferral, and runtime clinical safety snapshot and evaluate.
 ///
-/// Any unreadable setting file (non-`NotFound` I/O error) or invalid host clock fails closed.
+/// Fails closed on any missing/stale clinical safety snapshot (except `non_clinical_auto`),
+/// any unreadable setting file, or an invalid host clock.
 ///
 /// # Errors
 /// Returns [`RebootVeto`] if unattended reboot must wait.
@@ -216,8 +195,8 @@ pub fn check_host_reboot_guard() -> Result<(), RebootVeto> {
         .duration_since(UNIX_EPOCH)
         .map_err(|_| RebootVeto::SafetySnapshotMissingOrStale)?
         .as_secs();
-    evaluate_host_guard(
-        tier_raw.as_deref(),
+    evaluate_reboot_guard(
+        UpdateTier::parse(tier_raw.as_deref()),
         defer_raw.as_deref(),
         snap_raw.as_deref(),
         now_unix,
@@ -226,7 +205,7 @@ pub fn check_host_reboot_guard() -> Result<(), RebootVeto> {
 
 #[cfg(test)]
 mod tests {
-    use super::{RebootVeto, UpdateTier, evaluate_host_guard, evaluate_reboot_guard};
+    use super::{RebootVeto, UpdateTier, evaluate_reboot_guard};
 
     fn snap(ts: u64, ot: u32, code_blue: u32, icu: u32, sessions: u32) -> String {
         format!(
@@ -236,22 +215,22 @@ mod tests {
 
     #[test]
     fn parses_tiers_and_handles_bounded_deferrals() {
-        assert_eq!(UpdateTier::parse(None), None);
+        assert_eq!(UpdateTier::parse(None), UpdateTier::ClinicalGuarded);
         assert_eq!(
             UpdateTier::parse(Some("critical_manual_only")),
-            Some(UpdateTier::CriticalManualOnly)
+            UpdateTier::CriticalManualOnly
         );
         assert_eq!(
             UpdateTier::parse(Some("clinical_guarded")),
-            Some(UpdateTier::ClinicalGuarded)
+            UpdateTier::ClinicalGuarded
         );
         assert_eq!(
             UpdateTier::parse(Some("non_clinical_auto")),
-            Some(UpdateTier::NonClinicalAuto)
+            UpdateTier::NonClinicalAuto
         );
         assert_eq!(
             UpdateTier::parse(Some("typo-tier")),
-            Some(UpdateTier::CriticalManualOnly)
+            UpdateTier::CriticalManualOnly
         );
 
         let now = 1_765_000_000;
@@ -309,22 +288,15 @@ mod tests {
                 evaluate_reboot_guard(UpdateTier::ClinicalGuarded, None, Some(&raw), now),
                 Err(expected)
             );
-            // Even on an unconfigured host, any present snapshot is strictly enforced.
-            assert_eq!(
-                evaluate_host_guard(None, None, Some(&raw), now),
-                Err(expected)
-            );
         }
-        // Any ClinicalGuarded host (main or workstation) fails closed when snapshot is missing.
+        // Missing snapshot always fails closed for default/clinical_guarded hosts (main or ward).
         assert_eq!(
-            evaluate_host_guard(Some("clinical_guarded"), None, None, now),
+            evaluate_reboot_guard(UpdateTier::parse(None), None, None, now),
             Err(RebootVeto::SafetySnapshotMissingOrStale)
         );
-        // Unconfigured pre-rollout hosts without a snapshot keep quiet-window security updates working.
-        assert_eq!(evaluate_host_guard(None, None, None, now), Ok(()));
-        // Non-clinical hosts never require a clinical snapshot.
+        // Non-clinical hosts never require a clinical snapshot, unless deferred.
         assert_eq!(
-            evaluate_host_guard(Some("non_clinical_auto"), None, None, now),
+            evaluate_reboot_guard(UpdateTier::NonClinicalAuto, None, None, now),
             Ok(())
         );
     }
