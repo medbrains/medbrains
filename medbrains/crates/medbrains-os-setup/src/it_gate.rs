@@ -206,25 +206,25 @@ fn route_security_with(
     match (method, path) {
         ("POST", "/security/it-pin") => Some(enrol_it_pin(gate, pin, body, now)),
         ("GET", "/security/policy") => {
-            let secs = load_idle_lock_secs(idle);
-            let locked = enrolled && lock().tick(now, Duration::from_secs(secs));
-            save(locked);
-            let out = json!({ "idle_lock_seconds": secs, "it_gate_enrolled": enrolled, "locked": locked });
+            let (secs, mut st) = (load_idle_lock_secs(idle), lock());
+            if enrolled && st.tick(now, Duration::from_secs(secs)) {
+                save(true);
+            }
+            let out = json!({ "idle_lock_seconds": secs, "it_gate_enrolled": enrolled, "locked": st.locked });
             Some((200, out))
         }
         ("POST", "/security/activity") => {
-            let limit = Duration::from_secs(load_idle_lock_secs(idle));
-            let mut st = lock();
-            if !(enrolled && st.tick(now, limit)) {
+            let (limit, mut st) = (Duration::from_secs(load_idle_lock_secs(idle)), lock());
+            if enrolled && st.tick(now, limit) {
+                save(true);
+            } else if !st.locked {
                 st.last_activity = now;
             }
-            save(st.locked);
             Some((200, json!({ "locked": st.locked })))
         }
         ("POST", "/security/lock") if !enrolled => Some(GateDenial::AuthRequired.response()),
         ("POST", "/security/lock") => {
-            lock().locked = true;
-            save(true);
+            (lock().locked = true, save(true));
             Some((200, json!({ "locked": true })))
         }
         ("POST", "/security/unlock") => {
