@@ -309,7 +309,7 @@ fn clock_is_true() -> bool {
 }
 
 /// Run every few minutes by a timer: applies a waiting update only in the quiet window, with a true
-/// clock and nobody connected. A security fix waits like any other, and the screen urges a person.
+/// clock, nobody connected, and no clinical safety veto (OT/ICU/Code-Blue/deferral/critical tier).
 pub fn tick() -> Result<(), String> {
     let state = State::load(Path::new(paths::STATE_FILE))?;
     if state.stage != Stage::Waiting {
@@ -319,7 +319,12 @@ pub fn tick() -> Result<(), String> {
         return Ok(());
     };
     let time = disk::run_text("date", &["+%H:%M"], USUAL_LIMIT)?;
-    if in_window(&window, &time) && clock_is_true() && !machine_in_use() {
+    let is_main = Path::new(ROLE_MAIN).exists();
+    if in_window(&window, &time)
+        && clock_is_true()
+        && !machine_in_use()
+        && crate::clinical_guard::check_host_reboot_guard(is_main).is_ok()
+    {
         return apply();
     }
     Ok(())
