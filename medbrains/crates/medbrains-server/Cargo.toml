@@ -216,6 +216,34 @@ medbrains-adapter-sdk = { path = "../medbrains-adapter-sdk" }
 medbrains-db-migrations = { path = "../medbrains-db-migrations", features = ["testing"] }
 
 [features]
+default = [
+    "abdm", "billing", "blood_bank", "camp", "diet", "emergency", "flow", "home_health", "hr",
+    "inventory", "ipd", "lab", "marketing", "nursing", "occ_health", "ot", "radiology", "reports",
+    "research", "specialty", "specialty_interventional", "specialty_other", "uhi",
+]
+abdm = []
+billing = []
+blood_bank = []
+camp = []
+diet = []
+emergency = []
+flow = []
+home_health = []
+hr = []
+inventory = []
+ipd = []
+lab = []
+marketing = []
+nursing = []
+occ_health = []
+ot = []
+radiology = []
+reports = []
+research = []
+specialty = []
+specialty_interventional = []
+specialty_other = []
+uhi = ["abdm", "lab", "billing"]
 # Compile the AWS Secrets Manager backend (`MEDBRAINS_SECRETS_BACKEND=aws`).
 # Off by default — env/file backends cover dev and on-prem with no AWS SDK.
 aws-secrets = ["dep:aws-sdk-secretsmanager"]

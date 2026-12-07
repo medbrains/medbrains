@@ -15,11 +15,18 @@ use medbrains_server_core::state::AppState;
 use sqlx::PgPool;
 use tokio::task::JoinHandle;
 
+#[cfg(feature = "inventory")]
+use super::calibration_lock;
+#[cfg(feature = "nursing")]
+use super::ews_escalation;
+#[cfg(feature = "radiology")]
+use super::pacs_sync;
 use super::{
-    appointment_reminders, calibration_lock, critical_alert_escalation, ews_escalation,
-    nurse_call_escalation, pacs_sync, preauth_sweep, prescription_expiry,
-    restraint_observation_escalation, room_rent, unbilled_orders, verbal_order_escalation,
+    appointment_reminders, critical_alert_escalation, nurse_call_escalation, prescription_expiry,
+    restraint_observation_escalation, room_rent, verbal_order_escalation,
 };
+#[cfg(feature = "billing")]
+use super::{preauth_sweep, unbilled_orders};
 
 /// How often the switches are read again. The request gate trusts its cache as long, so a brick
 /// switched on starts its jobs within about the time its screens start answering.
@@ -67,18 +74,26 @@ fn start(job: &BrickJob, ctx: &Ctx) -> Option<JoinHandle<()>> {
         "prescription_expiry" => prescription_expiry::spawn(pool),
         "verbal_order_escalation" => verbal_order_escalation::spawn(pool),
         "room_rent" => room_rent::spawn(pool),
+        #[cfg(feature = "ipd")]
         "mrd_file_requests" => medbrains_mrd::file_requests::jobs::spawn(pool),
         "nurse_call_escalation" => nurse_call_escalation::spawn(pool),
+        #[cfg(feature = "nursing")]
         "ews_escalation" => ews_escalation::spawn(pool),
         "restraint_observation_escalation" => restraint_observation_escalation::spawn(pool),
         "critical_alert_escalation" => {
             critical_alert_escalation::spawn(pool, Arc::clone(&ctx.secrets))
         }
+        #[cfg(feature = "inventory")]
         "calibration_lock" => calibration_lock::spawn(pool),
+        #[cfg(feature = "radiology")]
         "pacs_sync" => pacs_sync::spawn(pool),
+        #[cfg(feature = "billing")]
         "unbilled_orders" => unbilled_orders::spawn(pool),
+        #[cfg(feature = "billing")]
         "preauth_sweep" => preauth_sweep::spawn(pool),
+        #[cfg(feature = "hr")]
         "hrms_pull" => medbrains_hrms_gateway::spawn(pool),
+        #[cfg(feature = "flow")]
         "flow_aggregate" => medbrains_flow::aggregate::spawn(pool),
         _ => return None,
     })
