@@ -22,7 +22,7 @@ faq:
   - q: "If a hospital rotates its hash ID key, do printed prescription QR codes break?"
     a: "No. Every MedBrains hash ID begins with a key version byte backed by a versioned key ring. New IDs are minted under the active key while retired keys remain available to verify older bookmarks and printed QR codes."
   - q: "Can anyone reconstruct a patient ID from an expired temporary handle?"
-    a: "No. Ephemeral handles (tmp_...) are pure 192-bit OS random tokens stored only in RAM with a monotonic expiry and bound to one login session. Once the TTL expires or the clinician logs out, the mapping is erased from memory and cannot be reversed even with the database and server keys."
+    a: "No. Ephemeral handles (tmp_...) are pure 192-bit OS random tokens stored only in RAM with a monotonic expiry and bound to one login session. Once the TTL elapses resolution refuses the handle immediately, logout revokes the session map, and nothing is ever written to disk, so the token cannot be reversed from the database or server keys."
 cover:
   src: ./images/why-medbrains-hides-database-ids-behind-hash-ids.png
   alt: "Diagram: internal PostgreSQL UUIDs pass through HKDF, BLAKE2b Feistel and MAC for durable hash IDs, or a 192-bit RAM-only CSPRNG for expiring self-destructing handles"
@@ -72,7 +72,7 @@ For those workflows, we built `EphemeralHandleStore` inside `medbrains-fastdb` w
 - **Pure 192-bit OS randomness.** Every handle (`tmp_<kind>_<32_url_safe_chars>`) is drawn straight from the operating system CSPRNG (`getrandom`). There is zero mathematical relationship between the token and the underlying PostgreSQL UUID.
 - **RAM-only storage.** The mapping lives strictly inside a bounded in-memory hash table (`TempStore`) and is never written to PostgreSQL or disk.
 - **Triple-bound resolution.** Resolving a handle requires an exact match on `(tenant_id, session_id, expected_kind)` before its monotonic TTL expires. A handle copied from one clinician's session will not resolve in another session.
-- **Instant death on expiry or logout.** When the TTL elapses, or when the clinician logs out and `revoke_session` wipes the session's table, the mapping vanishes from RAM. Even an attacker who later steals the entire database backup and every server key cannot reverse an expired `tmp_pat_...` handle. It is just 192 bits of random noise.
+- **Unusable on expiry, wiped on logout or restart.** Once the monotonic TTL elapses, resolution rejects the handle immediately and removes the entry on next access (with `revoke_session` wiping the entire session map on logout, and bounded eviction reclaiming expired entries under pressure). Because mappings live strictly in RAM and never touch PostgreSQL or disk, an attacker who steals the database backup and every server key cannot reverse a `tmp_pat_...` handle. It is just 192 bits of random noise.
 
 ## Choosing the right ID for the job
 
