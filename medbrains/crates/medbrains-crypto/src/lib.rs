@@ -31,6 +31,7 @@ pub mod jwe;
 pub mod jws;
 #[cfg(feature = "openssl")]
 pub mod keys;
+pub mod public_id;
 
 #[derive(Debug, Error)]
 pub enum CryptoError {
