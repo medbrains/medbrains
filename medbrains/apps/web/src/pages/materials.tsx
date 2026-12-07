@@ -44,6 +44,7 @@ function useMaterialsSection(validValues: string[]) {
   const requested = searchParams.get("s") ?? searchParams.get("section");
   const active =
     (requested && validValues.includes(requested) ? requested : null) ?? validValues[0] ?? null;
+  /** Update the URL `?s=` query parameter when the user switches sections. */
   const setActive = (next: string | null) => {
     if (!next) return;
     setSearchParams(
