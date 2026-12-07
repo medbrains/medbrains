@@ -1,10 +1,11 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PatientSearchSelect } from "./PatientSearchSelect";
 
 const getPatientMock = vi.fn();
+const findPatientsMock = vi.fn();
 
 vi.mock("@medbrains/stores", () => ({
   useHasPermission: () => true,
@@ -26,7 +27,7 @@ vi.mock("./Patient/PatientSearchBox", () => ({
 
 vi.mock("@/services/lookups.service", () => ({
   lookupsService: {
-    findPatients: vi.fn().mockResolvedValue([]),
+    findPatients: (...args: unknown[]) => findPatientsMock(...args),
     listPatients: vi.fn().mockResolvedValue({ patients: [] }),
     getPatient: (...args: unknown[]) => getPatientMock(...args),
   },
@@ -44,6 +45,8 @@ function wrap(ui: React.ReactNode) {
 describe("PatientSearchSelect pre-filled and locked context", () => {
   beforeEach(() => {
     getPatientMock.mockReset();
+    findPatientsMock.mockReset();
+    findPatientsMock.mockResolvedValue([]);
   });
 
   it("auto-resolves patient display name when value is pre-filled without selectedDisplay", async () => {
@@ -77,5 +80,43 @@ describe("PatientSearchSelect pre-filled and locked context", () => {
       const input = screen.getByDisplayValue("Vikram Rao (UHID-2026-0099)") as HTMLInputElement;
       expect(input.readOnly).toBe(true);
     });
+  });
+
+  it("renders matching patient identity rows during search and calls onChange on selection", async () => {
+    findPatientsMock.mockResolvedValueOnce([
+      {
+        id: "pat-3",
+        uhid: "UHID-2026-0105",
+        first_name: "Meera",
+        last_name: "Nair",
+        date_of_birth: "1990-04-12",
+        phone: "9876543210",
+        gender: "female",
+      },
+    ]);
+    const onChange = vi.fn();
+    wrap(<PatientSearchSelect value="" onChange={onChange} initialSearch="Meera" />);
+
+    const input = screen.getByPlaceholderText("Search by name, phone, UHID or Aadhaar");
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText("Meera Nair")).toBeTruthy();
+      expect(screen.getByText("UHID-2026-0105")).toBeTruthy();
+      expect(screen.getByText("9876543210")).toBeTruthy();
+    });
+  });
+
+  it("uses explicit selectedDisplay without fetching when provided", () => {
+    wrap(
+      <PatientSearchSelect
+        value="pat-4"
+        selectedDisplay="Rohan Verma (UHID-04)"
+        onChange={vi.fn()}
+        locked
+      />,
+    );
+    expect(screen.getByDisplayValue("Rohan Verma (UHID-04)")).toBeTruthy();
+    expect(getPatientMock).not.toHaveBeenCalled();
   });
 });

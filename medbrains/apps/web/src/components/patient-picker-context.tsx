@@ -29,7 +29,7 @@ export function LockedEntityInput({
       error={error}
       variant="filled"
       readOnly
-      leftSection={<IconLock size={14} />}
+      leftSection={<IconLock size={16} />}
       value={value}
     />
   );
