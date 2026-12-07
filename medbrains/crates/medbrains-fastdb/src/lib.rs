@@ -1,9 +1,5 @@
-//! Unified fast-DB middle layer for `MedBrains`.
-//!
-//! Provides MUMPS/YottaDB-style ordered hierarchical B-tree globals
-//! (`^GLOBAL(tenant, sub1, sub2, ...)`) backed by pure-Rust ACID `redb`,
-//! supporting `prefix_scan`, `$ORDER` (`next_subscript`), and atomic batches.
-//! Companion `TempStore` (TTL temp hash tables, atomic `take_once`) follows in Slice F1b.
+//! Unified fast-DB middle layer: MUMPS/YottaDB-style ordered hierarchical B-tree
+//! globals (`^GLOBAL(tenant, sub1, sub2, ...)`) backed by pure-Rust ACID `redb`.
 
 #![forbid(unsafe_code)]
 
@@ -25,22 +21,17 @@ pub enum FastDbError {
     Storage(String),
 }
 
-/// Tenant-scoped hierarchical key equivalent to a MUMPS global reference
-/// `^GLOBAL(tenant_id, sub_1, sub_2, ...)`.
-///
-/// Encoded as `[tenant_id(16) || global || 0x00 || sub_1 || 0x00 || ...]`,
-/// guaranteeing strict lexicographical ordering per subscript and making
-/// cross-tenant scans structurally impossible.
+/// Tenant-scoped hierarchical key (`^GLOBAL(tenant_id, sub_1, sub_2, ...)`)
+/// encoded as `[tenant_id(16) || global || 0x00 || sub_1 || 0x00 || ...]`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GlobalKey {
     bytes: Vec<u8>,
 }
 
 impl GlobalKey {
-    /// Encode a tenant-scoped global key with zero or more ordered subscripts.
-    ///
+    /// Encode a tenant-scoped global key with one or more ordered subscripts.
     /// # Errors
-    /// Returns [`FastDbError::InvalidKey`] if `global` is empty or any part contains `\0`.
+    /// Returns [`FastDbError::InvalidKey`] if `global`/subscripts are empty or contain `\0`.
     pub fn new(tenant_id: Uuid, global: &str, subscripts: &[&str]) -> Result<Self, FastDbError> {
         let mut bytes = encode_prefix(tenant_id, global, subscripts)?;
         if subscripts.is_empty() {
@@ -90,8 +81,10 @@ pub(crate) fn encode_prefix(
     out.extend_from_slice(global.as_bytes());
     out.push(0);
     for sub in prefix {
-        if sub.as_bytes().contains(&0) {
-            return Err(FastDbError::InvalidKey("subscript must not contain NUL"));
+        if sub.is_empty() || sub.as_bytes().contains(&0) {
+            return Err(FastDbError::InvalidKey(
+                "subscript must be non-empty without NUL",
+            ));
         }
         out.extend_from_slice(sub.as_bytes());
         out.push(0);
@@ -108,18 +101,17 @@ mod tests {
     #[test]
     fn rejects_empty_or_nul_keys_and_isolates_tenants() -> Result<(), FastDbError> {
         let (t1, t2) = (Uuid::from_u128(1), Uuid::from_u128(2));
-        assert!(matches!(
-            GlobalKey::new(t1, "", &["a"]),
-            Err(FastDbError::InvalidKey(_))
-        ));
-        assert!(matches!(
-            GlobalKey::new(t1, "MBBLK", &[]),
-            Err(FastDbError::InvalidKey(_))
-        ));
-        assert!(matches!(
-            GlobalKey::new(t1, "MBBLK", &["bad\0sub"]),
-            Err(FastDbError::InvalidKey(_))
-        ));
+        for (g, subs) in [
+            ("", &["a"][..]),
+            ("MBBLK", &[]),
+            ("MBBLK", &[""]),
+            ("MBBLK", &["bad\0sub"]),
+        ] {
+            assert!(matches!(
+                GlobalKey::new(t1, g, subs),
+                Err(FastDbError::InvalidKey(_))
+            ));
+        }
         let k1 = GlobalKey::new(t1, "MBBLK", &["INDX", "LKSM", "p1"])?;
         let k2 = GlobalKey::new(t2, "MBBLK", &["INDX", "LKSM", "p1"])?;
         assert_ne!(k1.as_bytes(), k2.as_bytes());
