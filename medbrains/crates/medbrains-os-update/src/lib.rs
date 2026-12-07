@@ -6,6 +6,7 @@
 //! and waits for a person or a quiet window. `systemd-sysupdate` was measured and not used (DECISIONS).
 
 pub mod boot;
+pub mod bundle_sign;
 pub mod child;
 pub mod clinical_guard;
 pub mod disk;
