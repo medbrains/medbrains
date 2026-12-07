@@ -28,13 +28,16 @@ use std::hash::BuildHasher;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+pub use super::entitlement_access::{
+    BrickAccess, default_read_only_posts, effective_access, module_access_level,
+};
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::Method;
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use medbrains_authz::decision::Outcome;
 use medbrains_core::bricks;
-use medbrains_core::onboarding::is_add_on_module;
 use medbrains_db::pool::DbError;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -59,35 +62,16 @@ struct Statuses {
 static CACHE: Mutex<Option<HashMap<Uuid, Statuses>>> = Mutex::new(None);
 
 /// Pure decision from the stored module status (if any).
-///
-/// `disabled` always refuses and `enabled` always allows. Anything else — no row, `available`,
-/// `coming_soon` — allows an edition module (the auth `disabled_modules` contract: absent = on)
-/// and refuses a licensed add-on, which nobody has bought until an operator enables it.
 fn module_outcome(code: &str, status: Option<&str>) -> Outcome {
-    match status {
-        Some("disabled") => Outcome::Deny,
-        Some("enabled") => Outcome::Allow,
-        _ if is_add_on_module(code) => Outcome::Deny,
-        _ => Outcome::Allow,
-    }
+    module_access_level(code, status).write_outcome()
 }
 
 /// Whether `code` is on given every status of the tenant: it and every brick it needs.
-/// A code that is not a brick is judged on its own row.
 pub fn effective_outcome<S: BuildHasher>(
     code: &str,
     by_code: &HashMap<String, String, S>,
 ) -> Outcome {
-    let mut needed = bricks::with_dependencies(&[code]);
-    if needed.is_empty() {
-        return module_outcome(code, by_code.get(code).map(String::as_str));
-    }
-    needed.retain(|id| module_outcome(id, by_code.get(*id).map(String::as_str)) == Outcome::Deny);
-    if needed.is_empty() {
-        Outcome::Allow
-    } else {
-        Outcome::Deny
-    }
+    effective_access(code, by_code).write_outcome()
 }
 
 /// What stands in the way of switching `code` on (`turning_on`) or off, as brick ids in table
@@ -201,15 +185,15 @@ async fn statuses_on(
     Ok(rows.into_iter().collect())
 }
 
-/// The cached outcome for `code`, when the tenant's statuses are fresh.
-fn cached_outcome(tenant_id: Uuid, code: &str) -> Option<Outcome> {
+/// Cached access level for `code`, when the tenant's statuses are fresh.
+fn cached_access(tenant_id: Uuid, code: &str) -> Option<BrickAccess> {
     CACHE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()?
         .get(&tenant_id)
         .filter(|entry| entry.read_at.elapsed() < TTL)
-        .map(|entry| effective_outcome(code, &entry.by_code))
+        .map(|entry| effective_access(code, &entry.by_code))
 }
 
 /// Stores a successful read, keeping the cache within [`MAX_TENANTS`].
@@ -245,24 +229,28 @@ pub fn invalidate_modules(tenant_id: Uuid) {
     }
 }
 
-/// Whether the tenant has module `code`. A database fault is `Unknown` — never on, never off —
-/// and is not cached, so the next request reads again.
-pub async fn module_entitlement(db: &PgPool, tenant_id: Uuid, code: &str) -> Outcome {
-    if let Some(outcome) = cached_outcome(tenant_id, code) {
-        return outcome;
+/// Resolve a tenant's [`BrickAccess`] for `code` (cached for [`TTL`]; DB faults are never cached).
+pub async fn module_access(db: &PgPool, tenant_id: Uuid, code: &str) -> BrickAccess {
+    if let Some(access) = cached_access(tenant_id, code) {
+        return access;
     }
     match read_statuses(db, tenant_id).await {
         Ok(by_code) => {
-            let outcome = effective_outcome(code, &by_code);
+            let access = effective_access(code, &by_code);
             remember(tenant_id, by_code);
-            outcome
+            access
         }
         Err(err) => {
             tracing::error!(target: "authz", error = %err, module = code,
                 "module entitlement unreadable — refusing as 503, not as unlicensed");
-            Outcome::Unknown
+            BrickAccess::Unknown
         }
     }
+}
+
+/// Whether the tenant has write-capable module `code`.
+pub async fn module_entitlement(db: &PgPool, tenant_id: Uuid, code: &str) -> Outcome {
+    module_access(db, tenant_id, code).await.write_outcome()
 }
 
 /// Whether the tenant has module `code`, read on the caller's transaction.
@@ -279,23 +267,60 @@ pub async fn module_enabled_in_tx(
     tenant_id: Uuid,
     code: &str,
 ) -> Result<bool, sqlx::Error> {
-    if let Some(outcome) = cached_outcome(tenant_id, code) {
-        return Ok(outcome == Outcome::Allow);
+    if let Some(access) = cached_access(tenant_id, code) {
+        return Ok(access == BrickAccess::ReadWrite);
     }
     let by_code = statuses_on(conn, tenant_id).await?;
-    let on = effective_outcome(code, &by_code) == Outcome::Allow;
+    let on = effective_access(code, &by_code) == BrickAccess::ReadWrite;
     remember(tenant_id, by_code);
     Ok(on)
 }
 
-/// Require the tenant to have module `code`. `403` when it is disabled (or an add-on not
-/// enabled), `503` when the licence could not be read. Call it after `require_permission`.
+/// Require the tenant to have write-capable module `code` (`ReadWrite`).
+///
+/// Returns `403` when disabled, provisioning, `read_only_archive`, or an unlicensed add-on,
+/// and `503` when the licence could not be read. Call after `require_permission`.
+///
+/// Read-only / GET handlers on non-`gated()` routers that must stay open during
+/// `read_only_archive` should call [`require_module_read`] or [`require_module_access`].
 pub async fn require_module_enabled(
     db: &PgPool,
     tenant_id: Uuid,
     code: &str,
 ) -> Result<(), AppError> {
-    match module_entitlement(db, tenant_id, code).await {
+    outcome_to_result(module_entitlement(db, tenant_id, code).await, code)
+}
+
+/// Require the tenant to have read access to module `code` (`ReadWrite` or `ReadOnlyArchive`).
+///
+/// Use on non-`gated()` GET/viewing/export handlers that must stay reachable during
+/// statutory `read_only_archive` retention.
+pub async fn require_module_read(db: &PgPool, tenant_id: Uuid, code: &str) -> Result<(), AppError> {
+    let outcome = module_access(db, tenant_id, code).await.read_outcome();
+    outcome_to_result(outcome, code)
+}
+
+/// Method-aware module gate for handlers outside [`gated`] routers.
+///
+/// Matches [`brick_gate`]: allows safe reads (and explicit read-only `POST` opt-in) under
+/// `read_only_archive`, rejects mutations with `403`, and fails closed with `503` on DB faults.
+pub async fn require_module_access(
+    db: &PgPool,
+    tenant_id: Uuid,
+    code: &str,
+    method: &Method,
+    opt_in_post: bool,
+) -> Result<(), AppError> {
+    let access = module_access(db, tenant_id, code).await;
+    if access.allows_request(method, opt_in_post) {
+        return Ok(());
+    }
+    outcome_to_result(access.write_outcome(), code)
+}
+
+/// Convert a binary entitlement [`Outcome`] into a handler `Result`.
+fn outcome_to_result(outcome: Outcome, code: &str) -> Result<(), AppError> {
+    match outcome {
         Outcome::Allow => Ok(()),
         Outcome::Deny => Err(AppError::Forbidden),
         Outcome::Unknown => Err(AppError::ServiceUnavailable(format!(
@@ -310,21 +335,48 @@ pub async fn require_module_enabled(
 /// request without `Claims` (a public route) passes untouched — its handler decides. Bypass roles do not bypass it: it is
 /// licensing, not authority. A route layer, so it runs after the auth layer has set `Claims`.
 pub fn gated(code: &'static str, router: Router<AppState>, state: &AppState) -> Router<AppState> {
-    router.route_layer(from_fn_with_state((state.clone(), code), brick_gate))
+    gated_with_read_only_posts(code, router, default_read_only_posts(code), state)
 }
 
-/// The middleware behind [`gated`].
+/// Like [`gated`], plus an explicit allowlist of matched route templates whose `POST`
+/// handlers remain reachable during `read_only_archive` (for statutory print/export routes).
+pub fn gated_with_read_only_posts(
+    code: &'static str,
+    router: Router<AppState>,
+    read_only_posts: &'static [&'static str],
+    state: &AppState,
+) -> Router<AppState> {
+    router.route_layer(from_fn_with_state(
+        (state.clone(), code, read_only_posts),
+        brick_gate,
+    ))
+}
+
+/// The middleware behind [`gated`]: allows safe reads and allowlisted read-only `POST`
+/// routes under `read_only_archive`.
 async fn brick_gate(
-    State((state, code)): State<(AppState, &'static str)>,
+    State((state, code, read_only_posts)): State<(AppState, &'static str, &'static [&'static str])>,
     request: Request,
     next: Next,
 ) -> Response {
     let Some(tenant_id) = request.extensions().get::<Claims>().map(|c| c.tenant_id) else {
         return next.run(request).await;
     };
-    match require_module_enabled(&state.db, tenant_id, code).await {
-        Ok(()) => next.run(request).await,
-        Err(err) => err.into_response(),
+    let access = module_access(&state.db, tenant_id, code).await;
+    let opt_in_post = request
+        .extensions()
+        .get::<MatchedPath>()
+        .is_some_and(|matched| read_only_posts.contains(&matched.as_str()));
+    if access.allows_request(request.method(), opt_in_post) {
+        return next.run(request).await;
+    }
+    match access {
+        BrickAccess::Unknown => AppError::ServiceUnavailable(format!(
+            "could not check whether the {code} module is licensed — try again shortly"
+        ))
+        .into_response(),
+        BrickAccess::ReadOnlyArchive | BrickAccess::Denied => AppError::Forbidden.into_response(),
+        BrickAccess::ReadWrite => next.run(request).await,
     }
 }
 
