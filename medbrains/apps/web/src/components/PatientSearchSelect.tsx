@@ -13,6 +13,7 @@ import { MiniRegisterPatient } from "./Patient/MiniRegisterPatient";
 import { patientSearchMinChars, usePatientSearchBy } from "./Patient/PatientSearchBox";
 import { PatientSearchBySelect, SEARCH_BY } from "./Patient/PatientSearchBySelect";
 import { useProtectedFieldAccess } from "./PermissionedFieldValue";
+import { LockedEntityInput, useSelectedPatientLabel } from "./patient-picker-context";
 import { SearchOrCreate } from "./SearchOrCreate";
 
 interface PatientSearchSelectProps {
@@ -32,6 +33,8 @@ interface PatientSearchSelectProps {
   allowCreate?: boolean;
   /** Put the patient list's "Search by" choice in front (e.g. the OPD visit form). */
   withSearchBy?: boolean;
+  /** Lock the picker to the already-scoped patient (read-only chip, no re-search). */
+  locked?: boolean;
 }
 
 /** What both lookups return and all this picker ever renders: identity. */
@@ -104,6 +107,44 @@ function usePickerLookup(search: string, by: PatientSearchBy) {
   };
 }
 
+/** Single identity row rendered inside the patient search dropdown. */
+function PatientPickerRow({
+  p,
+  patientNameAccess,
+  uhidAccess,
+}: {
+  p: PickerPatient;
+  patientNameAccess: ReturnType<typeof useProtectedFieldAccess>;
+  uhidAccess: ReturnType<typeof useProtectedFieldAccess>;
+}) {
+  const phoneAccess = useProtectedFieldAccess("patients.phone");
+  const dobAccess = useProtectedFieldAccess("patients.date_of_birth");
+  return (
+    <Group gap={8} wrap="nowrap">
+      <Box flex={1}>
+        <Text size="sm" fw={500}>
+          {fieldAccessText(patientNameAccess, `${p.first_name} ${p.last_name}`.trim(), "name")}
+        </Text>
+        <Group gap={6}>
+          <Text size="xs" c="primary" fw={600}>
+            {fieldAccessText(uhidAccess, p.uhid, "identifier")}
+          </Text>
+          {p.date_of_birth && (dobAccess === "edit" || dobAccess === "view") && (
+            <Text size="xs" c="dimmed">
+              {formatAge(p.date_of_birth)} - {genderShort(p.gender)}
+            </Text>
+          )}
+          {p.phone && (
+            <Text size="xs" c="dimmed">
+              {fieldAccessText(phoneAccess, p.phone, "phone")}
+            </Text>
+          )}
+        </Group>
+      </Box>
+    </Group>
+  );
+}
+
 /**
  * Pick a patient by searching the hospital (`patients.find`) or, without that
  * code, the caller's own patients (`patients.list`). With `withSearchBy` the
@@ -122,33 +163,33 @@ export function PatientSearchSelect({
   initialSearch = "",
   allowCreate = true,
   withSearchBy = false,
+  locked = false,
 }: PatientSearchSelectProps) {
   const [search, setSearch] = useState(initialSearch);
   const canCreatePatient = useHasPermission(P.PATIENTS.CREATE);
   const patientNameAccess = useProtectedFieldAccess(undefined, PATIENT_NAME_FIELD_ACCESS_KEYS);
   const uhidAccess = useProtectedFieldAccess(PATIENT_UHID_FIELD_ACCESS_KEY);
-  const phoneAccess = useProtectedFieldAccess("patients.phone");
-  const dobAccess = useProtectedFieldAccess("patients.date_of_birth");
   const searchBy = usePatientSearchBy();
-  // Without the selector the picker always searches every field, whatever the
-  // desk last chose on another screen.
   const by = withSearchBy ? searchBy.by : "all";
   const { data, searchError, isSearching, minChars, canFindPatients, canSearch } = usePickerLookup(
-    search,
+    locked ? "" : search,
     by,
   );
-
   const patients = (data ?? []).filter((patient) => !excludeIds.includes(patient.id));
-  const patientDisplay = (patient: (typeof patients)[number]) => {
-    const name =
-      fieldAccessText(
-        patientNameAccess,
-        `${patient.first_name} ${patient.last_name}`.trim(),
-        "name",
-      ) || "Patient";
-    const uhid = fieldAccessText(uhidAccess, patient.uhid, "identifier");
-    return `${name} (${uhid})`;
-  };
+  const patientDisplay = (patient: { first_name: string; last_name: string; uhid: string }) =>
+    `${fieldAccessText(patientNameAccess, `${patient.first_name} ${patient.last_name}`.trim(), "name") || "Patient"} (${fieldAccessText(uhidAccess, patient.uhid, "identifier")})`;
+  const resolvedDisplay = useSelectedPatientLabel(value, selectedDisplay, patientDisplay);
+  if (locked && value) {
+    return (
+      <LockedEntityInput
+        label={label}
+        value={resolvedDisplay ?? "Loading patient…"}
+        required={required}
+        size={size}
+        error={error}
+      />
+    );
+  }
 
   const byPlaceholder = SEARCH_BY.find((o) => o.value === by)?.placeholder ?? placeholder;
   const picker = (
@@ -172,7 +213,7 @@ export function PatientSearchSelect({
       }
       getItemValue={(patient) => patient.id}
       getItemDisplay={patientDisplay}
-      selectedDisplay={selectedDisplay}
+      selectedDisplay={resolvedDisplay}
       onSelect={(patient) => onChange(patient.id)}
       onClear={() => onChange("")}
       emptyLabel={
@@ -185,28 +226,7 @@ export function PatientSearchSelect({
       createButtonIcon={<IconUserPlus size={14} />}
       createModalTitle="Register new patient"
       renderItem={(p) => (
-        <Group gap={8} wrap="nowrap">
-          <Box flex={1}>
-            <Text size="sm" fw={500}>
-              {fieldAccessText(patientNameAccess, `${p.first_name} ${p.last_name}`.trim(), "name")}
-            </Text>
-            <Group gap={6}>
-              <Text size="xs" c="primary" fw={600}>
-                {fieldAccessText(uhidAccess, p.uhid, "identifier")}
-              </Text>
-              {p.date_of_birth && (dobAccess === "edit" || dobAccess === "view") && (
-                <Text size="xs" c="dimmed">
-                  {formatAge(p.date_of_birth)} - {genderShort(p.gender)}
-                </Text>
-              )}
-              {p.phone && (
-                <Text size="xs" c="dimmed">
-                  {fieldAccessText(phoneAccess, p.phone, "phone")}
-                </Text>
-              )}
-            </Group>
-          </Box>
-        </Group>
+        <PatientPickerRow p={p} patientNameAccess={patientNameAccess} uhidAccess={uhidAccess} />
       )}
       renderCreateForm={({ searchText, close, selectItem }) => (
         <MiniRegisterPatient searchText={searchText} onCancel={close} onCreated={selectItem} />
