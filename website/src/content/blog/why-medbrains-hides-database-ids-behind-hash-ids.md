@@ -5,7 +5,7 @@ summary: "Hospital software routinely puts raw database numbers or UUIDs straigh
 date: 2026-12-07
 category: technology
 seoTitle: "Opaque hash IDs and expiring handles in HMS | MedBrains"
-featured: false
+featured: true
 tags: ["Security", "Privacy", "Cryptography", "Hospital IT", "Rust", "Open source"]
 sources:
   - title: "OWASP. API Security Top 10 (API1:2023 Broken Object Level Authorization)"
