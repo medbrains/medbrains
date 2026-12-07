@@ -14,5 +14,7 @@
 -- lets `entitlement.rs::brick_gate` block mutations (POST/PUT/PATCH/DELETE)
 -- while keeping GET/HEAD/OPTIONS reads, prints, and statutory exports open.
 
-ALTER TYPE public.module_status ADD VALUE IF NOT EXISTS 'provisioning';
-ALTER TYPE public.module_status ADD VALUE IF NOT EXISTS 'read_only_archive';
+SET LOCAL lock_timeout = '5s';
+
+ALTER TYPE public.module_status ADD VALUE IF NOT EXISTS 'provisioning' AFTER 'available';
+ALTER TYPE public.module_status ADD VALUE IF NOT EXISTS 'read_only_archive' AFTER 'enabled';
