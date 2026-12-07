@@ -95,7 +95,8 @@ impl<'a> EphemeralHandleStore<'a> {
             .hdel(tenant_id, &session_table_key(session_id), handle.trim())
     }
 
-    /// Invalidate every ephemeral handle issued during `session_id` in `O(1)` (call on logout).
+    /// Invalidate every ephemeral handle issued during `session_id` in `O(handles in session)`
+    /// (bounded by the per-hash field cap; call on logout).
     pub fn revoke_session(&self, tenant_id: Uuid, session_id: Uuid) -> bool {
         self.temp.delete(tenant_id, &session_table_key(session_id))
     }
