@@ -1,11 +1,12 @@
 // IPD MarTab — split from ipd.tsx (pure move).
 
-import { Group, Stack, Text, Tooltip } from "@mantine/core";
+import { Group, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
 import type { MarListRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { QueryError } from "@/components/QueryError";
 import { SignRecordButton } from "@/components/Signatures/SignRecordButton";
 import type { BadgeTone } from "@/components/ui";
 import { Badge, Table } from "@/components/ui";
@@ -17,11 +18,25 @@ export function MarTab({ admissionId }: { admissionId: string }) {
   // code. Refused, `data ?? []` renders an empty table that reads as a
   // fact about the patient rather than about the reader.
   const canViewMar = useHasPermission(P.IPD.MAR_LIST);
-  const { data } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ipd-mar", admissionId],
     queryFn: () => ipdService.listMar(admissionId),
     enabled: canViewMar,
   });
+
+  if (canViewMar && isLoading) {
+    return <Skeleton height={160} aria-label="Loading medication administration record" />;
+  }
+
+  if (canViewMar && isError) {
+    return (
+      <QueryError
+        error={error}
+        onRetry={() => refetch()}
+        title="Could not load medication administration record"
+      />
+    );
+  }
 
   const marStatusColors: Record<string, BadgeTone> = {
     scheduled: "primary",
@@ -36,87 +51,96 @@ export function MarTab({ admissionId }: { admissionId: string }) {
 
   return (
     <Stack>
-      <Table striped>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Drug</Table.Th>
-            <Table.Th>Dose</Table.Th>
-            <Table.Th>Route</Table.Th>
-            <Table.Th>Scheduled</Table.Th>
-            <Table.Th>Status</Table.Th>
-            <Table.Th>Double-Check</Table.Th>
-            <Table.Th>Signature</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {rows.map((m) => (
-            <Table.Tr key={m.id} bg={m.is_high_alert ? "red.0" : undefined}>
-              <Table.Td>
-                <Group gap={4}>
-                  <Text size="sm" fw={500}>
-                    {m.drug_name}
-                  </Text>
-                  {m.is_high_alert && (
-                    <Tooltip label="High-Alert Medication — requires double-check">
-                      <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={10} />}>
-                        HIGH ALERT
-                      </Badge>
-                    </Tooltip>
-                  )}
-                  {m.is_cytotoxic && (
-                    <Badge tone="danger" size="xs">
-                      Chemotherapy
-                    </Badge>
-                  )}
-                  {m.patients_own && (
-                    <Badge tone="neutral" size="xs">
-                      {PATIENTS_OWN_LABEL}
-                    </Badge>
-                  )}
-                </Group>
-              </Table.Td>
-              <Table.Td>
-                <Text size="sm">{m.dose}</Text>
-              </Table.Td>
-              <Table.Td>
-                <Text size="sm">{m.route}</Text>
-              </Table.Td>
-              <Table.Td>
-                <Text size="xs">{new Date(m.scheduled_at).toLocaleString()}</Text>
-              </Table.Td>
-              <Table.Td>
-                <Badge tone={marStatusColors[m.status] ?? "neutral"} size="sm">
-                  {m.status}
-                </Badge>
-                {m.is_high_alert && m.status === "given" && !m.double_checked_by && (
-                  <Badge tone="warning" size="xs" ml={4}>
-                    Needs witness
-                  </Badge>
-                )}
-              </Table.Td>
-              <Table.Td>
-                {m.double_checked_by ? (
-                  <Badge tone="success" size="xs">
-                    Verified
-                  </Badge>
-                ) : m.is_high_alert ? (
-                  <Badge tone="neutral" size="xs">
-                    Pending
-                  </Badge>
-                ) : null}
-              </Table.Td>
-              <Table.Td>
-                <SignRecordButton
-                  recordType="medication_administration"
-                  authorId={m.administered_by}
-                  recordId={m.id}
-                  summary={`${m.drug_name} ${m.dose}`}
-                />
-              </Table.Td>
+      <Table.ScrollContainer minWidth={720}>
+        <Table striped>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Drug</Table.Th>
+              <Table.Th>Dose</Table.Th>
+              <Table.Th>Route</Table.Th>
+              <Table.Th>Scheduled</Table.Th>
+              <Table.Th>Status</Table.Th>
+              <Table.Th>Double-Check</Table.Th>
+              <Table.Th>Signature</Table.Th>
             </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.map((m) => (
+              <Table.Tr
+                key={m.id}
+                bg={m.is_high_alert ? "var(--mantine-color-red-light)" : undefined}
+              >
+                <Table.Td>
+                  <Group gap={4}>
+                    <Text size="sm" fw={500}>
+                      {m.drug_name}
+                    </Text>
+                    {m.is_high_alert && (
+                      <Tooltip label="High-Alert Medication — requires double-check">
+                        <Badge
+                          tone="danger"
+                          size="xs"
+                          leftSection={<IconAlertTriangle size={10} />}
+                        >
+                          HIGH ALERT
+                        </Badge>
+                      </Tooltip>
+                    )}
+                    {m.is_cytotoxic && (
+                      <Badge tone="danger" size="xs">
+                        Chemotherapy
+                      </Badge>
+                    )}
+                    {m.patients_own && (
+                      <Badge tone="neutral" size="xs">
+                        {PATIENTS_OWN_LABEL}
+                      </Badge>
+                    )}
+                  </Group>
+                </Table.Td>
+                <Table.Td>
+                  <Text size="sm">{m.dose}</Text>
+                </Table.Td>
+                <Table.Td>
+                  <Text size="sm">{m.route}</Text>
+                </Table.Td>
+                <Table.Td>
+                  <Text size="xs">{new Date(m.scheduled_at).toLocaleString()}</Text>
+                </Table.Td>
+                <Table.Td>
+                  <Badge tone={marStatusColors[m.status] ?? "neutral"} size="sm">
+                    {m.status}
+                  </Badge>
+                  {m.is_high_alert && m.status === "given" && !m.double_checked_by && (
+                    <Badge tone="warning" size="xs" ml={4}>
+                      Needs witness
+                    </Badge>
+                  )}
+                </Table.Td>
+                <Table.Td>
+                  {m.double_checked_by ? (
+                    <Badge tone="success" size="xs">
+                      Verified
+                    </Badge>
+                  ) : m.is_high_alert ? (
+                    <Badge tone="neutral" size="xs">
+                      Pending
+                    </Badge>
+                  ) : null}
+                </Table.Td>
+                <Table.Td>
+                  <SignRecordButton
+                    recordType="medication_administration"
+                    authorId={m.administered_by}
+                    recordId={m.id}
+                    summary={`${m.drug_name} ${m.dose}`}
+                  />
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
       {rows.length === 0 && (
         <Text c="dimmed" size="sm">
           {canViewMar

@@ -37,6 +37,7 @@ import {
   terminologySystemLabel,
 } from "@/domain/clinical/terminology-policy";
 import { todayDateString } from "@/lib/date-utils";
+import { confirmDeleteDiagnosis } from "./confirm-clinical";
 import { DiagnosisCodeSelect } from "./DiagnosisCodeSelect";
 import styles from "./diagnosis-panel.module.scss";
 import { SnomedConceptSelect } from "./SnomedConceptSelect";
@@ -492,9 +493,7 @@ export function DiagnosisPanel({
                     variant="subtle"
                     color="danger"
                     size="sm"
-                    onClick={() => {
-                      if (canDeleteDiagnosis) onDelete(d.id);
-                    }}
+                    onClick={() => confirmDeleteDiagnosis(d.description, () => onDelete(d.id))}
                     disabled={!canDeleteDiagnosis}
                     aria-label="Delete"
                   >
