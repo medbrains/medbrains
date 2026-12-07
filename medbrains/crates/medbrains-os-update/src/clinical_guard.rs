@@ -2,10 +2,13 @@
 //!
 //! Ensures an unattended quiet-window reboot never disrupts an Operating Theatre
 //! surgery, ICU bedside monitor stream, active Code Blue, or clinician session.
-//! Every unknown or corrupt clinical state fails closed (vetoes reboot).
+//! Every unknown tier and any corrupt or stale clinical snapshot fails closed;
+//! corrupt deferral timestamps are ignored with a journal warning so they can
+//! never starve security patches indefinitely.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
@@ -16,7 +19,8 @@ use crate::paths;
 pub const MAX_SNAPSHOT_AGE_SECS: u64 = 180;
 /// Maximum allowed future clock skew on a clinical safety snapshot timestamp.
 pub const MAX_FUTURE_SKEW_SECS: u64 = 60;
-/// Maximum clinician deferral horizon (4 hours) so corrupt timestamps cannot starve security updates.
+/// Maximum clinician deferral horizon (4 hours). Timestamps beyond this horizon
+/// (or non-numeric values) are ignored so a corrupt deferral cannot starve security updates.
 pub const MAX_DEFER_SECS: u64 = 4 * 3600;
 
 /// Machine criticality tier controlling whether unattended reboots are allowed.
@@ -24,7 +28,8 @@ pub const MAX_DEFER_SECS: u64 = 4 * 3600;
 pub enum UpdateTier {
     /// OT / ICU / NICU / ED workstations: never auto-reboot unattended; manual apply only.
     CriticalManualOnly,
-    /// Standard clinical wards/servers: quiet-window reboot only with clean clinical safety snapshot.
+    /// Standard clinical wards/servers: quiet-window reboot only when clinical checks are clear
+    /// (and a fresh snapshot is present whenever clinical guard enforcement is enabled).
     ClinicalGuarded,
     /// Non-clinical displays/TVs/admin kiosks: quiet-window reboot unless deferred or connected.
     NonClinicalAuto,
@@ -79,7 +84,7 @@ pub enum RebootVeto {
     ActiveClinicalSessions(u32),
     /// Required clinical safety snapshot is missing or stale.
     SafetySnapshotMissingOrStale,
-    /// Clinical safety snapshot or deferral setting could not be parsed.
+    /// Clinical safety snapshot or host setting file could not be read or parsed.
     SafetySnapshotUnreadable,
 }
 
@@ -133,16 +138,28 @@ pub fn evaluate_reboot_guard(
 }
 
 /// Check optional clinician deferral timestamp (valid up to [`MAX_DEFER_SECS`] ahead).
-/// Unparseable or implausibly far-future timestamps fail closed so an unintended reboot cannot happen.
+/// Unparseable or out-of-horizon timestamps are ignored with a journal warning so a corrupt
+/// deferral file can never starve security updates indefinitely.
 fn check_deferral(defer_raw: Option<&str>, now_unix: u64) -> Result<(), RebootVeto> {
     let Some(trimmed) = defer_raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(());
     };
-    let until_unix = trimmed
-        .parse::<u64>()
-        .map_err(|_| RebootVeto::SafetySnapshotUnreadable)?;
-    if until_unix > now_unix.saturating_add(MAX_DEFER_SECS) {
-        return Err(RebootVeto::SafetySnapshotUnreadable);
+    let Ok(until_unix) = trimmed.parse::<u64>() else {
+        drop(writeln!(
+            std::io::stderr(),
+            "ignoring unreadable update deferral value"
+        ));
+        return Ok(());
+    };
+    let max_valid = now_unix
+        .saturating_add(MAX_DEFER_SECS)
+        .saturating_add(MAX_FUTURE_SKEW_SECS);
+    if until_unix > max_valid {
+        drop(writeln!(
+            std::io::stderr(),
+            "ignoring out-of-horizon update deferral timestamp ({until_unix})"
+        ));
+        return Ok(());
     }
     if until_unix > now_unix {
         return Err(RebootVeto::ClinicianDeferred { until_unix });
@@ -161,22 +178,27 @@ fn read_optional_file(path: &str) -> Result<Option<String>, RebootVeto> {
 
 /// Read on-disk OS tier, deferral, and runtime clinical safety snapshot and evaluate.
 ///
-/// On a `main` server (`is_main == true`), a missing clinical safety snapshot fails closed.
-/// Any unreadable setting file (non-`NotFound` I/O error) or invalid host clock fails closed.
+/// Any present snapshot file is strictly validated on `ClinicalGuarded` hosts (corrupt or stale
+/// always fails closed). When [`paths::CLINICAL_GUARD_ENFORCED_FILE`] exists (installed alongside
+/// the clinical-safety publisher), a missing snapshot also fails closed on every `ClinicalGuarded`
+/// host regardless of role; before the publisher is enabled, missing snapshots do not block
+/// quiet-window security patches.
 ///
 /// # Errors
 /// Returns [`RebootVeto`] if unattended reboot must wait.
-pub fn check_host_reboot_guard(is_main: bool) -> Result<(), RebootVeto> {
+pub fn check_host_reboot_guard() -> Result<(), RebootVeto> {
     let tier_raw = read_optional_file(paths::TIER_FILE)?;
     let defer_raw = read_optional_file(paths::DEFER_UNTIL_FILE)?;
     let snap_raw = read_optional_file(paths::CLINICAL_SAFETY_FILE)?;
+    let enforced = Path::new(paths::CLINICAL_GUARD_ENFORCED_FILE).exists();
     let now_unix = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| RebootVeto::SafetySnapshotMissingOrStale)?
         .as_secs();
-    let require_snapshot = is_main || snap_raw.is_some();
+    let tier = UpdateTier::parse(tier_raw.as_deref());
+    let require_snapshot = enforced && tier != UpdateTier::NonClinicalAuto;
     evaluate_reboot_guard(
-        UpdateTier::parse(tier_raw.as_deref()),
+        tier,
         defer_raw.as_deref(),
         snap_raw.as_deref(),
         require_snapshot,
@@ -195,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_tiers_fail_closed_and_enforces_clinical_vetoes() {
+    fn parses_tiers_and_handles_bounded_deferrals() {
         assert_eq!(UpdateTier::parse(None), UpdateTier::ClinicalGuarded);
         assert_eq!(
             UpdateTier::parse(Some("critical_manual_only")),
@@ -238,101 +260,58 @@ mod tests {
                 until_unix: now + 1800
             })
         );
-        // Expired deferral permits reboot; implausible far-future deferral fails closed.
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                Some(&(now - 5).to_string()),
-                Some(&clean),
-                true,
-                now
+        // Expired, far-future, and unreadable deferrals never starve security updates forever.
+        for defer in [
+            (now - 5).to_string(),
+            (now + 999_999).to_string(),
+            "bad".to_owned(),
+        ] {
+            assert_eq!(
+                evaluate_reboot_guard(
+                    UpdateTier::ClinicalGuarded,
+                    Some(&defer),
+                    Some(&clean),
+                    true,
+                    now
+                ),
+                Ok(())
+            );
+        }
+    }
+
+    #[test]
+    fn enforces_clinical_activity_vetoes_and_snapshot_enforcement() {
+        let now = 1_765_000_000;
+        for (raw, expected) in [
+            (snap(now - 10, 2, 0, 0, 0), RebootVeto::ActiveOtSurgery(2)),
+            (snap(now - 10, 0, 1, 0, 0), RebootVeto::ActiveCodeBlue(1)),
+            (snap(now - 10, 0, 0, 4, 0), RebootVeto::ActiveIcuMonitors(4)),
+            (
+                snap(now - 10, 0, 0, 0, 3),
+                RebootVeto::ActiveClinicalSessions(3),
             ),
-            Ok(())
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                Some(&(now + 999_999).to_string()),
-                Some(&clean),
-                true,
-                now
+            (
+                snap(now - 300, 0, 0, 0, 0),
+                RebootVeto::SafetySnapshotMissingOrStale,
             ),
-            Err(RebootVeto::SafetySnapshotUnreadable)
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                Some("bad"),
-                Some(&clean),
-                true,
-                now
-            ),
-            Err(RebootVeto::SafetySnapshotUnreadable)
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                None,
-                Some(&snap(now - 10, 2, 0, 0, 0)),
-                true,
-                now
-            ),
-            Err(RebootVeto::ActiveOtSurgery(2))
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                None,
-                Some(&snap(now - 10, 0, 1, 0, 0)),
-                true,
-                now
-            ),
-            Err(RebootVeto::ActiveCodeBlue(1))
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                None,
-                Some(&snap(now - 10, 0, 0, 4, 0)),
-                true,
-                now
-            ),
-            Err(RebootVeto::ActiveIcuMonitors(4))
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                None,
-                Some(&snap(now - 10, 0, 0, 0, 3)),
-                true,
-                now
-            ),
-            Err(RebootVeto::ActiveClinicalSessions(3))
-        );
-        assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                None,
-                Some(&snap(now - 300, 0, 0, 0, 0)),
-                true,
-                now
-            ),
-            Err(RebootVeto::SafetySnapshotMissingOrStale)
-        );
+            ("not-json".to_owned(), RebootVeto::SafetySnapshotUnreadable),
+        ] {
+            assert_eq!(
+                evaluate_reboot_guard(UpdateTier::ClinicalGuarded, None, Some(&raw), false, now),
+                Err(expected)
+            );
+        }
+        // Enforced mode fails closed when snapshot is missing on any ClinicalGuarded host.
         assert_eq!(
             evaluate_reboot_guard(UpdateTier::ClinicalGuarded, None, None, true, now),
             Err(RebootVeto::SafetySnapshotMissingOrStale)
         );
+        // Pre-publisher mode (require_snapshot = false) allows missing snapshot.
         assert_eq!(
-            evaluate_reboot_guard(
-                UpdateTier::ClinicalGuarded,
-                None,
-                Some("not-json"),
-                true,
-                now
-            ),
-            Err(RebootVeto::SafetySnapshotUnreadable)
+            evaluate_reboot_guard(UpdateTier::ClinicalGuarded, None, None, false, now),
+            Ok(())
         );
+        // Non-clinical hosts never require a clinical snapshot even when enforced.
         assert_eq!(
             evaluate_reboot_guard(UpdateTier::NonClinicalAuto, None, None, true, now),
             Ok(())

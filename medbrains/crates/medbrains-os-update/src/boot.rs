@@ -2,6 +2,7 @@
 //! starts, going back, and the quiet window. Class A: `OS-UPDATES.md` has its failure table.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -319,13 +320,16 @@ pub fn tick() -> Result<(), String> {
         return Ok(());
     };
     let time = disk::run_text("date", &["+%H:%M"], USUAL_LIMIT)?;
-    let is_main = Path::new(ROLE_MAIN).exists();
-    if in_window(&window, &time)
-        && clock_is_true()
-        && !machine_in_use()
-        && crate::clinical_guard::check_host_reboot_guard(is_main).is_ok()
-    {
-        return apply();
+    if in_window(&window, &time) && clock_is_true() && !machine_in_use() {
+        match crate::clinical_guard::check_host_reboot_guard() {
+            Ok(()) => return apply(),
+            Err(veto) => {
+                drop(writeln!(
+                    std::io::stderr(),
+                    "update deferred by clinical guard: {veto:?}"
+                ));
+            }
+        }
     }
     Ok(())
 }
