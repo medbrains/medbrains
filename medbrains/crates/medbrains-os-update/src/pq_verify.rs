@@ -27,9 +27,10 @@ impl KeyAlg {
     /// Stable wire/file identifier for this algorithm.
     #[must_use]
     pub const fn id(self) -> &'static str {
-        match self {
-            Self::Ed25519 => "ed25519",
-            Self::MlDsa65 => "ml-dsa-65",
+        if matches!(self, Self::Ed25519) {
+            "ed25519"
+        } else {
+            "ml-dsa-65"
         }
     }
 
@@ -180,9 +181,16 @@ pub fn verify_with_policy(
     if keys.is_empty() || policy.ed25519.saturating_add(policy.ml_dsa_65) == 0 {
         return Err("This machine holds no usable key or policy to check updates.".to_owned());
     }
+    let lines: Vec<&str> = signatures
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if lines.len() > MAX_SIGNATURES {
+        return Err("Too many signature lines.".to_owned());
+    }
     let (mut signed_by, mut ed_ok, mut pq_ok) = (Vec::new(), 0usize, 0usize);
-    let lines = signatures.lines().map(str::trim).filter(|l| !l.is_empty());
-    for line in lines.take(MAX_SIGNATURES) {
+    for line in lines {
         let (id, sig_text) = line.split_once(' ').unwrap_or((line, ""));
         let Some(key) = keys.iter().find(|k| k.id == id) else {
             continue;

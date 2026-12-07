@@ -7,40 +7,39 @@ use base64::engine::general_purpose::STANDARD;
 use super::{KeyAlg, POLICY_FILE, Policy, TrustedKey, load_policy, verify_with_policy};
 use crate::manifest::{DEBUG_IMAGE_MARK, load_keys};
 
+/// Deterministic non-repeating test seed.
 fn seed(tag: u8) -> [u8; 32] {
     std::array::from_fn(|i| tag.wrapping_add(u8::try_from(i).unwrap_or(0)))
 }
 
-fn pq_pair(id: &str, tag: u8) -> Result<(PqdsaKeyPair, TrustedKey), String> {
-    let p = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed(tag)).map_err(|_| "pq")?;
-    let pub_text = format!("ml-dsa-65 {}", STANDARD.encode(p.public_key().as_ref()));
-    Ok((p, TrustedKey::parse(id, &pub_text).ok_or("pq")?))
+/// Builds an Ed25519 keypair, its [`TrustedKey`], and a signature line over `msg`.
+fn ed_signed(id: &str, tag: u8, msg: &[u8]) -> Result<(TrustedKey, String), String> {
+    let p = Ed25519KeyPair::from_seed_unchecked(&seed(tag)).map_err(|_| "ed")?;
+    let tk = TrustedKey::parse(id, &STANDARD.encode(p.public_key())).ok_or("ed")?;
+    Ok((tk, format!("{id} {}\n", STANDARD.encode(p.sign(msg)))))
 }
 
-fn pq_line(id: &str, pair: &PqdsaKeyPair, msg: &[u8]) -> Result<String, String> {
+/// Builds an ML-DSA-65 keypair, its [`TrustedKey`], raw `.pub` text, and a signature line over `msg`.
+fn pq_signed(id: &str, tag: u8, msg: &[u8]) -> Result<(TrustedKey, String, String), String> {
+    let p = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &seed(tag)).map_err(|_| "pq")?;
+    let pub_text = format!("ml-dsa-65 {}", STANDARD.encode(p.public_key().as_ref()));
+    let tk = TrustedKey::parse(id, &pub_text).ok_or("pq")?;
     let mut sig = vec![0u8; ML_DSA_65_SIGNING.signature_len()];
-    pair.sign(msg, &mut sig).map_err(|_| "sign")?;
-    Ok(format!("{id} {}\n", STANDARD.encode(&sig)))
+    p.sign(msg, &mut sig).map_err(|_| "sign")?;
+    Ok((tk, pub_text, format!("{id} {}\n", STANDARD.encode(&sig))))
 }
 
 #[test]
 fn hybrid_and_policy_and_fail_closed_bad_line() -> Result<(), String> {
     let msg = br#"{"version":"2.0.0"}"#;
-    let ed_a = Ed25519KeyPair::from_seed_unchecked(&seed(1)).map_err(|_| "ed")?;
-    let ed_b = Ed25519KeyPair::from_seed_unchecked(&seed(2)).map_err(|_| "ed")?;
-    let tk_a = TrustedKey::parse("root-a", &STANDARD.encode(ed_a.public_key())).ok_or("ed")?;
-    let tk_b = TrustedKey::parse("root-b", &STANDARD.encode(ed_b.public_key())).ok_or("ed")?;
-    let ((pq_a, tk_pa), (pq_b, tk_pb)) = (pq_pair("pq-a", 11)?, pq_pair("pq-b", 12)?);
+    let ((tk_a, ea), (tk_b, eb)) = (ed_signed("root-a", 1, msg)?, ed_signed("root-b", 2, msg)?);
+    let ((tk_pa, _, pa), (tk_pb, _, pb)) =
+        (pq_signed("pq-a", 11, msg)?, pq_signed("pq-b", 12, msg)?);
     assert_eq!(tk_a.alg(), KeyAlg::Ed25519);
     assert_eq!(tk_pa.alg(), KeyAlg::MlDsa65);
     let keys = [tk_a, tk_b, tk_pa, tk_pb];
     let (both, p1) = (Policy::new(2, 2), Policy::new(2, 0));
-    let (sa, sb) = (
-        STANDARD.encode(ed_a.sign(msg)),
-        STANDARD.encode(ed_b.sign(msg)),
-    );
-    let ed_pair = format!("root-a {sa}\nroot-b {sb}\n");
-    let (pa, pb) = (pq_line("pq-a", &pq_a, msg)?, pq_line("pq-b", &pq_b, msg)?);
+    let ed_pair = format!("{ea}{eb}");
     assert_eq!(
         verify_with_policy(msg, &format!("{ed_pair}{pa}{pb}"), &keys, both)?.len(),
         4
@@ -51,6 +50,8 @@ fn hybrid_and_policy_and_fail_closed_bad_line() -> Result<(), String> {
     let bad = format!("{ed_pair}pq-a {}\n", STANDARD.encode(vec![0xABu8; 3_309]));
     assert!(verify_with_policy(msg, &bad, &keys, p1).is_err());
     assert!(verify_with_policy(msg, &format!("{ed_pair}pq-a\n"), &keys, p1).is_err());
+    let five = format!("{ed_pair}{pa}{pb}extra AAAA\n");
+    assert!(verify_with_policy(msg, &five, &keys, both).is_err());
     Ok(())
 }
 
@@ -80,11 +81,7 @@ fn policy_parsing_and_pq_test_key_gating_fail_closed() -> Result<(), String> {
     assert_eq!(load_policy(&dir), Ok(Policy::ed25519_only(2)));
     assert!(std::fs::write(dir.join(POLICY_FILE), "garbage\n").is_ok());
     assert!(load_policy(&dir).is_err());
-    let (pq_test, _) = pq_pair("test-pq-a", 41)?;
-    let pub_file = format!(
-        "ml-dsa-65 {}",
-        STANDARD.encode(pq_test.public_key().as_ref())
-    );
+    let (_, pub_file, _) = pq_signed("test-pq-a", 41, b"m")?;
     assert!(std::fs::write(dir.join("test-pq-a.pub"), &pub_file).is_ok());
     assert!(load_keys(&dir).is_empty());
     assert!(std::fs::write(dir.join(DEBUG_IMAGE_MARK), "").is_ok());
