@@ -8,8 +8,9 @@
 //! 2. A 4-round balanced Feistel PRP over `BLAKE2b-512` encrypts the 16-byte
 //!    UUID into a 16-byte opaque ciphertext (exact 1-to-1 bijection).
 //! 3. A 16-byte (128-bit) keyed `BLAKE2b-512` MAC authenticates version, tenant,
-//!    entity prefix, and ciphertext in constant time (256-bit keys + 128-bit MAC
-//!    for post-quantum Grover resistance).
+//!    entity prefix, and ciphertext in constant time (256-bit subkeys provide
+//!    128-bit post-quantum Grover key-recovery security; the 128-bit MAC tag
+//!    provides 128-bit classical forgery resistance against online guessing).
 //! 4. Payload `[version(1) || ciphertext(16) || mac(16)]` is URL-safe base64
 //!    encoded without padding.
 
