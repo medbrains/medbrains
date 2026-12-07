@@ -200,7 +200,7 @@ fn route_security_with(
             fs::write(marker, b"1\n")
         } else {
             fs::remove_file(marker)
-        })
+        });
     };
     let enrolled = file_present_or_err(pin);
     match (method, path) {
@@ -224,7 +224,8 @@ fn route_security_with(
         }
         ("POST", "/security/lock") if !enrolled => Some(GateDenial::AuthRequired.response()),
         ("POST", "/security/lock") => {
-            (lock().locked = true, save(true));
+            lock().locked = true;
+            save(true);
             Some((200, json!({ "locked": true })))
         }
         ("POST", "/security/unlock") => {
@@ -233,6 +234,7 @@ fn route_security_with(
             }
             let mut st = lock();
             (st.locked, st.last_activity) = (false, now);
+            drop(st);
             save(false);
             Some((200, json!({ "locked": false })))
         }

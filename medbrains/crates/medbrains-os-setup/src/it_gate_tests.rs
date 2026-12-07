@@ -33,21 +33,18 @@ fn idle_lock_enrolment_restart_persistence_and_exponential_lockout() {
     let shared = Mutex::new(ItGateState::from_marker(&marker, now));
     let req = |u, b, t| route_security_with(&shared, "POST", u, &b, p, t);
     let st = |u, b, t| req(u, b, t).map_or(0, |(s, _)| s);
-    let pin_ok = json!({ "new_credential": "IT-Admin-9876!" });
+    let (pin_ok, short) = (
+        json!({ "new_credential": "IT-Admin-9876!" }),
+        json!({ "new_credential": "x" }),
+    );
+    let (rot, unlock) = (
+        json!({ "new_credential": "New-Pass-99!" }),
+        json!({ "it_credential": "IT-Admin-9876!" }),
+    );
     assert_eq!(st("/security/lock", json!({}), now), 403);
-    assert_eq!(
-        st("/security/it-pin", json!({ "new_credential": "x" }), now),
-        422
-    );
+    assert_eq!(st("/security/it-pin", short, now), 422);
     assert_eq!(st("/security/it-pin", pin_ok, now), 200);
-    assert_eq!(
-        st(
-            "/security/it-pin",
-            json!({ "new_credential": "New-Pass-99!" }),
-            now
-        ),
-        403
-    );
+    assert_eq!(st("/security/it-pin", rot, now), 403);
 
     let over = now + Duration::from_secs(121);
     assert_eq!(
@@ -56,14 +53,7 @@ fn idle_lock_enrolment_restart_persistence_and_exponential_lockout() {
     );
     assert!(ItGateState::from_marker(&marker, over).locked);
     assert_eq!(st("/security/unlock", json!({}), over), 403);
-    assert_eq!(
-        st(
-            "/security/unlock",
-            json!({ "it_credential": "IT-Admin-9876!" }),
-            over
-        ),
-        200
-    );
+    assert_eq!(st("/security/unlock", unlock, over), 200);
     assert!(!marker.exists());
 
     let h = std::fs::read_to_string(&pin).unwrap_or_default();
