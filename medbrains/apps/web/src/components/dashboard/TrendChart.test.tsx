@@ -5,7 +5,24 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkspaceRail } from "@/components/WorkspaceRail";
 import { useMaterialsSection } from "@/pages/materials";
 import { ReportWidgetChart } from "./ReportWidgetChart";
-import { isCurrencyMetricKey } from "./TrendChart";
+import { isCurrencyMetricKey, TrendChart } from "./TrendChart";
+
+const chartPropsMock = vi.fn();
+
+vi.mock("@mantine/charts", () => ({
+  AreaChart: (props: Record<string, unknown>) => {
+    chartPropsMock("area", props);
+    return <div data-testid="chart-area" />;
+  },
+  BarChart: (props: Record<string, unknown>) => {
+    chartPropsMock("bar", props);
+    return <div data-testid="chart-bar" />;
+  },
+  LineChart: (props: Record<string, unknown>) => {
+    chartPropsMock("line", props);
+    return <div data-testid="chart-line" />;
+  },
+}));
 
 /** Test harness exposing useMaterialsSection state and current URL search string. */
 function MaterialsSectionHarness() {
@@ -35,6 +52,42 @@ describe("TrendChart currency inference", () => {
     expect(isCurrencyMetricKey("revenue_count")).toBe(false);
     expect(isCurrencyMetricKey("billing_orders")).toBe(false);
     expect(isCurrencyMetricKey("opd_visits")).toBe(false);
+  });
+
+  it("renders TrendChart with inferred rupee formatters and explicit money override", () => {
+    chartPropsMock.mockReset();
+    render(
+      <MantineProvider>
+        <TrendChart
+          kind="area"
+          data={[{ d: "2026-12-01", daily_revenue: 1500 }]}
+          xKey="d"
+          yKey="daily_revenue"
+        />
+        <TrendChart
+          kind="bar"
+          data={[{ d: "2026-12-01", billing_count: 12 }]}
+          xKey="d"
+          yKey="billing_count"
+        />
+        <TrendChart
+          kind="line"
+          data={[{ d: "2026-12-01", daily_revenue: 1500 }]}
+          xKey="d"
+          yKey="daily_revenue"
+          money={false}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.getByTestId("chart-area")).toBeTruthy();
+    expect(screen.getByTestId("chart-bar")).toBeTruthy();
+    expect(screen.getByTestId("chart-line")).toBeTruthy();
+    const areaFmt = chartPropsMock.mock.calls[0]?.[1]?.valueFormatter as (n: number) => string;
+    const barFmt = chartPropsMock.mock.calls[1]?.[1]?.valueFormatter as (n: number) => string;
+    const lineFmt = chartPropsMock.mock.calls[2]?.[1]?.valueFormatter as (n: number) => string;
+    expect(areaFmt(1500)).toContain("₹");
+    expect(barFmt(12)).not.toContain("₹");
+    expect(lineFmt(1500)).not.toContain("₹");
   });
 });
 
@@ -92,5 +145,13 @@ describe("WorkspaceRail and useMaterialsSection", () => {
     fireEvent.click(screen.getByText("Switch"));
     expect(screen.getByTestId("active").textContent).toBe("inventory");
     expect(screen.getByTestId("search").textContent).toBe("?s=inventory");
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/materials?s=unknown"]}>
+        <MaterialsSectionHarness />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByTestId("active").at(-1)?.textContent).toBe("inbox");
+    unmount();
   });
 });
