@@ -7,6 +7,7 @@
 
 pub mod boot;
 pub mod child;
+pub mod clinical_guard;
 pub mod disk;
 pub mod install;
 pub mod manifest;

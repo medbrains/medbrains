@@ -20,3 +20,9 @@ pub const CA_FILE: &str = "/var/lib/medbrains-settings/update-ca.pem";
 pub const WINDOW_FILE: &str = "/var/lib/medbrains-settings/update-window";
 /// How long a new version gets to pass its checks, in seconds, for slower hardware.
 pub const HEALTH_SECONDS_FILE: &str = "/var/lib/medbrains-settings/update-health-seconds";
+/// Machine criticality tier (`critical_manual_only`, `clinical_guarded`, `non_clinical_auto`).
+pub const TIER_FILE: &str = "/var/lib/medbrains-settings/update-tier";
+/// Clinician deferral deadline in UNIX epoch seconds (bounded to 4 hours).
+pub const DEFER_UNTIL_FILE: &str = "/var/lib/medbrains-settings/update-defer-until";
+/// Runtime clinical safety snapshot written by the server (OT, Code Blue, ICU, active charts).
+pub const CLINICAL_SAFETY_FILE: &str = "/run/medbrains/clinical-safety.json";
