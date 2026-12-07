@@ -24,6 +24,8 @@ export const lookupsService = {
     patientsApi.listPatients(...args),
   findPatients: (...args: Parameters<typeof patientsApi.findPatients>) =>
     patientsApi.findPatients(...args),
+  getPatient: (...args: Parameters<typeof patientsApi.getPatient>) =>
+    patientsApi.getPatient(...args),
   listPatientVisits: (...args: Parameters<typeof patientsApi.listPatientVisits>) =>
     patientsApi.listPatientVisits(...args),
 };
