@@ -137,7 +137,6 @@ impl ObjectStore for ColdLocalObjectStore {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
@@ -197,6 +196,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
     fn decompress_bounded_rejects_oversized_payload() {
         use flate2::{Compression, write::GzEncoder};
         let mut enc = GzEncoder::new(Vec::new(), Compression::default());
