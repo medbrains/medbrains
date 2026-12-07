@@ -67,6 +67,8 @@ pub fn is_loinc(code: &str) -> bool {
     })
 }
 
+/// Build a FHIR R4 `DiagnosticReport`. A known LOINC code carries its
+/// official display; `code.text` keeps the hospital's report name.
 #[must_use]
 pub fn diagnostic_report_to_fhir(v: &DiagnosticReportView) -> DiagnosticReport {
     let (section, section_display) = match v.kind {
@@ -84,14 +86,11 @@ pub fn diagnostic_report_to_fhir(v: &DiagnosticReportView) -> DiagnosticReport {
             }],
             text: None,
         }],
-        code: CodeableConcept {
-            coding: vec![Coding {
-                system: is_loinc(&v.code).then(|| LOINC_SYSTEM.to_owned()),
-                code: v.code.clone(),
-                display: Some(v.display.clone()),
-            }],
-            text: Some(v.display.clone()),
-        },
+        code: CodeableConcept::coded(
+            is_loinc(&v.code).then(|| LOINC_SYSTEM.to_owned()),
+            &v.code,
+            &v.display,
+        ),
         subject: Reference::to("Patient", v.patient_id),
         encounter: v.encounter_id.map(|e| Reference::to("Encounter", e)),
         effective_date_time: Some(v.effective_at.to_rfc3339()),
@@ -139,6 +138,11 @@ mod tests {
         let json = serde_json::to_value(&report).unwrap_or_default();
         assert_eq!(json["category"][0]["coding"][0]["code"], "LAB");
         assert_eq!(json["code"]["coding"][0]["system"], "http://loinc.org");
+        assert_eq!(
+            json["code"]["coding"][0]["display"],
+            "CBC panel - Blood by Automated count"
+        );
+        assert_eq!(json["code"]["text"], "Complete blood count");
         assert_eq!(json["result"][0]["reference"], format!("Observation/{obs}"));
     }
 }
