@@ -25,7 +25,7 @@ faq:
     a: "No. Ephemeral handles (tmp_...) are pure 192-bit OS random tokens stored only in RAM with a monotonic expiry and bound to one login session. Once the TTL elapses resolution refuses the handle immediately, logout revokes the session map, and nothing is ever written to disk, so the token cannot be reversed from the database or server keys."
 cover:
   src: ./images/why-medbrains-hides-database-ids-behind-hash-ids.png
-  alt: "Diagram: internal PostgreSQL UUIDs pass through HKDF, BLAKE2b Feistel and MAC for durable hash IDs, or a 192-bit RAM-only CSPRNG for expiring self-destructing handles"
+  alt: "Miniature clay diorama of a clinic where a doctor hands a patient a blue wave token while a hidden clockwork prism below unlocks one folder and a frosted window hides the archive from an outside periscope"
 ---
 
 Open almost any hospital web application and look at the browser address bar. You will usually see one of two things:
