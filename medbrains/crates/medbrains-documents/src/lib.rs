@@ -9,6 +9,7 @@ use medbrains_server_core::state::AppState;
 
 pub mod document_ingestion;
 pub mod documents;
+pub mod review_schedule;
 pub mod roi;
 pub mod signable;
 pub mod signature_own;

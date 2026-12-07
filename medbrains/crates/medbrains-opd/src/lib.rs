@@ -2,14 +2,11 @@
 
 use medbrains_health_services::patient as gate;
 use medbrains_kernel as kernel;
-use std::{
-    collections::HashMap,
-    sync::{LazyLock, RwLock},
-    time::{Duration, Instant},
-};
+use std::collections::HashMap;
 
 pub mod auto_close;
 pub mod consult_pricing;
+mod corpus_cache;
 pub mod last_visit;
 mod my_patients;
 mod open_visits;
@@ -4546,26 +4543,10 @@ pub async fn check_duplicate_orders(
 //  Clinical corpus search and editable tenant entries
 // ══════════════════════════════════════════════════════════
 
-const CLINICAL_CORPUS_CACHE_TTL: Duration = Duration::from_secs(600);
-
-#[derive(Debug, Clone, Eq, Hash, PartialEq)]
-struct ClinicalCorpusCacheKey {
-    tenant_id: Uuid,
-    term: String,
-    section: Option<String>,
-    corpus_type: Option<String>,
-    limit: i64,
-}
-
-#[derive(Debug, Clone)]
-struct ClinicalCorpusCacheEntry {
-    fetched_at: Instant,
-    rows: Vec<ClinicalCorpusEntry>,
-}
-
-static CLINICAL_CORPUS_SEARCH_CACHE: LazyLock<
-    RwLock<HashMap<ClinicalCorpusCacheKey, ClinicalCorpusCacheEntry>>,
-> = LazyLock::new(|| RwLock::new(HashMap::new()));
+use corpus_cache::{
+    ClinicalCorpusCacheKey, clear_clinical_corpus_cache, read_clinical_corpus_cache,
+    write_clinical_corpus_cache,
+};
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct ClinicalCorpusEntry {
@@ -4685,33 +4666,6 @@ fn is_valid_license_status(value: &str) -> bool {
         value,
         "owned" | "open" | "licensed" | "restricted" | "reference_only"
     )
-}
-
-fn read_clinical_corpus_cache(key: &ClinicalCorpusCacheKey) -> Option<Vec<ClinicalCorpusEntry>> {
-    let cache = CLINICAL_CORPUS_SEARCH_CACHE.read().ok()?;
-    let entry = cache.get(key)?;
-    if entry.fetched_at.elapsed() > CLINICAL_CORPUS_CACHE_TTL {
-        return None;
-    }
-    Some(entry.rows.clone())
-}
-
-fn write_clinical_corpus_cache(key: ClinicalCorpusCacheKey, rows: Vec<ClinicalCorpusEntry>) {
-    if let Ok(mut cache) = CLINICAL_CORPUS_SEARCH_CACHE.write() {
-        cache.insert(
-            key,
-            ClinicalCorpusCacheEntry {
-                fetched_at: Instant::now(),
-                rows,
-            },
-        );
-    }
-}
-
-fn clear_clinical_corpus_cache() {
-    if let Ok(mut cache) = CLINICAL_CORPUS_SEARCH_CACHE.write() {
-        cache.clear();
-    }
 }
 
 async fn search_clinical_corpus_rows(
