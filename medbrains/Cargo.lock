@@ -8452,6 +8452,7 @@ dependencies = [
  "medbrains-api-keys",
  "medbrains-authz",
  "medbrains-core",
+ "medbrains-crypto",
  "medbrains-db",
  "medbrains-db-topology",
  "medbrains-kernel",
