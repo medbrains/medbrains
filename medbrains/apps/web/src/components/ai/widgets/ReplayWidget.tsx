@@ -1,7 +1,7 @@
-import { Skeleton, Stack, Text } from "@mantine/core";
+import { Group, Skeleton, Stack, Text } from "@mantine/core";
 import { aiApi } from "@medbrains/api/modules/ai";
 import { useQuery } from "@tanstack/react-query";
-import { Alert } from "@/components/ui";
+import { AiLabel, Alert } from "@/components/ui";
 import type { AiWidget } from "../transport/types";
 import { WidgetView } from "./WidgetView";
 
@@ -26,12 +26,22 @@ export function ReplayWidget({ messageId, index, title }: ReplayWidgetProps) {
   if (query.isError || !query.data) {
     return (
       <Stack gap={4}>
-        <Text size="sm" fw={600}>
-          {title}
-        </Text>
+        <Group gap="xs">
+          <Text size="sm" fw={600}>
+            {title}
+          </Text>
+          <AiLabel size="xs" />
+        </Group>
         <Alert tone="info">This is no longer available to you, or its data has changed.</Alert>
       </Stack>
     );
   }
-  return <WidgetView widget={query.data as unknown as AiWidget} />;
+  return (
+    <Stack gap={4}>
+      <Group gap="xs">
+        <AiLabel size="xs" />
+      </Group>
+      <WidgetView widget={query.data as unknown as AiWidget} />
+    </Stack>
+  );
 }

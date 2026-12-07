@@ -8,6 +8,7 @@ import { IconDoor } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useClinicalEmit } from "@/components";
+import { confirmDischargePatient } from "@/components/Clinical/confirm-clinical";
 import { PatientTicket } from "@/components/Flows/PatientTicket";
 import { Badge, Button, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
@@ -175,7 +176,7 @@ export function DischargeTab({
           <Button
             tone="danger"
             leftSection={<IconDoor size={16} />}
-            onClick={() => dischargeMutation.mutate()}
+            onClick={() => confirmDischargePatient(() => dischargeMutation.mutate())}
             loading={dischargeMutation.isPending}
           >
             Discharge Patient

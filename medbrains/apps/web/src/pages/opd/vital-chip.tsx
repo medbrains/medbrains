@@ -69,10 +69,10 @@ export function VitalChips(props: VitalChipsProps) {
     const arrow = trend(v.pulse, previous?.pulse);
     chips.push([`Pulse ${v.pulse} bpm${arrow}`, gradeVital(v.pulse, bands.pulse)]);
   }
-  if (v.systolic_bp != null && v.diastolic_bp != null) {
+  if (v.systolic_bp != null || v.diastolic_bp != null) {
     const grade = bloodPressureGrade(v.systolic_bp, v.diastolic_bp);
     const split = bloodPressureSplitLabel(v.systolic_bp, v.diastolic_bp) ?? undefined;
-    chips.push([`BP ${v.systolic_bp}/${v.diastolic_bp} mmHg`, grade, split]);
+    chips.push([`BP ${v.systolic_bp ?? "—"}/${v.diastolic_bp ?? "—"} mmHg`, grade, split]);
   }
   if (v.spo2 != null) chips.push([`SpO₂ ${v.spo2}%`, gradeVital(v.spo2, bands.spo2)]);
   if (v.respiratory_rate != null) {

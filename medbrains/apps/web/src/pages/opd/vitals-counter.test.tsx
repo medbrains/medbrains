@@ -7,6 +7,7 @@ import { P } from "@medbrains/types";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@/test/test-utils";
+import { VitalChips } from "./vital-chip";
 import { OpdVitalsCounter } from "./vitals-counter";
 
 const held = vi.hoisted(() => ({ codes: [] as string[] }));
@@ -77,5 +78,12 @@ describe("OPD vitals counter", () => {
     render(<OpdVitalsCounter />);
     expect(await screen.findByText("R-001")).toBeInTheDocument();
     expect(screen.queryByText("T412")).not.toBeInTheDocument();
+  });
+
+  it("renders partial systolic-only or diastolic-only blood pressure readings", () => {
+    render(<VitalChips vitals={{ systolic_bp: 190, diastolic_bp: null }} />);
+    expect(screen.getByText(/BP 190\/— mmHg/)).toBeInTheDocument();
+    render(<VitalChips vitals={{ systolic_bp: null, diastolic_bp: 115 }} />);
+    expect(screen.getByText(/BP —\/115 mmHg/)).toBeInTheDocument();
   });
 });

@@ -1,8 +1,9 @@
+import { Group } from "@mantine/core";
 import { aiApi } from "@medbrains/api/modules/ai";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { DataTable } from "@/components/DataTable";
-import { Alert, Modal } from "@/components/ui";
+import { AiLabel, Alert, Modal } from "@/components/ui";
 import type { AiDrill } from "../transport/types";
 
 interface Row {
@@ -37,7 +38,17 @@ export function DrillPatients({ drill, value, label, onClose }: DrillPatientsPro
     enabled: value !== null,
   });
   return (
-    <Modal opened={value !== null} onClose={onClose} title={`Patients — ${label}`} size="lg">
+    <Modal
+      opened={value !== null}
+      onClose={onClose}
+      title={
+        <Group gap="xs">
+          <span>Patients — {label}</span>
+          <AiLabel size="xs" />
+        </Group>
+      }
+      size="lg"
+    >
       {query.isError ? (
         <Alert tone="danger" role="alert">
           Couldn't load these patients. Try again.
