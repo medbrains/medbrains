@@ -3,7 +3,7 @@
  * list cannot reach last week's sale, so the counter finds it by number.
  */
 import { Group } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { IconReceiptRefund } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";

@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { FulfilmentQueueRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { QueryCache, QueryClient } from "@tanstack/react-query";

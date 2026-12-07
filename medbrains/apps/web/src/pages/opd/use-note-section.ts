@@ -3,7 +3,7 @@
 // (RFCs/RFC-MODULE-clinical-notes.md, phase 1b).
 
 import { useDebouncedCallback, useWindowEvent } from "@mantine/hooks";
-import { nullOn404 } from "@medbrains/api";
+import { nullOn404 } from "@medbrains/api/runtime";
 import { useHasPermission, usePermissionStore } from "@medbrains/stores";
 import { type Consultation, type Note, P } from "@medbrains/types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

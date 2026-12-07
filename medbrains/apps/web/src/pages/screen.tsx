@@ -1,6 +1,6 @@
 import { Box, Stack, Text } from "@mantine/core";
-import { ApiError, clearNativeAuthTokens, setNativeAuthSession } from "@medbrains/api";
 import { deviceApi } from "@medbrains/api/modules/device";
+import { ApiError, clearNativeAuthTokens, setNativeAuthSession } from "@medbrains/api/runtime";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CounterDisplay } from "@/components/counter-display/CounterDisplay";

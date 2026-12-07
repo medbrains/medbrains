@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent, waitFor } from "@/test/test-utils";
 import { BillingSettingsTab } from "./settings";

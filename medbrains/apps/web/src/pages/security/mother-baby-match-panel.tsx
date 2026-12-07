@@ -4,7 +4,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, Stack } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { SecurityBandMatchResult, VerifySecurityBandMatchRequest } from "@medbrains/types";
 import { IconScan } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";

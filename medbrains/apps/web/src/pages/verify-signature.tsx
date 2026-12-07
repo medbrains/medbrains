@@ -15,7 +15,7 @@
  */
 
 import { Group, Stack, Text, Title } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { CheckedSignedDocument } from "@medbrains/types";
 import { IconCircleCheck, IconCircleX, IconClockQuestion } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";

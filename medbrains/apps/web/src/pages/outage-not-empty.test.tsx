@@ -2,7 +2,7 @@
  * An outage on a clinical list says it did not load; it never reads as an
  * empty ward, an empty queue or zero free beds (#5474, authz law rule 6).
  */
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
 import { PatientGridTab } from "./care-view/PatientGridTab";

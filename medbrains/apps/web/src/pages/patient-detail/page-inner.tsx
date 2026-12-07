@@ -2,7 +2,7 @@
 
 import { Card, Grid, Group, Loader, Stack, Tabs, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { useFieldAccess } from "@medbrains/stores";
 import type {
   CampRegistration,

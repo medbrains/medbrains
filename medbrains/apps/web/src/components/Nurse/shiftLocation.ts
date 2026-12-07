@@ -1,7 +1,7 @@
 // Where a start or end of shift is made, and how to say what the server
 // made of it. Kept apart from the widget so the logic is tested on its own.
 
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { PunchFix, PunchLocation } from "@medbrains/types";
 
 /** How long the browser gets to find the device before the punch goes without a fix. */

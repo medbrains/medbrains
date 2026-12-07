@@ -1,4 +1,4 @@
-import { nullOn404 } from "@medbrains/api";
+import { nullOn404 } from "@medbrains/api/runtime";
 // Ipd AdmissionDetail — split from ipd.tsx (pure move).
 
 import { Box, Grid, Group, Stack, Tabs, Text, Tooltip } from "@mantine/core";

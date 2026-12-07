@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { IconRefresh } from "@tabler/icons-react";
 import { Alert, Button } from "@/components/ui";
 

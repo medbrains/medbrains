@@ -1,4 +1,4 @@
-import { api } from "@medbrains/api";
+import { aiApi } from "@medbrains/api/modules/ai";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
@@ -51,7 +51,7 @@ const STORED = {
 
 describe("a reopened answer shows what the live one showed", () => {
   it("renders the same steps, chart, text and notice", async () => {
-    vi.spyOn(api, "aiReplayWidget").mockRejectedValue(new Error("403"));
+    vi.spyOn(aiApi, "aiReplayWidget").mockRejectedValue(new Error("403"));
     const state = newAguiState();
     const transport: ChatTransport = {
       setConversationId: vi.fn(),

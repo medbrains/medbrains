@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 
 /**
  * What a picker says when its lookup failed. A refusal and an outage are

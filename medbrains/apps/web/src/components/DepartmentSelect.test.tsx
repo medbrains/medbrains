@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { QueryCache, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";

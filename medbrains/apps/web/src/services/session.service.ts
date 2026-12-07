@@ -1,8 +1,8 @@
-import { setApiBase, setStrictResponseValidation } from "@medbrains/api";
 import { authApi } from "@medbrains/api/modules/auth";
 import { clientErrorsApi } from "@medbrains/api/modules/client-errors";
 import { healthApi } from "@medbrains/api/modules/health";
 import { setupApi } from "@medbrains/api/modules/setup";
+import { setApiBase, setStrictResponseValidation } from "@medbrains/api/runtime";
 
 export const sessionService = {
   health: (...args: Parameters<typeof healthApi.health>) => healthApi.health(...args),

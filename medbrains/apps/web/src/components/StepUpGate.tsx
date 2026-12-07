@@ -1,6 +1,6 @@
 import { Group, getDefaultZIndex, Stack, Text } from "@mantine/core";
-import { ApiError, setStepUpHandler } from "@medbrains/api";
 import { authApi } from "@medbrains/api/modules/auth";
+import { ApiError, setStepUpHandler } from "@medbrains/api/runtime";
 import { useRef, useState } from "react";
 import { useEffectOnce } from "react-use";
 import { Button, Input, Modal } from "@/components/ui";

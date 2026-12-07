@@ -3,7 +3,7 @@
  * "may be out of date" banner; a read that never succeeded replaces the list.
  * Plus the two screens whose only list is a table or a single entry (#5474).
  */
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { QueueEntry } from "@medbrains/types";
 import { QueryClient } from "@tanstack/react-query";
 import { Route, Routes } from "react-router";

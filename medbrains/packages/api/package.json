@@ -8,6 +8,10 @@
       "types": "./lib/index.d.ts",
       "import": "./lib/index.js"
     },
+    "./runtime": {
+      "types": "./lib/runtime.d.ts",
+      "import": "./lib/runtime.js"
+    },
     "./modules/*": {
       "types": "./lib/modules/*.d.ts",
       "import": "./lib/modules/*.js"

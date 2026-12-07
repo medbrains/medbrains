@@ -1,6 +1,6 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
 import { adminApi } from "@medbrains/api/modules/admin";
+import { ApiError } from "@medbrains/api/runtime";
 import { P, type SimulatorInboxQuery } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";

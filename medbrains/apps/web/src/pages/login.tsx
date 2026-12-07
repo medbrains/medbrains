@@ -1,8 +1,8 @@
 import { Anchor, Box, Center, Divider, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { nullOn404 } from "@medbrains/api";
 import { authApi } from "@medbrains/api/modules/auth";
 import { onboardingApi } from "@medbrains/api/modules/onboarding";
+import { nullOn404 } from "@medbrains/api/runtime";
 import { useAuthStore } from "@medbrains/stores";
 import type { SignInOptions } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
