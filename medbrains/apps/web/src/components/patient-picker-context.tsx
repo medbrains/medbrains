@@ -55,6 +55,7 @@ export function usePatientPickerDisplay(value: string, explicitDisplay: string |
     staleTime: 60_000,
     retry: false,
   });
+  /** Format a patient record as permissioned `Name (UHID)` text. */
   const patientDisplay = (patient: { first_name: string; last_name: string; uhid: string }) =>
     `${fieldAccessText(patientNameAccess, `${patient.first_name} ${patient.last_name}`.trim(), "name") || "Patient"} (${fieldAccessText(uhidAccess, patient.uhid, "identifier")})`;
   const resolvedDisplay = explicitDisplay || (value && data ? patientDisplay(data) : undefined);
