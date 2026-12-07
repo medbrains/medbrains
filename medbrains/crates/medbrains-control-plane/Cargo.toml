@@ -1,0 +1,16 @@
+[package]
+name = "medbrains-control-plane"
+publish = false
+description = "Control Plane domain engine: preliminary hospital intake, setup blueprints, SOP checklists, and packaging."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+medbrains-core = { path = "../medbrains-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
