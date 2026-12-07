@@ -149,11 +149,15 @@ async fn a_preauth_goes_with_diagnoses_a_payer_query_is_answered_and_the_decisio
     assert_eq!(headers["x-hcx-correlation_id"], json!(correlation));
     let claim = resources(&bundle, "Claim").next().expect("claim");
     assert_eq!(claim["use"], json!("preauthorization"));
-    let coding = &claim["diagnosis"][0]["diagnosisCodeableConcept"]["coding"];
+    let diagnosis = &claim["diagnosis"][0]["diagnosisCodeableConcept"];
+    let coding = &diagnosis["coding"];
+    // WHO ICD-10 (the URI's system) has K35.8; K35.80 is ICD-10-CM only.
     assert_eq!(
         coding[0],
-        json!({ "system": ICD10_SYSTEM, "code": "K35.80", "display": "Acute appendicitis" })
+        json!({ "system": ICD10_SYSTEM, "code": "K35.8",
+                "display": "Acute appendicitis, other and unspecified" })
     );
+    assert_eq!(diagnosis["text"], json!("Acute appendicitis"));
     assert_eq!(coding[1]["system"], json!(SNOMED_SYSTEM));
     assert_eq!(
         claim["supportingInfo"][0]["valueAttachment"]["title"],
