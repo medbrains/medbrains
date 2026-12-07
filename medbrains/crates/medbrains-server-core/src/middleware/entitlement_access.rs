@@ -4,10 +4,23 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
+use axum::Extension;
 use axum::http::Method;
 use medbrains_authz::decision::Outcome;
 use medbrains_core::bricks;
 use medbrains_core::onboarding::is_add_on_module;
+
+/// Route marker allowing a read-only `POST` endpoint (for example, a print or
+/// statutory export trigger) to remain reachable under `read_only_archive`.
+///
+/// Never bypasses `Denied` (`disabled` / `provisioning`) or `Unknown` (`503`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadOnlyArchiveAllowed;
+
+/// Layer that marks a route safe to serve while its brick is in `read_only_archive`.
+pub const fn allow_read_only_archive() -> Extension<ReadOnlyArchiveAllowed> {
+    Extension(ReadOnlyArchiveAllowed)
+}
 
 /// Effective runtime access granted to a brick for a tenant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,8 +28,8 @@ pub enum BrickAccess {
     /// Brick and every dependency are active: reads and writes are allowed.
     ReadWrite,
     /// Brick (or a dependency) is archived for statutory retention: safe reads
-    /// (`GET`, `HEAD`, `OPTIONS`) stay open for viewing/printing/export while
-    /// mutations (`POST`, `PUT`, `PATCH`, `DELETE`) are refused with 403.
+    /// (`GET`, `HEAD`, `OPTIONS`) and print/export `POST` endpoints stay open while
+    /// data mutations (`POST`, `PUT`, `PATCH`, `DELETE`) are refused with 403.
     ReadOnlyArchive,
     /// Brick is disabled, provisioning, or an unlicensed add-on: all requests refused.
     Denied,
@@ -25,7 +38,7 @@ pub enum BrickAccess {
 }
 
 impl BrickAccess {
-    /// Collapse access into a binary write-capable [`Outcome`] for legacy callers.
+    /// Collapse access into a binary write-capable [`Outcome`] (denies `ReadOnlyArchive`).
     #[must_use]
     pub const fn write_outcome(self) -> Outcome {
         match self {
@@ -35,9 +48,19 @@ impl BrickAccess {
         }
     }
 
+    /// Collapse access into a read-capable [`Outcome`] (permits `ReadWrite` and `ReadOnlyArchive`).
+    #[must_use]
+    pub const fn read_outcome(self) -> Outcome {
+        match self {
+            Self::ReadWrite | Self::ReadOnlyArchive => Outcome::Allow,
+            Self::Denied => Outcome::Deny,
+            Self::Unknown => Outcome::Unknown,
+        }
+    }
+
     /// True when HTTP `method` is permitted under this brick access level.
     #[must_use]
-    pub fn allows_method(self, method: &Method) -> bool {
+    pub const fn allows_method(self, method: &Method) -> bool {
         match self {
             Self::ReadWrite => true,
             Self::ReadOnlyArchive => {
@@ -46,6 +69,38 @@ impl BrickAccess {
             Self::Denied | Self::Unknown => false,
         }
     }
+
+    /// True when HTTP `(method, path)` is permitted under this brick access level.
+    ///
+    /// Under `ReadOnlyArchive`, allows safe read methods (`GET`, `HEAD`, `OPTIONS`)
+    /// plus `POST` print/PDF/export endpoints (or routes explicitly tagged with
+    /// [`allow_read_only_archive`]).
+    #[must_use]
+    pub fn allows_request(self, method: &Method, path: &str, opt_in_read_only: bool) -> bool {
+        match self {
+            Self::ReadWrite => true,
+            Self::ReadOnlyArchive => {
+                opt_in_read_only
+                    || self.allows_method(method)
+                    || (*method == Method::POST && is_read_only_post_path(path))
+            }
+            Self::Denied | Self::Unknown => false,
+        }
+    }
+}
+
+/// True when a `POST` request path targets a statutory print/PDF/export action
+/// (final segment is `print`, `pdf`, `export`, or ends with `-print`, `-pdf`, `-export`).
+#[must_use]
+pub fn is_read_only_post_path(path: &str) -> bool {
+    let clean = path.split('?').next().unwrap_or(path).trim_end_matches('/');
+    let Some(last) = clean.rsplit('/').next() else {
+        return false;
+    };
+    matches!(last, "print" | "pdf" | "export")
+        || last.ends_with("-print")
+        || last.ends_with("-pdf")
+        || last.ends_with("-export")
 }
 
 /// Pure single-module access decision from its stored `module_config.status`.
@@ -116,6 +171,43 @@ mod tests {
         assert!(!access.allows_method(&Method::PATCH));
         assert!(!access.allows_method(&Method::DELETE));
         assert_eq!(access.write_outcome(), Outcome::Deny);
+        assert_eq!(access.read_outcome(), Outcome::Allow);
+        assert_eq!(BrickAccess::ReadWrite.read_outcome(), Outcome::Allow);
+        assert_eq!(BrickAccess::Denied.read_outcome(), Outcome::Deny);
+        assert_eq!(BrickAccess::Unknown.read_outcome(), Outcome::Unknown);
+    }
+
+    #[test]
+    fn read_only_archive_permits_post_print_export_and_opt_in_only() {
+        let archived = BrickAccess::ReadOnlyArchive;
+        for path in [
+            "/api/pharmacy/storefront/orders/123/outside-print",
+            "/api/lab/reports/bulk-print",
+            "/api/billing/erp/export",
+            "/api/documents/abc/pdf/",
+        ] {
+            assert!(
+                archived.allows_request(&Method::POST, path, false),
+                "expected read-only archive to permit POST {path}"
+            );
+        }
+        for path in [
+            "/api/pharmacy/storefront/orders",
+            "/api/research/exports",
+            "/api/research/exports/123/approve",
+        ] {
+            assert!(
+                !archived.allows_request(&Method::POST, path, false),
+                "expected read-only archive to reject mutating POST {path}"
+            );
+        }
+        assert!(archived.allows_request(&Method::POST, "/api/custom/render", true));
+        assert!(!archived.allows_request(&Method::DELETE, "/api/billing/erp/export", false));
+        assert!(!BrickAccess::Denied.allows_request(
+            &Method::POST,
+            "/api/billing/erp/export",
+            true
+        ));
     }
 
     #[test]

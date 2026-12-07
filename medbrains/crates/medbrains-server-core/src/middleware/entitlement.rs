@@ -28,9 +28,13 @@ use std::hash::BuildHasher;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-pub use super::entitlement_access::{BrickAccess, effective_access, module_access_level};
+pub use super::entitlement_access::{
+    BrickAccess, ReadOnlyArchiveAllowed, allow_read_only_archive, effective_access,
+    module_access_level,
+};
 use axum::Router;
 use axum::extract::{Request, State};
+use axum::http::Method;
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use medbrains_authz::decision::Outcome;
@@ -273,14 +277,51 @@ pub async fn module_enabled_in_tx(
     Ok(on)
 }
 
-/// Require the tenant to have module `code`. `403` when it is disabled (or an add-on not
-/// enabled), `503` when the licence could not be read. Call it after `require_permission`.
+/// Require the tenant to have write-capable module `code` (`ReadWrite`).
+///
+/// Returns `403` when disabled, provisioning, `read_only_archive`, or an unlicensed add-on,
+/// and `503` when the licence could not be read. Call after `require_permission`.
+///
+/// Read-only / GET handlers on non-`gated()` routers that must stay open during
+/// `read_only_archive` should call [`require_module_read`] or [`require_module_access`].
 pub async fn require_module_enabled(
     db: &PgPool,
     tenant_id: Uuid,
     code: &str,
 ) -> Result<(), AppError> {
-    match module_entitlement(db, tenant_id, code).await {
+    outcome_to_result(module_entitlement(db, tenant_id, code).await, code)
+}
+
+/// Require the tenant to have read access to module `code` (`ReadWrite` or `ReadOnlyArchive`).
+///
+/// Use on non-`gated()` GET/viewing/export handlers that must stay reachable during
+/// statutory `read_only_archive` retention.
+pub async fn require_module_read(db: &PgPool, tenant_id: Uuid, code: &str) -> Result<(), AppError> {
+    let outcome = module_access(db, tenant_id, code).await.read_outcome();
+    outcome_to_result(outcome, code)
+}
+
+/// Method- and path-aware module gate for handlers outside [`gated`] routers.
+///
+/// Matches [`brick_gate`]: allows safe reads and print/export `POST` routes under
+/// `read_only_archive`, rejects mutations with `403`, and fails closed with `503` on DB faults.
+pub async fn require_module_access(
+    db: &PgPool,
+    tenant_id: Uuid,
+    code: &str,
+    method: &Method,
+    path: &str,
+) -> Result<(), AppError> {
+    let access = module_access(db, tenant_id, code).await;
+    if access.allows_request(method, path, false) {
+        return Ok(());
+    }
+    outcome_to_result(access.write_outcome(), code)
+}
+
+/// Convert a binary entitlement [`Outcome`] into a handler `Result`.
+fn outcome_to_result(outcome: Outcome, code: &str) -> Result<(), AppError> {
+    match outcome {
         Outcome::Allow => Ok(()),
         Outcome::Deny => Err(AppError::Forbidden),
         Outcome::Unknown => Err(AppError::ServiceUnavailable(format!(
@@ -308,7 +349,11 @@ async fn brick_gate(
         return next.run(request).await;
     };
     let access = module_access(&state.db, tenant_id, code).await;
-    if access.allows_method(request.method()) {
+    let opt_in = request
+        .extensions()
+        .get::<ReadOnlyArchiveAllowed>()
+        .is_some();
+    if access.allows_request(request.method(), request.uri().path(), opt_in) {
         return next.run(request).await;
     }
     match access {
