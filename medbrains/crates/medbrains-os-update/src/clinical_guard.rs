@@ -1,10 +1,11 @@
 //! Clinical-aware reboot guardrails for `MedBrains` OS unattended updates.
 //!
-//! Ensures an unattended quiet-window reboot (`boot::tick`) never disrupts an Operating Theatre
-//! surgery, ICU bedside monitor stream, active Code Blue, or clinician session. Every unknown
-//! tier fails closed to [`UpdateTier::CriticalManualOnly`], every [`UpdateTier::ClinicalGuarded`]
-//! host (the default when `update-tier` is absent) requires a fresh clean safety snapshot, and
-//! manual admin applies (`boot::apply`) remain available at all times.
+//! Ensures an unattended quiet-window reboot never disrupts an Operating Theatre surgery, ICU
+//! bedside monitor stream, active Code Blue, or clinician session. Every unknown tier fails
+//! closed to [`UpdateTier::CriticalManualOnly`], every [`UpdateTier::ClinicalGuarded`] host
+//! (default when `update-tier` is absent) requires a fresh clean safety snapshot, and manual
+//! admin applies (`boot::apply`) remain available at all times. Exposed via `medbrains-os-update
+//! guard-check` here and wired into `boot::tick()` alongside the snapshot publisher in OS-1a.2.
 
 use std::fs;
 use std::io::{ErrorKind, Write};

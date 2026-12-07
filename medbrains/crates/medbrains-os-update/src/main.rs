@@ -5,7 +5,7 @@
 //!     medbrains-os-update usb [--retry]
 //!     medbrains-os-update apply | go-back | tick
 //!     medbrains-os-update reconcile | health | deadline
-//!     medbrains-os-update status
+//!     medbrains-os-update status | guard-check
 //!
 //! Exit status: 0 done or nothing to do, 1 failed, 2 refused, 3 bad usage.
 
@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use medbrains_os_update::install::{self, Stopped};
 use medbrains_os_update::manifest::MANIFEST_FILE;
 use medbrains_os_update::source::{self, Source, USB_FOLDER};
-use medbrains_os_update::{boot, disk, paths, view};
+use medbrains_os_update::{boot, clinical_guard, disk, paths, view};
 
 const REFUSED: u8 = 2;
 const BAD_USAGE: u8 = 3;
@@ -144,6 +144,20 @@ fn run_status() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `guard-check`: evaluates the host's clinical reboot guardrails (exit 0 allowed, 2 vetoed).
+fn run_guard_check() -> ExitCode {
+    match clinical_guard::check_host_reboot_guard() {
+        Ok(()) => {
+            say("allowed");
+            ExitCode::SUCCESS
+        }
+        Err(veto) => {
+            say(&format!("vetoed: {veto:?}"));
+            ExitCode::from(REFUSED)
+        }
+    }
+}
+
 /// Picks the action.
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -160,9 +174,10 @@ fn main() -> ExitCode {
         Some("health") => finish_step(boot::health()),
         Some("deadline") => finish_step(boot::deadline()),
         Some("status") => run_status(),
+        Some("guard-check") => run_guard_check(),
         _ => {
             say(
-                "usage: medbrains-os-update install|usb|apply|go-back|tick|reconcile|health|deadline|status",
+                "usage: medbrains-os-update install|usb|apply|go-back|tick|reconcile|health|deadline|status|guard-check",
             );
             ExitCode::from(BAD_USAGE)
         }
