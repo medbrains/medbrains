@@ -8,10 +8,12 @@
 use std::sync::OnceLock;
 
 use medbrains_crypto::public_id::{EntityKind, PublicIdCodec, PublicIdKeyRing};
+use medbrains_server_core::error::AppError;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use medbrains_server_core::error::AppError;
+const MIN_SECRET_BYTES: usize = 32;
+const KEY_DOMAIN: &[u8] = b"medbrains:public-id:secret:v1";
 
 static GLOBAL_PUBLIC_ID: OnceLock<PublicIdService> = OnceLock::new();
 
@@ -33,21 +35,20 @@ impl PublicIdService {
     }
 
     /// Build a service from `PUBLIC_ID_SECRET` (or domain-separated `JWT_SECRET`
-    /// fallback), optional `PUBLIC_ID_PREVIOUS_SECRET` for rotation, and
+    /// fallback), optional `PUBLIC_ID_PREVIOUS_SECRET` for rotation,
+    /// `PUBLIC_ID_KEY_VERSION` (defaults to `1` when unset/empty), and
     /// `PUBLIC_ID_STRICT` (`false` during dual-accept migration).
     ///
     /// # Errors
-    /// Returns [`AppError::Internal`] if neither secret is configured or ring setup fails.
+    /// Returns [`AppError::Internal`] if secrets are missing/too short, version is unparseable,
+    /// or key-ring setup fails.
     pub fn from_env() -> Result<Self, AppError> {
-        let active_version = std::env::var("PUBLIC_ID_KEY_VERSION")
-            .ok()
-            .and_then(|v| v.parse::<u8>().ok())
-            .unwrap_or(1);
+        let active_version =
+            parse_key_version(std::env::var("PUBLIC_ID_KEY_VERSION").ok().as_deref())?;
         let primary = std::env::var("PUBLIC_ID_SECRET").ok();
         let previous = std::env::var("PUBLIC_ID_PREVIOUS_SECRET").ok();
         let jwt_fallback = std::env::var("JWT_SECRET").ok();
-        let strict_opaque = std::env::var("PUBLIC_ID_STRICT")
-            .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        let strict_opaque = parse_strict_flag(std::env::var("PUBLIC_ID_STRICT").ok().as_deref());
         Self::from_inputs(
             active_version,
             primary.as_deref(),
@@ -60,7 +61,7 @@ impl PublicIdService {
     /// Pure constructor from resolved config inputs (tested directly without mutating process env).
     ///
     /// # Errors
-    /// Returns [`AppError::Internal`] if secret material is missing or invalid.
+    /// Returns [`AppError::Internal`] if secret material is missing, `< 32` bytes, or invalid.
     pub fn from_inputs(
         active_version: u8,
         primary: Option<&str>,
@@ -75,7 +76,7 @@ impl PublicIdService {
             let prev_version = active_version.checked_sub(1).ok_or_else(|| {
                 AppError::Internal("PUBLIC_ID_KEY_VERSION must be >= 1 when rotating".into())
             })?;
-            let prev_bytes = derive_key_bytes(prev.as_bytes(), b"medbrains:public-id:secret:v1");
+            let prev_bytes = derive_key_bytes(prev.as_bytes())?;
             ring = ring
                 .with_retired_secret(prev_version, &prev_bytes)
                 .map_err(|_| AppError::Internal("Invalid PUBLIC_ID_PREVIOUS_SECRET".into()))?;
@@ -123,8 +124,9 @@ impl PublicIdService {
 }
 
 /// Initialize the process-wide [`PublicIdService`] at server startup.
-pub fn init_global(service: PublicIdService) {
-    let _ = GLOBAL_PUBLIC_ID.set(service);
+/// Returns `true` when installed, or `false` if already initialized.
+pub fn init_global(service: PublicIdService) -> bool {
+    GLOBAL_PUBLIC_ID.set(service).is_ok()
 }
 
 /// Return the process-wide [`PublicIdService`] if initialized.
@@ -133,85 +135,108 @@ pub fn global() -> Option<&'static PublicIdService> {
     GLOBAL_PUBLIC_ID.get()
 }
 
-/// Resolve primary secret or derive a domain-separated key from the JWT secret fallback.
+/// Parse `PUBLIC_ID_KEY_VERSION`, failing closed on malformed non-empty values.
+fn parse_key_version(raw: Option<&str>) -> Result<u8, AppError> {
+    let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(1);
+    };
+    trimmed
+        .parse::<u8>()
+        .map_err(|_| AppError::Internal("PUBLIC_ID_KEY_VERSION must be an integer 0..=255".into()))
+}
+
+/// Parse `PUBLIC_ID_STRICT` truthy flags (`1`, `true`, `yes`, case-insensitive).
+fn parse_strict_flag(raw: Option<&str>) -> bool {
+    raw.map(str::trim)
+        .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
+/// Resolve primary secret or domain-separated `JWT_SECRET` fallback.
+/// Uses the same domain so rotating `JWT_SECRET` into `PUBLIC_ID_PREVIOUS_SECRET` works seamlessly.
 fn resolve_secret(primary: Option<&str>, jwt_fallback: Option<&str>) -> Result<Vec<u8>, AppError> {
     if let Some(val) = primary.map(str::trim).filter(|s| !s.is_empty()) {
-        return Ok(derive_key_bytes(
-            val.as_bytes(),
-            b"medbrains:public-id:secret:v1",
-        ));
+        return derive_key_bytes(val.as_bytes());
     }
     if let Some(val) = jwt_fallback.map(str::trim).filter(|s| !s.is_empty()) {
-        return Ok(derive_key_bytes(
-            val.as_bytes(),
-            b"medbrains:public-id:fallback-from-jwt",
-        ));
+        return derive_key_bytes(val.as_bytes());
     }
     Err(AppError::Internal(
         "PUBLIC_ID_SECRET or JWT_SECRET must be set".into(),
     ))
 }
 
-/// Always domain-separate into a 32-byte key via SHA-256 so fallback secrets are never reused raw.
-fn derive_key_bytes(raw: &[u8], domain: &[u8]) -> Vec<u8> {
+/// Enforce the 32-byte minimum entropy floor BEFORE domain-separated SHA-256 derivation.
+fn derive_key_bytes(raw: &[u8]) -> Result<Vec<u8>, AppError> {
+    if raw.len() < MIN_SECRET_BYTES {
+        return Err(AppError::Internal(
+            "PUBLIC_ID_SECRET / JWT_SECRET must be at least 32 bytes".into(),
+        ));
+    }
     let mut hasher = Sha256::new();
-    hasher.update(domain);
+    hasher.update(KEY_DOMAIN);
     hasher.update(raw);
-    hasher.finalize().to_vec()
+    Ok(hasher.finalize().to_vec())
 }
 
 #[cfg(test)]
 mod tests {
     use medbrains_crypto::public_id::EntityKind;
+    use medbrains_server_core::error::AppError;
     use uuid::Uuid;
 
-    use medbrains_server_core::error::AppError;
-
-    use super::{PublicIdService, global, init_global};
+    use super::{PublicIdService, global, init_global, parse_key_version, parse_strict_flag};
 
     #[test]
-    fn dual_accept_rotation_and_strict_mode_behave_correctly() -> Result<(), AppError> {
+    fn dual_accept_rotation_entropy_and_parsing_behave_correctly() -> Result<(), AppError> {
         let tenant = Uuid::from_u128(101);
         let patient = Uuid::from_u128(202);
-        let v1_svc = PublicIdService::from_inputs(1, Some("old-primary-secret"), None, None, true)?;
-        let v1_token = v1_svc.encode(tenant, EntityKind::Patient, patient)?;
-        let dual = PublicIdService::from_inputs(
-            2,
-            Some("new-primary-secret"),
-            Some("old-primary-secret"),
-            None,
-            false,
-        )?;
+        let old_jwt = "legacy-jwt-secret-at-least-32-bytes-long";
+        let new_primary = "dedicated-public-id-secret-32-bytes-plus";
+
+        assert_eq!(parse_key_version(None)?, 1);
+        assert_eq!(parse_key_version(Some(" 2 "))?, 2);
+        assert!(parse_key_version(Some("v2")).is_err());
+        assert!(parse_key_version(Some("256")).is_err());
+        assert!(parse_strict_flag(Some(" true ")));
+        assert!(!parse_strict_flag(Some("false")));
+        assert!(PublicIdService::from_inputs(1, Some("too-short"), None, None, true).is_err());
+        assert!(
+            PublicIdService::from_inputs(0, Some(new_primary), Some(old_jwt), None, true).is_err()
+        );
+        assert!(PublicIdService::from_inputs(1, None, None, None, false).is_err());
+
+        // Rotate seamlessly from JWT_SECRET fallback (v1) to dedicated PUBLIC_ID_SECRET (v2).
+        let v1_jwt = PublicIdService::from_inputs(1, None, None, Some(old_jwt), true)?;
+        let v1_token = v1_jwt.encode(tenant, EntityKind::Patient, patient)?;
+        let dual = PublicIdService::from_inputs(2, Some(new_primary), Some(old_jwt), None, false)?;
+        assert!(!dual.is_strict());
+        assert!(v1_jwt.is_strict());
         assert_eq!(
             dual.decode(tenant, EntityKind::Patient, &v1_token)?,
             patient
         );
-        let strict =
-            PublicIdService::from_inputs(1, None, None, Some("jwt-secret-fallback"), true)?;
-        assert!(!dual.is_strict());
-        assert!(strict.is_strict());
-        assert!(PublicIdService::from_inputs(1, None, None, None, false).is_err());
 
-        let opaque = dual.encode(tenant, EntityKind::Patient, patient)?;
-        assert_eq!(dual.decode(tenant, EntityKind::Patient, &opaque)?, patient);
+        let v2_token = dual.encode(tenant, EntityKind::Patient, patient)?;
+        assert_eq!(
+            dual.decode(tenant, EntityKind::Patient, &v2_token)?,
+            patient
+        );
         assert_eq!(
             dual.decode(tenant, EntityKind::Patient, &patient.to_string())?,
             patient
         );
-        assert!(dual.decode(tenant, EntityKind::Encounter, &opaque).is_err());
-
-        let strict_opaque = strict.encode(tenant, EntityKind::Patient, patient)?;
-        assert_eq!(
-            strict.decode(tenant, EntityKind::Patient, &strict_opaque)?,
-            patient
+        assert!(
+            dual.decode(tenant, EntityKind::Encounter, &v2_token)
+                .is_err()
         );
         assert!(
-            strict
+            v1_jwt
                 .decode(tenant, EntityKind::Patient, &patient.to_string())
                 .is_err()
         );
 
-        init_global(dual);
+        assert!(init_global(dual.clone()));
+        assert!(!init_global(dual));
         assert!(global().is_some());
         Ok(())
     }
