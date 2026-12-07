@@ -3,9 +3,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ephemeral_handles;
 pub mod global_store;
 pub mod temp_store;
 
+pub use ephemeral_handles::EphemeralHandleStore;
 pub use global_store::{GlobalEntry, GlobalOp, GlobalStore};
 pub use temp_store::TempStore;
 

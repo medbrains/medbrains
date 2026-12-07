@@ -11,6 +11,8 @@ license-file.workspace = true
 workspace = true
 
 [dependencies]
+base64 = { workspace = true }
+getrandom = { workspace = true }
 redb = "4.5"
 thiserror = { workspace = true }
 uuid = { workspace = true }

@@ -6756,6 +6756,8 @@ dependencies = [
 name = "medbrains-fastdb"
 version = "3.35.8"
 dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
  "redb",
  "tempfile",
  "thiserror 2.0.21",
