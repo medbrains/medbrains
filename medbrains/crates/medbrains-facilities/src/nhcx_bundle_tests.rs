@@ -126,3 +126,13 @@ fn each_diagnosis_goes_in_the_system_it_was_coded_in() {
     );
     assert_eq!(unknown["diagnosisCodeableConcept"]["text"], "Fixture 12345");
 }
+
+#[test]
+fn a_diagnosis_coding_carries_the_official_display_and_the_text_the_doctors_words() {
+    let concept = &diagnosis(1, &line("icd10", "K35.8"))["diagnosisCodeableConcept"];
+    assert_eq!(
+        concept["coding"][0]["display"],
+        "Acute appendicitis, other and unspecified"
+    );
+    assert_eq!(concept["text"], "Fixture K35.8");
+}

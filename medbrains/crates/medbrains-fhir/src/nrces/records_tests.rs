@@ -121,6 +121,15 @@ fn an_immunization_record_meets_its_profile() {
         "a dose given elsewhere has no performer here"
     );
     assert_eq!(shots[1]["primarySource"], false);
+    let vaccine = &shots[0]["vaccineCode"];
+    assert_eq!(
+        vaccine["coding"][0]["display"],
+        "Hepatitis B virus antigen-containing vaccine product"
+    );
+    assert_eq!(
+        vaccine["text"], "Hepatitis B vaccine",
+        "the chart's name stays as text"
+    );
     let b = r.bundle(
         RecordKind::Immunization,
         vec![one("Immunization record", Some(IMMUNIZATION), shots)],
