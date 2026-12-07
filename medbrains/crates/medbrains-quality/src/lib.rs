@@ -16,6 +16,9 @@
 //! patients, at which point the incident register becomes a way to confirm a
 //! named patient exists.
 
+mod audit_schedule;
+pub use audit_schedule::schedule_audits;
+
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -2095,57 +2098,7 @@ pub struct DeptScorecardRow {
     pub indicators_critical: i64,
 }
 
-// ── 1. Schedule Audits ───────────────────────────────────
-
-pub async fn schedule_audits(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-    Json(body): Json<ScheduleAuditsRequest>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, permissions::quality::audits::CREATE)?;
-
-    let start = chrono::NaiveDate::parse_from_str(&body.start_date, "%Y-%m-%d").map_err(|_| {
-        AppError::BadRequest("Invalid start_date format, expected YYYY-MM-DD".into())
-    })?;
-    let end = chrono::NaiveDate::parse_from_str(&body.end_date, "%Y-%m-%d")
-        .map_err(|_| AppError::BadRequest("Invalid end_date format, expected YYYY-MM-DD".into()))?;
-
-    let prefix = body.title_prefix.as_deref().unwrap_or("Scheduled Audit");
-
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
-
-    let mut created = 0i32;
-    let mut current = start;
-
-    while current <= end {
-        let audit_number = generate_number(&mut tx, &claims.tenant_id, "AUDIT", "AUD").await?;
-        let title = format!("{prefix} - {current}");
-
-        sqlx::query(
-            "INSERT INTO quality_audits \
-             (tenant_id, audit_number, audit_type, title, department_id, \
-              auditor_id, audit_date, status) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,'scheduled')",
-        )
-        .bind(claims.tenant_id)
-        .bind(&audit_number)
-        .bind(&body.audit_type)
-        .bind(&title)
-        .bind(body.department_id)
-        .bind(claims.sub)
-        .bind(current)
-        .execute(&mut *tx)
-        .await?;
-
-        created += 1;
-        current += chrono::Duration::days(i64::from(body.frequency_days));
-    }
-
-    tx.commit().await?;
-    Ok(Json(serde_json::json!({"audits_scheduled": created})))
-}
+// ── 1. Schedule Audits (see `audit_schedule.rs`) ─────────
 
 // ── 2. Audit Findings ────────────────────────────────────
 
