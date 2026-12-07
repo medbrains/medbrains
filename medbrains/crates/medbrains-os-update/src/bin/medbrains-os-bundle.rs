@@ -2,49 +2,35 @@
 //! and is not in the image. Signing takes only the small manifest, so the private key can stay on a
 //! machine that never sees the image (`docs/architecture/OS-UPDATES.md`, the release key).
 //!
-//!     medbrains-os-bundle keygen <out prefix>
+//!     medbrains-os-bundle keygen [--alg ed25519|ml-dsa-65] <out prefix>
 //!     medbrains-os-bundle extract <image.raw> <partition name> <out file>
 //!     medbrains-os-bundle make <out dir> <version> <arch> <min version> <root image> <boot file>
 //!         [--upgrades-from V] [--expires-days N] [--security] [--summary TEXT]
 //!     medbrains-os-bundle refresh <bundle dir> <days>    new expiry; the old signatures are removed
-//!     medbrains-os-bundle sign <bundle dir> <key id> <private key file>
+//!     medbrains-os-bundle sign <bundle dir> <key id> <private key file> [--pub-sha256 <hex>]
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signer, SigningKey};
+use medbrains_os_update::bundle_sign;
 use medbrains_os_update::disk;
 use medbrains_os_update::manifest::{
     BOOT_FILE, BootImage, MANIFEST_FILE, Manifest, ROOT_FILE, RootImage, SIGNATURE_FILE,
 };
+use medbrains_os_update::pq_verify::KeyAlg;
 
 const SECTOR: u64 = 512;
 const ENTRY_LABEL_AT: usize = 56;
 const NO_LIMIT: u64 = u64::MAX;
 const FORMAT: u32 = 1;
-const SEED_LEN: usize = 32;
 const ZSTD_LEVEL: &str = "-19";
 
-/// Makes a key pair. The private half gets mode 0600 and must never reach a machine in the field.
-fn keygen(prefix: &str) -> Result<(), String> {
-    let mut seed = [0_u8; SEED_LEN];
-    getrandom::fill(&mut seed).map_err(|e| e.to_string())?;
-    let key = SigningKey::from_bytes(&seed);
-    let public = STANDARD.encode(key.verifying_key().to_bytes());
-    fs::write(format!("{prefix}.pub"), format!("{public}\n")).map_err(|e| e.to_string())?;
-    let private = format!("{prefix}.key");
-    let mut file = File::options()
-        .write(true)
-        .create_new(true)
-        .open(&private)
-        .map_err(|e| format!("{private}: {e}"))?;
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))
-        .map_err(|e| e.to_string())?;
-    writeln!(file, "{}", STANDARD.encode(seed)).map_err(|e| e.to_string())
+/// Makes a self-tested Ed25519 or ML-DSA-65 key pair (`0600` private key) and prints its SHA-256.
+fn keygen(alg: KeyAlg, prefix: &str) -> Result<(), String> {
+    let fp = bundle_sign::keygen_to_files(alg, prefix)?;
+    writeln!(std::io::stdout(), "sha256:{fp}").map_err(|e| e.to_string())
 }
 
 /// A partition's byte range, from a GPT in `header` and its `entries`, by the partition's name.
@@ -203,29 +189,31 @@ fn make(args: &MakeArgs<'_>) -> Result<(), String> {
     fs::write(dir.join(MANIFEST_FILE), text).map_err(|e| e.to_string())
 }
 
-/// Adds one signature to a bundle, so during a rotation it can carry the old key's and the new one's.
-fn sign(bundle: &str, key_id: &str, key_file: &str) -> Result<(), String> {
-    let dir = Path::new(bundle);
-    let text = fs::read_to_string(key_file).map_err(|e| format!("{key_file}: {e}"))?;
-    let seed = STANDARD.decode(text.trim()).map_err(|e| e.to_string())?;
-    let seed: [u8; SEED_LEN] = seed
-        .try_into()
-        .map_err(|_| "A key has 32 bytes.".to_owned())?;
-    let manifest = fs::read(dir.join(MANIFEST_FILE)).map_err(|e| e.to_string())?;
-    let signature = SigningKey::from_bytes(&seed).sign(&manifest);
-    let mut file = File::options()
-        .append(true)
-        .create(true)
-        .open(dir.join(SIGNATURE_FILE))
-        .map_err(|e| e.to_string())?;
-    writeln!(file, "{key_id} {}", STANDARD.encode(signature.to_bytes())).map_err(|e| e.to_string())
+/// Adds one self-verified signature (Ed25519 or ML-DSA-65) to a bundle.
+fn sign(
+    bundle: &str,
+    key_id: &str,
+    key_file: &str,
+    expected_pub_sha256: Option<&str>,
+) -> Result<(), String> {
+    bundle_sign::sign_bundle(
+        Path::new(bundle),
+        key_id,
+        Path::new(key_file),
+        expected_pub_sha256,
+    )
 }
 
 /// Picks the action.
 fn run(args: &[String]) -> Result<(), String> {
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     match refs.as_slice() {
-        ["keygen", prefix] => keygen(prefix),
+        ["keygen", prefix] => keygen(KeyAlg::Ed25519, prefix),
+        ["keygen", "--alg", alg, prefix] | ["keygen", prefix, "--alg", alg] => {
+            let parsed =
+                KeyAlg::from_id(alg).ok_or_else(|| format!("Unsupported --alg value: {alg}."))?;
+            keygen(parsed, prefix)
+        }
         ["extract", image, name, out] => extract(image, name, out),
         [
             "make",
@@ -251,8 +239,11 @@ fn run(args: &[String]) -> Result<(), String> {
             summary: flag(rest, "--summary").unwrap_or(""),
         }),
         ["refresh", bundle, days] => refresh(bundle, days),
-        ["sign", bundle, key_id, key_file] => sign(bundle, key_id, key_file),
-        _ => Err("usage: medbrains-os-bundle keygen|extract|make|sign (see the source)".to_owned()),
+        ["sign", bundle, key_id, key_file] => sign(bundle, key_id, key_file, None),
+        ["sign", bundle, key_id, key_file, "--pub-sha256", fp] => {
+            sign(bundle, key_id, key_file, Some(fp))
+        }
+        _ => Err("usage: medbrains-os-bundle keygen|extract|make|refresh|sign".to_owned()),
     }
 }
 
