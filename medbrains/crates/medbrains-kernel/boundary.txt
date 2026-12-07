@@ -59,7 +59,7 @@ medbrains-edge not_yet 0 -
 medbrains-edge-rn not_yet 0 -
 medbrains-emergency not_yet 112 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-error-tracking on_facade 0 -
-medbrains-facilities not_yet 191 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-facilities not_yet 189 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-fhir not_yet 0 -
 medbrains-fhir-api not_yet 15 medbrains-db,medbrains-authz-gate
 medbrains-flow not_yet 6 medbrains-db
