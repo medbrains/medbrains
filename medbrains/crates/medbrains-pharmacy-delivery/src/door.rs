@@ -179,9 +179,10 @@ pub async fn complete(
             });
         if !matches {
             sqlx::query(
-                "UPDATE pharmacy_deliveries SET otp_attempts = otp_attempts + 1 WHERE id = $1",
+                "UPDATE pharmacy_deliveries SET otp_attempts = otp_attempts + 1 WHERE id = $1 AND tenant_id = $2",
             )
             .bind(id)
+            .bind(claims.tenant_id)
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;

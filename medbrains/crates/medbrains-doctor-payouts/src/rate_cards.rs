@@ -194,19 +194,18 @@ pub async fn new_version(
     require_permission(&claims, rate_cards::MANAGE)?;
     let mut tx = begin(&state, &claims).await?;
     let (from, code) = sqlx::query_as::<_, (NaiveDate, String)>(
-        "SELECT effective_from, plan_code FROM incentive_plans WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+        "SELECT effective_from, plan_code FROM incentive_plans WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
     )
-    .bind(id)
+    .bind(id).bind(claims.tenant_id)
     .fetch_one(&mut *tx)
     .await?;
-    let Some(day_before) = body.effective_from.checked_sub_days(Days::new(1)) else {
-        return Err(AppError::BadRequest("Invalid date".to_owned()));
-    };
-    if body.effective_from <= from {
-        return Err(AppError::BadRequest(
-            "A new version must start after the current one".to_owned(),
-        ));
-    }
+    let day_before = body
+        .effective_from
+        .checked_sub_days(Days::new(1))
+        .filter(|_| body.effective_from > from)
+        .ok_or_else(|| {
+            AppError::BadRequest("A new version must start after the current one".to_owned())
+        })?;
     let new_id = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO incentive_plans (tenant_id, plan_name, plan_code, description, effective_from, \
          effective_to, calculation_basis, created_by, version, supersedes_id) \
@@ -232,9 +231,10 @@ pub async fn new_version(
     .bind(new_id)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE incentive_plans SET effective_to = $2 WHERE id = $1")
+    sqlx::query("UPDATE incentive_plans SET effective_to = $2 WHERE id = $1 AND tenant_id = $3")
         .bind(id)
         .bind(day_before)
+        .bind(claims.tenant_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;

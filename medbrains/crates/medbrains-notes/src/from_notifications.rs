@@ -181,9 +181,10 @@ pub(crate) async fn set_auto_resolve(
         }
         Some(_) => {}
     }
-    sqlx::query("UPDATE sticky_notes SET auto_resolve = $2 WHERE id = $1")
+    sqlx::query("UPDATE sticky_notes SET auto_resolve = $2 WHERE id = $1 AND tenant_id = $3")
         .bind(id)
         .bind(body.auto_resolve)
+        .bind(claims.tenant_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;

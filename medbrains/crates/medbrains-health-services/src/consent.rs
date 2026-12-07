@@ -30,6 +30,15 @@ pub async fn check(tx: &mut Tx, patient_id: Uuid, purpose: &str) -> Outcome {
         return Outcome::Unknown;
     }
     let tenant_id = tx.actor().tenant_id;
+    // Isolate the ledger read behind a savepoint so a SQL error cannot leave
+    // the caller's PostgreSQL transaction in an aborted (25P02) state.
+    if let Err(e) = sqlx::query("SAVEPOINT consent_check")
+        .execute(&mut **tx)
+        .await
+    {
+        tracing::error!(target: "health_services", error = %e, "consent savepoint failed — unknown, not refused");
+        return Outcome::Unknown;
+    }
     let newest = sqlx::query_scalar::<_, bool>(
         "SELECT $3 = ANY(purposes) FROM dpdp_consents \
           WHERE patient_id = $1 AND tenant_id = $2 AND deleted_at IS NULL \
@@ -40,6 +49,20 @@ pub async fn check(tx: &mut Tx, patient_id: Uuid, purpose: &str) -> Outcome {
     .bind(purpose)
     .fetch_optional(&mut **tx)
     .await;
+    if newest.is_err() {
+        if let Err(e) = sqlx::query("ROLLBACK TO SAVEPOINT consent_check")
+            .execute(&mut **tx)
+            .await
+        {
+            tracing::error!(target: "health_services", error = %e, "consent savepoint rollback failed");
+        }
+    }
+    if let Err(e) = sqlx::query("RELEASE SAVEPOINT consent_check")
+        .execute(&mut **tx)
+        .await
+    {
+        tracing::error!(target: "health_services", error = %e, "consent savepoint release failed");
+    }
     outcome_of(newest)
 }
 

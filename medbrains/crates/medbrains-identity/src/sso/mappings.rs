@@ -117,8 +117,9 @@ pub async fn delete_mapping(
     require_identity_admin(&claims, MANAGE_PROVIDERS)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-    sqlx::query("DELETE FROM idp_group_mappings WHERE id = $1")
+    sqlx::query("DELETE FROM idp_group_mappings WHERE id = $1 AND tenant_id = $2")
         .bind(id)
+        .bind(claims.tenant_id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
