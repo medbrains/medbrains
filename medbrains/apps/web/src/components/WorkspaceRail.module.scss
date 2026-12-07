@@ -12,6 +12,7 @@
 
 .rail {
   flex-shrink: 0;
+  width: var(--rail-width, 240px);
   min-height: 0;
   overflow-y: auto;
   border-right: 1px solid var(--mb-border-subtle);
@@ -116,4 +117,46 @@
 .railTabLabel {
   flex: 1;
   text-align: left;
+}
+
+@media (max-width: 991px) {
+  .root {
+    flex-direction: column;
+  }
+
+  .rail {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--mb-border-subtle);
+    padding: 8px 12px;
+    overflow-y: visible;
+    overflow-x: auto;
+  }
+
+  .railGroups {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .railGroup {
+    margin-bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .railList {
+    flex-direction: row;
+    flex-wrap: nowrap;
+  }
+
+  .railTab {
+    width: auto;
+    white-space: nowrap;
+  }
+
+  .panel {
+    padding: 12px 14px;
+  }
 }

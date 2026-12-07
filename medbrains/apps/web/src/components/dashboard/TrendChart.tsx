@@ -1,3 +1,4 @@
+import "@mantine/charts/styles.css";
 import { AreaChart, BarChart, LineChart } from "@mantine/charts";
 import { count, rupees, rupeesAxis, shortDate } from "./chart-format";
 
@@ -38,8 +39,9 @@ export function TrendChart({
   h = 160,
   reference,
   bare = false,
-  money = false,
+  money,
 }: TrendChartProps) {
+  const isMoney = money ?? /revenue|amount|collection|billing/i.test(yKey);
   const common = {
     h,
     data,
@@ -51,10 +53,10 @@ export function TrendChart({
     yAxisProps: {
       domain: [0, "auto"] as [number, string],
       width: Y_AXIS_WIDTH,
-      tickFormatter: money ? rupeesAxis : count,
+      tickFormatter: isMoney ? rupeesAxis : count,
     },
     xAxisProps: { tickFormatter: shortDate },
-    valueFormatter: money ? rupees : count,
+    valueFormatter: isMoney ? rupees : count,
     referenceLines: reference
       ? [{ y: reference.value, label: reference.label, color: "gray.6", strokeDasharray: "4 4" }]
       : undefined,

@@ -1,3 +1,4 @@
+import "@mantine/charts/styles.css";
 import { BarChart, LineChart } from "@mantine/charts";
 import { Group, Loader, Text } from "@mantine/core";
 import type { ReportSeries } from "@/pages/reports/report-series";

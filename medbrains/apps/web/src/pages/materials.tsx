@@ -22,7 +22,8 @@ import {
   IconPackages,
   IconShoppingCart,
 } from "@tabler/icons-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
+import { useSearchParams } from "react-router";
 import { AnalyticsView } from "@/components/Materials/AnalyticsView";
 import { InventoryView } from "@/components/Materials/InventoryView";
 import { RequisitionsInbox } from "@/components/Materials/RequisitionsInbox";
@@ -35,6 +36,26 @@ import { ProcurementPage } from "./procurement";
 
 interface Section extends RailItem {
   content: ReactNode;
+}
+
+function useMaterialsSection(validValues: string[]) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requested = searchParams.get("s") ?? searchParams.get("section");
+  const active =
+    (requested && validValues.includes(requested) ? requested : null) ?? validValues[0] ?? null;
+  const setActive = (next: string | null) => {
+    if (!next) return;
+    setSearchParams(
+      (prev) => {
+        const copy = new URLSearchParams(prev);
+        copy.delete("section");
+        copy.set("s", next);
+        return copy;
+      },
+      { replace: true },
+    );
+  };
+  return [active, setActive] as const;
 }
 
 export function MaterialsPage() {
@@ -96,7 +117,7 @@ export function MaterialsPage() {
   ];
   const sections: Section[] = sectionDefs.filter((s): s is Section => s !== false);
 
-  const [active, setActive] = useState<string | null>(sections[0]?.value ?? null);
+  const [active, setActive] = useMaterialsSection(sections.map((s) => s.value));
 
   if (sections.length === 0) {
     return (
