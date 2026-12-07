@@ -49,13 +49,12 @@ pub async fn check(tx: &mut Tx, patient_id: Uuid, purpose: &str) -> Outcome {
     .bind(purpose)
     .fetch_optional(&mut **tx)
     .await;
-    if newest.is_err() {
-        if let Err(e) = sqlx::query("ROLLBACK TO SAVEPOINT consent_check")
+    if newest.is_err()
+        && let Err(e) = sqlx::query("ROLLBACK TO SAVEPOINT consent_check")
             .execute(&mut **tx)
             .await
-        {
-            tracing::error!(target: "health_services", error = %e, "consent savepoint rollback failed");
-        }
+    {
+        tracing::error!(target: "health_services", error = %e, "consent savepoint rollback failed");
     }
     if let Err(e) = sqlx::query("RELEASE SAVEPOINT consent_check")
         .execute(&mut **tx)
