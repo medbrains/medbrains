@@ -6284,7 +6284,6 @@ version = "3.35.8"
 dependencies = [
  "medbrains-core",
  "serde",
- "serde_json",
  "thiserror 2.0.21",
 ]
 
