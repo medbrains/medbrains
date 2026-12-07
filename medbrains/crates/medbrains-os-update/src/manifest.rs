@@ -4,11 +4,11 @@
 use std::fs;
 use std::path::Path;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
+pub use crate::pq_verify::{
+    KeyAlg, POLICY_FILE, Policy, TrustedKey, load_policy, verify_with_policy,
+};
 use crate::version::Version;
 
 /// The signed description of a bundle.
@@ -28,12 +28,12 @@ pub const DATA_RESERVE: u64 = 1024 * 1024 * 1024;
 /// Room kept free in the boot partition beyond the new boot file.
 pub const ESP_RESERVE: u64 = 4 * 1024 * 1024;
 const FORMAT: u32 = 1;
-const MAX_SIGNATURES: usize = 4;
+/// Maximum number of signature lines accepted in `manifest.sig` (2 Ed25519 + 2 ML-DSA-65).
+pub(crate) const MAX_SIGNATURES: usize = 4;
 const TEST_KEY_PREFIX: &str = "test-";
 /// How many different trusted keys must sign, as one number in this file beside the keys. Absent means one.
 const THRESHOLD_FILE: &str = "threshold";
 const KEY_SUFFIX: &str = ".pub";
-const ED25519_PUBLIC_LEN: usize = 32;
 
 /// The compressed system image.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,25 +88,6 @@ pub struct Manifest {
     pub boot: BootImage,
 }
 
-/// A public key this image trusts.
-#[derive(Debug, Clone)]
-pub struct TrustedKey {
-    id: String,
-    key: VerifyingKey,
-}
-
-impl TrustedKey {
-    /// Reads a key from its base64 text, or `None` if it is not a valid public key.
-    pub fn parse(id: &str, base64_text: &str) -> Option<Self> {
-        let raw = STANDARD.decode(base64_text.trim()).ok()?;
-        let bytes: [u8; ED25519_PUBLIC_LEN] = raw.try_into().ok()?;
-        Some(Self {
-            id: id.to_owned(),
-            key: VerifyingKey::from_bytes(&bytes).ok()?,
-        })
-    }
-}
-
 /// The architecture this program was built for, as bundles spell it.
 pub const fn this_arch() -> &'static str {
     if cfg!(target_arch = "aarch64") {
@@ -152,45 +133,15 @@ pub fn load_threshold(dir: &Path) -> usize {
         .max(1)
 }
 
-/// Returns the ids of the trusted keys that signed `manifest`, if at least `threshold` different ones did.
-/// A signature file holds up to `MAX_SIGNATURES` lines of `<key id> <base64 signature>`, so one bundle can
-/// carry an old key's signature and a new one's while keys rotate, or two people's.
+/// Returns the ids of the trusted keys that signed `manifest`, if at least `threshold` different
+/// Ed25519 keys did (and no trusted key line failed verification).
 pub fn verify_signature(
     manifest: &[u8],
     signatures: &str,
     keys: &[TrustedKey],
     threshold: usize,
 ) -> Result<Vec<String>, String> {
-    if keys.is_empty() {
-        return Err("This machine holds no key to check updates with.".to_owned());
-    }
-    let mut signed_by: Vec<String> = Vec::new();
-    for line in signatures.lines().take(MAX_SIGNATURES) {
-        let Some((id, text)) = line.split_once(' ') else {
-            continue;
-        };
-        let Some(key) = keys.iter().find(|key| key.id == id) else {
-            continue;
-        };
-        let signature = STANDARD
-            .decode(text.trim())
-            .ok()
-            .and_then(|raw| Signature::from_slice(&raw).ok());
-        let valid = signature.is_some_and(|s| key.key.verify(manifest, &s).is_ok());
-        if valid && !signed_by.contains(&key.id) {
-            signed_by.push(key.id.clone());
-        }
-    }
-    if signed_by.is_empty() {
-        return Err("This update is not signed by a key this machine trusts.".to_owned());
-    }
-    if signed_by.len() < threshold {
-        return Err(format!(
-            "This update needs {threshold} signatures from different keys and has {}, so it was refused.",
-            signed_by.len()
-        ));
-    }
-    Ok(signed_by)
+    verify_with_policy(manifest, signatures, keys, Policy::ed25519_only(threshold))
 }
 
 /// What this machine knows when it judges a bundle.

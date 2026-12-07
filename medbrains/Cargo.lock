@@ -7602,6 +7602,7 @@ dependencies = [
 name = "medbrains-os-update"
 version = "3.35.8"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "ed25519-dalek",
  "getrandom 0.4.3",

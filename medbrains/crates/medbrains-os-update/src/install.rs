@@ -80,14 +80,10 @@ fn read_manifest(source: &Source, scratch: &Path) -> Result<Manifest, Stopped> {
         .fetch_small(manifest::SIGNATURE_FILE, scratch, manifest::MAX_SMALL_FILE)
         .map_err(|_| refused("This update has no signature, so it was refused.".to_owned()))?;
     let dir = Path::new(paths::KEYS_DIR);
-    let (keys, threshold) = (manifest::load_keys(dir), manifest::load_threshold(dir));
-    manifest::verify_signature(
-        &bytes,
-        &String::from_utf8_lossy(&signatures),
-        &keys,
-        threshold,
-    )
-    .map_err(refused)?;
+    let keys = manifest::load_keys(dir);
+    let policy = manifest::load_policy(dir).map_err(refused)?;
+    manifest::verify_with_policy(&bytes, &String::from_utf8_lossy(&signatures), &keys, policy)
+        .map_err(refused)?;
     serde_json::from_slice(&bytes)
         .map_err(|e| refused(format!("This update's description can't be read: {e}")))
 }

@@ -13,6 +13,7 @@ pub mod manifest;
 pub mod paths;
 pub mod pe;
 pub mod plan;
+pub mod pq_verify;
 pub mod source;
 pub mod state;
 pub mod version;
