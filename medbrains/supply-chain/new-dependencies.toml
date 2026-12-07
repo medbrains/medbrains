@@ -829,3 +829,9 @@ ecosystem = "npm"
 name = "websocket-driver"
 version = "0.8.3"
 reason = "GHSA-mxfr-rg9v-vp3c / CVE-2026-144303 (high, server crash on pipelined message data) and GHSA-pgmr-8h6h-x8vv / CVE-2026-144302 (high, memory exhaustion after Close frame): 0.8.3 (2026-12-01) is the first patched release. Reaches us only through sockjs/faye-websocket; recorded 2026-12-07"
+
+[[cooldown-exception]]
+ecosystem = "cargo"
+name = "serde_json"
+version = "1.0.157"
+reason = "RUSTSEC-2026-0649, RUSTSEC-2026-0650: fixes RawValue Map validation bypass and untrusted Value stack-overflow DoS in serde_json 1.0.154"
