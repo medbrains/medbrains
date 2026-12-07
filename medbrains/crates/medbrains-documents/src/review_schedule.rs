@@ -7,13 +7,10 @@ use axum::{
 use chrono::Utc;
 use medbrains_core::document::DocumentFormReviewSchedule;
 use medbrains_core::permissions;
-use medbrains_server_core::{
-    error::AppError, middleware::auth::Claims, middleware::authorization::require_permission,
-    state::AppState,
-};
+use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 use uuid::Uuid;
 
-use crate::documents::CreateReviewScheduleRequest;
+use crate::documents::{CreateReviewScheduleRequest, require_permission};
 
 /// Compute the next document review due date from `from` plus `review_cycle_months`.
 fn compute_next_review_due(
@@ -114,6 +111,7 @@ pub async fn mark_reviewed(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::compute_next_review_due;
     use chrono::NaiveDate;
