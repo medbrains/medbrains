@@ -304,7 +304,7 @@ pub async fn get_recall_affected_patients(
          WHERE poi.batch_number = ANY($1) \
            AND po.tenant_id = $2 \
            AND ($3::uuid IS NULL OR poi.catalog_item_id = $3) \
-           AND po.status::text IN ('dispensed', 'partially_dispensed', 'collected', 'released') \
+           AND po.status::text IN ('dispensed', 'partially_dispensed', 'collected') \
            AND poi.deleted_at IS NULL \
            AND po.deleted_at IS NULL \
          ORDER BY po.created_at DESC LIMIT 5000",

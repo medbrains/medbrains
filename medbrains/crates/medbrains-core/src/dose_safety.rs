@@ -98,7 +98,9 @@ pub fn evaluate_max_dose(
     let converted_dose = convert_to_unit(dose_amount, &dose_unit, &max_unit)?;
 
     let total = converted_dose * f64::from(doses_per_day);
-    if total <= max_amount {
+    // Allow tiny IEEE-754 representation tolerance so exact-limit unit
+    // conversions (e.g. 500 mcg * 2 == 1.0 mg) never raise spurious alerts.
+    if total <= max_amount * (1.0 + 1e-9) {
         return None;
     }
     Some(DoseExceedance {
@@ -174,6 +176,7 @@ pub fn evaluate_weight_dose(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{DoseDirection, evaluate_max_dose, evaluate_weight_dose, parse_amount};
 
@@ -260,6 +263,10 @@ mod tests {
         // 0.25 g BD = 500 mg/day against 20 kg * 15 mg/kg = 300 mg/day -> Over.
         let wt_hit = evaluate_weight_dose("0.25 g", 2, 20.0, "15 mg").expect("over");
         assert_eq!(wt_hit.direction, DoseDirection::Over);
+
+        // Exact limit across converted units must remain silent despite IEEE-754 rounding.
+        assert!(evaluate_max_dose("500 µg", 2, "1 mg").is_none());
+        assert!(evaluate_max_dose("0.1 g", 3, "300 mg").is_none());
 
         // Negative or zero doses never trigger bogus calculations.
         assert!(evaluate_max_dose("-500 mg", 4, "1000 mg").is_none());
