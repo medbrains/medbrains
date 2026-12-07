@@ -28,7 +28,9 @@ use std::hash::BuildHasher;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-pub use super::entitlement_access::{BrickAccess, effective_access, module_access_level};
+pub use super::entitlement_access::{
+    BrickAccess, default_read_only_posts, effective_access, module_access_level,
+};
 use axum::Router;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::Method;
@@ -333,7 +335,7 @@ fn outcome_to_result(outcome: Outcome, code: &str) -> Result<(), AppError> {
 /// request without `Claims` (a public route) passes untouched — its handler decides. Bypass roles do not bypass it: it is
 /// licensing, not authority. A route layer, so it runs after the auth layer has set `Claims`.
 pub fn gated(code: &'static str, router: Router<AppState>, state: &AppState) -> Router<AppState> {
-    gated_with_read_only_posts(code, router, &[], state)
+    gated_with_read_only_posts(code, router, default_read_only_posts(code), state)
 }
 
 /// Like [`gated`], plus an explicit allowlist of matched route templates whose `POST`

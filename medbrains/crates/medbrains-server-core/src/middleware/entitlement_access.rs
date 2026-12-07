@@ -75,6 +75,16 @@ impl BrickAccess {
     }
 }
 
+/// Explicit matched route templates whose `POST` handlers remain reachable under
+/// `read_only_archive` for statutory printing/export (never inferred from URL suffixes).
+#[must_use]
+pub fn default_read_only_posts(code: &str) -> &'static [&'static str] {
+    match code {
+        "pharmacy" => &["/api/pharmacy/storefront/orders/{id}/outside-print"],
+        _ => &[],
+    }
+}
+
 /// Pure single-module access decision from its stored `module_config.status`.
 #[must_use]
 pub fn module_access_level(code: &str, status: Option<&str>) -> BrickAccess {
@@ -160,6 +170,11 @@ mod tests {
         assert!(!archived.allows_request(&Method::DELETE, true));
         assert!(!BrickAccess::Denied.allows_request(&Method::POST, true));
         assert!(!BrickAccess::Unknown.allows_request(&Method::POST, true));
+        assert!(
+            super::default_read_only_posts("pharmacy")
+                .contains(&"/api/pharmacy/storefront/orders/{id}/outside-print")
+        );
+        assert!(super::default_read_only_posts("lab").is_empty());
     }
 
     #[test]
