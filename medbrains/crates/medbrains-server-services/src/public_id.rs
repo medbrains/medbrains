@@ -11,7 +11,7 @@ use medbrains_crypto::public_id::{EntityKind, PublicIdCodec, PublicIdKeyRing};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::error::AppError;
+use medbrains_server_core::error::AppError;
 
 static GLOBAL_PUBLIC_ID: OnceLock<PublicIdService> = OnceLock::new();
 
@@ -165,7 +165,7 @@ mod tests {
     use medbrains_crypto::public_id::EntityKind;
     use uuid::Uuid;
 
-    use crate::error::AppError;
+    use medbrains_server_core::error::AppError;
 
     use super::{PublicIdService, global, init_global};
 

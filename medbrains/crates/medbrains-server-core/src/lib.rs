@@ -18,7 +18,6 @@ pub mod os_identity;
 pub mod pagination;
 pub mod payload_log;
 pub mod permissions;
-pub mod public_id;
 pub mod queue_broadcast;
 pub mod report_runner;
 pub mod s3_presign;
