@@ -2,12 +2,9 @@
 
 use axum::{Extension, Json, extract::State};
 use medbrains_core::permissions;
-use medbrains_server_core::{
-    error::AppError, middleware::auth::Claims, middleware::authorization::require_permission,
-    state::AppState,
-};
+use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 
-use crate::{ScheduleAuditsRequest, generate_number};
+use crate::{ScheduleAuditsRequest, generate_number, require_permission};
 
 /// Maximum number of audits created in a single bulk schedule request.
 const MAX_SCHEDULED_AUDITS: usize = 366;
@@ -70,36 +67,39 @@ pub async fn schedule_audits(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let mut created = 0i32;
-
-    for current in dates {
+    let mut audit_numbers = Vec::with_capacity(dates.len());
+    let mut titles = Vec::with_capacity(dates.len());
+    for &current in &dates {
         let audit_number = generate_number(&mut tx, &claims.tenant_id, "AUDIT", "AUD").await?;
-        let title = format!("{prefix} - {current}");
-
-        sqlx::query(
-            "INSERT INTO quality_audits \
-             (tenant_id, audit_number, audit_type, title, department_id, \
-              auditor_id, audit_date, status) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,'scheduled')",
-        )
-        .bind(claims.tenant_id)
-        .bind(&audit_number)
-        .bind(&body.audit_type)
-        .bind(&title)
-        .bind(body.department_id)
-        .bind(claims.sub)
-        .bind(current)
-        .execute(&mut *tx)
-        .await?;
-
-        created += 1;
+        audit_numbers.push(audit_number);
+        titles.push(format!("{prefix} - {current}"));
     }
+
+    sqlx::query(
+        "INSERT INTO quality_audits \
+         (tenant_id, audit_number, audit_type, title, department_id, \
+          auditor_id, audit_date, status) \
+         SELECT $1, u.audit_number, $2, u.title, $3, $4, u.audit_date, 'scheduled' \
+         FROM UNNEST($5::text[], $6::text[], $7::date[]) AS u(audit_number, title, audit_date)",
+    )
+    .bind(claims.tenant_id)
+    .bind(&body.audit_type)
+    .bind(body.department_id)
+    .bind(claims.sub)
+    .bind(&audit_numbers)
+    .bind(&titles)
+    .bind(&dates)
+    .execute(&mut *tx)
+    .await?;
+
+    let created = i32::try_from(dates.len()).unwrap_or(i32::MAX);
 
     tx.commit().await?;
     Ok(Json(serde_json::json!({"audits_scheduled": created})))
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::compute_audit_dates;
     use chrono::NaiveDate;
