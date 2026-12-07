@@ -201,15 +201,16 @@ pub fn sign_bundle(
     key_file: &Path,
     expected_pub_sha256: Option<&str>,
 ) -> Result<(), String> {
-    let raw = fs::read_to_string(key_file).map_err(|e| format!("{}: {e}", key_file.display()))?;
-    let key_text = Zeroizing::new(raw);
+    let key_text = Zeroizing::new(fs::read_to_string(key_file).map_err(|e| e.to_string())?);
     let manifest = fs::read(bundle_dir.join(MANIFEST_FILE)).map_err(|e| e.to_string())?;
     let line = sign_manifest_bytes(key_id, &key_text, &manifest, expected_pub_sha256)?;
+    let lock = File::create(bundle_dir.join(".manifest.sig.lock")).map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| e.to_string())?;
     let sig_path = bundle_dir.join(SIGNATURE_FILE);
     let mut existing = match fs::read_to_string(&sig_path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(format!("{}: {e}", sig_path.display())),
+        Err(e) => return Err(e.to_string()),
     };
     if existing
         .lines()
@@ -221,7 +222,10 @@ pub fn sign_bundle(
         existing.push('\n');
     }
     existing.push_str(&line);
-    crate::state::write_atomically(&sig_path, existing.as_bytes()).map_err(|e| e.to_string())
+    let res =
+        crate::state::write_atomically(&sig_path, existing.as_bytes()).map_err(|e| e.to_string());
+    drop(lock);
+    res
 }
 
 #[cfg(test)]
