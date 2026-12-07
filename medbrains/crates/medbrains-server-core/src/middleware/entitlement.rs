@@ -28,12 +28,9 @@ use std::hash::BuildHasher;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-pub use super::entitlement_access::{
-    BrickAccess, ReadOnlyArchiveAllowed, allow_read_only_archive, effective_access,
-    module_access_level,
-};
+pub use super::entitlement_access::{BrickAccess, effective_access, module_access_level};
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::Method;
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
@@ -301,19 +298,19 @@ pub async fn require_module_read(db: &PgPool, tenant_id: Uuid, code: &str) -> Re
     outcome_to_result(outcome, code)
 }
 
-/// Method- and path-aware module gate for handlers outside [`gated`] routers.
+/// Method-aware module gate for handlers outside [`gated`] routers.
 ///
-/// Matches [`brick_gate`]: allows safe reads and print/export `POST` routes under
+/// Matches [`brick_gate`]: allows safe reads (and explicit read-only `POST` opt-in) under
 /// `read_only_archive`, rejects mutations with `403`, and fails closed with `503` on DB faults.
 pub async fn require_module_access(
     db: &PgPool,
     tenant_id: Uuid,
     code: &str,
     method: &Method,
-    path: &str,
+    opt_in_post: bool,
 ) -> Result<(), AppError> {
     let access = module_access(db, tenant_id, code).await;
-    if access.allows_request(method, path, false) {
+    if access.allows_request(method, opt_in_post) {
         return Ok(());
     }
     outcome_to_result(access.write_outcome(), code)
@@ -336,12 +333,27 @@ fn outcome_to_result(outcome: Outcome, code: &str) -> Result<(), AppError> {
 /// request without `Claims` (a public route) passes untouched — its handler decides. Bypass roles do not bypass it: it is
 /// licensing, not authority. A route layer, so it runs after the auth layer has set `Claims`.
 pub fn gated(code: &'static str, router: Router<AppState>, state: &AppState) -> Router<AppState> {
-    router.route_layer(from_fn_with_state((state.clone(), code), brick_gate))
+    gated_with_read_only_posts(code, router, &[], state)
 }
 
-/// The middleware behind [`gated`]: allows safe reads under `read_only_archive`.
+/// Like [`gated`], plus an explicit allowlist of matched route templates whose `POST`
+/// handlers remain reachable during `read_only_archive` (for statutory print/export routes).
+pub fn gated_with_read_only_posts(
+    code: &'static str,
+    router: Router<AppState>,
+    read_only_posts: &'static [&'static str],
+    state: &AppState,
+) -> Router<AppState> {
+    router.route_layer(from_fn_with_state(
+        (state.clone(), code, read_only_posts),
+        brick_gate,
+    ))
+}
+
+/// The middleware behind [`gated`]: allows safe reads and allowlisted read-only `POST`
+/// routes under `read_only_archive`.
 async fn brick_gate(
-    State((state, code)): State<(AppState, &'static str)>,
+    State((state, code, read_only_posts)): State<(AppState, &'static str, &'static [&'static str])>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -349,11 +361,11 @@ async fn brick_gate(
         return next.run(request).await;
     };
     let access = module_access(&state.db, tenant_id, code).await;
-    let opt_in = request
+    let opt_in_post = request
         .extensions()
-        .get::<ReadOnlyArchiveAllowed>()
-        .is_some();
-    if access.allows_request(request.method(), request.uri().path(), opt_in) {
+        .get::<MatchedPath>()
+        .is_some_and(|matched| read_only_posts.contains(&matched.as_str()));
+    if access.allows_request(request.method(), opt_in_post) {
         return next.run(request).await;
     }
     match access {

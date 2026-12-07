@@ -50,7 +50,7 @@ use crate::{
         auth::auth_middleware,
         client_ip::client_ip_middleware,
         csrf::csrf_middleware,
-        entitlement::gated,
+        entitlement::{gated, gated_with_read_only_posts},
         ip_restrict::ip_restrict_middleware,
         rate_limit::{
             RateLimiter, device_pairing_rate_limit_middleware, public_verify_rate_limit_middleware,
@@ -209,7 +209,12 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_telehealth::router())
         .merge(medbrains_oauth::router())
         .merge(medbrains_pharmacy::catalog_router())
-        .merge(gated("pharmacy", medbrains_pharmacy::router(), &state))
+        .merge(gated_with_read_only_posts(
+            "pharmacy",
+            medbrains_pharmacy::router(),
+            &["/api/pharmacy/storefront/orders/{id}/outside-print"],
+            &state,
+        ))
         .merge(gated("pharmacy", medbrains_ward_stock::router(), &state))
         .merge(medbrains_clinical_notes::router())
         // ── AI notes from dictation (RFC-MODULE-ai-dictation) ──
