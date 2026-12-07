@@ -1,5 +1,8 @@
 #![allow(clippy::too_many_lines)]
 
+mod reprocessing;
+pub use reprocessing::create_reprocessing;
+
 use axum::routing::{get, put};
 use axum::{
     Extension, Json,
@@ -599,24 +602,29 @@ pub async fn create_stemi_event(
 
     // Auto-calculate door-to-balloon time if balloon_inflation event
     if body.event == "balloon_inflation" {
-        let _ = sqlx::query(
+        sqlx::query(
             "UPDATE cath_procedures SET \
              balloon_time = $2::timestamptz, \
              door_to_balloon_minutes = EXTRACT(EPOCH FROM ($2::timestamptz - door_time)) / 60 \
-             WHERE id = $1 AND door_time IS NOT NULL",
+             WHERE id = $1 AND tenant_id = $3 AND door_time IS NOT NULL",
         )
         .bind(procedure_id)
         .bind(&body.event_time)
+        .bind(claims.tenant_id)
         .execute(&mut *tx)
-        .await;
+        .await?;
     }
 
     if body.event == "door" {
-        let _ = sqlx::query("UPDATE cath_procedures SET door_time = $2::timestamptz WHERE id = $1")
-            .bind(procedure_id)
-            .bind(&body.event_time)
-            .execute(&mut *tx)
-            .await;
+        sqlx::query(
+            "UPDATE cath_procedures SET door_time = $2::timestamptz \
+             WHERE id = $1 AND tenant_id = $3",
+        )
+        .bind(procedure_id)
+        .bind(&body.event_time)
+        .bind(claims.tenant_id)
+        .execute(&mut *tx)
+        .await?;
     }
 
     tx.commit().await?;
@@ -984,63 +992,7 @@ pub async fn list_reprocessing(
     Ok(Json(rows))
 }
 
-pub async fn create_reprocessing(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-    Json(body): Json<CreateReprocessingRequest>,
-) -> Result<Json<EndoscopyReprocessing>, AppError> {
-    require_permission(
-        &claims,
-        permissions::specialty::endoscopy::reprocessing::MANAGE,
-    )?;
-    medbrains_server_core::middleware::entitlement::require_module_enabled(
-        &state.db,
-        claims.tenant_id,
-        "endoscopy",
-    )
-    .await?;
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
-
-    let row = sqlx::query_as::<_, EndoscopyReprocessing>(
-        "INSERT INTO endoscopy_reprocessing \
-         (tenant_id, scope_id, procedure_id, leak_test_passed, hld_chemical, \
-          hld_concentration, hld_soak_minutes, hld_temperature, hld_result, \
-          reprocessed_by, notes) \
-         VALUES ($1, $2, $3, COALESCE($4, true), $5, $6, $7, $8, \
-                 COALESCE($9::hld_result, 'pending'), $10, $11) \
-         RETURNING *",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.scope_id)
-    .bind(body.procedure_id)
-    .bind(body.leak_test_passed)
-    .bind(&body.hld_chemical)
-    .bind(body.hld_concentration)
-    .bind(body.hld_soak_minutes)
-    .bind(body.hld_temperature)
-    .bind(&body.hld_result)
-    .bind(claims.sub)
-    .bind(&body.notes)
-    .fetch_one(&mut *tx)
-    .await?;
-
-    // Update scope status and usage count
-    let _ = sqlx::query(
-        "UPDATE endoscopy_scopes SET \
-         last_hld_at = now(), \
-         total_uses = total_uses + 1, \
-         status = 'available' \
-         WHERE id = $1",
-    )
-    .bind(body.scope_id)
-    .execute(&mut *tx)
-    .await;
-
-    tx.commit().await?;
-    Ok(Json(row))
-}
+// `create_reprocessing` lives in `reprocessing.rs`.
 
 // ── Biopsy Specimens ─────────────────────────────────────
 
@@ -1120,10 +1072,13 @@ pub async fn create_biopsy_specimen(
     .await?;
 
     // Mark procedure as having biopsy
-    let _ = sqlx::query("UPDATE endoscopy_procedures SET biopsy_taken = true WHERE id = $1")
-        .bind(procedure_id)
-        .execute(&mut *tx)
-        .await;
+    sqlx::query(
+        "UPDATE endoscopy_procedures SET biopsy_taken = true WHERE id = $1 AND tenant_id = $2",
+    )
+    .bind(procedure_id)
+    .bind(claims.tenant_id)
+    .execute(&mut *tx)
+    .await?;
 
     tx.commit().await?;
     Ok(Json(row))
