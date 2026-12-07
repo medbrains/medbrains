@@ -16,6 +16,11 @@ export function noteSection(scope: Page | Locator, title: string): Locator {
   return scope.getByRole("textbox", { name: new RegExp(`^${literal(title)}( \\(.*\\))?$`) });
 }
 
+/** The "includes accepted AI text" mark beside a section's heading. */
+export function aiMark(scope: Page | Locator, title: string): Locator {
+  return scope.getByLabel(new RegExp(`^${literal(title)}( \\(.*\\))? includes accepted AI text$`));
+}
+
 /** Brings a section's tab to the front; its tab reads "Plan Written" or "Plan Empty". */
 export async function openNoteSection(scope: Page | Locator, title: string): Promise<void> {
   await scope

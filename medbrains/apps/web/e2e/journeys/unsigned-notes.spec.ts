@@ -7,6 +7,7 @@ import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
 import { getE2EIdentity } from "../helpers/e2e-identities";
+import { writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, test } from "./support/world";
 
 test("an unsigned note waits on the doctor's list until it is signed", async ({
@@ -24,8 +25,7 @@ test("an unsigned note waits on the doctor's list until it is signed", async ({
   await page.getByRole("tab", { name: "Consultation" }).click();
   await page.getByRole("button", { name: "New note" }).click();
   await page.getByRole("menuitem", { name: "Consultation", exact: true }).click();
-  await page.getByRole("textbox", { name: "Subjective", exact: true }).click();
-  await page.keyboard.type("Headache for two days");
+  await writeNoteSection(page, "Subjective", "Headache for two days");
   await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 10_000 });
 
   await page.goto("/doctor/signoffs");
@@ -38,7 +38,7 @@ test("an unsigned note waits on the doctor's list until it is signed", async ({
   // The note opens on its case sheet, still a draft, ready to sign.
   const note = page.getByLabel(/^Consultation by /);
   await expect(note).toContainText("Draft — not signed", { timeout: 15_000 });
-  await note.getByRole("button", { name: "Sign", exact: true }).click();
+  await note.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(page, getE2EIdentity("doctor").password);
   await expect(page.getByText(/Signed \w+ \d/).first()).toBeVisible({ timeout: 15_000 });
 

@@ -15,6 +15,7 @@ import { api, loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
 import { expectScreenAccessible } from "./support/a11y";
+import { aiMark, noteSection, openNoteSection } from "./support/soap";
 import { expect, test } from "./support/world";
 
 const TRANSCRIPT = "Cough for a week. Chest clear. Viral bronchitis. Steam inhalation, review in a week.";
@@ -132,17 +133,16 @@ test("a doctor dictates by upload and only the accepted sections reach the note"
     await expect(page.getByText("Saved to your note")).toBeVisible({ timeout: 15_000 });
 
     // The note holds exactly what was accepted, marked AI-assisted.
-    await expect(page.getByRole("textbox", { name: "Assessment", exact: true })).toContainText(
-      "Acute viral bronchitis",
-      { timeout: 15_000 },
-    );
-    await expect(page.getByRole("textbox", { name: "Plan", exact: true })).toContainText(
-      "Steam inhalation, review in a week",
-    );
-    await expect(page.getByRole("textbox", { name: "Subjective", exact: true })).not.toContainText(
-      "Cough for a week",
-    );
-    await expect(page.getByLabel("Plan includes accepted AI text")).toBeVisible();
+    // Only the front tab's section is on screen, so each is brought forward to be read.
+    await openNoteSection(page, "Assessment");
+    await expect(noteSection(page, "Assessment")).toContainText("Acute viral bronchitis", {
+      timeout: 15_000,
+    });
+    await openNoteSection(page, "Plan");
+    await expect(noteSection(page, "Plan")).toContainText("Steam inhalation, review in a week");
+    await expect(aiMark(page, "Plan")).toBeVisible();
+    await openNoteSection(page, "Subjective");
+    await expect(noteSection(page, "Subjective")).not.toContainText("Cough for a week");
 
     // The medicine is a suggestion, not a prescription. This hospital's
     // formulary has no drug by the spoken name, so the doctor is asked to pick

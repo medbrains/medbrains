@@ -9,6 +9,7 @@
 import { loginAsRoleApi } from "../helpers/api";
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
+import { aiMark, noteSection, openNoteSection } from "./support/soap";
 import { expect, test } from "./support/world";
 
 const AI_PLAN = "Paracetamol 500 mg if fever above 38.5 C";
@@ -36,7 +37,8 @@ test("an AI draft reaches the note only when the doctor accepts it", async ({
   await page.getByRole("tab", { name: "Consultation" }).click();
   await page.getByRole("button", { name: "New note" }).click();
   await page.getByRole("menuitem", { name: "Consultation", exact: true }).click();
-  const plan = page.getByRole("textbox", { name: "Plan", exact: true });
+  await openNoteSection(page, "Plan");
+  const plan = noteSection(page, "Plan");
   await expect(plan).toBeVisible();
   // Nothing is offered before the assistant has said anything.
   await expect(page.getByRole("button", { name: "Insert AI draft into Plan" })).toHaveCount(0);
@@ -59,14 +61,13 @@ test("an AI draft reaches the note only when the doctor accepts it", async ({
   await review.getByRole("button", { name: "Accept and insert" }).click();
 
   await expect(plan).toContainText(AI_PLAN);
-  await expect(page.getByLabel("Plan includes accepted AI text")).toBeVisible();
+  await expect(aiMark(page, "Plan")).toBeVisible();
   await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 10_000 });
 
   // The mark is the server's record, not the screen's memory.
   await page.reload();
   await page.getByRole("tab", { name: "Consultation" }).click();
-  await expect(page.getByRole("textbox", { name: "Plan", exact: true })).toContainText(AI_PLAN, {
-    timeout: 15_000,
-  });
-  await expect(page.getByLabel("Plan includes accepted AI text")).toBeVisible();
+  await openNoteSection(page, "Plan");
+  await expect(noteSection(page, "Plan")).toContainText(AI_PLAN, { timeout: 15_000 });
+  await expect(aiMark(page, "Plan")).toBeVisible();
 });

@@ -8,6 +8,7 @@ import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
 import { openVisitSection } from "../helpers/visit-sections";
 import { getE2EIdentity } from "../helpers/e2e-identities";
+import { noteSection, writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, test } from "./support/world";
 
 const HPI = "Dry cough for three weeks, worse at night";
@@ -31,9 +32,8 @@ test("signing the consultation note keeps the history taken in the same visit", 
   const page = await hospital.as("doctor");
   await page.goto(`/opd/encounters/${encounterId}`);
   await page.getByRole("tab", { name: "Consultation" }).click();
-  await page.getByRole("textbox", { name: "Plan", exact: true }).click();
-  await page.keyboard.type("Chest X-ray, review in one week");
-  await page.getByRole("button", { name: "Sign", exact: true }).click();
+  await writeNoteSection(page, "Plan", "Chest X-ray, review in one week");
+  await page.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(page, getE2EIdentity("doctor").password);
   await expect(page.getByText(/Signed \w+ \d/).first()).toBeVisible({ timeout: 15_000 });
 
@@ -64,7 +64,7 @@ test("a draft typed and left is still the author's draft", async ({ hospital, re
   await page.getByRole("tab", { name: "Consultation" }).click();
   await page.getByRole("button", { name: "New note" }).click();
   await page.getByRole("menuitem", { name: "Consultation", exact: true }).click();
-  const subjective = page.getByRole("textbox", { name: "Subjective", exact: true });
+  const subjective = noteSection(page, "Subjective");
   await subjective.click();
   await page.keyboard.type("Fever for two days");
   // Straight to another tab and back, before the pause that would save it.
@@ -75,7 +75,7 @@ test("a draft typed and left is still the author's draft", async ({ hospital, re
 
   await page.reload();
   await page.getByRole("tab", { name: "Consultation" }).click();
-  await expect(page.getByRole("textbox", { name: "Subjective", exact: true })).toContainText(
+  await expect(noteSection(page, "Subjective")).toContainText(
     "Fever for two days",
     { timeout: 10_000 },
   );
