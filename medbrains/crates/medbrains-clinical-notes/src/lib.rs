@@ -359,7 +359,7 @@ pub async fn save_draft(
     require_draft(&note)?;
     let sections = model::apply_patches(&note.draft_sections()?, &body.sections)
         .map_err(AppError::BadRequest)?;
-    sqlx::query(
+    let updated = sqlx::query(
         "UPDATE note_versions SET sections = $3, saved_at = now() \
           WHERE note_id = $1 AND version = $2 AND frozen = false",
     )
@@ -368,6 +368,9 @@ pub async fn save_draft(
     .bind(serde_json::to_value(&sections).map_err(|e| AppError::Internal(e.to_string()))?)
     .execute(&mut *tx)
     .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::Conflict("Note version is already frozen".into()));
+    }
     audit_ai_acceptance(&mut tx, &claims, &note, &body.sections).await?;
     finish(tx, &claims, &note, false).await
 }
@@ -388,24 +391,16 @@ async fn audit_ai_acceptance(
     if accepted.is_empty() {
         return Ok(());
     }
-    let detail = serde_json::json!({
-        "sections": accepted,
-        "ai_generated": true,
-        "encounter_id": note.encounter_id,
-    });
-    medbrains_db::audit::AuditLogger::log(
-        tx,
-        &medbrains_db::audit::AuditEntry {
-            tenant_id: claims.tenant_id,
-            user_id: Some(claims.sub),
-            action: "ai_content_accepted",
-            entity_type: "clinical_note",
-            entity_id: Some(note.id),
-            old_values: None,
-            new_values: Some(&detail),
-            ip_address: None,
-        },
-    )
-    .await?;
-    Ok(())
+    let detail = serde_json::json!({ "sections": accepted, "ai_generated": true, "encounter_id": note.encounter_id });
+    let entry = medbrains_db::audit::AuditEntry {
+        tenant_id: claims.tenant_id,
+        user_id: Some(claims.sub),
+        action: "ai_content_accepted",
+        entity_type: "clinical_note",
+        entity_id: Some(note.id),
+        old_values: None,
+        new_values: Some(&detail),
+        ip_address: None,
+    };
+    Ok(medbrains_db::audit::AuditLogger::log(tx, &entry).await?)
 }

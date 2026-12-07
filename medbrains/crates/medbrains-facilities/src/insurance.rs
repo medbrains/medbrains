@@ -6,9 +6,9 @@ use axum::{
 };
 use chrono::{NaiveDate, Utc};
 use medbrains_core::insurance::{
-    AppealStatus, DenialReasonCount, InsuranceDashboard, InsuranceVerification, PaRequirementRule,
-    PaUrgency, PriorAuthAppeal, PriorAuthDocument, PriorAuthRequest, PriorAuthStatus,
-    VerificationStatus,
+    AppealStatus, DenialReasonCount, InsuranceDashboard, InsuranceVerification, PaCheckResult,
+    PaRequirementRule, PaUrgency, PriorAuthAppeal, PriorAuthDocument, PriorAuthRequest,
+    PriorAuthStatus, VerificationStatus,
 };
 use medbrains_core::permissions;
 use serde::Deserialize;
@@ -751,7 +751,75 @@ pub async fn cancel_prior_auth(
     Ok(Json(row))
 }
 
-pub use crate::pa_check::check_pa_required;
+pub async fn check_pa_required(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+    Json(body): Json<CheckPaRequest>,
+) -> Result<Json<PaCheckResult>, AppError> {
+    require_permission(&claims, permissions::insurance::prior_auth::LIST)?;
+
+    let mut tx = state.db.begin().await?;
+    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+
+    // Look up patient's active insurance
+    let insurance: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT insurance_provider, tpa_name \
+         FROM patient_insurance \
+         WHERE tenant_id = $1 AND patient_id = $2 AND is_active = true \
+         ORDER BY priority ASC LIMIT 1",
+    )
+    .bind(claims.tenant_id)
+    .bind(body.patient_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let Some((provider, tpa)) = insurance else {
+        tx.commit().await?;
+        return Ok(Json(PaCheckResult {
+            required: false,
+            matching_rule_id: None,
+            rule_name: None,
+        }));
+    };
+
+    // Match against PA requirement rules
+    let rule: Option<PaRequirementRule> = sqlx::query_as(
+        "SELECT * FROM pa_requirement_rules \
+         WHERE tenant_id = $1 AND is_active = true \
+           AND (insurance_provider IS NULL OR insurance_provider = $2) \
+           AND (tpa_name IS NULL OR tpa_name = $3) \
+           AND (service_type IS NULL OR service_type = $4) \
+           AND (charge_code IS NULL OR charge_code = $5) \
+           AND (cost_threshold IS NULL OR $6 >= cost_threshold) \
+           AND (los_threshold IS NULL OR $7 >= los_threshold) \
+         ORDER BY priority DESC \
+         LIMIT 1",
+    )
+    .bind(claims.tenant_id)
+    .bind(&provider)
+    .bind(&tpa)
+    .bind(&body.service_type)
+    .bind(&body.charge_code)
+    .bind(body.estimated_cost)
+    .bind(body.expected_los)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    Ok(Json(match rule {
+        Some(r) => PaCheckResult {
+            required: true,
+            matching_rule_id: Some(r.id),
+            rule_name: Some(r.rule_name),
+        },
+        None => PaCheckResult {
+            required: false,
+            matching_rule_id: None,
+            rule_name: None,
+        },
+    }))
+}
 
 // ══════════════════════════════════════════════════════════
 //  Handlers — Documents
