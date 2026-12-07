@@ -1962,10 +1962,12 @@ pub async fn requeue_token(
 
     // Read again under the lock: a console that was open for a while may be
     // offering a token another desk has since called back or finished.
-    let status: String = sqlx::query_scalar("SELECT status FROM tokens WHERE id = $1 FOR UPDATE")
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM tokens WHERE id = $1 AND tenant_id = $2 FOR UPDATE")
+            .bind(id)
+            .bind(claims.tenant_id)
+            .fetch_one(&mut *tx)
+            .await?;
     if let Some(reason) = requeue_refusal(&existing.number, &status) {
         return Err(AppError::Conflict(reason));
     }
@@ -1975,30 +1977,20 @@ pub async fn requeue_token(
         None => None,
     };
 
-    // Placed mid-queue: everything from that point on has already been shifted
-    // up by one, so this seq is free.
-    let placed = format!(
-        "UPDATE tokens SET status = 'waiting', called_at = NULL, served_at = NULL, \
-           completed_at = NULL, seq = $2 \
-         WHERE id = $1 AND token_date = CURRENT_DATE RETURNING {SELECT}"
-    );
-    // Back of the queue — the default, and the fallback whenever there are not
-    // enough people waiting to hold a place in the middle.
-    let back = format!(
+    let sql = format!(
         "UPDATE tokens SET status = 'waiting', called_at = NULL, served_at = NULL, \
            completed_at = NULL, \
-           seq = (SELECT COALESCE(MAX(t.seq), 0) + 1 FROM tokens t \
-                   WHERE t.module = tokens.module AND t.scope = tokens.scope \
+           seq = COALESCE($3, (SELECT COALESCE(MAX(t.seq), 0) + 1 FROM tokens t \
+                   WHERE t.tenant_id = tokens.tenant_id \
+                     AND t.module = tokens.module AND t.scope = tokens.scope \
                      AND t.scope_id IS NOT DISTINCT FROM tokens.scope_id \
-                     AND t.token_date = tokens.token_date) \
-         WHERE id = $1 AND token_date = CURRENT_DATE RETURNING {SELECT}"
+                     AND t.token_date = tokens.token_date)) \
+         WHERE id = $1 AND tenant_id = $2 AND token_date = CURRENT_DATE RETURNING {SELECT}"
     );
-
-    let token = seq
-        .map_or_else(
-            || sqlx::query_as::<_, Token>(&back).bind(id),
-            |seq| sqlx::query_as::<_, Token>(&placed).bind(id).bind(seq),
-        )
+    let token = sqlx::query_as::<_, Token>(&sql)
+        .bind(id)
+        .bind(claims.tenant_id)
+        .bind(seq)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(AppError::NotFound)?;

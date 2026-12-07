@@ -138,7 +138,7 @@ install -m 0755 "$HERE/medbrains-wal-g" /usr/local/bin/medbrains-wal-g
 group=postgres mode=0640
 install -d -m 0755 /etc/medbrains
 if [[ ! -s "$KEY" ]]; then
-    (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$KEY")
+    (umask 077; openssl rand -hex 32 | tr -d '\n' > "$KEY")
 fi
 chown "root:$group" "$KEY"; chmod "$mode" "$KEY"
 {
