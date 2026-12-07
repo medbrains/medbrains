@@ -6753,6 +6753,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-fastdb"
+version = "3.35.8"
+dependencies = [
+ "redb",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "medbrains-fhir"
 version = "0.1.0"
 dependencies = [
