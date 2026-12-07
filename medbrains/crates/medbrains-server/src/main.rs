@@ -757,11 +757,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Paperless meter — daily recount of the last week's documents and paper.
+    #[cfg(feature = "reports")]
     medbrains_server::services::paperless_meter::spawn(worker_pool.clone());
 
     medbrains_server::services::vaccination_reminders::spawn(worker_pool.clone());
 
     // A code blue nobody answers is re-paged wider, a bounded number of times.
+    #[cfg(feature = "nursing")]
     medbrains_nursing::code_blue_escalation::spawn(worker_pool.clone());
     medbrains_server::services::enquiry_sla_escalation::spawn(worker_pool.clone());
     // CERT-In 6 h / DPDP Board 72 h breach reports overdue — notify once.
@@ -917,14 +919,7 @@ fn build_outbox_registry() -> Arc<medbrains_outbox::Registry> {
 
     let mut registry = Registry::new();
 
-    // Typed real-money handlers (Phase 1.1: real HTTPS via reqwest)
-    // Online orders and refunds, for every provider, are made in the request
-    // through medbrains_payment_gateway::online; only payment links are queued.
-    registry.register(medbrains_payment_gateway::payment_link::PaymentLinkHandler);
-    // A balance link (#4871) the bill no longer owes: cancel it, send the new balance.
-    registry.register(medbrains_payment_gateway::balance_link::refresh::BalanceLinkRefreshHandler);
-    // Counter card machines are driven in the request and by the site bridge
-    // (medbrains_payment_gateway::pos), not here.
+    medbrains_server::bricks::register_outbox_handlers(&mut registry);
     // RazorpayX Smart Collect — bank virtual account (runs only for payment.razorpayx.*)
     registry.register(razorpayx::VirtualAccountCreateHandler::new());
     // Telemedicine meeting create — one handler per API provider.
@@ -973,16 +968,6 @@ fn build_outbox_registry() -> Arc<medbrains_outbox::Registry> {
     // them sent without sending anything.
     registry.register(twilio::SmsSendHandler::new("sms.mlc_police_intimation"));
     registry.register(twilio::SmsSendHandler::new("sms.mass_casualty_alert"));
-    // The code blue page: one round of paging, then its SMS and WhatsApp per
-    // person. Unregistered, the fallback marked the page sent while no
-    // pipeline acted on it (medbrains-nursing::code_blue_alert).
-    registry.register(medbrains_nursing::code_blue_alert::CodeBlueAlertHandler);
-    registry.register(twilio::SmsSendHandler::new(
-        medbrains_nursing::code_blue_alert::SMS_EVENT,
-    ));
-    registry.register(whatsapp::WhatsAppSendHandler::new(
-        medbrains_nursing::code_blue_alert::WHATSAPP_EVENT,
-    ));
     registry.register(email_stub::SmtpSendHandler::new(
         "email.mlc_police_intimation",
     ));
@@ -996,9 +981,6 @@ fn build_outbox_registry() -> Arc<medbrains_outbox::Registry> {
         "email.appointment_confirmation",
     ));
     registry.register(email_stub::SmtpSendHandler::new("email.invoice_receipt"));
-    registry.register(email_stub::SmtpSendHandler::new(
-        medbrains_payment_gateway::payment_settings_notice::EMAIL_EVENT,
-    ));
     registry.register(email_stub::SmtpSendHandler::new("email.lab_report"));
     registry.register(email_stub::SmtpSendHandler::new(
         "email.refund_notification",
@@ -1029,16 +1011,6 @@ fn build_outbox_registry() -> Arc<medbrains_outbox::Registry> {
     registry.register(whatsapp::WhatsAppSendHandler::new(
         "whatsapp.vaccination_reminder",
     ));
-    // ABDM HIP: link a newly captured care context; the OTP for a PHR app's link.
-    registry.register(routes::abdm::hip::outbox::LinkCareContextHandler);
-    registry.register(routes::abdm::hip::outbox::NotifyCareContextHandler);
-    registry.register(routes::abdm::hip::outbox::SmsLinkHandler);
-    registry.register(twilio::SmsSendHandler::new("sms.abdm_link_otp"));
-    // UHI: the signed on_* answers to patient apps.
-    registry.register(routes::uhi::outbox::UhiCallbackHandler);
-    // UHI online payment: the hosted link, and the booking once it is paid.
-    registry.register(routes::uhi::payment_events::UhiPaymentLinkHandler);
-    registry.register(routes::uhi::payment_events::UhiPaymentCapturedHandler);
     // NHCX claims exchange — eligibility, pre-auth, claim and payer-query
     // answers, JWE to the payer.
     for operation in medbrains_core::nhcx::OPERATIONS {

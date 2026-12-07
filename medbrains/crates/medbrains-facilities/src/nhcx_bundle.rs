@@ -195,6 +195,8 @@ fn bundle(id: Uuid, profile: &str, focal: Value, rest: Vec<Value>, now: &str) ->
     b
 }
 
+/// One `Claim.diagnosis`: the code under its official display from `medbrains_fhir::terminology`,
+/// and the doctor's words as the text.
 fn diagnosis(seq: usize, d: &DiagnosisLine) -> Value {
     let mut coding = Vec::new();
     // Each code in the system it was chosen from — the Claim profile's
@@ -206,7 +208,7 @@ fn diagnosis(seq: usize, d: &DiagnosisLine) -> Value {
         _ => None,
     };
     if let (Some(code), Some(system)) = (d.icd_code.as_deref().filter(|c| !c.is_empty()), system) {
-        coding.push(json!({ "system": system, "code": code, "display": d.description }));
+        coding.push(json!({ "system": system, "code": code, "display": medbrains_fhir::terminology::display_or(system, code, &d.description) }));
     }
     if let Some(code) = d.snomed_code.as_deref().filter(|c| !c.is_empty()) {
         coding.push(json!({ "system": SNOMED_SYSTEM, "code": code }));

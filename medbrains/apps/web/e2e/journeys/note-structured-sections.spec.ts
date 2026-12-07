@@ -9,6 +9,7 @@ import { createEncounter, createPatientApi } from "../helpers/journey-steps";
 import { getOpdDept } from "../helpers/seed-resolvers";
 import { openVisitSection } from "../helpers/visit-sections";
 import { getE2EIdentity } from "../helpers/e2e-identities";
+import { writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, test } from "./support/world";
 
 const HPI_BOX = "Describe the history of the present illness in detail...";
@@ -43,9 +44,8 @@ test("history and examination are signed with the doctor's note", async ({ hospi
   await expect(draft).toContainText("Respiratory: Bilateral expiratory wheeze", {
     timeout: 15_000,
   });
-  await draft.getByRole("textbox", { name: "Plan", exact: true }).click();
-  await doctor.keyboard.type("Salbutamol inhaler, review in a week");
-  await draft.getByRole("button", { name: "Sign", exact: true }).click();
+  await writeNoteSection(draft, "Plan", "Salbutamol inhaler, review in a week");
+  await draft.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(doctor, getE2EIdentity("doctor").password);
   await expect(draft).toContainText(/Signed \w+ \d/, { timeout: 15_000 });
 

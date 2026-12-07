@@ -1,3 +1,4 @@
+#[cfg(feature = "abdm")]
 pub mod abdm;
 pub mod access;
 pub mod admin;
@@ -13,6 +14,7 @@ pub mod message_simulator;
 pub mod portal;
 pub mod portal_deliveries;
 pub mod portal_health;
+#[cfg(feature = "billing")]
 pub mod portal_pay;
 pub mod portal_privacy;
 pub mod portal_refills;
@@ -20,6 +22,7 @@ pub mod portal_store;
 pub mod portal_tele;
 pub mod rx_verify;
 pub mod store_public;
+#[cfg(feature = "uhi")]
 pub mod uhi;
 pub use medbrains_identity::sso;
 pub use medbrains_notifications as notifications;
@@ -189,12 +192,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/notifications/push-tokens",
             post(notifications::register_push_token),
         )
-        // Dashboards — user-facing
         .merge(medbrains_dashboard::router())
-        // Widget templates — user-facing (permission/dept filtered)
-        // Dashboard — summary
-        // Dashboard — widget data
-        // ── OPD + OPD Appointments ──────────────────────────
         .merge(medbrains_opd::router())
         // Minted when a prescription is printed; the QR on the paper points at
         // the token this returns.
@@ -209,10 +207,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(gated("opd", appointments::router().merge(medbrains_opd::opd_only_router()), &state))
         .merge(medbrains_platform::router())
         .merge(medbrains_telehealth::router())
-        // ── OAuth connect (common token module) ──────────
         .merge(medbrains_oauth::router())
-        // ── Lab ──────────────────────────────────────────
-        // ── Pharmacy ────────────────────────────────────
         .merge(medbrains_pharmacy::catalog_router())
         .merge(gated("pharmacy", medbrains_pharmacy::router(), &state))
         .merge(gated("pharmacy", medbrains_ward_stock::router(), &state))
@@ -226,10 +221,23 @@ pub fn build_router(state: AppState) -> Router {
         .merge(gated("pharmacy", medbrains_pharmacy_safety::router(), &state))
         // ── Pharmacy Payments ────────────────────────────
         .merge(gated("pharmacy", medbrains_pharmacy_payments::router(), &state))
-        // ── ABDM (Phase 11): HFR/HPR registries + gateway HIP relay ─
+        .route(
+            "/api/patients/{patient_id}/immunizations",
+            get(immunizations::list).post(immunizations::record),
+        )
+        .route(
+            "/api/immunizations/{id}/strike",
+            post(immunizations::strike),
+        );
+    // ── ABDM (Phase 11): HFR/HPR registries + gateway HIP relay ─
+    #[cfg(feature = "abdm")]
+    let protected = protected
         .route("/api/abdm/hfr", get(abdm::hfr::list_registrations))
         .route("/api/abdm/hfr/facilities", get(abdm::hfr::list_facilities))
-        .route("/api/abdm/hfr/facilities/{id}", put(abdm::hfr::link_facility))
+        .route(
+            "/api/abdm/hfr/facilities/{id}",
+            put(abdm::hfr::link_facility),
+        )
         .route(
             "/api/abdm/hfr/facilities/{id}/register",
             post(abdm::hfr::register_facility),
@@ -255,10 +263,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/abdm/bridge", get(abdm::bridge::status))
         .route("/api/abdm/bridge/register", post(abdm::bridge::register))
-        .route(
-            "/api/abdm/abha/status",
-            get(abdm::abha::status),
-        )
+        .route("/api/abdm/abha/status", get(abdm::abha::status))
         .route(
             "/api/abdm/abha/verifications",
             post(abdm::abha_verify::start),
@@ -275,10 +280,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/abdm/abha/verifications/{id}/account",
             post(abdm::abha_verify::choose_account),
         )
-        .route(
-            "/api/abdm/abha/enrolments",
-            post(abdm::abha_enrol::start),
-        )
+        .route("/api/abdm/abha/enrolments", post(abdm::abha_enrol::start))
         .route(
             "/api/abdm/abha/enrolments/{id}/otp",
             post(abdm::abha_enrol::submit_otp),
@@ -357,14 +359,6 @@ pub fn build_router(state: AppState) -> Router {
             post(abdm::hip::sms_link::send_now),
         )
         .route(
-            "/api/patients/{patient_id}/immunizations",
-            get(immunizations::list).post(immunizations::record),
-        )
-        .route(
-            "/api/immunizations/{id}/strike",
-            post(immunizations::strike),
-        )
-        .route(
             "/api/abdm/sharing/summary",
             get(abdm::hip::records::sharing_summary),
         )
@@ -409,33 +403,16 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/abdm/gateway/callbacks/{id}/ack",
             put(abdm::hip_relay::ack_callback),
-        )
-        // ── Pharmacy Improvements: Repeats ─────────────────
+        );
+    let protected = protected
         .merge(gated("pharmacy", medbrains_pharmacy_repeats::router(), &state))
         .merge(gated("pharmacy", medbrains_pharmacy_delivery::router(), &state))
-        // ── Pharmacy Finance: Cash Drawer ──────────────────
         .merge(gated("pharmacy", medbrains_pharmacy_cash_drawer::router(), &state))
-        // ── Nurse Activities: MAR (canonical ipd_medication_administration) ──
-        // ── Clinical offline-mode REST adapters (Phase 7) ─────────────
-        // Mirror endpoints for the four CRDT hooks. Same data the edge
-        // node holds in Loro containers — surfaced here for tenants
-        // running in REST mode.
-        // ── Pharmacy Improvements: Substitution + Counseling + Coverage
         .merge(gated("pharmacy", medbrains_pharmacy_dispense_ops::router(), &state))
-        // ── Pharmacy Finance: Petty Cash + Float Movements ─
         .merge(gated("pharmacy", medbrains_pharmacy_petty_cash::router(), &state))
-        // ── Pharmacy Finance: Free Dispensing + Overrides + Suppliers + Margins
         .merge(gated("pharmacy", medbrains_pharmacy_free_dispensing::router(), &state))
-        // ── Quality Management ──────────────────────────────
         .merge(medbrains_quality::router())
-        // ── Regulatory & Compliance ──────────────────────
         .merge(medbrains_regulatory::router())
-        // Checklists
-        // ADR Reports
-        // Materiovigilance
-        // PCPNDT Forms
-        // Compliance Calendar
-        // ── Regulatory Extended ─────────────────────────
         .merge(medbrains_infection_control::router())
         .merge(medbrains_infra_utils::router())
         // ── Orchestration Engine ────────────────────────────
@@ -472,43 +449,14 @@ pub fn build_router(state: AppState) -> Router {
         // ── IPD Phase 2: Wards, Bed Dashboard, Reports, Templates ─
         // Registered BEFORE /api/ipd/admissions/{id} to avoid path collision
         .merge(medbrains_ancillary::router())
-        // ── Case-sheet digitization (B2 ingestion) ──
-        // ── IPD Admissions ──────────────────────────────────
-        // ── IPD Clinical Expansion ─────────────────────────
-        // ── IPD Phase 2b: IP Types, Checklists, Reservations, Clinical Docs, etc. ──
-        // ── IPD Phase 3a: Cross-module reads ────────────────
-        // ── IPD post-discharge workflow (Track 1A.bis.4) ──
-        // ── NABH KPI rollup ───────────────────────────────
-        // ── Operation Theatre ──────────────────────────────
-        // ── HR & Staff Management ───────────────────────────
-        // ── Payroll ──
-        // ── BME / CMMS ───────────────────────────────────────
-        // ── Unified Assets & Stores ─────────────────────────
-        // ── MRD (Medical Records Department) ────────────────────
-        // ── Consent Management ───────────────────────────────
         .merge(gated("registration", medbrains_consent::router(), &state))
         .merge(medbrains_forms::router())
-        // ── Camp Management ───────────────────────────────────
         .merge(medbrains_care_mgmt::router())
-        // ── Communication Hub ─────────────────────────────────
         .merge(medbrains_communications::router())
         .merge(medbrains_facilities::router())
-        // NHCX — callback history, status and Settings → NHCX.
-        // ── Security Department ──────────────────────────────────
         .merge(medbrains_security::router())
-        // ── Specialty Clinical: Oncology depth (staging + radiation) ──
-        // ── Specialty Clinical: Cath Lab ──
-        // ── Specialty Clinical: Endoscopy ──
-        // ── Specialty Clinical: PMR / Audiology ──
-        // ── Specialty Clinical: Palliative / Mortuary / Nuclear Medicine ──
-        // ── Specialty Clinical: Other Specialties ──
         .merge(medbrains_documents::router())
-        // ── Order Basket ────────────────────────────────────
         .merge(medbrains_order_basket::router())
-        // ── Doctor Packages (admin) ─────────────────────────
-        // ── MedBrains Flow (crowd + wait add-on, #4901) ─────
-        // ── Patient Packages ────────────────────────────────
-        // ── Doctor Coverage (admin) ─────────────────────────
         .route(
             "/api/admin/coverage",
             get(coverage::list_coverage).post(coverage::create_coverage),
@@ -517,54 +465,23 @@ pub fn build_router(state: AppState) -> Router {
             "/api/admin/coverage/{id}",
             delete(coverage::delete_coverage),
         )
-        // ── Order Sets ──────────────────────────────────────
         .merge(medbrains_order_sets::router())
         .merge(gated("opd", medbrains_scheduling::router(), &state))
-        // ── Clinical & Operational Analytics ────────────────────
-        // ── Governed Reports Command Center ───────────────────
-        // ── Print Data (clinical) ─────────────────────────────
         .merge(medbrains_print_data::general::router())
         .merge(medbrains_print_data::clinical::router())
-        // ── Print Data (billing) ──────────────────────────────
         .merge(medbrains_print_data::billing::router())
-        // ── Print Data (consent forms) ───────────────────────────
         .merge(medbrains_print_data::consent::router())
-        // ── Print Data (MRD forms) ───────────────────────────────
         .merge(medbrains_print_data::mrd::router())
-        // ── Print Data (Phase 3: Clinical Charts) ───────────────
-        // ── Print Data (Phase 3: Surgical & OT) ─────────────────
         .merge(medbrains_print_data::surgical::router())
-        // ── Print Data (Phase 3: Medico-Legal) ──────────────────
         .merge(medbrains_print_data::medicolegal::router())
-        // ── Print Data (Phase 3: Quality & Safety) ──────────────
         .merge(medbrains_print_data::quality::router())
-        // ── Phase 4: Clinical Delivery Prints ─────────────────────
-        // Phase 4 billing prints already registered above (credit-note, package-bill, insurance-claim, tds-certificate)
-        // ── Phase 4: Regulatory Prints ─────────────────────────────
         .merge(medbrains_print_data::regulatory::router())
-        // ── Phase 4: Admin & Procurement Prints ─────────────────────
         .merge(medbrains_print_data::admin::router())
-        // ══════════════════════════════════════════════════════════
-        // PHASE 5: Admin/HR, BME, Blood Bank, OT, Clinical Forms
-        // ══════════════════════════════════════════════════════════
-        // ── Phase 5: Admin/HR Forms ───────────────────────────────
         .merge(medbrains_print_data::hr::router())
-        // ── Phase 5: BME/Engineering Forms ────────────────────────
         .merge(medbrains_print_data::bme::router())
-        // ── Phase 5: Blood Bank & OT Forms ────────────────────────
-        // ── Phase 5: Clinical/Identity Forms ──────────────────────
-        // appointment-slip already registered above
-        // ══════════════════════════════════════════════════════════
-        // PHASE 6: ACADEMIC/SPECIALTY FORMS & BRANDING
-        // ══════════════════════════════════════════════════════════
-        // -- Phase 6: Academic/Medical College Forms --
         .merge(medbrains_print_data::academic::router())
-        // -- Phase 6: Hospital Branding --
-        // ── Multi-Hospital Management ──────────────────────────────────
         .merge(medbrains_admin::router())
-        // ── TV Displays & Queue ──────────────────────────────────
         .merge(medbrains_tv::router())
-        // Specialty queue displays
         // ── Audit Trail ────────────────────────────────────────
         .route(
             "/api/audit/log",

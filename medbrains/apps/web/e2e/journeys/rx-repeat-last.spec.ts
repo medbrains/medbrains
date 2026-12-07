@@ -50,7 +50,9 @@ test("a doctor repeats the last visit's prescription", async ({ hospital, reques
   const page = await hospital.as("doctor");
   await page.goto(`/opd/encounters/${today}`);
   await page.getByRole("tab", { name: "Prescriptions" }).click();
-  await page.getByRole("button", { name: "Repeat last prescription" }).click();
+  // The last prescription sits on its own card above the pad (RepeatLastRx.tsx).
+  await expect(page.getByText(/^Last Rx · /)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Repeat all" }).click();
 
   // The save that lands after the doctor confirms (the first asks for it).
   const saved = page.waitForResponse(

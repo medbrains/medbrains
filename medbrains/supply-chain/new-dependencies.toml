@@ -823,3 +823,9 @@ ecosystem = "npm"
 name = "websocket-driver"
 version = "0.8.2"
 reason = "GHSA-j7r2-xppq-m353 / CVE-2026-140000 (high), memory exhaustion from many small fragment frames: 0.8.2 (2026-11-28) is the first fixed release. Reaches us only through Docusaurus's webpack-dev-server (sockjs, faye-websocket) in apps/docs; sockjs 0.3.24, the latest, still asks for ^0.7.4, so the override is the fix. Recorded 2026-12-03"
+
+[[cooldown-exception]]
+ecosystem = "npm"
+name = "websocket-driver"
+version = "0.8.3"
+reason = "GHSA-mxfr-rg9v-vp3c / CVE-2026-144303 (high, server crash on pipelined message data) and GHSA-pgmr-8h6h-x8vv / CVE-2026-144302 (high, memory exhaustion after Close frame): 0.8.3 (2026-12-01) is the first patched release. Reaches us only through sockjs/faye-websocket; recorded 2026-12-07"

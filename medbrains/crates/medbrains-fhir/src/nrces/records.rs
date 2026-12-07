@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::{patient_reference, profile, resources::Clinical};
 use crate::mapper::{LOINC_SYSTEM, SNOMED_SYSTEM, UCUM_SYSTEM};
+use crate::terminology::display_or;
 
 const OBSERVATION_CATEGORY: &str = "http://terminology.hl7.org/CodeSystem/observation-category";
 const BILLING_CODES: &str = "https://nrces.in/ndhm/fhir/r4/CodeSystem/ndhm-billing-codes";
@@ -58,12 +59,16 @@ fn route(name: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-/// An `Immunization` for one dose.
+/// An `Immunization` for one dose. The vaccine coding carries SNOMED CT's
+/// own display when known; the chart's vaccine name goes in the text.
 #[must_use]
 pub fn immunization(ctx: &Clinical, i: &ImmunizationLine) -> Value {
     let vaccine = i.code.as_deref().map_or_else(
         || json!({ "text": i.vaccine }),
-        |code| json!({ "coding": [{ "system": SNOMED_SYSTEM, "code": code, "display": i.vaccine }], "text": i.vaccine }),
+        |code| {
+            let display = display_or(SNOMED_SYSTEM, code, &i.vaccine);
+            json!({ "coding": [{ "system": SNOMED_SYSTEM, "code": code, "display": display }], "text": i.vaccine })
+        },
     );
     let mut r = json!({
         "resourceType": "Immunization", "id": i.id.to_string(), "meta": profile("Immunization"),

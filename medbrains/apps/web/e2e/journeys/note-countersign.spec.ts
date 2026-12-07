@@ -4,6 +4,7 @@
  * from the sign-off queue (RFC-MODULE-clinical-notes, phase 3b).
  */
 import { createEncounter, createPatientApi } from "../helpers/journey-steps";
+import { writeNoteSection } from "./support/soap";
 import { confirmItsYou, expect, test } from "./support/world";
 
 test("a resident's signed note is countersigned by their consultant", async ({ hospital }) => {
@@ -27,11 +28,10 @@ test("a resident's signed note is countersigned by their consultant", async ({ h
   await page.getByRole("tab", { name: "Consultation" }).click();
   await page.getByRole("button", { name: "New note" }).click();
   await page.getByRole("menuitem", { name: "Consultation", exact: true }).click();
-  await page.getByRole("textbox", { name: "Subjective", exact: true }).click();
-  await page.keyboard.type("Fever for three days");
+  await writeNoteSection(page, "Subjective", "Fever for three days");
   await expect(page.getByText(/^Draft saved/)).toBeVisible({ timeout: 10_000 });
   const note = page.getByLabel(/^Consultation by /);
-  await note.getByRole("button", { name: "Sign", exact: true }).click();
+  await note.getByRole("button", { name: "Sign note", exact: true }).click();
   await confirmItsYou(page, resident.password);
   await expect(note).toContainText(`Awaiting countersign by ${consultant.fullName}`, {
     timeout: 15_000,

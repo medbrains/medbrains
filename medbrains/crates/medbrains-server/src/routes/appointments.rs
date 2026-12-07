@@ -10,6 +10,7 @@ pub use bookings::{
     book_appointment, cancel_appointment, check_in_appointment, complete_appointment,
     get_appointment, list_appointments, mark_appointment_no_show, reschedule_appointment,
 };
+#[cfg(feature = "uhi")]
 pub(crate) use public::{Caller, OnlineBooking, book_online, find_or_register};
 pub use public::{
     kiosk_checkin, public_available_slots, public_book_appointment, public_bookable_doctors,

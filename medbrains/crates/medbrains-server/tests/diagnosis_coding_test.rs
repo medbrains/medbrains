@@ -204,7 +204,7 @@ async fn icd10_catalogue_and_the_coding_switch() {
     let enc = encounter(&app, &csrf).await;
     // A writer that names no system: the code's shape labels it, whichever
     // revision it is (fixture codes).
-    for (code, system) in [("K35.80", "icd10"), ("CA02", "icd11")] {
+    for (code, system) in [("K35.8", "icd10"), ("CA02", "icd11")] {
         let stored: String = sqlx::query_scalar(
             "INSERT INTO diagnoses (tenant_id, encounter_id, icd_code, description) \
              SELECT tenant_id, id, $2, 'Fixture' FROM encounters WHERE id = $1::uuid \

@@ -228,19 +228,14 @@ pub struct ObservationView {
     pub abnormal_flag: Option<String>, // "H" | "L" | "HH" | "LL" | None
 }
 
+/// Build a FHIR R4 `Observation`. A known LOINC code carries its official
+/// display; `code.text` keeps the hospital's test name.
 pub fn observation_to_fhir(o: &ObservationView) -> Observation {
     // Only a LOINC-shaped code (`8480-6`) is labelled LOINC; an internal
     // code, all-digit or not, goes out without a system.
     let code_system = is_loinc(&o.code).then(|| LOINC_SYSTEM.to_owned());
 
-    let code = CodeableConcept {
-        coding: vec![Coding {
-            system: code_system,
-            code: o.code.clone(),
-            display: Some(o.display.clone()),
-        }],
-        text: Some(o.display.clone()),
-    };
+    let code = CodeableConcept::coded(code_system, &o.code, &o.display);
 
     let category = vec![CodeableConcept {
         coding: vec![Coding {

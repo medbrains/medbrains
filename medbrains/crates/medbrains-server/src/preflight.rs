@@ -140,8 +140,7 @@ fn env_checks(config: &AppConfig, production: bool) -> Vec<Finding> {
             "Set MEDBRAINS_ENV to production or development",
         )
     };
-    let pos_simulator = std::env::var(medbrains_payment_gateway::pos::simulator::ENV_FLAG)
-        .is_ok_and(|v| v == "true");
+    let pos_simulator = std::env::var("MEDBRAINS_POS_SIMULATOR").is_ok_and(|v| v == "true");
     let cors = &config.cors_origin;
     let loose_cors = cors.contains('*') || cors.contains("localhost") || cors.contains("127.0.0.1");
     vec![

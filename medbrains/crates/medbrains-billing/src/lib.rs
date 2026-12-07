@@ -3069,7 +3069,7 @@ async fn create_installment(
     Extension(claims): Extension<Claims>,
     Json(req): Json<CreateInstallmentRequest>,
 ) -> Result<Json<medbrains_core::billing::PaymentInstallment>, AppError> {
-    require_permission(&claims, "billing.invoices.update")?;
+    require_permission(&claims, permissions::billing::invoices::UPDATE)?;
     let tenant_id = claims.tenant_id;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &tenant_id).await?;
@@ -3169,7 +3169,7 @@ async fn list_installments(
     Extension(claims): Extension<Claims>,
     Query(q): Query<ListInstallmentsQuery>,
 ) -> Result<Json<Vec<serde_json::Value>>, AppError> {
-    require_permission(&claims, "billing.invoices.list")?;
+    require_permission(&claims, permissions::billing::invoices::LIST)?;
     let tenant_id = claims.tenant_id;
     let page = q.page.unwrap_or(1).max(1);
     let limit = q.limit.unwrap_or(50).min(200);
@@ -3228,7 +3228,7 @@ async fn get_installment(
     Extension(claims): Extension<Claims>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, "billing.invoices.list")?;
+    require_permission(&claims, permissions::billing::invoices::LIST)?;
     let tenant_id = claims.tenant_id;
     let mut conn = medbrains_db::pool::tenant_conn(&state.db, &tenant_id).await?;
 
@@ -3470,7 +3470,7 @@ async fn waive_installment_item(
     Extension(claims): Extension<Claims>,
     Path((id, item_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, "billing.invoices.update")?;
+    require_permission(&claims, permissions::billing::invoices::UPDATE)?;
     let tenant_id = claims.tenant_id;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &tenant_id).await?;

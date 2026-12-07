@@ -36,7 +36,7 @@ pub async fn seed_claim(n: &Nhcx, patient: Uuid, policy: Uuid) -> ClaimSeed {
     .expect("encounter");
     sqlx::query(
         "INSERT INTO diagnoses (tenant_id, encounter_id, icd_code, description, is_primary) \
-         VALUES ($1, $2, 'K35.80', 'Acute appendicitis', true)",
+         VALUES ($1, $2, 'K35.8', 'Acute appendicitis', true)",
     )
     .bind(n.tenant)
     .bind(encounter)
