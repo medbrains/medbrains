@@ -2,7 +2,7 @@ import { Box, Group, Text } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import type { PatientSearchBy } from "@medbrains/types";
-import { P, PATIENT_NAME_FIELD_ACCESS_KEYS, PATIENT_UHID_FIELD_ACCESS_KEY } from "@medbrains/types";
+import { P } from "@medbrains/types";
 import { fieldAccessText } from "@medbrains/utils";
 import { IconSearch, IconUserPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +13,7 @@ import { MiniRegisterPatient } from "./Patient/MiniRegisterPatient";
 import { patientSearchMinChars, usePatientSearchBy } from "./Patient/PatientSearchBox";
 import { PatientSearchBySelect, SEARCH_BY } from "./Patient/PatientSearchBySelect";
 import { useProtectedFieldAccess } from "./PermissionedFieldValue";
-import { LockedEntityInput, useSelectedPatientLabel } from "./patient-picker-context";
+import { LockedEntityInput, usePatientPickerDisplay } from "./patient-picker-context";
 import { SearchOrCreate } from "./SearchOrCreate";
 
 interface PatientSearchSelectProps {
@@ -167,8 +167,8 @@ export function PatientSearchSelect({
 }: PatientSearchSelectProps) {
   const [search, setSearch] = useState(initialSearch);
   const canCreatePatient = useHasPermission(P.PATIENTS.CREATE);
-  const patientNameAccess = useProtectedFieldAccess(undefined, PATIENT_NAME_FIELD_ACCESS_KEYS);
-  const uhidAccess = useProtectedFieldAccess(PATIENT_UHID_FIELD_ACCESS_KEY);
+  const { patientNameAccess, uhidAccess, patientDisplay, resolvedDisplay, lockedLabel } =
+    usePatientPickerDisplay(value, selectedDisplay);
   const searchBy = usePatientSearchBy();
   const by = withSearchBy ? searchBy.by : "all";
   const { data, searchError, isSearching, minChars, canFindPatients, canSearch } = usePickerLookup(
@@ -176,15 +176,11 @@ export function PatientSearchSelect({
     by,
   );
   const patients = (data ?? []).filter((patient) => !excludeIds.includes(patient.id));
-  /** Format a patient record as permissioned `Name (UHID)` text. */
-  const patientDisplay = (patient: { first_name: string; last_name: string; uhid: string }) =>
-    `${fieldAccessText(patientNameAccess, `${patient.first_name} ${patient.last_name}`.trim(), "name") || "Patient"} (${fieldAccessText(uhidAccess, patient.uhid, "identifier")})`;
-  const resolvedDisplay = useSelectedPatientLabel(value, selectedDisplay, patientDisplay);
   if (locked && value) {
     return (
       <LockedEntityInput
         label={label}
-        value={resolvedDisplay ?? "Loading patient…"}
+        value={lockedLabel}
         required={required}
         size={size}
         error={error}

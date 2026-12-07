@@ -1,9 +1,11 @@
 import { InputBase } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
-import { P } from "@medbrains/types";
+import { P, PATIENT_NAME_FIELD_ACCESS_KEYS, PATIENT_UHID_FIELD_ACCESS_KEY } from "@medbrains/types";
+import { fieldAccessText } from "@medbrains/utils";
 import { IconLock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { lookupsService } from "@/services/lookups.service";
+import { useProtectedFieldAccess } from "./PermissionedFieldValue";
 
 interface LockedEntityInputProps {
   label: string;
@@ -36,25 +38,27 @@ export function LockedEntityInput({
 }
 
 /**
- * Auto-resolve display label for a pre-filled patient ID when the caller omitted
- * `selectedDisplay`, so pre-selected pickers show `Name (UHID)` instead of a blank box.
+ * Resolve permissioned patient display formatting and auto-load the label for a
+ * pre-filled patient ID when the caller omitted `selectedDisplay`. Gated strictly
+ * on `patients.view` (what `GET /api/patients/:id` requires) and computes a safe
+ * `lockedLabel` fallback instead of sticking on a loading placeholder.
  */
-export function useSelectedPatientLabel(
-  value: string,
-  explicitDisplay: string | undefined,
-  format: (patient: { first_name: string; last_name: string; uhid: string }) => string,
-): string | undefined {
+export function usePatientPickerDisplay(value: string, explicitDisplay: string | undefined) {
+  const patientNameAccess = useProtectedFieldAccess(undefined, PATIENT_NAME_FIELD_ACCESS_KEYS);
+  const uhidAccess = useProtectedFieldAccess(PATIENT_UHID_FIELD_ACCESS_KEY);
   const canViewPatient = useHasPermission(P.PATIENTS.VIEW);
-  const canListPatients = useHasPermission(P.PATIENTS.LIST);
-  const canFindPatients = useHasPermission(P.PATIENTS.FIND);
-  const canRead = canViewPatient || canListPatients || canFindPatients;
-  const { data } = useQuery({
+  const enabled = Boolean(value) && !explicitDisplay && canViewPatient;
+  const { data, isPending } = useQuery({
     queryKey: ["patient-picker-selected", value],
     queryFn: () => lookupsService.getPatient(value),
-    enabled: Boolean(value) && !explicitDisplay && canRead,
+    enabled,
     staleTime: 60_000,
+    retry: false,
   });
-  if (explicitDisplay) return explicitDisplay;
-  if (!value || !data) return undefined;
-  return format(data);
+  const patientDisplay = (patient: { first_name: string; last_name: string; uhid: string }) =>
+    `${fieldAccessText(patientNameAccess, `${patient.first_name} ${patient.last_name}`.trim(), "name") || "Patient"} (${fieldAccessText(uhidAccess, patient.uhid, "identifier")})`;
+  const resolvedDisplay = explicitDisplay || (value && data ? patientDisplay(data) : undefined);
+  const lockedLabel =
+    resolvedDisplay ?? (enabled && isPending ? "Loading patient…" : "Selected patient");
+  return { patientNameAccess, uhidAccess, patientDisplay, resolvedDisplay, lockedLabel };
 }
