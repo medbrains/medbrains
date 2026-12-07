@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { MedicationSafetyFinding } from "@medbrains/types";
 import { describe, expect, it } from "vitest";
 import {

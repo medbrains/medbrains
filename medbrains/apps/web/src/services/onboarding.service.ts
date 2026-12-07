@@ -1,7 +1,7 @@
-import { setCsrfToken } from "@medbrains/api";
 import { geoApi } from "@medbrains/api/modules/geo";
 import { onboardingApi } from "@medbrains/api/modules/onboarding";
 import { setupApi } from "@medbrains/api/modules/setup";
+import { setCsrfToken } from "@medbrains/api/runtime";
 
 export const onboardingService = {
   onboardingStatus: (...args: Parameters<typeof onboardingApi.onboardingStatus>) =>

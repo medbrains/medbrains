@@ -1,6 +1,6 @@
 import { Group, Loader, SimpleGrid, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { useModuleStore } from "@medbrains/stores";
 import type { ModuleConfig } from "@medbrains/types";
 import { IconCheck } from "@tabler/icons-react";

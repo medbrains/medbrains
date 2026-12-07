@@ -12,7 +12,6 @@ emergency -> registration 7
 hr -> nursing 2
 ipd -> billing 9
 ipd -> flow 1
-ipd -> multi:specialty 8
 ipd -> nursing 2
 ipd -> opd 6
 ipd -> pharmacy 1
@@ -50,6 +49,5 @@ registration -> lab 1
 registration -> not-yet:abdm 17
 registration -> not-yet:camp 2
 registration -> not-yet:marketing 1
-registration -> opd 10
+registration -> opd 5
 registration -> radiology 3
-specialty_other -> multi:specialty 8

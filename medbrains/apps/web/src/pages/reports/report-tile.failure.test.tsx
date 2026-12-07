@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent } from "@/test/test-utils";
 import { ReportTile } from "./report-tile";

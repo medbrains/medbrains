@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 
 /** The notice once an unmerge went through. */
 export const UNMERGED_NOTICE = {

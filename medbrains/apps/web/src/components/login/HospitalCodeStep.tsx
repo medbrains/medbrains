@@ -1,5 +1,5 @@
 import { Stack, TextInput } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { IconBuildingHospital } from "@tabler/icons-react";
 import { useState } from "react";
 import { Alert, Button } from "@/components/ui";

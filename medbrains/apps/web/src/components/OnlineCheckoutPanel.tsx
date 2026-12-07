@@ -1,5 +1,5 @@
 import { Group, Stack } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { PaymentGatewayTransaction } from "@medbrains/types";
 import { IconCash, IconCreditCard, IconQrcode, IconRefresh } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";

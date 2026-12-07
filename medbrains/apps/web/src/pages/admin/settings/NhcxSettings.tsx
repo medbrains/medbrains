@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Stack, Text } from "@mantine/core";
-import { getApiBase } from "@medbrains/api";
+import { getApiBase } from "@medbrains/api/runtime";
 import type { NhcxConnectionTest, NhcxSettingsView } from "@medbrains/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";

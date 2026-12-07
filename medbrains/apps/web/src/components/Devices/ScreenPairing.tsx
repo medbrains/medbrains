@@ -1,6 +1,6 @@
 import { Box, Group, Stack, Text } from "@mantine/core";
-import { ApiError } from "@medbrains/api";
 import { devicePairingApi } from "@medbrains/api/modules/device-pairing";
+import { ApiError } from "@medbrains/api/runtime";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useEffectOnce } from "react-use";

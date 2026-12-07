@@ -1,4 +1,4 @@
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@/test/test-utils";
 import { classifyLookupFailure, HospitalCodeStep } from "./HospitalCodeStep";

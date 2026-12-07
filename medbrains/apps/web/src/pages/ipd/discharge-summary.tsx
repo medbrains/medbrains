@@ -1,4 +1,4 @@
-import { nullOn404 } from "@medbrains/api";
+import { nullOn404 } from "@medbrains/api/runtime";
 
 // IPD DischargeSummaryTab — split from ipd.tsx (pure move).
 

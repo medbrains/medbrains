@@ -1,5 +1,5 @@
 import { notifications } from "@mantine/notifications";
-import { ApiError } from "@medbrains/api";
+import { ApiError } from "@medbrains/api/runtime";
 import type { ModuleConfig } from "@medbrains/types";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
