@@ -79,6 +79,7 @@
     "components/Patient": "registration",
     "components/PatientNameCell": "shared",
     "components/PatientSearchSelect": "shared",
+    "components/patient-picker-context": "shared",
     "components/PermissionedFieldValue": "core",
     "components/Pharmacy": "pharmacy",
     "components/PhiGuard": "core",
