@@ -4,8 +4,10 @@
 #![forbid(unsafe_code)]
 
 pub mod global_store;
+pub mod temp_store;
 
 pub use global_store::{GlobalEntry, GlobalOp, GlobalStore};
+pub use temp_store::TempStore;
 
 use thiserror::Error;
 use uuid::Uuid;
