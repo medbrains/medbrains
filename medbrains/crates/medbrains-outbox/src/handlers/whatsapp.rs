@@ -51,6 +51,24 @@ impl WhatsAppSendHandler {
     }
 }
 
+/// Map a known `whatsapp.*` outbox event type to its static `sms.*` fallback
+/// event type without heap-leaking a new string on every fallback.
+fn sms_fallback_event_type(event_type: &str) -> Option<&'static str> {
+    match event_type {
+        "whatsapp.appointment_confirmation" => Some("sms.appointment_confirmation"),
+        "whatsapp.appointment_reminder_24h" => Some("sms.appointment_reminder_24h"),
+        "whatsapp.appointment_reminder_2h" => Some("sms.appointment_reminder_2h"),
+        "whatsapp.discharge_summary" => Some("sms.discharge_summary"),
+        "whatsapp.lab_report_ready" => Some("sms.lab_report_ready"),
+        "whatsapp.radiology_report_ready" => Some("sms.radiology_report_ready"),
+        "whatsapp.payment_link" => Some("sms.payment_link"),
+        "whatsapp.vaccination_reminder" => Some("sms.vaccination_reminder"),
+        "whatsapp.code_blue_alert" => Some("sms.code_blue_alert"),
+        "whatsapp.marketing_outreach" => Some("sms.marketing_outreach"),
+        _ => None,
+    }
+}
+
 /// Enqueue the matching `sms.*` event when the payload carries a
 /// plain-text body. Returns true when a fallback was queued.
 async fn enqueue_sms_fallback(ctx: &HandlerCtx, payload: &Value, to: &str) -> bool {
@@ -62,13 +80,13 @@ async fn enqueue_sms_fallback(ctx: &HandlerCtx, payload: &Value, to: &str) -> bo
     else {
         return false;
     };
-    let Some(suffix) = ctx.event_type.strip_prefix("whatsapp.") else {
+    let Some(sms_event) = sms_fallback_event_type(&ctx.event_type) else {
+        tracing::warn!(
+            event_type = %ctx.event_type,
+            "whatsapp fallback: no mapped sms fallback event type"
+        );
         return false;
     };
-    let sms_event = format!("sms.{suffix}");
-    // Leak: event types are a small fixed set, each leaked once per
-    // process — required because OutboxRow stores &'static str.
-    let sms_event: &'static str = Box::leak(sms_event.into_boxed_str());
 
     let mut tx = match ctx.pool.begin().await {
         Ok(tx) => tx,
@@ -253,5 +271,28 @@ impl Handler for WhatsAppSendHandler {
                 status.as_u16()
             )))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sms_fallback_event_type;
+
+    #[test]
+    fn maps_known_whatsapp_events_to_static_sms_events() {
+        assert_eq!(
+            sms_fallback_event_type("whatsapp.payment_link"),
+            Some("sms.payment_link")
+        );
+        assert_eq!(
+            sms_fallback_event_type("whatsapp.lab_report_ready"),
+            Some("sms.lab_report_ready")
+        );
+        assert_eq!(
+            sms_fallback_event_type("whatsapp.code_blue_alert"),
+            Some("sms.code_blue_alert")
+        );
+        assert_eq!(sms_fallback_event_type("email.invoice"), None);
+        assert_eq!(sms_fallback_event_type("whatsapp.unknown_event"), None);
     }
 }

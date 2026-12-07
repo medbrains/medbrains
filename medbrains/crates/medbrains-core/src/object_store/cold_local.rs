@@ -16,6 +16,24 @@ use std::path::PathBuf;
 use tokio::fs;
 
 const GZIP_SUFFIX: &str = ".gz";
+/// Maximum decompressed object size read from cold storage (128 MiB) to guard
+/// against gzip decompression bombs exhausting process memory.
+const MAX_DECOMPRESSED_BYTES: u64 = 128 * 1024 * 1024;
+
+/// Decompress gzip bytes while enforcing an upper bound on output size.
+fn decompress_bounded(compressed: &[u8], max_bytes: u64) -> Result<Vec<u8>, ObjectStoreError> {
+    use flate2::read::GzDecoder;
+    let mut dec = GzDecoder::new(compressed).take(max_bytes.saturating_add(1));
+    let mut out = Vec::new();
+    dec.read_to_end(&mut out)
+        .map_err(|e| ObjectStoreError::Io(e.to_string()))?;
+    if out.len() as u64 > max_bytes {
+        return Err(ObjectStoreError::Backend(format!(
+            "decompressed object exceeds limit of {max_bytes} bytes"
+        )));
+    }
+    Ok(out)
+}
 
 #[derive(Debug, Clone)]
 pub struct ColdLocalObjectStore {
@@ -94,16 +112,9 @@ impl ObjectStore for ColdLocalObjectStore {
                 ObjectStoreError::Io(e.to_string())
             }
         })?;
-        tokio::task::spawn_blocking(move || {
-            use flate2::read::GzDecoder;
-            let mut dec = GzDecoder::new(&compressed[..]);
-            let mut out = Vec::new();
-            dec.read_to_end(&mut out)
-                .map_err(|e| ObjectStoreError::Io(e.to_string()))?;
-            Ok(out)
-        })
-        .await
-        .map_err(|e| ObjectStoreError::Backend(e.to_string()))?
+        tokio::task::spawn_blocking(move || decompress_bounded(&compressed, MAX_DECOMPRESSED_BYTES))
+            .await
+            .map_err(|e| ObjectStoreError::Backend(e.to_string()))?
     }
 
     async fn delete(&self, key: &str) -> Result<(), ObjectStoreError> {
@@ -182,5 +193,18 @@ mod tests {
         assert!(s.exists("here").await.unwrap());
         s.delete("here").await.unwrap();
         assert!(!s.exists("here").await.unwrap());
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::expect_used)]
+    fn decompress_bounded_rejects_oversized_payload() {
+        use flate2::{Compression, write::GzEncoder};
+        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(&vec![0u8; 4096]).unwrap();
+        let gz = enc.finish().unwrap();
+
+        let err = decompress_bounded(&gz, 1024).unwrap_err();
+        assert!(matches!(err, ObjectStoreError::Backend(_)));
+        assert_eq!(decompress_bounded(&gz, 4096).unwrap().len(), 4096);
     }
 }
