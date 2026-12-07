@@ -38,6 +38,7 @@ interface Section extends RailItem {
   content: ReactNode;
 }
 
+/** Synchronize the active Materials workspace section with the `?s=` query parameter. */
 function useMaterialsSection(validValues: string[]) {
   const [searchParams, setSearchParams] = useSearchParams();
   const requested = searchParams.get("s") ?? searchParams.get("section");

@@ -25,6 +25,14 @@ interface TrendChartProps {
   money?: boolean;
 }
 
+/** Infer rupee formatting from a metric key while excluding count/volume metrics. */
+export function isCurrencyMetricKey(key: string): boolean {
+  return (
+    /(revenue|amount|collection|billing)/i.test(key) &&
+    !/(count|qty|quantity|num|orders|items|patients|admissions|visits)/i.test(key)
+  );
+}
+
 /**
  * One chart for a dashboard tile, its expanded view and a report page, so a
  * figure reads the same wherever it is shown. Zero-based axes (Carbon data
@@ -41,7 +49,7 @@ export function TrendChart({
   bare = false,
   money,
 }: TrendChartProps) {
-  const isMoney = money ?? /revenue|amount|collection|billing/i.test(yKey);
+  const isMoney = money ?? isCurrencyMetricKey(yKey);
   const common = {
     h,
     data,
