@@ -948,8 +948,8 @@ fn run_triage(
     if has("suicidal_ideation") {
         flag("self_harm_risk", "suicidal ideation reported");
     }
-    if num("systolic").is_some_and(|v| v > 180.0) || num("diastolic").is_some_and(|v| v > 120.0) {
-        flag("hypertensive_urgency", "BP > 180/120 mmHg");
+    if num("systolic").is_some_and(|v| v >= 180.0) || num("diastolic").is_some_and(|v| v >= 120.0) {
+        flag("hypertensive_urgency", "BP >= 180/120 mmHg");
     }
 
     // Acuity: any red flag → emergent, except hypertensive urgency in isolation → urgent.

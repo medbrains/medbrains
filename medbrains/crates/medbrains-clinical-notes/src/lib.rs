@@ -361,7 +361,7 @@ pub async fn save_draft(
         .map_err(AppError::BadRequest)?;
     sqlx::query(
         "UPDATE note_versions SET sections = $3, saved_at = now() \
-          WHERE note_id = $1 AND version = $2",
+          WHERE note_id = $1 AND version = $2 AND frozen = false",
     )
     .bind(note.id)
     .bind(note.current_version)

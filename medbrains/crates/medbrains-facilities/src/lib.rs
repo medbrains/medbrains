@@ -27,6 +27,7 @@ pub mod nhcx_sla;
 pub mod nhcx_submit;
 mod nhcx_task_bundle;
 pub mod nhcx_tasks;
+mod pa_check;
 
 pub fn router() -> Router<AppState> {
     Router::new()
