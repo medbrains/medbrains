@@ -75,6 +75,13 @@ impl SystemStateCache {
         Some(cached)
     }
 
+    /// Return the last known cached state even if stale, used as a fail-safe
+    /// fallback when PostgreSQL is transiently unreachable.
+    fn read_stale(&self, tenant_id: Uuid) -> Option<CachedState> {
+        let map = self.inner.read().ok()?;
+        map.get(&tenant_id).cloned()
+    }
+
     fn write(&self, tenant_id: Uuid, state: CachedState) {
         if let Ok(mut map) = self.inner.write() {
             map.insert(tenant_id, state);
@@ -151,47 +158,55 @@ struct SystemStateBlocked {
     reason: Option<String>,
 }
 
+/// Resolve the tenant's current operating mode, preserving any stale mode or
+/// falling back to `Degraded` (never caching `Normal`) if the database lookup
+/// fails.
 async fn resolve_mode(state: &AppState, claims: &Claims) -> CachedState {
     let cache = Arc::clone(&state.system_state_cache);
     if let Some(c) = cache.read_cached(claims.tenant_id) {
         return c;
     }
-    let fetched = fetch_mode(state, claims.tenant_id).await;
-    cache.write(claims.tenant_id, fetched.clone());
-    fetched
+    match fetch_mode(state, claims.tenant_id).await {
+        Ok(fetched) => {
+            cache.write(claims.tenant_id, fetched.clone());
+            fetched
+        }
+        Err(error) => {
+            tracing::error!(
+                tenant_id = %claims.tenant_id,
+                %error,
+                "system_state fetch failed; preserving last known mode or failing closed to degraded"
+            );
+            cache.read_stale(claims.tenant_id).unwrap_or(CachedState {
+                mode: SystemMode::Degraded,
+                since: chrono::Utc::now(),
+                reason: Some("system state unavailable".to_owned()),
+                fetched_at: Instant::now(),
+            })
+        }
+    }
 }
 
-async fn fetch_mode(state: &AppState, tenant_id: Uuid) -> CachedState {
+/// Fetch the tenant's `system_state` row inside an RLS-scoped transaction.
+async fn fetch_mode(state: &AppState, tenant_id: Uuid) -> Result<CachedState, sqlx::Error> {
     // allow-raw-sql: middleware-level read of per-tenant operating mode.
     // Cannot use a typed db helper here without circular dep; this is one
     // narrow query. RLS unaffected — system_state is per-tenant.
-    let mut tx = match state.db.begin().await {
-        Ok(t) => t,
-        Err(e) => {
-            tracing::error!(error = %e, "system_state fetch begin failed; defaulting to normal");
-            return CachedState {
-                mode: SystemMode::Normal,
-                since: chrono::Utc::now(),
-                reason: None,
-                fetched_at: Instant::now(),
-            };
-        }
-    };
-    let _ = sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+    let mut tx = state.db.begin().await?;
+    sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
         .bind(tenant_id.to_string())
         .execute(&mut *tx)
-        .await;
+        .await?;
 
     let row: Option<(String, chrono::DateTime<chrono::Utc>, Option<String>)> =
         sqlx::query_as("SELECT mode, since, reason FROM system_state WHERE tenant_id = $1 LIMIT 1")
             .bind(tenant_id)
             .fetch_optional(&mut *tx)
-            .await
-            .unwrap_or(None);
+            .await?;
 
-    let _ = tx.commit().await;
+    tx.commit().await?;
 
-    match row {
+    Ok(match row {
         Some((mode, since, reason)) => CachedState {
             mode: SystemMode::parse(&mode),
             since,
@@ -204,7 +219,7 @@ async fn fetch_mode(state: &AppState, tenant_id: Uuid) -> CachedState {
             reason: None,
             fetched_at: Instant::now(),
         },
-    }
+    })
 }
 
 fn is_allowlisted(path: &str) -> bool {

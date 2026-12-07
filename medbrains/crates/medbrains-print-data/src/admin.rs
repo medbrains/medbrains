@@ -216,6 +216,7 @@ pub async fn get_purchase_order_print_data(
             po.discount_amount::float8 AS discount_amount,
             po.tax_amount::float8 AS tax_amount,
             po.total_amount::float8 AS total_amount,
+            po.total_amount AS total_amount_decimal,
             up.full_name AS prepared_by,
             ua.full_name AS approved_by,
             t.name AS hospital_name,
@@ -282,7 +283,7 @@ pub async fn get_purchase_order_print_data(
         })
         .collect();
 
-    let amount_in_words = amount_to_words(po.total_amount);
+    let amount_in_words = crate::amount_words::amount_in_words(po.total_amount_decimal)?;
 
     Ok(axum::Json(PurchaseOrderPrintData {
         po_number: po.po_number,
@@ -330,6 +331,7 @@ struct PoHeaderRow {
     discount_amount: f64,
     tax_amount: f64,
     total_amount: f64,
+    total_amount_decimal: rust_decimal::Decimal,
     prepared_by: Option<String>,
     approved_by: Option<String>,
     hospital_name: String,
@@ -1463,118 +1465,6 @@ struct PmRow {
     verified_by: Option<String>,
     hospital_name: String,
     hospital_logo_url: Option<String>,
-}
-
-// ══════════════════════════════════════════════════════════
-// Helper Functions
-// ══════════════════════════════════════════════════════════
-
-/// Convert amount to words (Indian numbering system)
-fn amount_to_words(amount: f64) -> String {
-    let rupees = amount.trunc() as i64;
-    let paise = ((amount.fract() * 100.0).round()) as i64;
-
-    let rupee_words = number_to_words(rupees);
-
-    if paise > 0 {
-        let paise_words = number_to_words(paise);
-        format!("Rupees {rupee_words} and {paise_words} Paise Only")
-    } else {
-        format!("Rupees {rupee_words} Only")
-    }
-}
-
-fn number_to_words(n: i64) -> String {
-    if n == 0 {
-        return "Zero".to_string();
-    }
-
-    let ones = [
-        "",
-        "One",
-        "Two",
-        "Three",
-        "Four",
-        "Five",
-        "Six",
-        "Seven",
-        "Eight",
-        "Nine",
-        "Ten",
-        "Eleven",
-        "Twelve",
-        "Thirteen",
-        "Fourteen",
-        "Fifteen",
-        "Sixteen",
-        "Seventeen",
-        "Eighteen",
-        "Nineteen",
-    ];
-    let tens = [
-        "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
-    ];
-
-    let mut num = n;
-    let mut result = String::new();
-
-    // Crores (1,00,00,000)
-    if num >= 10_000_000 {
-        let crores = num / 10_000_000;
-        result.push_str(&format!(
-            "{} Crore ",
-            two_digit_to_words(crores, &ones, &tens)
-        ));
-        num %= 10_000_000;
-    }
-
-    // Lakhs (1,00,000)
-    if num >= 100_000 {
-        let lakhs = num / 100_000;
-        result.push_str(&format!(
-            "{} Lakh ",
-            two_digit_to_words(lakhs, &ones, &tens)
-        ));
-        num %= 100_000;
-    }
-
-    // Thousands (1,000)
-    if num >= 1000 {
-        let thousands = num / 1000;
-        result.push_str(&format!(
-            "{} Thousand ",
-            two_digit_to_words(thousands, &ones, &tens)
-        ));
-        num %= 1000;
-    }
-
-    // Hundreds
-    if num >= 100 {
-        let hundreds = num / 100;
-        result.push_str(&format!("{} Hundred ", ones[hundreds as usize]));
-        num %= 100;
-    }
-
-    // Remaining (tens and ones)
-    if num > 0 {
-        result.push_str(&two_digit_to_words(num, &ones, &tens));
-    }
-
-    result.trim().to_string()
-}
-
-fn two_digit_to_words(n: i64, ones: &[&str], tens: &[&str]) -> String {
-    if n < 20 {
-        ones[n as usize].to_string()
-    } else {
-        let t = tens[(n / 10) as usize];
-        let o = ones[(n % 10) as usize];
-        if o.is_empty() {
-            t.to_string()
-        } else {
-            format!("{t} {o}")
-        }
-    }
 }
 
 // ── Dispensing label ─────────────────────────────────────
