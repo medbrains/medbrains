@@ -47,7 +47,7 @@ pub(super) struct StoreState {
 }
 
 impl StoreState {
-    /// Remove expired keys and hash fields, recalculating `total_bytes`.
+    /// Remove expired keys and hash fields, recalculating `total_bytes` (keys + values).
     pub(super) fn purge_expired(&mut self, now: Instant) {
         self.entries.retain(|_, e| e.expires_at > now);
         for entry in self.entries.values_mut() {
@@ -55,7 +55,11 @@ impl StoreState {
                 fields.retain(|_, v| v.expires_at > now);
             }
         }
-        self.total_bytes = self.entries.values().map(|e| e.value.byte_len()).sum();
+        self.total_bytes = self
+            .entries
+            .iter()
+            .map(|(k, e)| k.2.len() + e.value.byte_len())
+            .sum();
     }
 
     /// Return `true` when inserting/growing fits key & byte bounds (never wipes live keys).
@@ -68,14 +72,15 @@ impl StoreState {
             && self.total_bytes.saturating_add(add) <= self.max_bytes
     }
 
-    /// Remove a key and subtract its byte footprint.
+    /// Remove a key and subtract its key + value byte footprint.
     pub(super) fn remove(&mut self, key: &MapKey) -> Option<Entry> {
         let old = self.entries.remove(key)?;
-        self.total_bytes = self.total_bytes.saturating_sub(old.value.byte_len());
+        let size = key.2.len() + old.value.byte_len();
+        self.total_bytes = self.total_bytes.saturating_sub(size);
         Some(old)
     }
 
-    /// Insert or replace `key` if bounds allow, updating `total_bytes`.
+    /// Insert or replace `key` if bounds allow, updating `total_bytes` (key + value).
     pub(super) fn put(
         &mut self,
         key: MapKey,
@@ -83,9 +88,12 @@ impl StoreState {
         value: EntryValue,
         now: Instant,
     ) -> bool {
-        let prev = self.entries.get(&key).map_or(0, |e| e.value.byte_len());
-        let next = value.byte_len();
         let is_new = !self.entries.contains_key(&key);
+        let prev = self
+            .entries
+            .get(&key)
+            .map_or(0, |e| key.2.len() + e.value.byte_len());
+        let next = key.2.len() + value.byte_len();
         if !self.has_room(is_new, next.saturating_sub(prev), now) {
             return false;
         }
@@ -132,7 +140,7 @@ impl StoreState {
             Some(EntryValue::Hash(fs)) => fs.get(field).map_or(0, |f| field.len() + f.value.len()),
             _ => 0,
         };
-        let next = field.len() + value.len();
+        let next = field.len() + value.len() + if is_new { table.len() } else { 0 };
         if !self.has_room(is_new, next.saturating_sub(prev), now) {
             return false;
         }

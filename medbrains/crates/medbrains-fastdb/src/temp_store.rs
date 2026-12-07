@@ -13,6 +13,7 @@ use state::{EntryValue, KeyKind, StoreState};
 
 const DEFAULT_MAX_ENTRIES: usize = 65_536;
 const DEFAULT_MAX_BYTES: usize = 64 * 1024 * 1024;
+const MAX_KEY_BYTES: usize = 1_024;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
 const MAX_FIELDS_PER_HASH: usize = 4_096;
 
@@ -57,7 +58,7 @@ impl TempStore {
     /// Store `value` under `(tenant_id, key)` until `ttl` elapses (`Duration::ZERO` deletes).
     /// Returns `false` if rejected due to value size or capacity bounds (never wipes live keys).
     pub fn set_ex(&self, tenant_id: Uuid, key: &str, value: Vec<u8>, ttl: Duration) -> bool {
-        if value.len() > MAX_VALUE_BYTES {
+        if key.len() > MAX_KEY_BYTES || value.len() > MAX_VALUE_BYTES {
             return false;
         }
         let (now, mut st) = (Instant::now(), self.lock_state());
@@ -84,7 +85,7 @@ impl TempStore {
         }
     }
 
-    /// Atomically read and remove a live key (single-use WebAuthn challenges, OTPs).
+    /// Atomically read and remove a live key (single-use `WebAuthn` challenges, OTPs).
     #[must_use]
     pub fn take_once(&self, tenant_id: Uuid, key: &str) -> Option<Vec<u8>> {
         let entry = self
@@ -102,11 +103,14 @@ impl TempStore {
     /// Delete a key across `Bytes` and `Hash` namespaces.
     pub fn delete(&self, tenant_id: Uuid, key: &str) -> bool {
         let mut st = self.lock_state();
-        [KeyKind::Bytes, KeyKind::Hash]
-            .into_iter()
-            .fold(false, |acc, kind| {
-                acc | st.remove(&(tenant_id, kind, key.to_owned())).is_some()
-            })
+        let b = st
+            .remove(&(tenant_id, KeyKind::Bytes, key.to_owned()))
+            .is_some();
+        let h = st
+            .remove(&(tenant_id, KeyKind::Hash, key.to_owned()))
+            .is_some();
+        drop(st);
+        b || h
     }
 
     /// Set `field` in a temp hash table with independent monotonic `field_ttl` and `table_ttl`.
@@ -120,21 +124,19 @@ impl TempStore {
         field_ttl: Duration,
         table_ttl: Duration,
     ) -> bool {
-        if value.len() > MAX_VALUE_BYTES {
+        let oversized = table.len() > MAX_KEY_BYTES
+            || field.len() > MAX_KEY_BYTES
+            || value.len() > MAX_VALUE_BYTES;
+        if oversized {
             return false;
         }
         if field_ttl.is_zero() || table_ttl.is_zero() {
             let _ = self.hdel(tenant_id, table, field);
             return true;
         }
-        self.lock_state().hset(
-            tenant_id,
-            table,
-            field,
-            value,
-            (field_ttl, table_ttl),
-            Instant::now(),
-        )
+        let ttls = (field_ttl, table_ttl);
+        self.lock_state()
+            .hset(tenant_id, table, field, value, ttls, Instant::now())
     }
 
     /// Read one live `field` from a temporary hash table (pruning if expired).
@@ -195,17 +197,14 @@ mod tests {
     #[test]
     fn enforces_tenant_isolation_types_expiry_and_bounds_without_clearing_live_state() {
         let store = TempStore::with_limits(2, 1024, 2);
-        let (t1, t2) = (Uuid::from_u128(1), Uuid::from_u128(2));
-        let ttl = Duration::from_secs(60);
+        let (t1, t2, ttl) = (
+            Uuid::from_u128(1),
+            Uuid::from_u128(2),
+            Duration::from_secs(60),
+        );
+        let short = Duration::from_millis(15);
         assert!(store.set_ex(t1, "shared", b"val".to_vec(), ttl));
-        assert!(store.hset(
-            t1,
-            "shared",
-            "f1",
-            b"a".to_vec(),
-            Duration::from_millis(15),
-            ttl
-        ));
+        assert!(store.hset(t1, "shared", "f1", b"a".to_vec(), short, ttl));
         assert_eq!(store.get(t1, "shared"), Some(b"val".to_vec()));
         assert_eq!(store.get(t2, "shared"), None);
         assert!(!store.set_ex(t2, "overflow", b"x".to_vec(), ttl));
@@ -221,5 +220,6 @@ mod tests {
         assert_eq!(store.take_once(t1, "shared"), None);
         assert!(store.delete(t1, "shared"));
         assert!(!store.set_ex(t1, "huge", vec![0u8; 70_000], ttl));
+        assert!(!store.set_ex(t1, &"k".repeat(2_000), b"v".to_vec(), ttl));
     }
 }
