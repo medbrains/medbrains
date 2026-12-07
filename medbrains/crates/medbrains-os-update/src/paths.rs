@@ -26,7 +26,3 @@ pub const TIER_FILE: &str = "/var/lib/medbrains-settings/update-tier";
 pub const DEFER_UNTIL_FILE: &str = "/var/lib/medbrains-settings/update-defer-until";
 /// Runtime clinical safety snapshot written by the server (OT, Code Blue, ICU, active charts).
 pub const CLINICAL_SAFETY_FILE: &str = "/run/medbrains/clinical-safety.json";
-/// Marker file present once the clinical-safety publisher is active, enforcing strict fail-closed
-/// rejection when [`CLINICAL_SAFETY_FILE`] is missing on `clinical_guarded` hosts.
-pub const CLINICAL_GUARD_ENFORCED_FILE: &str =
-    "/var/lib/medbrains-settings/clinical-guard-enforced";
