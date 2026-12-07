@@ -38,18 +38,18 @@ pub fn validate_seed(seed: &[u8; SEED_LEN]) -> Result<(), String> {
 /// Verifies `public_key` against an expected 64-char hex SHA-256 fingerprint (optional `sha256:`).
 pub fn verify_pub_fingerprint(public_key: &[u8], expected: &str) -> Result<(), String> {
     let t = expected.trim();
-    let hex_part = t
+    let h = t
         .strip_prefix("sha256:")
         .or_else(|| t.strip_prefix("SHA256:"))
         .unwrap_or(t);
-    if hex_part.len() != 64 {
-        return Err("Public key fingerprint must be 64 hex characters (SHA-256).".to_owned());
+    if h.len() != 64 {
+        return Err("Public key fingerprint must be 64 hex chars.".to_owned());
     }
-    let want = hex::decode(hex_part).map_err(|_| "Invalid hex in fingerprint.".to_owned())?;
+    let want = hex::decode(h).map_err(|_| "Invalid hex in fingerprint.".to_owned())?;
     let actual = Sha256::digest(public_key);
     if actual.iter().zip(&want).fold(0_u8, |a, (x, y)| a | (x ^ y)) != 0 {
         return Err(format!(
-            "Public key SHA-256 mismatch (actual: {}).",
+            "Public key SHA-256 mismatch: {}.",
             hex::encode(actual)
         ));
     }
@@ -63,16 +63,12 @@ pub fn parse_private_key(text: &str) -> Result<(KeyAlg, Zeroizing<[u8; SEED_LEN]
         (Some(id), Some(b64), None) => (KeyAlg::from_id(id).ok_or("Unsupported key alg.")?, b64),
         _ => return Err("Private key file must be `<base64>` or `<alg> <base64>`.".to_owned()),
     };
-    let raw = Zeroizing::new(
-        STANDARD
-            .decode(b64)
-            .map_err(|e| format!("Bad base64 key: {e}"))?,
-    );
-    let seed = Zeroizing::new(
-        raw.as_slice()
-            .try_into()
-            .map_err(|_| "A private key seed must be 32 bytes.".to_owned())?,
-    );
+    let raw = Zeroizing::new(STANDARD.decode(b64).map_err(|e| format!("Bad key: {e}"))?);
+    let bytes: [u8; SEED_LEN] = raw
+        .as_slice()
+        .try_into()
+        .map_err(|_| "Seed must be 32 bytes.")?;
+    let seed = Zeroizing::new(bytes);
     validate_seed(&seed)?;
     Ok((alg, seed))
 }
@@ -177,53 +173,51 @@ pub fn keygen_to_files(alg: KeyAlg, prefix: &str) -> Result<String, String> {
     }
     Ok(key.pub_sha256)
 }
-/// Produces and self-verifies a `manifest.sig` line for `manifest`, checking `expected_pub_sha256`.
+/// Produces and self-verifies a `manifest.sig` line for `msg`, checking optional `fp`.
 pub fn sign_manifest_bytes(
-    key_id: &str,
-    key_text: &str,
-    manifest: &[u8],
-    expected_pub_sha256: Option<&str>,
+    id: &str,
+    key: &str,
+    msg: &[u8],
+    fp: Option<&str>,
 ) -> Result<String, String> {
-    if key_id.is_empty() || key_id.chars().any(char::is_whitespace) {
+    if id.is_empty() || id.chars().any(char::is_whitespace) {
         return Err("Key id must be non-empty and contain no whitespace.".to_owned());
     }
-    let (alg, seed) = parse_private_key(key_text)?;
-    let (pub_bytes, sig) = derive_and_sign(alg, &seed, manifest)?;
-    if let Some(expected) = expected_pub_sha256 {
+    let (alg, seed) = parse_private_key(key)?;
+    let (pub_bytes, sig) = derive_and_sign(alg, &seed, msg)?;
+    if let Some(expected) = fp {
         verify_pub_fingerprint(&pub_bytes, expected)?;
     }
-    round_trip_verify(alg, key_id, &format_typed(alg, &pub_bytes), manifest, &sig)
+    round_trip_verify(alg, id, &format_typed(alg, &pub_bytes), msg, &sig)
 }
-/// Signs `manifest.json` in `bundle_dir` and atomically appends a verified line to `manifest.sig`.
-pub fn sign_bundle(
-    bundle_dir: &Path,
-    key_id: &str,
-    key_file: &Path,
-    expected_pub_sha256: Option<&str>,
-) -> Result<(), String> {
-    let key_text = Zeroizing::new(fs::read_to_string(key_file).map_err(|e| e.to_string())?);
-    let manifest = fs::read(bundle_dir.join(MANIFEST_FILE)).map_err(|e| e.to_string())?;
-    let line = sign_manifest_bytes(key_id, &key_text, &manifest, expected_pub_sha256)?;
-    let lock = File::create(bundle_dir.join(".manifest.sig.lock")).map_err(|e| e.to_string())?;
-    lock.lock().map_err(|e| e.to_string())?;
-    let sig_path = bundle_dir.join(SIGNATURE_FILE);
+/// Signs `manifest.json` in `dir` and atomically appends a verified line to `manifest.sig`.
+pub fn sign_bundle(dir: &Path, id: &str, key: &Path, fp: Option<&str>) -> Result<(), String> {
+    let io = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let key_text = Zeroizing::new(fs::read_to_string(key).map_err(|e| io(key, e))?);
+    let mpath = dir.join(MANIFEST_FILE);
+    let lpath = dir.join(".manifest.sig.lock");
+    let manifest = fs::read(&mpath).map_err(|e| io(&mpath, e))?;
+    let line = sign_manifest_bytes(id, &key_text, &manifest, fp)?;
+    let lock = File::create(&lpath).map_err(|e| io(&lpath, e))?;
+    lock.lock().map_err(|e| io(&lpath, e))?;
+    let sig_path = dir.join(SIGNATURE_FILE);
     let mut existing = match fs::read_to_string(&sig_path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(io(&sig_path, e)),
     };
     if existing
         .lines()
-        .any(|r| r.split_whitespace().next() == Some(key_id))
+        .any(|r| r.split_whitespace().next() == Some(id))
     {
-        return Err(format!("Bundle is already signed by key id `{key_id}`."));
+        return Err(format!("Bundle is already signed by key id `{id}`."));
     }
     if !existing.is_empty() && !existing.ends_with('\n') {
         existing.push('\n');
     }
     existing.push_str(&line);
-    let res =
-        crate::state::write_atomically(&sig_path, existing.as_bytes()).map_err(|e| e.to_string());
+    let res = crate::state::write_atomically(&sig_path, existing.as_bytes())
+        .map_err(|e| io(&sig_path, e));
     drop(lock);
     res
 }
