@@ -39,6 +39,7 @@ members = [
     "crates/medbrains-authz",
     "crates/medbrains-authz-spicedb",
     "crates/medbrains-crypto",
+    "crates/medbrains-fastdb",
     "crates/medbrains-fhir",
     "crates/medbrains-outbox",
     "crates/medbrains-db-topology",

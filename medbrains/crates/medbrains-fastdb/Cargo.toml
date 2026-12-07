@@ -1,0 +1,19 @@
+[package]
+name = "medbrains-fastdb"
+publish = false
+description = "Unified fast-DB middle layer: TTL temp hash tables, atomic take-once challenges, and MUMPS-style ordered hierarchical B-tree globals."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+redb = "4.5"
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

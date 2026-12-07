@@ -78,6 +78,7 @@ medbrains-edge-rn                   native-os
 medbrains-emergency                 brick:emergency
 medbrains-error-tracking            base
 medbrains-facilities                shared-health-service
+medbrains-fastdb                    base
 medbrains-fhir                      shared-health-service
 medbrains-fhir-api                  shared-health-service
 medbrains-flow                      brick:flow
