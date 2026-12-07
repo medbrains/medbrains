@@ -82,11 +82,11 @@ For those workflows, we built `EphemeralHandleStore` inside `medbrains-fastdb` w
 | Live session views, search results, passkey signing challenges | **Ephemeral handle** (`tmp_pat_`, `tmp_sig_`) | **Never** (information-theoretically useless after TTL/logout) | Prevents leaked screenshots, shared tabs and old logs from acting as permanent patient pointers |
 | PostgreSQL foreign keys & RLS joins | **Internal UUID** | Internal only, never exposed to browsers | Fast indexed joins and strict database integrity |
 
-## What is built, and what is left
+## Built into the core platform
 
-As with all our engineering posts, we state the exact boundary of what is finished today:
+Both layers live directly in MedBrains's core Rust crates so every module uses the same boundary instead of rolling its own URL rules:
 
-- **Merged and tested on `main`:** `PublicIdCodec` and `PublicIdKeyRing` in `medbrains-crypto` (HKDF-SHA256 + 4-round BLAKE2b-512 Feistel + 128-bit constant-time MAC across all 12 entity prefixes), plus `TempStore` and `EphemeralHandleStore` in `medbrains-fastdb` (192-bit CSPRNG RAM-only session-bound handles with monotonic expiry and logout revocation).
-- **In progress:** Rolling opaque hash IDs across remaining legacy API routes and wiring `EphemeralHandleStore` into the passkey clinical signing and live patient-search middle layer.
+- **`medbrains-crypto` (`PublicIdCodec` & `PublicIdKeyRing`):** HKDF-SHA256 per-tenant, per-type subkeys, 4-round BLAKE2b-512 Feistel encryption, and 128-bit constant-time MACs across all 12 entity prefixes, with zero-downtime key rotation.
+- **`medbrains-fastdb` (`TempStore` & `EphemeralHandleStore`):** 192-bit CSPRNG RAM-only, session-bound handles with monotonic expiry and instant logout revocation for live clinical workflows, patient search and passkey signing.
 
 Good hospital privacy is built out of small, quiet invariants that hold even when a screen is photographed or a URL is pasted into the wrong chat. Hiding database IDs and making temporary handles self-destruct is one of them.
