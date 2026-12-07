@@ -1,7 +1,7 @@
 //! HIPAA/NABH idle screen lock (`O4`/`H18`) and Plan O13 IT gate for severe OS actions.
-//! Guards `/security/unlock` (always fail-closed) and destructive ops (`/power`, `/update/action`
-//! `apply`/`go-back`, `/update/settings`) with Argon2id + exponential lockout (`30s..=300s`).
-//! Lock state persists across restarts via `LOCK_MARKER_FILE`; lockout counters live in process RAM.
+//! Guards `/security/unlock`, `/security/it-pin` rotation, and destructive ops (`/power`,
+//! `/update/action` `apply`/`go-back`, `/update/settings`) with Argon2id + exponential lockout
+//! (`30s..=300s`). Lock state persists across restarts via `LOCK_MARKER_FILE`.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use serde_json::{Value, json};
 
 use crate::{answer, field, machine, updates};
@@ -20,6 +20,7 @@ const LOCK_MARKER_FILE: &str = "/run/medbrains-console/screen-locked";
 const DEFAULT_IDLE_LOCK_SECS: u64 = 300;
 const MIN_IDLE_LOCK_SECS: u64 = 60;
 const MAX_IDLE_LOCK_SECS: u64 = 900;
+const MIN_CREDENTIAL_LEN: usize = 8;
 
 /// Parses idle lock timeout (`60..=900s`); absent=`300s`, corrupt fails closed to `60s`.
 #[must_use]
@@ -40,22 +41,55 @@ fn load_idle_lock_secs(path: &Path) -> u64 {
         Err(_) => MIN_IDLE_LOCK_SECS,
     }
 }
-/// Pure monotonic workstation idle screen-lock state (`O4`/`H18`), persisted via `LOCK_MARKER_FILE`.
+/// True when `path` exists or fails `metadata` with a non-`NotFound` error (fail closed).
+fn file_present_or_err(path: &Path) -> bool {
+    !matches!(fs::metadata(path), Err(e) if e.kind() == ErrorKind::NotFound)
+}
+/// Reason a severe OS action was denied by the Plan O13 IT gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SessionLockState {
+enum GateDenial {
+    AuthRequired,
+    InvalidCredential,
+    LockedOut(u64),
+    CredentialUnreadable,
+}
+impl GateDenial {
+    /// Converts a denial into `(HTTP status, JSON body)` for the setup socket.
+    #[must_use]
+    fn response(self) -> (u16, Value) {
+        let (code, msg) = match self {
+            Self::AuthRequired => ("it_auth_required", "IT sign-in required."),
+            Self::InvalidCredential => ("it_auth_invalid", "IT credential mismatch."),
+            Self::CredentialUnreadable => ("it_auth_unavailable", "IT credential unreadable."),
+            Self::LockedOut(s) => {
+                let b =
+                    json!({ "code": "it_auth_locked", "retry_after_secs": s, "error": "Locked." });
+                return (429, b);
+            }
+        };
+        (403, json!({ "code": code, "error": msg }))
+    }
+}
+/// Brute-force lockout and workstation idle-lock state for the Plan O13 IT gate.
+#[derive(Debug)]
+pub(crate) struct ItGateState {
+    failed_attempts: u32,
+    lockout_until: Option<Instant>,
     last_activity: Instant,
     locked: bool,
 }
-impl Default for SessionLockState {
+impl Default for ItGateState {
     fn default() -> Self {
         Self::from_marker(Path::new(LOCK_MARKER_FILE), Instant::now())
     }
 }
-impl SessionLockState {
+impl ItGateState {
     /// Initializes from `marker`: present or unreadable marker starts locked (fail closed).
     #[must_use]
     fn from_marker(marker: &Path, now: Instant) -> Self {
         Self {
+            failed_attempts: 0,
+            lockout_until: None,
             last_activity: now,
             locked: file_present_or_err(marker),
         }
@@ -67,42 +101,7 @@ impl SessionLockState {
         }
         self.locked
     }
-}
-
-/// Reason a severe OS action was denied by the Plan O13 IT gate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GateDenial {
-    AuthRequired,
-    InvalidCredential,
-    LockedOut { retry_after_secs: u64 },
-    CredentialUnreadable,
-}
-impl GateDenial {
-    /// Converts a denial into `(HTTP status, JSON body)` for the setup socket.
-    #[must_use]
-    fn response(self) -> (u16, Value) {
-        let (code, msg) = match self {
-            Self::AuthRequired => ("it_auth_required", "IT sign-in required."),
-            Self::InvalidCredential => ("it_auth_invalid", "IT credential mismatch."),
-            Self::CredentialUnreadable => ("it_auth_unavailable", "IT credential unreadable."),
-            Self::LockedOut { retry_after_secs } => {
-                let b = json!({ "code": "it_auth_locked", "retry_after_secs": retry_after_secs, "error": "Too many failed attempts." });
-                return (429, b);
-            }
-        };
-        (403, json!({ "code": code, "error": msg }))
-    }
-}
-
-/// Brute-force lockout and workstation idle-lock state for the Plan O13 IT gate.
-#[derive(Debug, Default)]
-pub(crate) struct ItGateState {
-    failed_attempts: u32,
-    lockout_until: Option<Instant>,
-    session: SessionLockState,
-}
-impl ItGateState {
-    /// Verifies `secret` against a PHC Argon2id `hash_text` with exponential lockout (`30s..=300s`).
+    /// Verifies `secret` against PHC Argon2id `hash_text` with exponential lockout (`30s..=300s`).
     fn verify_with_hash(
         &mut self,
         hash_text: &str,
@@ -112,10 +111,9 @@ impl ItGateState {
         if let Some(until) = self.lockout_until
             && now < until
         {
-            let secs = until.saturating_duration_since(now).as_secs().max(1);
-            return Err(GateDenial::LockedOut {
-                retry_after_secs: secs,
-            });
+            return Err(GateDenial::LockedOut(
+                until.saturating_duration_since(now).as_secs().max(1),
+            ));
         }
         let parsed =
             PasswordHash::new(hash_text.trim()).map_err(|_| GateDenial::CredentialUnreadable)?;
@@ -136,43 +134,58 @@ impl ItGateState {
         }
         Err(GateDenial::InvalidCredential)
     }
-    /// Checks `pin_path`: `require_enrolled` fails closed on `NotFound` (always true for unlock).
+    /// Checks `pin`: `req` fails closed on `NotFound` (always true for unlock/rotation).
     fn authorize_from_file(
         &mut self,
-        pin_path: &Path,
+        pin: &Path,
         secret: Option<&str>,
         now: Instant,
-        require_enrolled: bool,
+        req: bool,
     ) -> Result<(), GateDenial> {
-        match fs::read_to_string(pin_path) {
-            Ok(hash_text) => self.verify_with_hash(&hash_text, secret, now),
-            Err(e) if e.kind() == ErrorKind::NotFound && !require_enrolled => Ok(()),
+        match fs::read_to_string(pin) {
+            Ok(h) => self.verify_with_hash(&h, secret, now),
+            Err(e) if e.kind() == ErrorKind::NotFound && !req => Ok(()),
             Err(e) if e.kind() == ErrorKind::NotFound => Err(GateDenial::AuthRequired),
             Err(_) => Err(GateDenial::CredentialUnreadable),
         }
     }
 }
-
-/// True when `path` exists or fails `metadata` with a non-`NotFound` error (fail closed).
-fn file_present_or_err(path: &Path) -> bool {
-    !matches!(fs::metadata(path), Err(e) if e.kind() == ErrorKind::NotFound)
-}
-/// Checks `pin_path` for a severe request, returning a denial response if blocked.
+/// Checks `pin` for a severe request, returning a denial response if blocked.
 fn check_gate(
     gate: &Mutex<ItGateState>,
-    pin_path: &Path,
+    pin: &Path,
     body: &Value,
     now: Instant,
-    require_enrolled: bool,
+    req: bool,
 ) -> Option<(u16, Value)> {
     let secret = body.get("it_credential").and_then(Value::as_str);
     gate.lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .authorize_from_file(pin_path, secret, now, require_enrolled)
+        .authorize_from_file(pin, secret, now, req)
         .err()
         .map(GateDenial::response)
 }
-/// Handles workstation idle-lock endpoints with `(idle, pin, marker)` paths for testing.
+/// Enrols or rotates the Argon2id IT credential at `pin` (mode `0600`); rotation requires current credential.
+fn enrol_it_pin(gate: &Mutex<ItGateState>, pin: &Path, body: &Value, now: Instant) -> (u16, Value) {
+    if file_present_or_err(pin)
+        && let Some(denied) = check_gate(gate, pin, body, now, true)
+    {
+        return denied;
+    }
+    let cred = field(body, "new_credential");
+    if cred.trim().len() < MIN_CREDENTIAL_LEN {
+        return (422, json!({ "error": "Credential must be >= 8 chars." }));
+    }
+    let res = Argon2::default()
+        .hash_password(cred.as_bytes())
+        .map_err(|e| e.to_string())
+        .and_then(|h| {
+            let p = pin.to_str().ok_or_else(|| "Invalid path.".to_owned())?;
+            machine::write_atomically(p, format!("{h}\n").as_bytes(), 0o600)
+        });
+    answer(500, res)
+}
+/// Handles workstation idle-lock and IT-PIN endpoints with `(idle, pin, marker)` paths for testing.
 fn route_security_with(
     gate: &Mutex<ItGateState>,
     method: &str,
@@ -182,35 +195,36 @@ fn route_security_with(
     now: Instant,
 ) -> Option<(u16, Value)> {
     let lock = || gate.lock().unwrap_or_else(PoisonError::into_inner);
-    let persist = |on: bool| {
+    let save = |on| {
         drop(if on {
             fs::write(marker, b"1\n")
         } else {
             fs::remove_file(marker)
         })
     };
+    let enrolled = file_present_or_err(pin);
     match (method, path) {
+        ("POST", "/security/it-pin") => Some(enrol_it_pin(gate, pin, body, now)),
         ("GET", "/security/policy") => {
             let secs = load_idle_lock_secs(idle);
-            let locked = lock().session.tick(now, Duration::from_secs(secs));
-            persist(locked);
-            Some((
-                200,
-                json!({ "idle_lock_seconds": secs, "it_gate_enrolled": file_present_or_err(pin), "locked": locked }),
-            ))
+            let locked = enrolled && lock().tick(now, Duration::from_secs(secs));
+            save(locked);
+            let out = json!({ "idle_lock_seconds": secs, "it_gate_enrolled": enrolled, "locked": locked });
+            Some((200, out))
         }
         ("POST", "/security/activity") => {
             let limit = Duration::from_secs(load_idle_lock_secs(idle));
             let mut st = lock();
-            if !st.session.tick(now, limit) {
-                st.session.last_activity = now;
+            if !(enrolled && st.tick(now, limit)) {
+                st.last_activity = now;
             }
-            persist(st.session.locked);
-            Some((200, json!({ "locked": st.session.locked })))
+            save(st.locked);
+            Some((200, json!({ "locked": st.locked })))
         }
+        ("POST", "/security/lock") if !enrolled => Some(GateDenial::AuthRequired.response()),
         ("POST", "/security/lock") => {
-            lock().session.locked = true;
-            persist(true);
+            lock().locked = true;
+            save(true);
             Some((200, json!({ "locked": true })))
         }
         ("POST", "/security/unlock") => {
@@ -218,14 +232,13 @@ fn route_security_with(
                 return Some(denied);
             }
             let mut st = lock();
-            (st.session.locked, st.session.last_activity) = (false, now);
-            persist(false);
+            (st.locked, st.last_activity) = (false, now);
+            save(false);
             Some((200, json!({ "locked": false })))
         }
         _ => None,
     }
 }
-
 /// Handles security policy, session idle lock, and O13 IT-gated routes.
 pub(crate) fn route_protected(
     gate: &Mutex<ItGateState>,
