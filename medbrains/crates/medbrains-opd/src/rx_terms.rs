@@ -2,7 +2,6 @@
 //! is saved. The rules themselves live in `medbrains_core::rx_refills`, shared
 //! with the pharmacy that issues the refills.
 
-use chrono::Utc;
 use medbrains_core::permissions;
 use medbrains_core::rx_refills::{RefillTerms, terms_problem};
 use medbrains_kernel::authz::require_permission;
@@ -43,6 +42,9 @@ pub async fn check_refill_terms(
     } else {
         Vec::new()
     };
-    terms_problem(terms, Utc::now().date_naive(), &controlled)
+    let today =
+        medbrains_server_core::hospital_time::tenant_local_today(&mut **tx, claims.tenant_id)
+            .await?;
+    terms_problem(terms, today, &controlled)
         .map_or(Ok(()), |problem| Err(AppError::BadRequest(problem)))
 }

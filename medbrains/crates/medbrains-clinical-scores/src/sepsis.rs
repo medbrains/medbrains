@@ -66,6 +66,11 @@ pub async fn qsofa_score(
     Json(body): Json<QsofaRequest>,
 ) -> Result<Json<QsofaResult>, AppError> {
     require_permission(&claims, permissions::ipd::nursing_assessment::LIST)?;
+    if body.respiratory_rate <= 0 || body.systolic_bp <= 0 {
+        return Err(AppError::BadRequest(
+            "respiratory_rate and systolic_bp must be positive".into(),
+        ));
+    }
     Ok(Json(compute_qsofa(&body)))
 }
 

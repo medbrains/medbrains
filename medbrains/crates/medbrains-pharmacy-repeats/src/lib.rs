@@ -160,6 +160,24 @@ pub async fn dispense_repeat(
     if let Some(reason) = refill.refusal(Utc::now()) {
         return Err(AppError::Conflict(reason));
     }
+    let controlled: Vec<String> = sqlx::query_scalar(
+        "SELECT c.name FROM prescription_items pi \
+           JOIN pharmacy_catalog c ON c.id = pi.catalog_item_id AND c.tenant_id = pi.tenant_id \
+          WHERE pi.tenant_id = $1 AND pi.prescription_id = $2 \
+            AND COALESCE(pi.item_status, 'active') <> 'discontinued' \
+            AND (c.is_controlled OR c.drug_schedule IN ('X', 'H1', 'NDPS')) \
+          ORDER BY c.name",
+    )
+    .bind(claims.tenant_id)
+    .bind(prescription_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    if !controlled.is_empty() {
+        return Err(AppError::Conflict(format!(
+            "Repeat dispensing is prohibited for Schedule H1/X/NDPS or controlled medicines: {}",
+            controlled.join(", ")
+        )));
+    }
     let row = issue_refill(
         &mut tx,
         claims.tenant_id,

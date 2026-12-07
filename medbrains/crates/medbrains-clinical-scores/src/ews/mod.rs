@@ -164,7 +164,7 @@ impl AgeBand {
     #[must_use]
     pub const fn for_months(months: i32) -> Option<Self> {
         match months {
-            ..=11 => Some(Self::Infant),
+            0..=11 => Some(Self::Infant),
             12..=59 => Some(Self::Toddler),
             60..=143 => Some(Self::Child),
             144..=191 => Some(Self::Adolescent),

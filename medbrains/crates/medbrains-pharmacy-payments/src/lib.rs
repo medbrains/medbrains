@@ -355,9 +355,7 @@ pub async fn day_reconciliation(
     let target_date = params
         .date
         .as_deref()
-        .and_then(|d| d.parse::<NaiveDate>().ok())
-        .unwrap_or_else(|| Utc::now().date_naive());
-
+        .and_then(|d| d.parse::<NaiveDate>().ok());
     let counter_id = params
         .counter_id
         .as_deref()
@@ -382,7 +380,7 @@ pub async fn day_reconciliation(
                THEN amount ELSE 0 END) AS pending_total \
          FROM pharmacy_payment_transactions \
          WHERE tenant_id = $1 \
-           AND created_at::date = $2 \
+           AND created_at::date = COALESCE($2, CURRENT_DATE) \
            AND ($3::uuid IS NULL OR counter_id = $3::text)",
     )
     .bind(claims.tenant_id)
@@ -413,8 +411,7 @@ pub async fn get_settlement(
     let target_date = params
         .date
         .as_deref()
-        .and_then(|d| d.parse::<NaiveDate>().ok())
-        .unwrap_or_else(|| Utc::now().date_naive());
+        .and_then(|d| d.parse::<NaiveDate>().ok());
 
     let row = sqlx::query_as::<_, PharmacyDaySettlement>(
         // `total_system`, `matched_count` and `pending_count` are not columns.
@@ -434,7 +431,7 @@ pub async fn get_settlement(
          (tenant_id, settlement_date, \
           cash_system, card_system, upi_system, insurance_system, \
           credit_system, total_sales, transactions_count) \
-         SELECT $1, $2, \
+         SELECT $1, COALESCE($2, CURRENT_DATE), \
            COALESCE(SUM(CASE WHEN payment_mode='cash' \
                THEN amount ELSE 0 END), 0), \
            COALESCE(SUM(CASE WHEN payment_mode='card' \
@@ -448,7 +445,7 @@ pub async fn get_settlement(
            COALESCE(SUM(amount), 0), \
            COUNT(*)::int \
          FROM pharmacy_payment_transactions \
-         WHERE tenant_id = $1 AND created_at::date = $2 \
+         WHERE tenant_id = $1 AND created_at::date = COALESCE($2, CURRENT_DATE) \
          ON CONFLICT (tenant_id, settlement_date) \
            WHERE counter_id IS NULL AND deleted_at IS NULL DO UPDATE SET \
            cash_system = EXCLUDED.cash_system, \
