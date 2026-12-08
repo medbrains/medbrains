@@ -95,6 +95,7 @@ export function InfraComparePanel({
 
   const res = estimate.data;
   const s = res?.sizing;
+  const shownScale = estimate.variables?.sizing ?? defaultScale;
 
   return (
     <Stack gap="md" data-testid="control-plane-infra-panel">
@@ -105,10 +106,10 @@ export function InfraComparePanel({
               <IconServer size={20} />
               <Title order={4}>Live cloud & bare-metal provider comparison</Title>
             </Group>
-            <Badge tone="neutral">
-              {defaultScale.campuses} campus(es) · {defaultScale.total_beds} beds ·{" "}
-              {defaultScale.clinical_seats} seats{defaultScale.high_availability ? " · HA" : ""}
-              {defaultScale.has_radiology_pacs ? " · PACS" : ""}
+            <Badge tone="neutral" data-testid="infra-scale-badge">
+              {shownScale.campuses} campus(es) · {shownScale.total_beds} beds ·{" "}
+              {shownScale.clinical_seats} seats{shownScale.high_availability ? " · HA" : ""}
+              {shownScale.has_radiology_pacs ? " · PACS" : ""}
             </Badge>
           </Group>
           <Text size="xs" c="dimmed">

@@ -107,9 +107,12 @@ describe("InfraComparePanel", () => {
         ],
       });
 
-    render(<InfraComparePanel defaultScale={SCALE} />);
+    const liveScale: InfraSizingInput = { ...SCALE, campuses: 2, total_beds: 250 };
+    render(<InfraComparePanel defaultScale={SCALE} getScale={() => liveScale} />);
+    expect(screen.getByTestId("infra-scale-badge")).toHaveTextContent("100 beds");
     await user.click(screen.getByRole("button", { name: /compare live official prices/i }));
     expect(await screen.findByText(/upstream timeout/i)).toBeInTheDocument();
+    expect(screen.getByTestId("infra-scale-badge")).toHaveTextContent("2 campus(es) · 250 beds");
 
     await user.click(screen.getByRole("button", { name: /compare live official prices/i }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
