@@ -1,6 +1,7 @@
 //! Security validation, production fail-closed config, and hardened DNS policy for Stalwart (CP-2c.1).
 #![allow(clippy::redundant_pub_crate)]
 
+use medbrains_core::secrets::sealing::{environment_name, is_dev_like};
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::validation::{ValidationErrors, validate_password};
 
@@ -10,16 +11,10 @@ const DEV_DEFAULT_SECRET: &str = "medbrains_dev";
 const MAX_DOMAIN_LEN: usize = 253;
 const MAX_LABEL_LEN: usize = 63;
 
-/// Returns true only when `env_name` explicitly designates a non-production development runtime.
+/// Returns true when `env_name` resolves to a dev/test/ci runtime under repo-wide sealing rules.
 #[must_use]
 pub(super) fn is_dev_runtime(env_name: Option<&str>) -> bool {
-    matches!(
-        env_name
-            .map(str::trim)
-            .map(str::to_ascii_lowercase)
-            .as_deref(),
-        Some("dev" | "development" | "local" | "test")
-    )
+    is_dev_like(&environment_name(env_name))
 }
 
 /// Validates Stalwart client env settings, failing closed on missing secrets or insecure TLS in prod.
@@ -132,6 +127,16 @@ pub(super) fn validate_mailbox_input(raw_email: &str, password: &str) -> Result<
     Ok(format!("{local}@{clean_domain}"))
 }
 
+/// Normalizes an existing SPF record to end with `-all` (hard fail).
+fn harden_spf_value(raw: &str) -> String {
+    let base = raw.trim_end();
+    let stem = base
+        .rsplit_once(' ')
+        .filter(|(_, last)| matches!(*last, "~all" | "+all" | "?all" | "-all"))
+        .map_or(base, |(head, _)| head);
+    format!("{stem} -all")
+}
+
 /// Augments Stalwart DNS records with strict `p=reject` DMARC, `-all` SPF, MTA-STS, and TLS-RPT.
 pub(super) fn augment_hardened_dns_records(
     domain: &str,
@@ -140,22 +145,24 @@ pub(super) fn augment_hardened_dns_records(
     let dmarc_host = format!("_dmarc.{domain}");
     let strict_dmarc =
         format!("v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s; rua=mailto:dmarc@{domain}");
-    if let Some(rec) = records.iter_mut().find(|r| {
-        r.record_type.eq_ignore_ascii_case("TXT") && r.host.eq_ignore_ascii_case(&dmarc_host)
-    }) {
-        rec.value = strict_dmarc;
-    } else {
-        records.push(DnsRecord {
-            record_type: "TXT".to_owned(),
-            host: dmarc_host,
-            value: strict_dmarc,
-        });
-    }
-    let has_spf = records.iter().any(|r| {
-        r.record_type.eq_ignore_ascii_case("TXT")
-            && r.value.to_ascii_lowercase().starts_with("v=spf1")
+    records.retain(|r| {
+        !(r.record_type.eq_ignore_ascii_case("TXT") && r.host.eq_ignore_ascii_case(&dmarc_host))
     });
-    if !has_spf {
+    records.push(DnsRecord {
+        record_type: "TXT".to_owned(),
+        host: dmarc_host,
+        value: strict_dmarc,
+    });
+    let mut spf_found = false;
+    for r in &mut records {
+        if r.record_type.eq_ignore_ascii_case("TXT")
+            && r.value.to_ascii_lowercase().starts_with("v=spf1")
+        {
+            spf_found = true;
+            r.value = harden_spf_value(&r.value);
+        }
+    }
+    if !spf_found {
         records.push(DnsRecord {
             record_type: "TXT".to_owned(),
             host: domain.to_owned(),
