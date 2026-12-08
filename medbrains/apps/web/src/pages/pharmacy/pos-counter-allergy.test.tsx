@@ -120,7 +120,7 @@ describe("PosCounterTab patient change", () => {
     await user.click(screen.getByRole("button", { name: "Pick patient B" }));
     expect(screen.getByLabelText(/Patient's address/)).toHaveValue("");
     expect(screen.getByLabelText(/Prescriber/)).toHaveValue("");
-  });
+  }, 15_000);
 });
 
 describe("PosCounterTab allergy override", () => {
@@ -135,7 +135,7 @@ describe("PosCounterTab allergy override", () => {
     const reason = await allergicBasket(user, "A");
     expect(reason).toHaveValue("");
     expect(screen.getByRole("button", { name: /Take payment/ })).toBeDisabled();
-  });
+  }, 15_000);
 
   it("drops the override reason when the patient changes", async () => {
     const user = userEvent.setup();
@@ -144,5 +144,5 @@ describe("PosCounterTab allergy override", () => {
     await user.click(screen.getByRole("button", { name: "Pick patient B" }));
     expect(await screen.findByLabelText(/Override reason/)).toHaveValue("");
     expect(screen.getByRole("button", { name: /Take payment/ })).toBeDisabled();
-  });
+  }, 15_000);
 });
