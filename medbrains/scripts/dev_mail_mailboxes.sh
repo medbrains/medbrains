@@ -12,7 +12,7 @@
 # so this stays a thin loop over the addresses and never duplicates it.
 #
 # Idempotent: an "already exists" from the API is ignored. Every mailbox gets
-# the same dev password (DEV_MAILBOX_PASSWORD, default MedBrainsDev#2026).
+# the same dev password (from DEV_MAILBOX_PASSWORD env var; no password lives in this script).
 #
 # Usage:  make dev-mail-mailboxes     (backend must be running)
 #
@@ -22,7 +22,7 @@ APP="${APP_BASE_URL:-http://localhost:3000}"
 DB_URL="${DATABASE_URL:?set DATABASE_URL (see .env.example); no password lives in this script}"
 ADMIN_USER="${DEV_ADMIN_USER:-admin}"
 ADMIN_PASS="${DEV_ADMIN_PASSWORD:-admin123}"
-PASSWORD="${DEV_MAILBOX_PASSWORD:-MedBrainsDev#2026}"
+PASSWORD="${DEV_MAILBOX_PASSWORD:?set DEV_MAILBOX_PASSWORD (12+ chars, upper/lower/digit/special)}"
 DOMAIN="${DEV_MAIL_DOMAIN:-medbrains.localhost}"
 
 JAR="$(mktemp)"
