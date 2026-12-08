@@ -6299,7 +6299,9 @@ dependencies = [
  "medbrains-core",
  "medbrains-kernel",
  "medbrains-server-core",
+ "reqwest",
  "serde",
+ "tokio",
 ]
 
 [[package]]
