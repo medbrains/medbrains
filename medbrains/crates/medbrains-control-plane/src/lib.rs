@@ -1,5 +1,6 @@
 //! `MedBrains` Control Plane engines: hospital discovery intake, go-live SOPs, pricing, and PQ leases.
 
+pub mod infra_cloud_parsers;
 pub mod infra_parsers;
 pub mod infra_pricing;
 pub mod intake;
@@ -8,6 +9,10 @@ pub mod lease_types;
 pub mod pricing;
 pub mod pricing_types;
 pub mod sop;
+
+#[cfg(test)]
+#[path = "infra_cloud_parsers_tests.rs"]
+mod infra_cloud_parsers_tests;
 
 #[cfg(test)]
 #[path = "infra_parsers_tests.rs"]
