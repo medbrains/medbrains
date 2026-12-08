@@ -96,3 +96,18 @@ export const controlPlaneLeaseVerifySchema = z.object({
 });
 
 export type ControlPlaneLeaseVerifyFormValues = z.infer<typeof controlPlaneLeaseVerifySchema>;
+
+/** Zod 4 schema for inline HIS hospital staff onboarding inside Control Plane Studio. */
+export const hisStaffQuickAddSchema = z.object({
+  full_name: z.string().trim().min(2, "Full name is required"),
+  username: z
+    .string()
+    .trim()
+    .min(3, "Username must be at least 3 characters")
+    .regex(/^[a-zA-Z0-9._-]+$/, "Use letters, numbers, dots, hyphens, or underscores"),
+  email: z.string().trim().email("Enter a valid work email"),
+  password: z.string().min(12, "Temporary password must be at least 12 characters"),
+  role: z.string().trim().min(1, "Select an active hospital role"),
+});
+
+export type HisStaffQuickAddValues = z.infer<typeof hisStaffQuickAddSchema>;

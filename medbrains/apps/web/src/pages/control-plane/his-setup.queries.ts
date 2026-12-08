@@ -60,3 +60,28 @@ export function useSeedClinicalSetupMutation() {
     onSettled: () => void qc.invalidateQueries({ queryKey: CK }),
   });
 }
+
+/** Fetches active hospital roles when the caller can list roles (`admin.roles.list`). */
+export function useHisRolesQuery(enabled: boolean) {
+  return useQuery({
+    queryKey: ["control-plane", "his-roles"],
+    queryFn: () => setupApi.listRoles(),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+/** Creates a single HIS staff account via `/setup/users` and refreshes completeness counts. */
+export function useCreateStaffUserMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      full_name: string;
+      username: string;
+      email: string;
+      password: string;
+      role: string;
+    }) => setupApi.createSetupUser(data),
+    onSettled: () => void qc.invalidateQueries({ queryKey: CK }),
+  });
+}
