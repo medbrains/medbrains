@@ -6,7 +6,7 @@ import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import OsHardwareHero from "../components/OsHardwareHero.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
-import { SITE } from "../consts";
+import { SITE, YOUTUBE } from "../consts";
 import { OS_FAQ, OS_HARDWARE, OS_HARDWARE_CAVEAT, OS_JOIN, OS_MEASURED, OS_NOT_DONE, OS_ROLES, OS_WHY } from "../data/os";
 import Base from "../layouts/Base.astro";
 
@@ -41,6 +41,7 @@ const schema = [
         <p class="lede">MedBrains OS is a small, open operating system built on Debian Linux. The same image runs on every machine; you choose what each one is for on its first-boot screen. One server keeps the records, and every other machine is a small node you can replace in minutes.</p>
         <div class="actions">
           <a class="btn btn-primary" href="#roles-title">See the machine roles</a>
+          <a class="btn btn-ghost" href={YOUTUBE.architecture} target="_blank" rel="noopener">Watch architecture video</a>
           <a class="btn btn-ghost" href="#status-title">What is not done yet</a>
         </div>
       </div>
@@ -100,7 +101,7 @@ const schema = [
               </tbody>
             </table>
           </div>
-          <p class="small">{OS_HARDWARE_CAVEAT}</p>
+          <p class="small">{OS_HARDWARE_CAVEAT} <a href={YOUTUBE.devices} target="_blank" rel="noopener">Watch the supported devices &amp; hardware overview on YouTube</a>.</p>
         </div>
       </section>
 

@@ -4,7 +4,7 @@
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
-import { SITE } from "../consts";
+import { SITE, YOUTUBE } from "../consts";
 import Base from "../layouts/Base.astro";
 
 // The version shown on the page. Change this one line per release.
@@ -67,6 +67,7 @@ const schema = [
         <div class="actions">
           <a class="btn btn-primary" href="#os-title">Get the OS image</a>
           <a class="btn btn-ghost" href="#verify-title">Verify your download</a>
+          <a class="btn btn-ghost" href={YOUTUBE.deployment} target="_blank" rel="noopener">Watch deployment walkthrough</a>
         </div>
       </div>
     </section>

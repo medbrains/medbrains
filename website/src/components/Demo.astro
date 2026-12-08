@@ -1,6 +1,6 @@
 ---
 import chibi from "../assets/mascot/crab-chibi.svg?raw";
-import { ENQUIRY_TENANT, SITE, WHATSAPP } from "../consts";
+import { ENQUIRY_TENANT, SITE, WHATSAPP, YOUTUBE } from "../consts";
 
 interface Props {
   /** Which page the lead came from, when the URL carries no ?from= or utm_source. */
@@ -40,7 +40,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
       <h2 id="demo-title" class="section-title">{c.title}</h2>
       <p class="section-lede">{c.lede}</p>
       <ul class="points">{c.points.map((p) => <li>{p}</li>)}</ul>
-      <p class="alt">Rather talk now? <a href={waHref} target="_blank" rel="noopener">WhatsApp us</a> or write to <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.</p>
+      <p class="alt">Rather talk now? <a href={waHref} target="_blank" rel="noopener">WhatsApp us</a>, write to <a href={`mailto:${SITE.email}`}>{SITE.email}</a>, or <a href={YOUTUBE.opdDemo} target="_blank" rel="noopener">watch our 3-minute walkthrough on YouTube</a>.</p>
     </div>
     <form class="form reveal" data-clarity-mask="true" action={waBase} method="GET" data-whatsapp={waBase} data-enquiry={enquiryUrl} data-tenant={ENQUIRY_TENANT || undefined} data-source={source} data-intro={c.intro}>
       <!-- Honeypot: people never see or fill this; bots that do are dropped by the server. -->
