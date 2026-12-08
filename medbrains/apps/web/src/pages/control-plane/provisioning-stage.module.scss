@@ -64,16 +64,19 @@
 @keyframes mbStagePulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 36%, transparent);
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 36%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 12px color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 0%, transparent);
+    box-shadow: 0 0 0 12px
+      color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 0%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .haloActive {
     animation: none;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 24%, transparent);
+    box-shadow: 0 0 0 4px
+      color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 24%, transparent);
   }
 }
