@@ -29,7 +29,17 @@ export const SOCIAL = {
   linkedin: env.PUBLIC_LINKEDIN ?? "https://www.linkedin.com/company/medbrainshq",
   // Shown only once set: a link to a placeholder page is worse than none.
   x: env.PUBLIC_X ?? "",
-  youtube: env.PUBLIC_YOUTUBE ?? "",
+  youtube: env.PUBLIC_YOUTUBE ?? "https://www.youtube.com/@medbrainshq",
+};
+
+/** Official MedBrains YouTube videos and channel links used across marketing pages. */
+export const YOUTUBE = {
+  channel: SOCIAL.youtube,
+  architecture: "https://youtu.be/tz8xjAp2sPY",
+  opdDemo: "https://youtu.be/2BfJfTuClQk",
+  deployment: "https://youtu.be/_nl331BdeWQ",
+  devices: "https://youtu.be/MKDzAwRAWj0",
+  aiSafety: "https://youtu.be/xp5_4k2-mPo",
 };
 
 // Every official profile that exists, for schema.org `sameAs`, so search and AI

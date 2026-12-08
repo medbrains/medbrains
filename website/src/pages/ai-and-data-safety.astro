@@ -6,7 +6,7 @@ import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import Orb from "../components/Orb.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
-import { SITE } from "../consts";
+import { SITE, YOUTUBE } from "../consts";
 import {
   AI_FAQ, COMMITMENTS, DATA_LIVE, DATA_NEXT, DATA_PROMISES, HOW_WE_CHECK, LIVE, PROTECTION, SCOPE,
 } from "../data/ai-safety";
@@ -44,6 +44,7 @@ const schema = [
         <div class="actions">
           <a class="btn btn-primary" href="#demo">Book a demo <span aria-hidden="true">→</span></a>
           <a class="btn btn-ghost" href="#data-title">How we protect data</a>
+          <a class="btn btn-ghost" href={YOUTUBE.aiSafety} target="_blank" rel="noopener">Watch safety walkthrough</a>
         </div>
       </div>
     </section>
