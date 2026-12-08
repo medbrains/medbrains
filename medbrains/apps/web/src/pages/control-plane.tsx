@@ -8,6 +8,7 @@ import type {
   IntakeEvaluationResponse,
   SopChecklist,
 } from "@medbrains/api/modules/control-plane";
+import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import {
   IconBuildingHospital,
@@ -28,7 +29,8 @@ import { SopPanel } from "./control-plane/sop-panel";
 /** Control Plane Studio page for onboarding discovery, SOPs, quoting, and PQ leases. */
 export function ControlPlanePage() {
   useRequirePermission(P.CONTROL_PLANE.STUDIO_VIEW);
-  const { data: capabilities } = useControlPlaneCapabilitiesQuery();
+  const canViewStudio = useHasPermission(P.CONTROL_PLANE.STUDIO_VIEW);
+  const { data: capabilities } = useControlPlaneCapabilitiesQuery(canViewStudio);
   const [evaluation, setEvaluation] = useState<IntakeEvaluationResponse | null>(null);
   const [checklist, setChecklist] = useState<SopChecklist | null>(null);
   const [readiness, setReadiness] = useState<GoLiveReadiness | null>(null);

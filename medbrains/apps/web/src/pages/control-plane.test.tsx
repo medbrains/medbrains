@@ -10,7 +10,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@/test/test-utils";
 import { ControlPlanePage } from "./control-plane";
 
-vi.mock("@/hooks/useRequirePermission", () => ({ useRequirePermission: () => {} }));
+const requirePermissionSpy = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useRequirePermission", () => ({ useRequirePermission: requirePermissionSpy }));
 
 const held = vi.hoisted(() => new Set<string>());
 vi.mock("@medbrains/stores", async (importOriginal) => ({
@@ -109,12 +110,20 @@ const MOCK_LEASE: LeaseVerifyResponse = {
 describe("ControlPlanePage", () => {
   beforeEach(() => {
     held.clear();
+    requirePermissionSpy.mockClear();
     vi.restoreAllMocks();
     vi.spyOn(controlPlaneApi, "getControlPlaneCapabilities").mockResolvedValue({
       api_version: "cp-1",
       lease_format_version: 2,
       hybrid_algorithms: ["Ed25519", "ML-DSA-65"],
     });
+  });
+
+  it("enforces studio permission and skips capabilities query without view access", () => {
+    const capSpy = vi.spyOn(controlPlaneApi, "getControlPlaneCapabilities");
+    render(<ControlPlanePage />);
+    expect(requirePermissionSpy).toHaveBeenCalledWith("control_plane.studio.view");
+    expect(capSpy).not.toHaveBeenCalled();
   });
 
   it("renders all four Control Plane studio tabs and disables intake submit without permission", () => {
