@@ -15,49 +15,35 @@ vi.mock("@medbrains/stores", async (importOriginal) => ({
   useHasPermission: (code: string) => held.has(code),
 }));
 
+const BASE_STEP = {
+  owner: "ops",
+  verification: "Sign-off",
+  depends_on: [] as string[],
+  blocking_for_go_live: false,
+};
+
+/** Builds one SOP checklist step fixture with concise overrides. */
+const mkStep = (
+  id: string,
+  phase: SopChecklist["steps"][number]["phase"],
+  status: SopChecklist["steps"][number]["status"],
+): SopChecklist["steps"][number] => ({ ...BASE_STEP, id, title: id, phase, status });
+
 const CHECKLIST: SopChecklist = {
   facility_name: "Apollo Care",
   steps: [
-    {
-      id: "infra.tpm",
-      title: "Verify TPM 2.0",
-      phase: "infrastructure",
-      owner: "ops",
-      verification: "PCR 7 check",
-      depends_on: [],
-      blocking_for_go_live: true,
-      status: { state: "pending" },
-    },
-    {
-      id: "reg.audit",
-      title: "Audit sign-off",
-      phase: "regulatory",
-      owner: "compliance",
-      verification: "Signed PDF",
-      depends_on: ["infra.tpm"],
-      blocking_for_go_live: true,
-      status: { state: "blocked", reason: "Waiting on infra.tpm" },
-    },
-    {
-      id: "id.rbac",
-      title: "Seed RBAC roles",
-      phase: "identity_and_access",
-      owner: "admin",
-      verification: "Role list",
-      depends_on: [],
-      blocking_for_go_live: false,
-      status: { state: "verified", by: "ops@hospital", evidence: "OK" },
-    },
-    {
-      id: "train.dry",
-      title: "Dry run waiver",
-      phase: "training_and_cutover",
-      owner: "lead",
-      verification: "Sign-off",
-      depends_on: [],
-      blocking_for_go_live: false,
-      status: { state: "waived", by: "lead@hospital", reason: "Done off-site" },
-    },
+    mkStep("infra.tpm", "infrastructure", { state: "pending" }),
+    mkStep("reg.audit", "regulatory", { state: "blocked", reason: "Waiting on infra.tpm" }),
+    mkStep("id.rbac", "identity_and_access", {
+      state: "verified",
+      by: "ops@hospital",
+      evidence: "OK",
+    }),
+    mkStep("train.dry", "training_and_cutover", {
+      state: "waived",
+      by: "lead@hospital",
+      reason: "Done",
+    }),
   ],
 };
 

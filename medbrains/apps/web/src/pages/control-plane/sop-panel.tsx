@@ -113,6 +113,7 @@ function SopActionModal({
   stepId,
   actionMode,
   pending,
+  errorMessage,
   onSubmit,
   control,
   errors,
@@ -122,6 +123,7 @@ function SopActionModal({
   stepId: string;
   actionMode: "verified" | "waived";
   pending: boolean;
+  errorMessage: string | null;
   onSubmit: () => void;
   control: Control<SopTransitionFormValues>;
   errors: FieldErrors<SopTransitionFormValues>;
@@ -140,6 +142,11 @@ function SopActionModal({
       }}
     >
       <Stack gap="sm">
+        {errorMessage && (
+          <Alert tone="danger" title="Could not update SOP step">
+            {errorMessage}
+          </Alert>
+        )}
         <Controller
           name="actor"
           control={control}
@@ -170,6 +177,36 @@ function SopActionModal({
   );
 }
 
+/** Displays the readiness header card for the active facility go-live SOP checklist. */
+function SopReadinessHeader({
+  facilityName,
+  readiness,
+}: {
+  facilityName: string;
+  readiness: GoLiveReadiness;
+}) {
+  return (
+    <Card padding="md" withBorder>
+      <Group justify="space-between" align="center">
+        <Group gap="xs">
+          <IconChecklist size={20} />
+          <Title order={4}>{facilityName} go-live SOP checklist</Title>
+        </Group>
+        <Group gap="xs">
+          <Badge tone={readiness.ready_for_go_live ? "success" : "warning"}>
+            {readiness.ready_for_go_live
+              ? "Ready for go-live"
+              : `${readiness.blocking_remaining} blocking remaining`}
+          </Badge>
+          <Badge tone="neutral">
+            {readiness.completed_steps} / {readiness.total_steps} complete
+          </Badge>
+        </Group>
+      </Group>
+    </Card>
+  );
+}
+
 /** Displays the DAG-ordered hospital setup SOP checklist and records verify/waive sign-offs. */
 export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
   const canManage = useHasPermission(P.CONTROL_PLANE.INTAKE_EVALUATE);
@@ -187,11 +224,19 @@ export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
     defaultValues: { actor: "", note: "" },
   });
 
+  /** Opens the verify/waive dialog for the chosen SOP step and clears prior errors. */
   const openAction = (step: SopStep, mode: "verified" | "waived") => {
     setSelectedStep(step);
     setActionMode(mode);
+    transitionMutation.reset();
     reset({ actor: "", note: "" });
     openModal();
+  };
+
+  /** Closes the SOP action dialog and clears any transient mutation error. */
+  const handleCloseModal = () => {
+    transitionMutation.reset();
+    closeModal();
   };
 
   const submitTransition = handleSubmit((values) => {
@@ -205,7 +250,7 @@ export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
       {
         onSuccess: (res) => {
           onUpdated(res.checklist, res.readiness);
-          closeModal();
+          handleCloseModal();
         },
       },
     );
@@ -221,33 +266,15 @@ export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
     );
   }
 
+  const errorMessage = transitionMutation.isError
+    ? transitionMutation.error instanceof Error
+      ? transitionMutation.error.message
+      : "Prerequisite or audit validation failed."
+    : null;
+
   return (
     <Stack gap="md" data-testid="control-plane-sop">
-      <Card padding="md" withBorder>
-        <Group justify="space-between" align="center">
-          <Group gap="xs">
-            <IconChecklist size={20} />
-            <Title order={4}>{checklist.facility_name} go-live SOP checklist</Title>
-          </Group>
-          <Group gap="xs">
-            <Badge tone={readiness.ready_for_go_live ? "success" : "warning"}>
-              {readiness.ready_for_go_live
-                ? "Ready for go-live"
-                : `${readiness.blocking_remaining} blocking remaining`}
-            </Badge>
-            <Badge tone="neutral">
-              {readiness.completed_steps} / {readiness.total_steps} complete
-            </Badge>
-          </Group>
-        </Group>
-      </Card>
-      {transitionMutation.isError && (
-        <Alert tone="danger" title="Could not update SOP step">
-          {transitionMutation.error instanceof Error
-            ? transitionMutation.error.message
-            : "Prerequisite or audit validation failed."}
-        </Alert>
-      )}
+      <SopReadinessHeader facilityName={checklist.facility_name} readiness={readiness} />
       <SopStepsTable
         steps={checklist.steps}
         actionable={new Set(readiness.next_actionable_ids)}
@@ -256,10 +283,11 @@ export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
       />
       <SopActionModal
         opened={modalOpened}
-        onClose={closeModal}
+        onClose={handleCloseModal}
         stepId={selectedStep?.id ?? ""}
         actionMode={actionMode}
         pending={transitionMutation.isPending}
+        errorMessage={errorMessage}
         onSubmit={() => void submitTransition()}
         control={control}
         errors={errors}
