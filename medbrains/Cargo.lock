@@ -6290,6 +6290,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-control-plane-api"
+version = "3.35.8"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "medbrains-control-plane",
+ "medbrains-core",
+ "medbrains-kernel",
+ "medbrains-server-core",
+ "serde",
+]
+
+[[package]]
 name = "medbrains-core"
 version = "3.35.8"
 dependencies = [
@@ -8322,6 +8335,7 @@ dependencies = [
  "medbrains-community-health",
  "medbrains-connected-apps",
  "medbrains-consent",
+ "medbrains-control-plane-api",
  "medbrains-core",
  "medbrains-crypto",
  "medbrains-cssd",

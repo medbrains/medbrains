@@ -154,12 +154,12 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_fhir_api::router())
         .route("/api/debug/authz-probe", get(health::authz_probe))
         .merge(debug::e2e_router())
-        // ── Sharing API (manual per-resource grants) ─────────
         .merge(medbrains_sharing::router())
         .merge(medbrains_identity::router())
         .merge(medbrains_approvals_api::router())
         .merge(medbrains_onboarding::router())
         .merge(medbrains_api_keys_api::router())
+        .merge(medbrains_control_plane_api::router())
         .merge(medbrains_connected_apps::router())
         .route("/api/auth/step-up", post(step_up::step_up))
         .merge(medbrains_mfa::router())

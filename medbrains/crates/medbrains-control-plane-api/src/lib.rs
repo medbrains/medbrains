@@ -1,0 +1,215 @@
+//! Permission-gated Axum HTTP routes for the `MedBrains` Control Plane (CP-1d).
+
+use axum::{
+    Extension, Json, Router,
+    routing::{get, post},
+};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as B64;
+use medbrains_control_plane::{
+    intake::{IntakeProfile, SetupBlueprint, evaluate_intake},
+    lease::{
+        LEASE_FORMAT_VERSION, LeaseStatus, LeaseVerifyKey, LeaseWatermark, SignedLease,
+        verify_lease,
+    },
+    pricing::{PriceCatalog, PricingQuote, QuoteRequest, calculate_quote},
+    sop::{GoLiveReadiness, SopChecklist, StepStatus, generate_setup_checklist},
+};
+use medbrains_core::permissions::control_plane::{intake, lease, pricing, studio};
+use medbrains_kernel::{Claims, require_permission};
+use medbrains_server_core::{error::AppError, state::AppState};
+use serde::{Deserialize, Serialize};
+
+/// Combined blueprint, DAG checklist, and go-live readiness returned from intake evaluation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IntakeEvaluationResponse {
+    pub blueprint: SetupBlueprint,
+    pub checklist: SopChecklist,
+    pub readiness: GoLiveReadiness,
+}
+
+/// Request body for transitioning one step inside an SOP checklist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SopTransitionRequest {
+    pub checklist: SopChecklist,
+    pub step_id: String,
+    pub new_status: StepStatus,
+}
+
+/// Updated SOP checklist and computed go-live readiness.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SopTransitionResponse {
+    pub checklist: SopChecklist,
+    pub readiness: GoLiveReadiness,
+}
+
+/// Request body for calculating an itemized 4-axis commercial quote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PricingQuoteRequest {
+    pub catalog: PriceCatalog,
+    pub request: QuoteRequest,
+}
+
+/// Request body for offline post-quantum hybrid `.mblease` verification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeaseVerifyRequest {
+    pub signed_lease: SignedLease,
+    pub key_ver: u32,
+    pub ed25519_pub_b64: String,
+    pub ml_dsa_65_pub_b64: String,
+    pub watermark: LeaseWatermark,
+    pub now_unix: u64,
+}
+
+/// Verification summary returned when a hybrid `.mblease` passes both signatures and watermarks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeaseVerifyResponse {
+    pub status: LeaseStatus,
+    pub lease_seq: u64,
+    pub revocation_epoch: u64,
+    pub brick_count: usize,
+}
+
+/// Static capabilities advertised by the Control Plane API surface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ControlPlaneCapabilities {
+    pub api_version: &'static str,
+    pub lease_format_version: u8,
+    pub hybrid_algorithms: [&'static str; 2],
+}
+
+/// Mounts all permission-gated Control Plane endpoints under `/api/control-plane/*`.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/control-plane/capabilities", get(handle_capabilities))
+        .route(
+            "/api/control-plane/intake/evaluate",
+            post(handle_intake_evaluate),
+        )
+        .route(
+            "/api/control-plane/sop/transition",
+            post(handle_sop_transition),
+        )
+        .route(
+            "/api/control-plane/pricing/quote",
+            post(handle_pricing_quote),
+        )
+        .route("/api/control-plane/lease/verify", post(handle_lease_verify))
+}
+
+/// Pure helper evaluating an intake profile into its blueprint, SOP DAG, and readiness summary.
+///
+/// # Errors
+/// Returns [`AppError::BadRequest`] when intake bounds or checklist DAG validation fail.
+pub fn evaluate_intake_bundle(
+    profile: &IntakeProfile,
+) -> Result<IntakeEvaluationResponse, AppError> {
+    let blueprint = evaluate_intake(profile).map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let checklist =
+        generate_setup_checklist(&blueprint).map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let readiness = checklist.readiness();
+    Ok(IntakeEvaluationResponse {
+        blueprint,
+        checklist,
+        readiness,
+    })
+}
+
+/// Pure helper applying a validated DAG transition to a submitted SOP checklist.
+///
+/// # Errors
+/// Returns [`AppError::BadRequest`] when the graph or step transition is invalid.
+pub fn apply_sop_transition(req: SopTransitionRequest) -> Result<SopTransitionResponse, AppError> {
+    let mut checklist = req.checklist;
+    checklist
+        .validate_dag()
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    checklist
+        .transition(&req.step_id, req.new_status)
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let readiness = checklist.readiness();
+    Ok(SopTransitionResponse {
+        checklist,
+        readiness,
+    })
+}
+
+/// Pure helper decoding verification keys and verifying a hybrid PQ `.mblease`.
+///
+/// # Errors
+/// Returns [`AppError::BadRequest`] on invalid key encoding, signature mismatch, or rollback.
+pub fn verify_lease_bundle(req: &LeaseVerifyRequest) -> Result<LeaseVerifyResponse, AppError> {
+    let ed25519_pub = B64
+        .decode(req.ed25519_pub_b64.trim())
+        .map_err(|_| AppError::BadRequest("invalid ed25519 public key base64".to_owned()))?;
+    let ml_dsa_65_pub = B64
+        .decode(req.ml_dsa_65_pub_b64.trim())
+        .map_err(|_| AppError::BadRequest("invalid ml-dsa-65 public key base64".to_owned()))?;
+    let vk = LeaseVerifyKey {
+        key_ver: req.key_ver,
+        ed25519_pub,
+        ml_dsa_65_pub,
+    };
+    let status = verify_lease(&req.signed_lease, &vk, &req.watermark, req.now_unix)
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    Ok(LeaseVerifyResponse {
+        status,
+        lease_seq: req.signed_lease.payload.lease_seq,
+        revocation_epoch: req.signed_lease.payload.revocation_epoch,
+        brick_count: req.signed_lease.payload.bricks.len(),
+    })
+}
+
+/// `GET /api/control-plane/capabilities` — returns Control Plane API & PQ lease metadata.
+async fn handle_capabilities(
+    Extension(claims): Extension<Claims>,
+) -> Result<Json<ControlPlaneCapabilities>, AppError> {
+    require_permission(&claims, studio::VIEW)?;
+    Ok(Json(ControlPlaneCapabilities {
+        api_version: "cp-1",
+        lease_format_version: LEASE_FORMAT_VERSION,
+        hybrid_algorithms: ["Ed25519", "ML-DSA-65"],
+    }))
+}
+
+/// `POST /api/control-plane/intake/evaluate` — evaluates intake and generates setup SOPs.
+async fn handle_intake_evaluate(
+    Extension(claims): Extension<Claims>,
+    Json(profile): Json<IntakeProfile>,
+) -> Result<Json<IntakeEvaluationResponse>, AppError> {
+    require_permission(&claims, intake::EVALUATE)?;
+    Ok(Json(evaluate_intake_bundle(&profile)?))
+}
+
+/// `POST /api/control-plane/sop/transition` — verifies/waives an SOP step with DAG enforcement.
+async fn handle_sop_transition(
+    Extension(claims): Extension<Claims>,
+    Json(req): Json<SopTransitionRequest>,
+) -> Result<Json<SopTransitionResponse>, AppError> {
+    require_permission(&claims, intake::EVALUATE)?;
+    Ok(Json(apply_sop_transition(req)?))
+}
+
+/// `POST /api/control-plane/pricing/quote` — computes an itemized 4-axis quote.
+async fn handle_pricing_quote(
+    Extension(claims): Extension<Claims>,
+    Json(req): Json<PricingQuoteRequest>,
+) -> Result<Json<PricingQuote>, AppError> {
+    require_permission(&claims, pricing::QUOTE)?;
+    let quote = calculate_quote(&req.catalog, &req.request)
+        .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    Ok(Json(quote))
+}
+
+/// `POST /api/control-plane/lease/verify` — checks hybrid PQ `.mblease` signatures and watermarks.
+async fn handle_lease_verify(
+    Extension(claims): Extension<Claims>,
+    Json(req): Json<LeaseVerifyRequest>,
+) -> Result<Json<LeaseVerifyResponse>, AppError> {
+    require_permission(&claims, lease::VERIFY)?;
+    Ok(Json(verify_lease_bundle(&req)?))
+}
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;
