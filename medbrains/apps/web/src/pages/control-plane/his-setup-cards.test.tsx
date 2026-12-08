@@ -6,6 +6,10 @@ import { render, screen, waitFor } from "@/test/test-utils";
 import { BrandingLogoCard, ClinicalSeedCard } from "./his-setup-cards";
 
 const held = vi.hoisted(() => new Set<string>());
+/** Grants one or more permission codes for the active test case. */
+function grant(...codes: string[]) {
+  for (const c of codes) held.add(c);
+}
 vi.mock("@medbrains/stores", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@medbrains/stores")>()),
   useHasPermission: (code: string) => held.has(code),
@@ -19,12 +23,8 @@ describe("HIS branding and clinical setup cards", () => {
 
   it("gates completeness query and actions when setup permissions are absent", () => {
     const checkSpy = vi.spyOn(setupApi, "completenessCheck");
-    render(
-      <>
-        <BrandingLogoCard defaultName="City Care" />
-        <ClinicalSeedCard bricks={["opd"]} />
-      </>,
-    );
+    render(<BrandingLogoCard defaultName="City Care" />);
+    render(<ClinicalSeedCard bricks={["opd"]} />);
     expect(checkSpy).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /save branding/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /seed clinical setup/i })).toBeDisabled();
@@ -32,10 +32,12 @@ describe("HIS branding and clinical setup cards", () => {
 
   it("saves hospital display name and seeds clinical departments & module masters", async () => {
     const user = userEvent.setup();
-    held.add("admin.settings.general.manage");
-    held.add("admin.settings.branding.manage");
-    held.add("admin.settings.departments.create");
-    held.add("admin.settings.modules.manage");
+    grant(
+      "admin.settings.general.manage",
+      "admin.settings.branding.manage",
+      "admin.settings.departments.create",
+      "admin.settings.modules.manage",
+    );
     vi.spyOn(setupApi, "completenessCheck").mockResolvedValue({
       departments: 8,
       users: 4,
@@ -49,12 +51,8 @@ describe("HIS branding and clinical setup cards", () => {
       .spyOn(setupApi, "seedModuleMasters")
       .mockResolvedValue({ status: "ok", seeded: ["opd"] });
 
-    render(
-      <>
-        <BrandingLogoCard defaultName="Apollo Care" />
-        <ClinicalSeedCard bricks={["opd", "pharmacy"]} />
-      </>,
-    );
+    render(<BrandingLogoCard defaultName="Apollo Care" />);
+    render(<ClinicalSeedCard bricks={["opd", "pharmacy"]} />);
     expect(await screen.findByText("8 departments")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /save branding/i }));
@@ -72,8 +70,7 @@ describe("HIS branding and clinical setup cards", () => {
 
   it("rejects oversized logo, gates module seeding permission, and skips modules when bricks empty", async () => {
     const user = userEvent.setup();
-    held.add("admin.settings.branding.manage");
-    held.add("admin.settings.departments.create");
+    grant("admin.settings.branding.manage", "admin.settings.departments.create");
     const brandSpy = vi.spyOn(setupApi, "updateBranding").mockResolvedValue({} as never);
     const deptSpy = vi.spyOn(setupApi, "seedDepartmentTemplate").mockResolvedValue({ created: 4 });
     const masterSpy = vi.spyOn(setupApi, "seedModuleMasters");
@@ -108,5 +105,28 @@ describe("HIS branding and clinical setup cards", () => {
     await user.click(screen.getByRole("button", { name: /seed clinical setup/i }));
     await waitFor(() => expect(deptSpy).toHaveBeenCalledTimes(1));
     expect(masterSpy).not.toHaveBeenCalled();
+  });
+
+  it("reports partial failures on logo upload and module seeding", async () => {
+    const user = userEvent.setup();
+    grant(
+      "admin.settings.branding.manage",
+      "admin.settings.departments.create",
+      "admin.settings.modules.manage",
+    );
+    vi.spyOn(setupApi, "updateBranding")
+      .mockResolvedValueOnce({} as never)
+      .mockRejectedValueOnce(new Error("storage full"));
+    vi.spyOn(setupApi, "seedDepartmentTemplate").mockResolvedValue({ created: 3 });
+    vi.spyOn(setupApi, "seedModuleMasters").mockRejectedValueOnce(new Error("timeout"));
+    const { container } = render(<BrandingLogoCard defaultName="Metro Care" />);
+    render(<ClinicalSeedCard bricks={["opd"]} />);
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input) await user.upload(input, new File(["png"], "logo.png", { type: "image/png" }));
+    await screen.findByAltText(/hospital logo preview/i);
+    await user.click(screen.getByRole("button", { name: /save branding/i }));
+    expect(await screen.findByText(/logo failed: storage full/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /seed clinical setup/i }));
+    expect(await screen.findByText(/failed on opd: timeout/i)).toBeInTheDocument();
   });
 });
