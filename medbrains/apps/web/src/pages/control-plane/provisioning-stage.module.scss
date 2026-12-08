@@ -1,0 +1,82 @@
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 12px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 28px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 84px;
+}
+
+.halo {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mb-surface-raised, var(--mantine-color-default-hover));
+  border: 1px solid var(--mb-border, var(--mantine-color-default-border));
+  transition: transform 200ms ease, border-color 200ms ease, opacity 200ms ease;
+}
+
+.haloDone {
+  border-color: var(--mb-success, var(--mantine-color-green-6));
+}
+
+.haloActive {
+  border-color: var(--mb-accent, var(--mantine-color-blue-6));
+  animation: mbStagePulse 1.8s ease-in-out infinite;
+}
+
+.haloPending {
+  opacity: 0.45;
+}
+
+.checkDot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mb-success, var(--mantine-color-green-6));
+  color: var(--mb-paper, var(--mantine-color-white));
+}
+
+@keyframes mbStagePulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 36%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 12px
+      color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .haloActive {
+    animation: none;
+    box-shadow: 0 0 0 4px
+      color-mix(in srgb, var(--mb-accent, var(--mantine-color-blue-6)) 24%, transparent);
+  }
+}
