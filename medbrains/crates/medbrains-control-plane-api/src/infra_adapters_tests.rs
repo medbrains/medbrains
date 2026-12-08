@@ -62,5 +62,27 @@ async fn caches_positive_and_negative_with_ttl_and_keeps_fallbacks_honest()
     let ovh = estimate_provider(test_ctx(InfraProvider::OvhBareMetal, "us-east-va", &sizing)).await;
     assert_eq!(ovh.source, PriceSourceKind::OfficialCalculatorLink);
     assert!(ovh.calculator_url.contains("ovhcloud.com"));
+
+    assert_eq!(
+        crate::infra_cloud_adapters::format_amz_date(1_700_000_000),
+        "20231114T221320Z"
+    );
+    assert_eq!(
+        crate::infra_cloud_adapters::format_amz_date(0),
+        "19700101T000000Z"
+    );
+    let auth = crate::infra_cloud_adapters::build_aws_sigv4_auth(
+        "TESTACCESSKEY001",
+        "test-secret-not-a-real-key",
+        Some("tok-123"),
+        "20261208T120000Z",
+        "{}",
+    );
+    assert!(auth.as_deref().is_some_and(|h| {
+        h.starts_with(
+            "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY001/20261208/us-east-1/pricing/aws4_request",
+        ) && h.contains("x-amz-security-token")
+            && h.contains("Signature=")
+    }));
     Ok(())
 }
