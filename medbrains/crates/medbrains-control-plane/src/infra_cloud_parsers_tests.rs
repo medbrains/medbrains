@@ -46,11 +46,20 @@ fn parses_gcp_n2_core_and_ram_and_ignores_spot_or_other_regions() {
 }
 
 #[test]
-fn parses_aws_get_products_and_verifies_exact_instance_type() {
-    let wrong = r#"{"product":{"attributes":{"instanceType":"m6i.large"}},"terms":{"OnDemand":{"o1":{"priceDimensions":{"d1":{"pricePerUnit":{"USD":"0.10"}}}}}}}"#;
-    let right = r#"{"product":{"attributes":{"instanceType":"m6i.xlarge"}},"terms":{"OnDemand":{"o2":{"priceDimensions":{"d2":{"pricePerUnit":{"USD":"0.2040000000"}}}}}}}"#;
-    let body = serde_json::json!({ "PriceList": [wrong, right] }).to_string();
-    let rate = parse_aws_get_products_hourly(&body, "m6i.xlarge");
+fn parses_aws_get_products_and_verifies_exact_linux_shared_regional_sku() {
+    let win = r#"{"product":{"attributes":{"instanceType":"m6i.xlarge","regionCode":"ap-south-1","operatingSystem":"Windows","tenancy":"Shared","preInstalledSw":"NA","capacitystatus":"Used"}},"terms":{"OnDemand":{"o1":{"priceDimensions":{"d1":{"pricePerUnit":{"USD":"0.41"}}}}}}}"#;
+    let ded = r#"{"product":{"attributes":{"instanceType":"m6i.xlarge","regionCode":"ap-south-1","operatingSystem":"Linux","tenancy":"Dedicated","preInstalledSw":"NA","capacitystatus":"Used"}},"terms":{"OnDemand":{"o2":{"priceDimensions":{"d2":{"pricePerUnit":{"USD":"0.35"}}}}}}}"#;
+    let other_reg = r#"{"product":{"attributes":{"instanceType":"m6i.xlarge","regionCode":"us-east-1","operatingSystem":"Linux","tenancy":"Shared","preInstalledSw":"NA","capacitystatus":"Used"}},"terms":{"OnDemand":{"o3":{"priceDimensions":{"d3":{"pricePerUnit":{"USD":"0.19"}}}}}}}"#;
+    let right = r#"{"product":{"attributes":{"instanceType":"m6i.xlarge","regionCode":"ap-south-1","operatingSystem":"Linux","tenancy":"Shared","preInstalledSw":"NA","capacitystatus":"Used"}},"terms":{"OnDemand":{"o4":{"priceDimensions":{"d4":{"pricePerUnit":{"USD":"0.2040000000"}}}}}}}"#;
+    let body = serde_json::json!({ "PriceList": [win, ded, other_reg, right] }).to_string();
+    let rate = parse_aws_get_products_hourly(&body, "m6i.xlarge", "ap-south-1");
     assert!(rate.is_some_and(|r| (r - 0.204).abs() < 1e-9));
-    assert_eq!(parse_aws_get_products_hourly(&body, "m6i.2xlarge"), None);
+    assert_eq!(
+        parse_aws_get_products_hourly(&body, "m6i.2xlarge", "ap-south-1"),
+        None
+    );
+    assert_eq!(
+        parse_aws_get_products_hourly(&body, "m6i.xlarge", "eu-central-1"),
+        None
+    );
 }

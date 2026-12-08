@@ -130,18 +130,29 @@ struct AwsPriceListResp {
     price_list: Vec<String>,
 }
 
-/// Extracts the positive On-Demand USD hourly rate for `expected_instance` from AWS `GetProducts`.
+/// Extracts the positive On-Demand Linux/Shared USD hourly rate for `(expected_instance, expected_region)`.
 #[must_use]
-pub fn parse_aws_get_products_hourly(body: &str, expected_instance: &str) -> Option<f64> {
+pub fn parse_aws_get_products_hourly(
+    body: &str,
+    expected_instance: &str,
+    expected_region: &str,
+) -> Option<f64> {
     let resp: AwsPriceListResp = serde_json::from_str(body).ok()?;
     for raw in resp.price_list {
         let Ok(doc) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
-        let inst = doc
-            .pointer("/product/attributes/instanceType")
-            .and_then(Value::as_str);
-        if inst != Some(expected_instance) {
+        let attrs = doc
+            .pointer("/product/attributes")
+            .and_then(Value::as_object);
+        let attr = |k: &str| attrs.and_then(|m| m.get(k)).and_then(Value::as_str);
+        if attr("instanceType") != Some(expected_instance)
+            || attr("regionCode") != Some(expected_region)
+            || attr("operatingSystem") != Some("Linux")
+            || attr("tenancy") != Some("Shared")
+            || attr("preInstalledSw") != Some("NA")
+            || attr("capacitystatus") != Some("Used")
+        {
             continue;
         }
         let Some(on_demand) = doc.pointer("/terms/OnDemand").and_then(Value::as_object) else {
