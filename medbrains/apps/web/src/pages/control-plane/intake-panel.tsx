@@ -6,6 +6,7 @@ import { type ControlPlaneIntakeFormValues, controlPlaneIntakeSchema } from "@me
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import { IconBuildingHospital, IconCpu } from "@tabler/icons-react";
+import type { RefObject } from "react";
 import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { Alert, Badge, Button, Card, Checkbox, Input, NumberField, Select } from "@/components/ui";
 import { useEvaluateIntakeMutation } from "./control-plane.queries";
@@ -28,7 +29,7 @@ const CAPABILITY_TOGGLES = [
   ["has_24x7_emergency", "24x7 emergency department"],
 ] as const;
 
-const DEFAULT_VALUES: ControlPlaneIntakeFormValues = {
+export const DEFAULT_VALUES: ControlPlaneIntakeFormValues = {
   facility_name: "",
   country_code: "IN",
   campuses: 1,
@@ -52,7 +53,7 @@ const DEFAULT_VALUES: ControlPlaneIntakeFormValues = {
 };
 
 /** Maps validated form values into the backend `IntakeProfile` wire contract. */
-function toIntakeProfile(v: ControlPlaneIntakeFormValues): IntakeProfile {
+export function toIntakeProfile(v: ControlPlaneIntakeFormValues): IntakeProfile {
   return {
     facility_name: v.facility_name,
     country_code: v.country_code,
@@ -205,21 +206,30 @@ function BlueprintSummaryCard({ evaluation }: { evaluation: IntakeEvaluationResp
 
 interface IntakePanelProps {
   evaluation: IntakeEvaluationResponse | null;
+  initialValues?: ControlPlaneIntakeFormValues;
+  getValuesRef?: RefObject<(() => ControlPlaneIntakeFormValues) | null>;
   onEvaluated: (result: IntakeEvaluationResponse) => void;
 }
 
 /** Captures preliminary discovery answers and renders the generated setup blueprint. */
-export function IntakePanel({ evaluation, onEvaluated }: IntakePanelProps) {
+export function IntakePanel({
+  evaluation,
+  initialValues = DEFAULT_VALUES,
+  getValuesRef,
+  onEvaluated,
+}: IntakePanelProps) {
   const canEvaluate = useHasPermission(P.CONTROL_PLANE.INTAKE_EVALUATE);
   const evaluateMutation = useEvaluateIntakeMutation();
   const {
     control,
+    getValues,
     handleSubmit,
     formState: { errors },
   } = useForm<ControlPlaneIntakeFormValues>({
     resolver: zodResolver(controlPlaneIntakeSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: initialValues,
   });
+  if (getValuesRef) getValuesRef.current = getValues;
 
   const submitForm = handleSubmit((values) => {
     evaluateMutation.mutate(toIntakeProfile(values), { onSuccess: onEvaluated });
