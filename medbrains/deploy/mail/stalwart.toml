@@ -1,0 +1,108 @@
+# Hardened Stalwart Mail Server v0.15.5 baseline for opt-in hospital tenants (CP-2c.1).
+# Policy: zero-PHI clinical alerts (link to authenticated portal; never email raw clinical reports).
+
+[server]
+max-connections = 512
+
+[server.tls]
+enable = true
+implicit = false
+timeout = "1m"
+
+[server.listener.smtp]
+bind = ["[::]:25"]
+protocol = "smtp"
+
+[server.listener.submission]
+bind = ["[::]:587"]
+protocol = "smtp"
+tls.min-version = "TLSv1.3"
+
+[server.listener.submissions]
+bind = ["[::]:465"]
+protocol = "smtp"
+tls.implicit = true
+tls.min-version = "TLSv1.3"
+
+[server.listener.management]
+# Published on host loopback 127.0.0.1:8086 only via docker-compose.yml.
+bind = ["0.0.0.0:8080"]
+protocol = "http"
+
+[server.auto-ban.auth]
+rate = "5/5m"
+ban-duration = "1h"
+
+[server.auto-ban.abuse]
+rate = "3/10m"
+ban-duration = "6h"
+
+[server.auto-ban.rate]
+rate = "30/1m"
+ban-duration = "30m"
+
+[session.auth]
+mechanisms = ["PLAIN", "LOGIN"]
+require = [
+  { if = "listener != 'smtp'", then = true },
+  { else = false },
+]
+
+[session.rcpt]
+# Unconditionally block open relay; require authenticated submission for non-local recipients.
+relay = [
+  { if = "!is_empty(authenticated_as)", then = true },
+  { else = false },
+]
+max-recipients = 25
+
+[session.mail]
+# Prevent compromised accounts from spoofing other tenants' or external sender addresses.
+rewrite = []
+require-valid-sender = true
+
+[session.data.limits]
+messages = "100/1h"
+size = 15728640 # 15 MiB strict ceiling
+
+[session.extensions]
+pipelining = true
+chunking = true
+requiretls = true
+no-soliciting = ""
+
+[auth.dkim]
+verify = "strict"
+sign = [
+  { if = "listener != 'smtp'", then = ["rsa", "ed25519"] },
+  { else = false },
+]
+
+[auth.spf.verify]
+ehlo = "strict"
+mail-from = "strict"
+
+[auth.dmarc]
+verify = "strict"
+
+[auth.arc]
+verify = "strict"
+seal = ["rsa", "ed25519"]
+
+[queue.tls]
+dane = "optional"
+mta-sts = "optional"
+starttls = "require"
+
+[sieve.trusted.scripts.block-dangerous-attachments]
+# Block executable, script, disk-image, and Office macro attachments at SMTP DATA time.
+contents = '''
+require ["foreverypart", "mime", "reject"];
+foreverypart {
+  if header :mime :param "filename" :matches ["Content-Disposition", "Content-Type"]
+     ["*.exe", "*.scr", "*.bat", "*.cmd", "*.js", "*.jse", "*.vbs", "*.ps1", "*.hta", "*.jar", "*.iso", "*.img", "*.docm", "*.xlsm", "*.pptm"] {
+    reject "Attachment type blocked by hospital mail security policy.";
+    stop;
+  }
+}
+'''
