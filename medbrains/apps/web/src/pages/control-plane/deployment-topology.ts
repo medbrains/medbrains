@@ -34,7 +34,7 @@ export const DEPLOYMENT_MODES: readonly [DeploymentModeSpec, DeploymentModeSpec]
       {
         label: "On-prem LAN Docker Compose (Windows / Linux / macOS + Caddy)",
         command:
-          "cp deploy/onprem/.env.example deploy/onprem/.env && docker compose --env-file deploy/onprem/.env -f deploy/onprem/docker-compose.yml up -d",
+          "[ -f deploy/onprem/.env ] || cp deploy/onprem/.env.example deploy/onprem/.env; docker compose --env-file deploy/onprem/.env -f deploy/onprem/docker-compose.yml up -d",
         sourcePath: "deploy/onprem/docker-compose.yml",
       },
     ],
