@@ -40,7 +40,7 @@ window { background-color: @mb_surface; }
   border-top: 2px solid @mb_primary;
   border-radius: 0;
   padding: 32px;
-  box-shadow: 0 8px 24px alpha(@mb_scrim, 0.28);
+  box-shadow: 0 2px 4px alpha(@mb_scrim, 0.24);
 }
 .widget {
   background-color: alpha(@mb_surface_container, 0.92);
@@ -48,7 +48,7 @@ window { background-color: @mb_surface; }
   border-radius: 0;
   padding: 16px;
   min-width: 284px;
-  box-shadow: 0 8px 24px alpha(@mb_scrim, 0.22);
+  box-shadow: 0 2px 4px alpha(@mb_scrim, 0.2);
 }
 .widget-title { font-size: 12px; color: @mb_on_surface_variant; }
 .big { font-size: 28px; }
@@ -160,7 +160,7 @@ popover > contents {
   border: 1px solid @mb_outline_variant;
   border-radius: 0;
   padding: 8px;
-  box-shadow: 0 8px 24px alpha(@mb_scrim, 0.32);
+  box-shadow: 0 2px 4px alpha(@mb_scrim, 0.26);
 }
 popover > arrow { background-color: @mb_surface_container_high; border: 1px solid @mb_outline_variant; }
 popover button { background-color: @mb_surface_container_highest; }
@@ -184,7 +184,7 @@ calendar > grid > label.other-month { color: @mb_on_surface_variant; }
   border: 1px solid @mb_outline_variant;
   border-radius: 0;
   padding: 8px;
-  box-shadow: 0 16px 40px alpha(@mb_scrim, 0.36);
+  box-shadow: 0 4px 8px alpha(@mb_scrim, 0.28);
 }
 .dock-sep { background-color: @mb_outline_variant; min-width: 1px; margin: 0 4px 24px 4px; }
 .dock-app { background-color: transparent; padding: 0; min-width: 64px; }

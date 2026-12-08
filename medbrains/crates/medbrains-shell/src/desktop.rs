@@ -14,15 +14,12 @@ use crate::apps::{self, App};
 use crate::running::Running;
 use crate::topbar::{Screen, TopBar};
 use crate::widgets::Widgets;
-use crate::{dock, power, settings, ui, webapp::WebApp};
+use crate::{dock, power, settings, ui, webapp::WebApp, webview};
 
 /// How long a restart or power off may take before the screen says it hasn't happened.
 const POWER_PATIENCE: Duration = Duration::from_secs(120);
 /// How often the bar and widgets ask the machine for its state.
 const REFRESH_EVERY: Duration = Duration::from_secs(10);
-/// How long an app may sit in the background before its view is closed to give its memory back.
-/// Opening it again reloads the page, about a second on a main machine.
-const IDLE_LIMIT: Duration = Duration::from_secs(600);
 /// How long a dock tile plays its launch settle: Carbon's longest feedback time.
 const LAUNCH_FEEDBACK: Duration = Duration::from_millis(240);
 
@@ -163,7 +160,8 @@ impl Desktop {
     /// Closes the views of apps left in the background past the limit. A page with unsaved
     /// changes keeps its view: nothing a person typed is lost to save memory.
     fn close_idle(&self) {
-        let idle = self.running.borrow().idle(Instant::now(), IDLE_LIMIT);
+        let limit = webview::idle_view_limit();
+        let idle = self.running.borrow().idle(Instant::now(), limit);
         for index in idle {
             if let Some(web) = self.entries.get(index).and_then(|entry| entry.web.as_ref()) {
                 web.close_if_idle();
