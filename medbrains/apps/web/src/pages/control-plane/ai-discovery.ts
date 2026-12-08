@@ -98,7 +98,7 @@ export function parseHospitalPrompt(prompt: string): {
   const values: Partial<ControlPlaneIntakeFormValues> = {};
   const reasons: string[] = [];
 
-  const beds = countOf(lower, /(\d{1,5})\s*-?\s*beds?\b/);
+  const beds = countOf(lower, /\b(\d{1,5})[\s-]{0,3}beds?\b/);
   if (beds !== undefined) {
     values.total_beds = Math.min(10_000, beds);
     values.clinical_seats = Math.max(10, Math.round(beds * 1.6));
@@ -107,17 +107,17 @@ export function parseHospitalPrompt(prompt: string): {
     Object.assign(values, CLINIC_RESET);
     reasons.push("Outpatient clinic");
   }
-  const icu = countOf(lower, /(\d{1,4})\s*-?\s*icu\b/);
+  const icu = countOf(lower, /\b(\d{1,4})[\s-]{0,3}icu\b/);
   if (icu !== undefined) {
     values.icu_beds = Math.min(values.total_beds ?? 10_000, icu);
     reasons.push(`${values.icu_beds} ICU`);
   }
-  const ots = countOf(lower, /(\d{1,3})\s*-?\s*(?:ots?\b|operating\s+theat)/);
+  const ots = countOf(lower, /\b(\d{1,3})[\s-]{0,3}(?:ots?\b|operating\s+theat)/);
   if (ots !== undefined) {
     values.ot_rooms = Math.min(500, ots);
     reasons.push(`${values.ot_rooms} OTs`);
   }
-  const campuses = countOf(lower, /(\d{1,3})\s*-?\s*(?:campus|campuses|branches|sites)\b/);
+  const campuses = countOf(lower, /\b(\d{1,3})[\s-]{0,3}(?:campus|campuses|branches|sites)\b/);
   if (campuses !== undefined && campuses >= 1) {
     values.campuses = Math.min(250, campuses);
     reasons.push(`${values.campuses} campus(es)`);
