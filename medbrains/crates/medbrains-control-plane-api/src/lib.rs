@@ -1,5 +1,7 @@
 //! Permission-gated Axum HTTP routes for the `MedBrains` Control Plane (CP-1d).
 
+mod infra_adapters;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
@@ -9,6 +11,10 @@ use axum::{
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use medbrains_control_plane::{
+    infra_pricing::{
+        InfraProvider, InfraProviderEstimate, InfraSizingInput, InfraSizingSpec, RegionZone,
+        normalize_currency, size_hospital_infra,
+    },
     intake::{IntakeProfile, SetupBlueprint, evaluate_intake},
     lease::{
         LEASE_FORMAT_VERSION, LeaseStatus, LeaseVerifyKey, LeaseWatermark, SignedLease,
@@ -50,6 +56,23 @@ pub struct SopTransitionResponse {
 pub struct PricingQuoteRequest {
     pub catalog: PriceCatalog,
     pub request: QuoteRequest,
+}
+
+/// Request body for comparing live official infrastructure prices across providers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InfraEstimateRequest {
+    pub sizing: InfraSizingInput,
+    pub zone: RegionZone,
+    pub providers: Vec<InfraProvider>,
+    pub currency_code: String,
+    pub minor_unit_exponent: u8,
+}
+
+/// Live or official-calculator infrastructure estimates returned for a hospital scale profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InfraEstimateResponse {
+    pub sizing: InfraSizingSpec,
+    pub estimates: Vec<InfraProviderEstimate>,
 }
 
 /// Request body for stateless diagnostic inspection of a hybrid PQ `.mblease`.
@@ -100,6 +123,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/control-plane/pricing/quote",
             post(handle_pricing_quote),
+        )
+        .route(
+            "/api/control-plane/pricing/infrastructure",
+            post(handle_infra_estimate),
         )
         .route("/api/control-plane/lease/verify", post(handle_lease_verify))
 }
@@ -221,6 +248,45 @@ async fn handle_pricing_quote(
     Ok(Json(quote))
 }
 
+/// `POST /api/control-plane/pricing/infrastructure` — fetches live official provider estimates.
+async fn handle_infra_estimate(
+    Extension(claims): Extension<Claims>,
+    Json(req): Json<InfraEstimateRequest>,
+) -> Result<Json<InfraEstimateResponse>, AppError> {
+    require_permission(&claims, pricing::QUOTE)?;
+    if !(1..=6).contains(&req.providers.len()) {
+        return Err(AppError::BadRequest("providers must be 1..=6".into()));
+    }
+    if req.minor_unit_exponent > 4 {
+        return Err(AppError::BadRequest("minor_unit_exponent > 4".into()));
+    }
+    let currency =
+        normalize_currency(&req.currency_code).map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let sizing =
+        size_hospital_infra(&req.sizing).map_err(|e| AppError::BadRequest(e.to_string()))?;
+    let now_unix = current_unix_secs()?;
+    let mut unique = Vec::with_capacity(req.providers.len());
+    for p in req.providers {
+        if !unique.contains(&p) {
+            unique.push(p);
+        }
+    }
+    let futs = unique.into_iter().map(|provider| {
+        let region = provider.default_region(req.zone);
+        let ctx = infra_adapters::EstimateCtx {
+            provider,
+            region,
+            currency: &currency,
+            exponent: req.minor_unit_exponent,
+            sizing: &sizing,
+            now_unix,
+        };
+        infra_adapters::estimate_provider(ctx)
+    });
+    let estimates = futures::future::join_all(futs).await;
+    Ok(Json(InfraEstimateResponse { sizing, estimates }))
+}
+
 /// `POST /api/control-plane/lease/verify` — diagnostic PQ `.mblease` check using server wall clock.
 async fn handle_lease_verify(
     Extension(claims): Extension<Claims>,
@@ -234,3 +300,7 @@ async fn handle_lease_verify(
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "infra_adapters_tests.rs"]
+mod infra_adapters_tests;

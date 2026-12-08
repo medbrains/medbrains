@@ -2067,6 +2067,7 @@ POST /api/consent/templates anon=401 nocsrf=403
 POST /api/consent/verify anon=401 nocsrf=403
 POST /api/control-plane/intake/evaluate anon=401 nocsrf=403
 POST /api/control-plane/lease/verify anon=401 nocsrf=403
+POST /api/control-plane/pricing/infrastructure anon=401 nocsrf=403
 POST /api/control-plane/pricing/quote anon=401 nocsrf=403
 POST /api/control-plane/sop/transition anon=401 nocsrf=403
 POST /api/counter-display/{station_id}/events anon=401 nocsrf=403
