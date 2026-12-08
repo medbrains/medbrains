@@ -6295,6 +6295,7 @@ version = "3.35.8"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "futures",
  "medbrains-control-plane",
  "medbrains-core",
  "medbrains-kernel",

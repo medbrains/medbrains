@@ -254,34 +254,36 @@ async fn handle_infra_estimate(
     Json(req): Json<InfraEstimateRequest>,
 ) -> Result<Json<InfraEstimateResponse>, AppError> {
     require_permission(&claims, pricing::QUOTE)?;
-    if req.providers.is_empty() || req.providers.len() > 6 {
-        return Err(AppError::BadRequest(
-            "providers must contain 1..=6 entries".into(),
-        ));
+    if !(1..=6).contains(&req.providers.len()) {
+        return Err(AppError::BadRequest("providers must be 1..=6".into()));
     }
     if req.minor_unit_exponent > 4 {
-        return Err(AppError::BadRequest(
-            "minor_unit_exponent must be 0..=4".into(),
-        ));
+        return Err(AppError::BadRequest("minor_unit_exponent > 4".into()));
     }
     let currency =
         normalize_currency(&req.currency_code).map_err(|e| AppError::BadRequest(e.to_string()))?;
     let sizing =
         size_hospital_infra(&req.sizing).map_err(|e| AppError::BadRequest(e.to_string()))?;
     let now_unix = current_unix_secs()?;
-    let mut estimates = Vec::with_capacity(req.providers.len());
-    for provider in req.providers {
-        let est = infra_adapters::estimate_provider(infra_adapters::EstimateCtx {
+    let mut unique = Vec::with_capacity(req.providers.len());
+    for p in req.providers {
+        if !unique.contains(&p) {
+            unique.push(p);
+        }
+    }
+    let futs = unique.into_iter().map(|provider| {
+        let region = provider.default_region(req.zone);
+        let ctx = infra_adapters::EstimateCtx {
             provider,
-            region: provider.default_region(req.zone),
+            region,
             currency: &currency,
             exponent: req.minor_unit_exponent,
             sizing: &sizing,
             now_unix,
-        })
-        .await;
-        estimates.push(est);
-    }
+        };
+        infra_adapters::estimate_provider(ctx)
+    });
+    let estimates = futures::future::join_all(futs).await;
     Ok(Json(InfraEstimateResponse { sizing, estimates }))
 }
 

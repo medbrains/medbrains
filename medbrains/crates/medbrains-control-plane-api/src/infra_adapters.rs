@@ -1,4 +1,4 @@
-//! Live official provider pricing API adapters (Azure, Vultr, OVH) with bounded TTL cache (CP-2a.2).
+//! Live official provider pricing API adapters (Azure, Vultr) with bounded TTL cache (CP-2a.2).
 #![allow(clippy::redundant_pub_crate)]
 
 use std::collections::HashMap;
@@ -6,7 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use medbrains_control_plane::infra_parsers::{
-    parse_azure_linux_vm_rate, parse_azure_pg_vcore_rate, parse_ovh_baremetal, parse_vultr_metal,
+    parse_azure_linux_vm_rate, parse_azure_pg_vcore_rate, parse_vultr_metal,
 };
 use medbrains_control_plane::infra_pricing::{
     InfraLineItem, InfraProvider, InfraProviderEstimate, InfraSizingSpec, PriceSourceKind,
@@ -15,14 +15,14 @@ use medbrains_control_plane::infra_pricing::{
 
 const MAX_CACHE_ENTRIES: usize = 256;
 const CACHE_TTL_SECS: u64 = 6 * 3_600;
+const NEGATIVE_CACHE_TTL_SECS: u64 = 120;
 const AZURE_RETAIL_URL: &str = "https://prices.azure.com/api/retail/prices";
 const VULTR_METAL_URL: &str = "https://api.vultr.com/v2/plans-metal";
-const OVH_METAL_URL: &str =
-    "https://api.us.ovhcloud.com/1.0/order/catalog/public/baremetalServers?ovhSubsidiary=US";
 
 #[derive(Debug, Clone)]
 struct CachedEstimate {
     fetched_at: u64,
+    ttl_secs: u64,
     estimate: InfraProviderEstimate,
 }
 
@@ -57,19 +57,21 @@ fn http_client() -> Option<&'static reqwest::Client> {
         .as_ref()
 }
 
-/// Looks up a fresh cached estimate if one exists within `CACHE_TTL_SECS`.
+/// Looks up a fresh cached estimate (positive or negative) within its recorded TTL.
 pub(super) fn cache_get(key: &str, now_unix: u64) -> Option<InfraProviderEstimate> {
     let entry = price_cache().lock().ok()?.get(key).cloned()?;
-    if now_unix.saturating_sub(entry.fetched_at) <= CACHE_TTL_SECS {
+    if now_unix.saturating_sub(entry.fetched_at) <= entry.ttl_secs {
         let mut hit = entry.estimate;
-        hit.source = PriceSourceKind::CachedProviderApi;
+        if hit.source == PriceSourceKind::LiveProviderApi {
+            hit.source = PriceSourceKind::CachedProviderApi;
+        }
         return Some(hit);
     }
     None
 }
 
-/// Inserts a live estimate into the bounded cache, evicting the oldest entry if full.
-pub(super) fn cache_put(key: String, now: u64, estimate: InfraProviderEstimate) {
+/// Inserts an estimate into the bounded cache with `ttl_secs`, evicting the oldest if full.
+pub(super) fn cache_put(key: String, now: u64, ttl_secs: u64, estimate: InfraProviderEstimate) {
     let Ok(mut guard) = price_cache().lock() else {
         return;
     };
@@ -86,6 +88,7 @@ pub(super) fn cache_put(key: String, now: u64, estimate: InfraProviderEstimate) 
         key,
         CachedEstimate {
             fetched_at: now,
+            ttl_secs,
             estimate,
         },
     );
@@ -93,18 +96,11 @@ pub(super) fn cache_put(key: String, now: u64, estimate: InfraProviderEstimate) 
 
 /// Issues a bounded GET request and returns the response body text on HTTP 2xx.
 async fn get_text(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Option<String> {
-    let req = if query.is_empty() {
-        client.get(url)
-    } else {
-        client.get(url).query(query)
-    };
-    let resp = req.send().await.ok()?;
-    resp.status()
-        .is_success()
-        .then_some(resp)?
-        .text()
-        .await
-        .ok()
+    let resp = client.get(url).query(query).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.text().await.ok()
 }
 
 /// Constructs a monthly infrastructure line item with saturating multiplication.
@@ -150,115 +146,114 @@ async fn azure_get(c: &reqwest::Client, cur: &str, filter: &str) -> Option<Strin
     get_text(c, AZURE_RETAIL_URL, &q).await
 }
 
-/// Fetches Azure PostgreSQL Flexible Server compute line item if available in `ctx.region`.
-async fn fetch_azure_pg_line(c: &reqwest::Client, ctx: EstimateCtx<'_>) -> Option<InfraLineItem> {
-    let f = format!(
-        "serviceName eq 'Azure Database for PostgreSQL' and armRegionName eq '{}' and priceType eq 'Consumption'",
-        ctx.region
-    );
-    let (desc, hr) = parse_azure_pg_vcore_rate(&azure_get(c, ctx.currency, &f).await?)?;
-    let unit = hourly_to_monthly_minor(hr, STANDARD_MONTHLY_HOURS, ctx.exponent).ok()?;
-    let mult: u32 = if ctx.sizing.db_ha_standby { 2 } else { 1 };
-    let qty = u32::from(ctx.sizing.db_vcpu).saturating_mul(mult);
-    let sku = "postgresql_flexible_vcore".into();
-    Some(line_item("database", sku, desc, qty, unit))
-}
-
-/// Fetches a live estimate from Microsoft Azure Retail Prices API (`prices.azure.com`).
+/// Fetches Azure VM compute and PostgreSQL Flexible Server lines concurrently; requires both.
 async fn fetch_azure_live(
     c: &reqwest::Client,
     ctx: EstimateCtx<'_>,
 ) -> Option<InfraProviderEstimate> {
     let sku = &ctx.sizing.azure_vm_sku;
-    let f = format!(
+    let vm_f = format!(
         "serviceName eq 'Virtual Machines' and armRegionName eq '{}' and armSkuName eq '{sku}' and priceType eq 'Consumption'",
         ctx.region
     );
-    let (desc, hr) = parse_azure_linux_vm_rate(&azure_get(c, ctx.currency, &f).await?, sku)?;
-    let unit = hourly_to_monthly_minor(hr, STANDARD_MONTHLY_HOURS, ctx.exponent).ok()?;
+    let pg_f = format!(
+        "serviceName eq 'Azure Database for PostgreSQL' and armRegionName eq '{}' and priceType eq 'Consumption'",
+        ctx.region
+    );
+    let (vm_body, pg_body) = tokio::join!(
+        azure_get(c, ctx.currency, &vm_f),
+        azure_get(c, ctx.currency, &pg_f)
+    );
+    let (vm_desc, vm_hr) = parse_azure_linux_vm_rate(&vm_body?, sku)?;
+    let (pg_desc, pg_hr) = parse_azure_pg_vcore_rate(&pg_body?)?;
+    let vm_unit = hourly_to_monthly_minor(vm_hr, STANDARD_MONTHLY_HOURS, ctx.exponent).ok()?;
+    let pg_unit = hourly_to_monthly_minor(pg_hr, STANDARD_MONTHLY_HOURS, ctx.exponent).ok()?;
+    let mult: u32 = if ctx.sizing.db_ha_standby { 2 } else { 1 };
+    let db_qty = u32::from(ctx.sizing.db_vcpu).saturating_mul(mult);
     let nodes = u32::from(ctx.sizing.app_nodes);
-    let mut items = vec![line_item("compute", sku.clone(), desc, nodes, unit)];
-    if let Some(pg) = fetch_azure_pg_line(c, ctx).await {
-        items.push(pg);
-    }
+    let pg_sku = "postgresql_flexible_vcore".into();
+    let items = vec![
+        line_item("compute", sku.clone(), vm_desc, nodes, vm_unit),
+        line_item("database", pg_sku, pg_desc, db_qty, pg_unit),
+    ];
     let note = "Live Azure Retail Prices API (disks/egress priced in calculator).";
     let cur = (ctx.currency, ctx.exponent);
     Some(live_estimate(ctx, cur, items, note))
 }
 
-/// Fetches a live bare-metal estimate from Vultr or `OVHcloud` public catalog APIs (USD).
-async fn fetch_bare_metal_live(
+/// Fetches a live sizing-matched bare-metal estimate from Vultr's public catalog API (USD).
+async fn fetch_vultr_live(
     c: &reqwest::Client,
     ctx: EstimateCtx<'_>,
 ) -> Option<InfraProviderEstimate> {
-    let (sku, desc, unit, note) = match ctx.provider {
-        InfraProvider::VultrBareMetal => {
-            let body = get_text(c, VULTR_METAL_URL, &[]).await?;
-            let (id, u, in_reg) = parse_vultr_metal(&body, ctx.sizing, ctx.region)?;
-            let n = if in_reg {
-                "Live Vultr Bare Metal API (USD)."
-            } else {
-                "Live Vultr API (USD; nearest region)."
-            };
-            (id.clone(), format!("Vultr Bare Metal {id}"), u, n)
-        }
-        InfraProvider::OvhBareMetal => {
-            let body = get_text(c, OVH_METAL_URL, &[]).await?;
-            let (code, name, u) = parse_ovh_baremetal(&body)?;
-            let n = "Live OVHcloud Bare Metal catalog (USD).";
-            (code, format!("OVHcloud {name}"), u, n)
-        }
-        _ => return None,
+    let body = get_text(c, VULTR_METAL_URL, &[]).await?;
+    let (id, unit, in_reg) = parse_vultr_metal(&body, ctx.sizing, ctx.region)?;
+    let note = if in_reg {
+        "Live Vultr Bare Metal API (USD)."
+    } else {
+        "Live Vultr API (USD; nearest region)."
     };
-    let nodes = u32::from(ctx.sizing.app_nodes);
-    let item = line_item("bare_metal", sku, desc, nodes, unit);
+    let desc = format!("Vultr Bare Metal {id}");
+    let item = line_item(
+        "bare_metal",
+        id,
+        desc,
+        u32::from(ctx.sizing.app_nodes),
+        unit,
+    );
     Some(live_estimate(ctx, ("USD", 2), vec![item], note))
 }
 
 /// Builds an honest non-live fallback estimate from `ctx` and `note`.
 fn fallback(ctx: EstimateCtx<'_>, note: &str) -> InfraProviderEstimate {
-    let (r, cur) = (ctx.region.into(), ctx.currency.into());
-    fallback_estimate(
-        ctx.provider,
-        r,
-        cur,
-        ctx.exponent,
-        ctx.sizing.clone(),
-        note.into(),
-    )
+    let (p, r, cur) = (ctx.provider, ctx.region.into(), ctx.currency.into());
+    fallback_estimate(p, r, cur, ctx.exponent, ctx.sizing.clone(), note.into())
 }
 
 /// Resolves one provider's infrastructure estimate using cache, live official API, or fallback.
 pub(super) async fn estimate_provider(ctx: EstimateCtx<'_>) -> InfraProviderEstimate {
     if ctx.provider == InfraProvider::SovereignOnPrem {
-        let n = "Sovereign air-gap / on-prem hardware BOM (no cloud billing).";
-        return fallback(ctx, n);
+        return fallback(
+            ctx,
+            "Sovereign air-gap / on-prem hardware BOM (no cloud billing).",
+        );
     }
-    let (p, r, cur, exp, s) = (
+    if !matches!(
+        ctx.provider,
+        InfraProvider::Azure | InfraProvider::VultrBareMetal
+    ) {
+        return fallback(ctx, "Open official calculator for exact regional pricing.");
+    }
+    let s = ctx.sizing;
+    let key = format!(
+        "{:?}:{}:{}:{}x{}c{}g:db{}c{}:{}:{}",
         ctx.provider,
         ctx.region,
+        s.azure_vm_sku,
+        s.app_nodes,
+        s.app_vcpu,
+        s.app_ram_gb,
+        s.db_vcpu,
+        s.db_ha_standby,
         ctx.currency,
         ctx.exponent,
-        ctx.sizing,
-    );
-    let key = format!(
-        "{p:?}:{r}:{}:{}x{}c{}g:db{}c{}:{cur}:{exp}",
-        s.azure_vm_sku, s.app_nodes, s.app_vcpu, s.app_ram_gb, s.db_vcpu, s.db_ha_standby,
     );
     if let Some(hit) = cache_get(&key, ctx.now_unix) {
         return hit;
     }
     let live = match (http_client(), ctx.provider) {
         (Some(c), InfraProvider::Azure) => fetch_azure_live(c, ctx).await,
-        (Some(c), InfraProvider::VultrBareMetal | InfraProvider::OvhBareMetal) => {
-            fetch_bare_metal_live(c, ctx).await
-        }
+        (Some(c), InfraProvider::VultrBareMetal) => fetch_vultr_live(c, ctx).await,
         _ => None,
     };
     if let Some(est) = live {
-        cache_put(key, ctx.now_unix, est.clone());
+        cache_put(key, ctx.now_unix, CACHE_TTL_SECS, est.clone());
         return est;
     }
-    let n = "Live API unavailable or requires provider credentials — open official calculator.";
-    fallback(ctx, n)
+    let miss = fallback(
+        ctx,
+        "Live vendor API unavailable — open official calculator.",
+    );
+    cache_put(key, ctx.now_unix, NEGATIVE_CACHE_TTL_SECS, miss.clone());
+    miss
 }
