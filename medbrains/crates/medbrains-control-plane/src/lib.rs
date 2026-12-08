@@ -1,6 +1,8 @@
 //! `MedBrains` Control Plane engines: hospital discovery intake, go-live SOPs, pricing, and PQ leases.
 
 pub mod intake;
+pub mod lease_types;
+pub mod pricing_types;
 pub mod sop;
 
 #[cfg(test)]
