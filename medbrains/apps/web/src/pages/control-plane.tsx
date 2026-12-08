@@ -34,6 +34,7 @@ import { PricingPanel } from "./control-plane/pricing-panel";
 import { ProvisioningStage } from "./control-plane/provisioning-stage";
 import { SopPanel } from "./control-plane/sop-panel";
 import { StaffQuickAddCard } from "./control-plane/staff-quick-add-card";
+import { StalwartMailSetupCard } from "./control-plane/stalwart-mail-card";
 
 /** Derives infrastructure sizing inputs from the latest hospital discovery draft. */
 function toInfraScale(d: typeof DEFAULT_VALUES) {
@@ -164,6 +165,7 @@ export function ControlPlanePage() {
               <ClinicalSeedCard bricks={evaluation?.blueprint.bricks ?? []} />
             </SimpleGrid>
             <StaffQuickAddCard />
+            <StalwartMailSetupCard />
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="lease" pt="md">
