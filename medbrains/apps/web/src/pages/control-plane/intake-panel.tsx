@@ -81,9 +81,12 @@ function toIntakeProfile(v: ControlPlaneIntakeFormValues): IntakeProfile {
 }
 
 const NUMERIC_DISCOVERY_FIELDS = [
-  { name: "campuses", label: "Campuses", min: 1, max: 250, fallback: 1 },
-  { name: "total_beds", label: "Total IPD beds", min: 0, max: 10_000, fallback: 0 },
-  { name: "clinical_seats", label: "Clinical staff seats", min: 1, max: 50_000, fallback: 1 },
+  { name: "campuses", label: "Campuses", min: 1, max: 250 },
+  { name: "total_beds", label: "Total IPD beds", min: 0, max: 10_000 },
+  { name: "icu_beds", label: "ICU beds", min: 0, max: 10_000 },
+  { name: "ot_rooms", label: "OT rooms", min: 0, max: 200 },
+  { name: "clinical_seats", label: "Clinical staff seats", min: 1, max: 50_000 },
+  { name: "handheld_scanners", label: "Handheld scanners", min: 0, max: 5_000 },
 ] as const;
 
 /** Renders the numeric, text, and select inputs for preliminary hospital discovery. */
@@ -134,7 +137,7 @@ function IntakeCoreFields({
           />
         )}
       />
-      {NUMERIC_DISCOVERY_FIELDS.map(({ name, label, min, max, fallback }) => (
+      {NUMERIC_DISCOVERY_FIELDS.map(({ name, label, min, max }) => (
         <Controller
           key={name}
           name={name}
@@ -145,7 +148,11 @@ function IntakeCoreFields({
               min={min}
               max={max}
               value={field.value}
-              onChange={(v) => field.onChange(Number(v) || fallback)}
+              onChange={(v) => {
+                if (v === "") return;
+                const parsed = Number(v);
+                if (!Number.isNaN(parsed)) field.onChange(parsed);
+              }}
               error={errors[name]?.message}
             />
           )}
