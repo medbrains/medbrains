@@ -38,6 +38,8 @@ export function ControlPlanePage() {
   const { data: capabilities } = useControlPlaneCapabilitiesQuery(canViewStudio);
   const evaluateMutation = useEvaluateIntakeMutation();
   const [evaluation, setEvaluation] = useState<IntakeEvaluationResponse | null>(null);
+  const [intakeDraft, setIntakeDraft] = useState(DEFAULT_VALUES);
+  const [draftKey, setDraftKey] = useState(0);
   const [checklist, setChecklist] = useState<SopChecklist | null>(null);
   const [readiness, setReadiness] = useState<GoLiveReadiness | null>(null);
 
@@ -80,18 +82,25 @@ export function ControlPlanePage() {
               busy={evaluateMutation.isPending}
               canEvaluate={canEvaluate}
               onApplyProfile={(patch, autoRun) => {
+                const merged = { ...intakeDraft, ...patch };
+                const next = {
+                  ...merged,
+                  facility_name: merged.facility_name.trim() || "MedBrains Hospital",
+                  icu_beds: Math.min(merged.total_beds, merged.icu_beds),
+                };
+                setIntakeDraft(next);
+                setDraftKey((k) => k + 1);
                 if (autoRun) {
-                  const merged = { ...DEFAULT_VALUES, ...patch };
-                  const next = {
-                    ...merged,
-                    facility_name: merged.facility_name.trim() || "MedBrains Hospital",
-                    icu_beds: Math.min(merged.total_beds, merged.icu_beds),
-                  };
                   evaluateMutation.mutate(toIntakeProfile(next), { onSuccess: handleEvaluated });
                 }
               }}
             />
-            <IntakePanel evaluation={evaluation} onEvaluated={handleEvaluated} />
+            <IntakePanel
+              key={draftKey}
+              initialValues={intakeDraft}
+              evaluation={evaluation}
+              onEvaluated={handleEvaluated}
+            />
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="sop" pt="md">

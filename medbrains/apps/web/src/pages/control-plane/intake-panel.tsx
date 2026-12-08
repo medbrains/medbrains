@@ -205,11 +205,16 @@ function BlueprintSummaryCard({ evaluation }: { evaluation: IntakeEvaluationResp
 
 interface IntakePanelProps {
   evaluation: IntakeEvaluationResponse | null;
+  initialValues?: ControlPlaneIntakeFormValues;
   onEvaluated: (result: IntakeEvaluationResponse) => void;
 }
 
 /** Captures preliminary discovery answers and renders the generated setup blueprint. */
-export function IntakePanel({ evaluation, onEvaluated }: IntakePanelProps) {
+export function IntakePanel({
+  evaluation,
+  initialValues = DEFAULT_VALUES,
+  onEvaluated,
+}: IntakePanelProps) {
   const canEvaluate = useHasPermission(P.CONTROL_PLANE.INTAKE_EVALUATE);
   const evaluateMutation = useEvaluateIntakeMutation();
   const {
@@ -218,7 +223,7 @@ export function IntakePanel({ evaluation, onEvaluated }: IntakePanelProps) {
     formState: { errors },
   } = useForm<ControlPlaneIntakeFormValues>({
     resolver: zodResolver(controlPlaneIntakeSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: initialValues,
   });
 
   const submitForm = handleSubmit((values) => {

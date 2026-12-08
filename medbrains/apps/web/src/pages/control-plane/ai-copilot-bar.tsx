@@ -48,30 +48,31 @@ export function AiCopilotBar({ busy, canEvaluate, onApplyProfile }: AiCopilotBar
           <Badge tone="accent">Offline-safe AI</Badge>
         </Group>
 
-        <Group align="flex-end" gap="sm" wrap="nowrap">
-          <Input
-            label="Describe your hospital"
-            placeholder="e.g. 120-bed multi-specialty hospital with 16 ICU beds, 4 OTs, 24x7 ER, pharmacy, lab, and PACS on Azure"
-            value={prompt}
-            onChange={(e) => setPrompt(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                runCopilot();
-              }
-            }}
-            style={{ flex: 1 }}
-          />
-          <Button
-            tone="accent"
-            leftSection={<IconSparkles size={16} />}
-            onClick={runCopilot}
-            loading={busy}
-            disabled={!prompt.trim()}
-          >
-            Auto-configure
-          </Button>
-        </Group>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            runCopilot();
+          }}
+        >
+          <Group align="flex-end" gap="sm" wrap="nowrap">
+            <Input
+              label="Describe your hospital"
+              placeholder="e.g. 120-bed hospital with 16 ICU beds, 4 OTs, 24x7 ER, pharmacy, lab, PACS on Azure"
+              value={prompt}
+              onChange={(e) => setPrompt(e.currentTarget.value)}
+              style={{ flex: 1 }}
+            />
+            <Button
+              type="submit"
+              tone="accent"
+              leftSection={<IconSparkles size={16} />}
+              loading={busy}
+              disabled={!prompt.trim()}
+            >
+              Auto-configure
+            </Button>
+          </Group>
+        </form>
 
         <Group gap="xs" wrap="wrap">
           {HOSPITAL_PRESETS.map((preset) => (
@@ -81,7 +82,7 @@ export function AiCopilotBar({ busy, canEvaluate, onApplyProfile }: AiCopilotBar
               tone="tertiary"
               leftSection={<IconBolt size={16} />}
               onClick={() => {
-                setReasons([`Preset: ${preset.summary}`]);
+                setReasons([`Preset: ${preset.label}`]);
                 onApplyProfile(preset.values, canEvaluate);
               }}
             >

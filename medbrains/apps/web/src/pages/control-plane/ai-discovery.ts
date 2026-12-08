@@ -4,69 +4,19 @@ import type { ControlPlaneIntakeFormValues } from "@medbrains/schemas";
 export interface HospitalPreset {
   id: string;
   label: string;
-  summary: string;
   values: Partial<ControlPlaneIntakeFormValues>;
 }
 
-type PresetSpec = readonly [
-  id: string,
-  label: string,
-  summary: string,
-  name: string,
-  beds: number,
-  icu: number,
-  ots: number,
-  seats: number,
-  substrate: ControlPlaneIntakeFormValues["substrate"],
-  scanners: number,
-  campuses?: number,
-  bloodBank?: boolean,
-];
+type Sub = ControlPlaneIntakeFormValues["substrate"];
+type PresetSpec = readonly [string, string, string, number, number, number, number, Sub, number];
 
 const PRESET_SPECS: readonly PresetSpec[] = [
-  [
-    "clinic",
-    "Outpatient clinic",
-    "OPD + Pharmacy + Lab · 15 seats",
-    "Neighborhood Specialty Clinic",
-    0,
-    0,
-    0,
-    15,
-    "cloud_azure",
-    2,
-  ],
-  [
-    "multi_specialty",
-    "100-bed multi-specialty",
-    "100 beds · 12 ICU · Bare metal",
-    "City Multi-Specialty Hospital",
-    100,
-    12,
-    3,
-    160,
-    "bare_metal",
-    6,
-  ],
-  [
-    "tertiary",
-    "350-bed tertiary network",
-    "2 campuses · 350 beds · Blood bank",
-    "Regional Tertiary Medical Center",
-    350,
-    40,
-    8,
-    520,
-    "cloud_aws",
-    20,
-    2,
-    true,
-  ],
+  ["clinic", "Outpatient clinic", "Neighborhood Clinic", 0, 0, 0, 15, "cloud_azure", 2],
+  ["multi", "100-bed hospital", "City Hospital", 100, 12, 3, 160, "bare_metal", 6],
   [
     "sovereign",
     "Sovereign air-gap",
-    "Zero cloud egress · 150 beds",
-    "Sovereign Defense & Trauma Hospital",
+    "Sovereign Hospital",
     150,
     20,
     4,
@@ -78,26 +28,12 @@ const PRESET_SPECS: readonly PresetSpec[] = [
 
 /** One-click hospital templates for friction-free Control Plane spin-up. */
 export const HOSPITAL_PRESETS: readonly HospitalPreset[] = PRESET_SPECS.map(
-  ([
+  ([id, label, name, beds, icu, ots, seats, substrate, scanners]) => ({
     id,
     label,
-    summary,
-    name,
-    beds,
-    icu,
-    ots,
-    seats,
-    substrate,
-    scanners,
-    campuses = 1,
-    bloodBank = false,
-  ]) => ({
-    id,
-    label,
-    summary,
     values: {
       facility_name: name,
-      campuses,
+      campuses: 1,
       total_beds: beds,
       icu_beds: icu,
       ot_rooms: ots,
@@ -108,7 +44,7 @@ export const HOSPITAL_PRESETS: readonly HospitalPreset[] = PRESET_SPECS.map(
       has_inhouse_lab: true,
       has_radiology_pacs: beds > 0,
       has_24x7_emergency: beds > 0,
-      operates_blood_bank: bloodBank,
+      operates_blood_bank: false,
       dispenses_controlled_drugs: beds > 0,
       seeks_hospital_accreditation: beds > 0,
     },
@@ -127,13 +63,13 @@ const SUBSTRATES: ReadonlyArray<
 ];
 
 const FLAGS: ReadonlyArray<readonly [RegExp, keyof ControlPlaneIntakeFormValues]> = [
-  [/pharmacy/, "has_inhouse_pharmacy"],
-  [/\blab\b|laboratory|pathology/, "has_inhouse_lab"],
-  [/pacs|radiology|ct|mri|dicom/, "has_radiology_pacs"],
-  [/blood\s*bank/, "operates_blood_bank"],
-  [/emergency|\ber\b|trauma|24\s*x\s*7/, "has_24x7_emergency"],
-  [/nabh|jci|accredit/, "seeks_hospital_accreditation"],
-  [/narcotic|ndps|controlled\s+drug/, "dispenses_controlled_drugs"],
+  [/\bpharmacy\b/, "has_inhouse_pharmacy"],
+  [/\b(?:lab|laboratory|pathology)\b/, "has_inhouse_lab"],
+  [/\b(?:pacs|radiology|ct|mri|dicom)\b/, "has_radiology_pacs"],
+  [/\bblood\s*bank\b/, "operates_blood_bank"],
+  [/\b(?:emergency|er|trauma|24\s*x\s*7)\b/, "has_24x7_emergency"],
+  [/\b(?:nabh|jci|accredit\w*)\b/, "seeks_hospital_accreditation"],
+  [/\b(?:narcotic\w*|ndps|controlled\s+drugs?)\b/, "dispenses_controlled_drugs"],
 ];
 
 /** Extracts an integer directly preceding one of the given unit keywords. */
@@ -141,6 +77,17 @@ function countOf(text: string, re: RegExp): number | undefined {
   const m = re.exec(text);
   return m?.[1] ? Number.parseInt(m[1], 10) : undefined;
 }
+
+const CLINIC_RESET: Partial<ControlPlaneIntakeFormValues> = {
+  total_beds: 0,
+  icu_beds: 0,
+  ot_rooms: 0,
+  clinical_seats: 20,
+  has_radiology_pacs: false,
+  has_24x7_emergency: false,
+  dispenses_controlled_drugs: false,
+  seeks_hospital_accreditation: false,
+};
 
 /** Parses a plain-English hospital description into structured intake fields and reasons. */
 export function parseHospitalPrompt(prompt: string): {
@@ -156,8 +103,8 @@ export function parseHospitalPrompt(prompt: string): {
     values.total_beds = Math.min(10_000, beds);
     values.clinical_seats = Math.max(10, Math.round(beds * 1.6));
     reasons.push(`${values.total_beds} beds`);
-  } else if (/clinic|outpatient|opd\s+only/.test(lower)) {
-    Object.assign(values, { total_beds: 0, icu_beds: 0, ot_rooms: 0, clinical_seats: 20 });
+  } else if (/\b(?:clinic|outpatient|opd\s+only)\b/.test(lower)) {
+    Object.assign(values, CLINIC_RESET);
     reasons.push("Outpatient clinic");
   }
   const icu = countOf(lower, /(\d{1,4})\s*-?\s*icu\b/);
@@ -165,7 +112,7 @@ export function parseHospitalPrompt(prompt: string): {
     values.icu_beds = Math.min(values.total_beds ?? 10_000, icu);
     reasons.push(`${values.icu_beds} ICU`);
   }
-  const ots = countOf(lower, /(\d{1,3})\s*-?\s*(?:ots?|operating\s+theat)/);
+  const ots = countOf(lower, /(\d{1,3})\s*-?\s*(?:ots?\b|operating\s+theat)/);
   if (ots !== undefined) {
     values.ot_rooms = Math.min(500, ots);
     reasons.push(`${values.ot_rooms} OTs`);

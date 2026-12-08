@@ -27,7 +27,12 @@ describe("AI hospital discovery", () => {
 
     const clinic = parseHospitalPrompt("Small outpatient clinic on AWS");
     expect(clinic.values.total_beds).toBe(0);
+    expect(clinic.values.has_radiology_pacs).toBe(false);
+    expect(clinic.values.has_24x7_emergency).toBe(false);
     expect(clinic.values.substrate).toBe("cloud_aws");
+
+    const doctor = parseHospitalPrompt("Doctor-led 50-bed hospital");
+    expect(doctor.values.has_radiology_pacs).toBeUndefined();
   });
 
   it("applies AI prompt and 1-click preset via AiCopilotBar", async () => {
@@ -51,6 +56,6 @@ describe("AI hospital discovery", () => {
 
     await user.click(screen.getByRole("button", { name: /sovereign air-gap/i }));
     expect(onApply).toHaveBeenCalledTimes(2);
-    expect(onApply.mock.calls[1][0]).toMatchObject(HOSPITAL_PRESETS[3].values);
+    expect(onApply.mock.calls[1][0]).toMatchObject(HOSPITAL_PRESETS[2].values);
   });
 });
