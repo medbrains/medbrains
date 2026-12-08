@@ -10,6 +10,7 @@ import type { RefObject } from "react";
 import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { Alert, Badge, Button, Card, Checkbox, Input, NumberField, Select } from "@/components/ui";
 import { useEvaluateIntakeMutation } from "./control-plane.queries";
+import { IntakeTopologyPicker } from "./deployment-topology-card";
 
 const SUBSTRATE_OPTIONS = [
   { value: "cloud_aws", label: "AWS Managed Silo" },
@@ -235,8 +236,9 @@ export function IntakePanel({
     evaluateMutation.mutate(toIntakeProfile(values), { onSuccess: onEvaluated });
   });
 
-  return (
-    <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
+  return [
+    <IntakeTopologyPicker key="topology" control={control} />,
+    <SimpleGrid key="grid" cols={{ base: 1, lg: 2 }} spacing="md" mt="md">
       <Card padding="md" withBorder>
         <form onSubmit={(e) => void submitForm(e)}>
           <Stack gap="sm">
@@ -282,6 +284,6 @@ export function IntakePanel({
         </form>
       </Card>
       <BlueprintSummaryCard evaluation={evaluation} />
-    </SimpleGrid>
-  );
+    </SimpleGrid>,
+  ];
 }
