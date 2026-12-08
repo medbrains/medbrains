@@ -7,8 +7,10 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 medbrains-core = { path = "../medbrains-core" }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [lints]

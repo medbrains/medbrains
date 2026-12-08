@@ -6282,8 +6282,10 @@ dependencies = [
 name = "medbrains-control-plane"
 version = "3.35.8"
 dependencies = [
+ "base64 0.22.1",
  "medbrains-core",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
