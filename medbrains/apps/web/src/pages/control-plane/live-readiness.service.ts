@@ -105,27 +105,29 @@ function buildCompletenessCheck(res: PromiseSettledResult<CompletenessCheck>): L
   };
 }
 
+const NO_CUSTOM_DOMAIN_CHECK: LiveReadinessCheck = {
+  id: "domain-dns",
+  label: "Domain & mail DNS",
+  level: "ok",
+  detail: "No custom mail domain configured (optional for LAN / external SMTP).",
+  fix: null,
+};
+
 /** Maps optional tenant domain & mail DNS status into one readiness row. */
 function buildDomainCheck(res: PromiseSettledResult<DomainStatus>): LiveReadinessCheck {
   if (res.status === "rejected") {
+    const reason = reasonText(res.reason);
+    if (reason.toLowerCase().includes("custom domain")) return NO_CUSTOM_DOMAIN_CHECK;
     return {
       id: "domain-dns",
       label: "Domain & mail DNS",
       level: "warn",
-      detail: `Optional check unavailable: ${reasonText(res.reason)}`,
+      detail: `Optional check unavailable: ${reason}`,
       fix: "Configure domain or external SMTP in Domains & email if using custom mail.",
     };
   }
   const d = res.value;
-  if (!d.domain) {
-    return {
-      id: "domain-dns",
-      label: "Domain & mail DNS",
-      level: "ok",
-      detail: "No custom mail domain configured (optional for LAN / external SMTP).",
-      fix: null,
-    };
-  }
+  if (!d.domain) return NO_CUSTOM_DOMAIN_CHECK;
   return {
     id: "domain-dns",
     label: `Domain & mail DNS (${d.domain})`,

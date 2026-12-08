@@ -47,16 +47,15 @@ describe("LiveReadinessCard", () => {
       drugs: 120,
       lab_tests: 85,
     });
-    vi.spyOn(adminApi, "getDomainStatus").mockResolvedValue({
-      domain: "care.org",
-      all_ok: true,
-      records: [],
-    });
+    vi.spyOn(adminApi, "getDomainStatus").mockRejectedValue(
+      new Error("Set a custom domain first (Settings → Organization)"),
+    );
 
     render(<LiveReadinessCard />);
     await user.click(screen.getByRole("button", { name: /run live readiness check/i }));
 
     expect(await screen.findByText("All checks passing")).toBeInTheDocument();
+    expect(screen.getByText(/no custom mail domain configured/i)).toBeInTheDocument();
     expect(screen.getByText("Deploy: onprem")).toBeInTheDocument();
     expect(screen.getByText("Secrets: aws-secrets-manager")).toBeInTheDocument();
     expect(screen.getByText("Server: 3.35.8")).toBeInTheDocument();
