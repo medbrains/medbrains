@@ -74,16 +74,30 @@ describe("HIS branding and clinical setup cards", () => {
     const user = userEvent.setup();
     held.add("admin.settings.branding.manage");
     held.add("admin.settings.departments.create");
+    const brandSpy = vi.spyOn(setupApi, "updateBranding").mockResolvedValue({} as never);
     const deptSpy = vi.spyOn(setupApi, "seedDepartmentTemplate").mockResolvedValue({ created: 4 });
     const masterSpy = vi.spyOn(setupApi, "seedModuleMasters");
 
-    const { rerender } = render(
+    const { container, rerender } = render(
       <>
         <BrandingLogoCard defaultName="Test" />
         <ClinicalSeedCard bricks={["opd"]} />
       </>,
     );
     expect(screen.getByRole("button", { name: /seed clinical setup/i })).toBeDisabled();
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(fileInput).not.toBeNull();
+    if (fileInput) {
+      const okFile = new File([new Uint8Array(16)], "ok.png", { type: "image/png" });
+      await user.upload(fileInput, okFile);
+      const big = new File([new Uint8Array(200 * 1024 + 1)], "big.png", { type: "image/png" });
+      await user.upload(fileInput, big);
+    }
+    expect(await screen.findByText(/200 KB or smaller/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /save branding/i }));
+    await waitFor(() => expect(brandSpy).toHaveBeenCalledTimes(1));
+    expect(brandSpy).not.toHaveBeenCalledWith(expect.objectContaining({ key: "logo_url" }));
 
     rerender(
       <>
