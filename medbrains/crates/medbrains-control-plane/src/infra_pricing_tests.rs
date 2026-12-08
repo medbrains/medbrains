@@ -84,7 +84,7 @@ fn validates_bounds_currency_and_hourly_conversion() {
 }
 
 #[test]
-fn maps_providers_regions_and_honest_fallbacks() {
+fn maps_providers_regions_and_honest_fallbacks() -> Result<(), E> {
     assert_eq!(P::from_substrate(S::CloudAzure), P::Azure);
     assert_eq!(P::from_substrate(S::BareMetal), P::VultrBareMetal);
     assert_eq!(P::Azure.default_region(Z::SouthAsia), "centralindia");
@@ -96,9 +96,7 @@ fn maps_providers_regions_and_honest_fallbacks() {
             .starts_with("https://calculator.aws")
     );
 
-    let Ok(spec) = size_hospital_infra(&inp(1, 100, 12, 150, true, false)) else {
-        return;
-    };
+    let spec = size_hospital_infra(&inp(1, 100, 12, 150, true, false))?;
     let air = fallback_estimate(
         P::SovereignOnPrem,
         "on-prem".into(),
@@ -120,4 +118,5 @@ fn maps_providers_regions_and_honest_fallbacks() {
     );
     assert_eq!(gcp.source, PriceSourceKind::OfficialCalculatorLink);
     assert!(gcp.calculator_url.contains("cloud.google.com"));
+    Ok(())
 }
