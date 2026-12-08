@@ -262,6 +262,7 @@ const MODULE_BADGE_DEFS: Record<string, ModuleBadge> = {
   "/dashboard": { abbr: "DB", color: "#4d5358" },
   "/health-pulse": { abbr: "HP", color: "#0f62fe" },
   "/health-intel": { abbr: "HI", color: "#007d79" },
+  "/control-plane": { abbr: "CP", color: "#0f62fe" },
   "/token-board": { abbr: "TB", color: "#007d79" },
   "/token-console": { abbr: "TC", color: "#6929c4" },
   "/patients": { abbr: "Pt", color: "#198038" },

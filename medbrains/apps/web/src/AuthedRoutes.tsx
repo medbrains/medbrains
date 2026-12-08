@@ -4,6 +4,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { SpotlightProvider } from "./components/SpotlightProvider";
 import { AppLayout } from "./layouts/AppLayout";
 import { TenantConfigProvider } from "./providers/TenantConfigProvider";
+import { ControlPlanePage, HealthIntelPage, HealthPulsePage } from "./routes/platform-pages";
 
 const DemoDicomFixturesPage = lazy(() =>
   import("./pages/demo-dicom-fixtures").then((m) => ({ default: m.DemoDicomFixturesPage })),
@@ -230,12 +231,6 @@ const PaperlessPage = lazy(() =>
 );
 const TokenConsolePage = lazy(() =>
   import("./pages/token-console").then((m) => ({ default: m.TokenConsolePage })),
-);
-const HealthIntelPage = lazy(() =>
-  import("./pages/health-intel").then((m) => ({ default: m.HealthIntelPage })),
-);
-const HealthPulsePage = lazy(() =>
-  import("./pages/health-pulse").then((m) => ({ default: m.HealthPulsePage })),
 );
 const HousekeepingPage = lazy(() =>
   import("./pages/housekeeping").then((m) => ({ default: m.HousekeepingPage })),
@@ -601,6 +596,7 @@ function routeTable() {
         <Route path="front-office" element={<FrontOfficePage />} />
         <Route path="health-pulse" element={<HealthPulsePage />} />
         <Route path="health-intel" element={<HealthIntelPage />} />
+        <Route path="control-plane" element={<ControlPlanePage />} />
         <Route path="token-board" element={<TokenBoardPage />} />
         <Route path="token-console" element={<TokenConsolePage />} />
         <Route path="housekeeping" element={<HousekeepingPage />} />
