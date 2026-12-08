@@ -305,7 +305,7 @@
  },
  "crates/medbrains-core/src/access/roles.rs": {
   "function_lines": 0,
-  "file_lines": 2048
+  "file_lines": 2054
  },
  "crates/medbrains-core/src/ai_redact/mod.rs": {
   "function_lines": 0,
@@ -401,7 +401,7 @@
  },
  "crates/medbrains-core/src/permissions.rs": {
   "function_lines": 0,
-  "file_lines": 2471
+  "file_lines": 2485
  },
  "crates/medbrains-core/src/print_data.rs": {
   "function_lines": 0,
