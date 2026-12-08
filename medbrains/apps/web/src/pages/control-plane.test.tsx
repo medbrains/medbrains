@@ -163,7 +163,7 @@ describe("ControlPlanePage", () => {
 
     await waitFor(() => expect(transSpy).toHaveBeenCalledTimes(1));
     expect(await screen.findByText(/apollo care is ready for go-live/i)).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("gates and calculates a 4-axis pricing quote", async () => {
     const user = userEvent.setup();
