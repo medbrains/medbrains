@@ -39,10 +39,13 @@ describe("PricingPanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("derives ISO-4217 exponents, scales catalog, and gates quote button", () => {
+  it("derives ISO-4217 exponents, keeps non-zero JPY rates, and gates quote button", () => {
     expect(currencyMinorExponent("JPY")).toBe(0);
     expect(currencyMinorExponent("KWD")).toBe(3);
-    expect(defaultCatalog("JPY").edition_base_minor.multi_specialty_growth).toBe(600);
+    const jpy = defaultCatalog("JPY");
+    expect(jpy.edition_base_minor.multi_specialty_growth).toBe(600);
+    expect(Object.values(jpy.meter_rates).every((r) => r > 0)).toBe(true);
+    expect(jpy.capacity_bands.every((b) => b.unit_price_minor > 0)).toBe(true);
     expect(defaultCatalog("KWD").edition_base_minor.multi_specialty_growth).toBe(600_000);
     expect(formatMinor(5000, 0, "JPY")).toBe("JPY 5000");
     render(<PricingPanel defaultBricks={[]} />);

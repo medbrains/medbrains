@@ -152,27 +152,19 @@ function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
   );
 }
 
-interface PricingPanelProps {
-  defaultBricks: string[];
-}
-
 /** Calculates itemized 4-axis quotes with zero-billed statutory read-only archive bricks. */
-export function PricingPanel({ defaultBricks }: PricingPanelProps) {
+export function PricingPanel({ defaultBricks }: { defaultBricks: string[] }) {
   const canQuote = useHasPermission(P.CONTROL_PLANE.PRICING_QUOTE);
   const quoteMutation = useCalculateQuoteMutation();
   const [quote, setQuote] = useState<PricingQuote | null>(null);
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<ControlPlaneQuoteFormValues>({
+  const form = useForm<ControlPlaneQuoteFormValues>({
     resolver: zodResolver(controlPlaneQuoteFormSchema),
     defaultValues: DEFAULT_QUOTE_VALUES,
   });
 
   const brickIds = defaultBricks.length > 0 ? defaultBricks : ["opd", "pharmacy", "lab"];
 
-  const submitQuote = handleSubmit((values) => {
+  const submitQuote = form.handleSubmit((values) => {
     setQuote(null);
     const bricks: Record<string, BrickState> = Object.fromEntries(
       brickIds.map((b) => [b, "enabled" as const]),
@@ -213,9 +205,10 @@ export function PricingPanel({ defaultBricks }: PricingPanelProps) {
               <Title order={4}>4-axis subscription quote</Title>
             </Group>
             <Text size="xs" c="dimmed">
-              Illustrative reference catalog · Bricks quoted: {brickIds.join(", ")}
+              Illustrative catalog (AI, Compose API & backup meters = 0) · Bricks:{" "}
+              {brickIds.join(", ")}
             </Text>
-            <QuoteInputFields control={control} errors={errors} />
+            <QuoteInputFields control={form.control} errors={form.formState.errors} />
             {quoteMutation.isError && (
               <Alert tone="danger" title="Quote calculation failed">
                 {quoteMutation.error instanceof Error

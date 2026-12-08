@@ -50,8 +50,9 @@ export function formatMinor(minor: number, exponent: number, currency: string): 
 export function defaultCatalog(currencyCode: string): PriceCatalog {
   const code = currencyCode.trim().toUpperCase();
   const exp = currencyMinorExponent(code);
-  /** Scales a 2-decimal minor-unit reference amount to the target ISO currency exponent. */
-  const s = (n: number) => (exp >= 2 ? n * 10 ** (exp - 2) : Math.round(n / 10 ** (2 - exp)));
+  /** Scales a 2-decimal minor-unit amount to the target exponent (minimum 1 for positive rates). */
+  const s = (n: number) =>
+    exp >= 2 ? n * 10 ** (exp - 2) : n === 0 ? 0 : Math.max(1, Math.round(n / 10 ** (2 - exp)));
   return {
     currency_code: code,
     minor_unit_exponent: exp,
