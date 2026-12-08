@@ -48,7 +48,9 @@ describe("LiveReadinessCard", () => {
       lab_tests: 85,
     });
     vi.spyOn(adminApi, "getDomainStatus").mockRejectedValue(
-      new Error("Set a custom domain first (Settings → Organization)"),
+      Object.assign(new Error("Set a custom domain first (Settings → Organization)"), {
+        status: 400,
+      }),
     );
 
     render(<LiveReadinessCard />);

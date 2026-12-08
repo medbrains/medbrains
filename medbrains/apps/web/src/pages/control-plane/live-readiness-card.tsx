@@ -42,8 +42,7 @@ export function LiveReadinessCard() {
             <Stack gap={2}>
               <Title order={4}>Live hospital readiness checks</Title>
               <Text size="xs" c="dimmed">
-                Verifies live server preflight, secrets backend, database migrations, setup masters,
-                and DNS status.
+                Checks live server preflight, secrets, migrations, setup masters, and DNS.
               </Text>
             </Stack>
           </Group>
@@ -64,11 +63,9 @@ export function LiveReadinessCard() {
 
         {!canCheck && (
           <Text size="xs" c="dimmed">
-            Requires admin settings permission (`admin.settings.general.manage`) to run live server
-            checks.
+            Requires `admin.settings.general.manage` to run live server checks.
           </Text>
         )}
-
         {report && (
           <Stack gap="xs">
             <Group gap="xs" wrap="wrap">
@@ -81,10 +78,9 @@ export function LiveReadinessCard() {
             <Table striped highlightOnHover withTableBorder>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Check</Table.Th>
-                  <Table.Th>Status</Table.Th>
-                  <Table.Th>Live detail</Table.Th>
-                  <Table.Th>Action</Table.Th>
+                  {["Check", "Status", "Live detail", "Action"].map((h) => (
+                    <Table.Th key={h}>{h}</Table.Th>
+                  ))}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>

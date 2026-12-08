@@ -5,7 +5,6 @@ import type { CompletenessCheck, DomainStatus, InfraStatus, SystemHealth } from 
 import { useMutation } from "@tanstack/react-query";
 
 export type ReadinessLevel = "ok" | "warn" | "fail";
-
 export interface LiveReadinessCheck {
   id: string;
   label: string;
@@ -13,7 +12,6 @@ export interface LiveReadinessCheck {
   detail: string;
   fix: string | null;
 }
-
 export interface LiveReadinessReport {
   checkedAtIso: string;
   deployMode: string | null;
@@ -21,6 +19,14 @@ export interface LiveReadinessReport {
   serverVersion: string | null;
   checks: LiveReadinessCheck[];
 }
+
+const NO_DOMAIN: LiveReadinessCheck = {
+  id: "domain-dns",
+  label: "Domain & mail DNS",
+  level: "ok",
+  detail: "No custom mail domain configured (optional for LAN / external SMTP).",
+  fix: null,
+};
 
 /** Converts a rejected PromiseSettledResult into a readable error reason. */
 function reasonText(err: unknown): string {
@@ -52,8 +58,8 @@ function buildInfraChecks(res: PromiseSettledResult<InfraStatus>): LiveReadiness
       },
     ];
   }
-  return startup_checks.map((c, idx) => ({
-    id: `startup-${idx}-${c.check}`,
+  return startup_checks.map((c, i) => ({
+    id: `startup-${i}-${c.check}`,
     label: `Preflight: ${c.check}`,
     level: c.level,
     detail: c.detail,
@@ -72,13 +78,12 @@ function buildHealthCheck(res: PromiseSettledResult<SystemHealth>): LiveReadines
       fix: "Run database migrations and confirm PostgreSQL connectivity.",
     };
   }
-  const h = res.value;
-  const ok = h.migrations_applied > 0;
+  const ok = res.value.migrations_applied > 0;
   return {
     id: "system-health",
     label: "Database & migrations",
     level: ok ? "ok" : "warn",
-    detail: `${h.migrations_applied} migrations applied · ${h.modules} modules enabled`,
+    detail: `${res.value.migrations_applied} migrations applied · ${res.value.modules} modules enabled`,
     fix: ok ? null : "Apply database migrations before clinical go-live.",
   };
 }
@@ -105,37 +110,36 @@ function buildCompletenessCheck(res: PromiseSettledResult<CompletenessCheck>): L
   };
 }
 
-const NO_CUSTOM_DOMAIN_CHECK: LiveReadinessCheck = {
-  id: "domain-dns",
-  label: "Domain & mail DNS",
-  level: "ok",
-  detail: "No custom mail domain configured (optional for LAN / external SMTP).",
-  fix: null,
-};
-
 /** Maps optional tenant domain & mail DNS status into one readiness row. */
 function buildDomainCheck(res: PromiseSettledResult<DomainStatus>): LiveReadinessCheck {
   if (res.status === "rejected") {
-    const reason = reasonText(res.reason);
-    if (reason.toLowerCase().includes("custom domain")) return NO_CUSTOM_DOMAIN_CHECK;
+    const err = res.reason;
+    const msg = reasonText(err);
+    if (
+      err &&
+      typeof err === "object" &&
+      "status" in err &&
+      err.status === 400 &&
+      /custom domain/i.test(msg)
+    ) {
+      return NO_DOMAIN;
+    }
     return {
       id: "domain-dns",
       label: "Domain & mail DNS",
       level: "warn",
-      detail: `Optional check unavailable: ${reason}`,
+      detail: `Optional check unavailable: ${msg}`,
       fix: "Configure domain or external SMTP in Domains & email if using custom mail.",
     };
   }
-  const d = res.value;
-  if (!d.domain) return NO_CUSTOM_DOMAIN_CHECK;
+  if (!res.value.domain) return NO_DOMAIN;
+  const ok = res.value.all_ok;
   return {
     id: "domain-dns",
-    label: `Domain & mail DNS (${d.domain})`,
-    level: d.all_ok ? "ok" : "warn",
-    detail: d.all_ok
-      ? "All required app & mail DNS records verified."
-      : "DNS records still propagating or missing.",
-    fix: d.all_ok ? null : "Verify MX, SPF -all, DKIM, and DMARC p=reject in Domains & email.",
+    label: `Domain & mail DNS (${res.value.domain})`,
+    level: ok ? "ok" : "warn",
+    detail: ok ? "All required app & mail DNS records verified." : "DNS records still propagating.",
+    fix: ok ? null : "Verify MX, SPF -all, DKIM, and DMARC p=reject in Domains & email.",
   };
 }
 
