@@ -1,7 +1,7 @@
 /** Four-axis commercial pricing calculator panel with currency-agnostic taxes (CP-1d). */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
-import type { BrickState, PriceCatalog, PricingQuote } from "@medbrains/api/modules/control-plane";
+import type { BrickState, PricingQuote } from "@medbrains/api/modules/control-plane";
 import { type ControlPlaneQuoteFormValues, controlPlaneQuoteFormSchema } from "@medbrains/schemas";
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
@@ -10,55 +10,18 @@ import { useState } from "react";
 import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { Alert, Badge, Button, Card, Input, NumberField, Select, Table } from "@/components/ui";
 import { useCalculateQuoteMutation } from "./control-plane.queries";
+import {
+  CYCLE_OPTIONS,
+  DEFAULT_QUOTE_VALUES,
+  defaultCatalog,
+  EDITION_OPTIONS,
+  formatMinor,
+} from "./pricing-catalog";
 
-const EDITION_OPTIONS = [
-  { value: "clinic_starter", label: "Clinic Starter" },
-  { value: "multi_specialty_growth", label: "Multi-Specialty Growth" },
-  { value: "tertiary_enterprise", label: "Tertiary Enterprise" },
-  { value: "sovereign_air_gap", label: "Sovereign Air-Gap" },
+const QUOTE_TEXTS = [
+  { name: "currency_code", label: "Currency (ISO-4217)" },
+  { name: "tax_label", label: "Tax label" },
 ] as const;
-
-const CYCLE_OPTIONS = [
-  { value: "monthly", label: "Monthly" },
-  { value: "annual", label: "Annual (10% discount)" },
-] as const;
-
-/** Formats integer minor currency units into a decimal string using ISO currency code. */
-function formatMinor(minor: number, exponent: number, currency: string): string {
-  const divisor = 10 ** exponent;
-  return `${currency} ${(minor / divisor).toFixed(exponent)}`;
-}
-
-/** Builds a baseline 4-axis price catalog in minor units for the requested ISO currency. */
-function defaultCatalog(currencyCode: string): PriceCatalog {
-  return {
-    currency_code: currencyCode,
-    minor_unit_exponent: 2,
-    edition_base_minor: {
-      clinic_starter: 15_000,
-      multi_specialty_growth: 60_000,
-      tertiary_enterprise: 150_000,
-      sovereign_air_gap: 220_000,
-    },
-    default_brick_minor: 6_000,
-    brick_overrides_minor: { pharmacy: 9_000, ipd: 10_000 },
-    capacity_bands: [
-      { up_to: 50, unit_price_minor: 500 },
-      { up_to: 200, unit_price_minor: 350 },
-      { up_to: 10_000, unit_price_minor: 250 },
-    ],
-    meter_rates: {
-      sms_unit_minor: 2,
-      whatsapp_unit_minor: 5,
-      ai_thousand_tokens_minor: 10,
-      compose_thousand_calls_minor: 20,
-      object_storage_gb_minor: 15,
-      backup_storage_gb_minor: 10,
-    },
-    annual_discount_bps: 1_000,
-    multi_campus_discount_bps: 500,
-  };
-}
 
 const QUOTE_SELECTS = [
   { name: "edition", label: "Edition", data: EDITION_OPTIONS },
@@ -85,20 +48,14 @@ function QuoteInputFields({
 }) {
   return (
     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-      <Controller
-        name="currency_code"
-        control={control}
-        render={({ field }) => (
-          <Input label="Currency (ISO-4217)" error={errors.currency_code?.message} {...field} />
-        )}
-      />
-      <Controller
-        name="tax_label"
-        control={control}
-        render={({ field }) => (
-          <Input label="Tax label" error={errors.tax_label?.message} {...field} />
-        )}
-      />
+      {QUOTE_TEXTS.map(({ name, label }) => (
+        <Controller
+          key={name}
+          name={name}
+          control={control}
+          render={({ field }) => <Input label={label} error={errors[name]?.message} {...field} />}
+        />
+      ))}
       {QUOTE_SELECTS.map(({ name, label, data }) => (
         <Controller
           key={name}
@@ -139,6 +96,8 @@ function QuoteInputFields({
 
 /** Renders itemized minor-unit line items, discounts, and final cycle total. */
 function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
+  const fmt = (minor: number) =>
+    quote ? formatMinor(minor, quote.minor_unit_exponent, quote.currency_code) : "";
   return (
     <Card padding="md" withBorder data-testid="control-plane-quote">
       <Stack gap="sm">
@@ -163,13 +122,7 @@ function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
                   <Table.Tr key={`${item.axis}-${item.code}`}>
                     <Table.Td>{item.axis}</Table.Td>
                     <Table.Td>{item.code}</Table.Td>
-                    <Table.Td>
-                      {formatMinor(
-                        item.amount_minor,
-                        quote.minor_unit_exponent,
-                        quote.currency_code,
-                      )}
-                    </Table.Td>
+                    <Table.Td>{fmt(item.amount_minor)}</Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>
@@ -178,15 +131,19 @@ function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
               <Text size="sm" c="dimmed">
                 Discount applied
               </Text>
-              <Badge tone="success">
-                {formatMinor(quote.discount_minor, quote.minor_unit_exponent, quote.currency_code)}
-              </Badge>
+              <Badge tone="success">{fmt(quote.discount_minor)}</Badge>
             </Group>
+            {quote.tax_lines.map((tax) => (
+              <Group key={`${tax.label}-${tax.rate_bps}`} justify="space-between">
+                <Text size="sm" c="dimmed">
+                  {tax.label} ({(tax.rate_bps / 100).toFixed(2)}%)
+                </Text>
+                <Badge tone="neutral">{fmt(tax.amount_minor)}</Badge>
+              </Group>
+            ))}
             <Group justify="space-between">
               <Text fw={600}>Total ({quote.billing_cycle})</Text>
-              <Badge tone="accent">
-                {formatMinor(quote.total_minor, quote.minor_unit_exponent, quote.currency_code)}
-              </Badge>
+              <Badge tone="accent">{fmt(quote.total_minor)}</Badge>
             </Group>
           </Stack>
         )}
@@ -194,20 +151,6 @@ function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
     </Card>
   );
 }
-
-const DEFAULT_QUOTE_VALUES: ControlPlaneQuoteFormValues = {
-  currency_code: "USD",
-  edition: "multi_specialty_growth",
-  campuses: 1,
-  total_beds: 100,
-  clinical_seats: 150,
-  billing_cycle: "annual",
-  sms_units: 2_000,
-  whatsapp_units: 1_000,
-  object_storage_gb: 200,
-  tax_label: "standard_tax",
-  tax_rate_bps: 1_800,
-};
 
 interface PricingPanelProps {
   defaultBricks: string[];
@@ -227,11 +170,14 @@ export function PricingPanel({ defaultBricks }: PricingPanelProps) {
     defaultValues: DEFAULT_QUOTE_VALUES,
   });
 
+  const brickIds = defaultBricks.length > 0 ? defaultBricks : ["opd", "pharmacy", "lab"];
+
   const submitQuote = handleSubmit((values) => {
-    const brickIds = defaultBricks.length > 0 ? defaultBricks : ["opd", "pharmacy", "lab"];
+    setQuote(null);
     const bricks: Record<string, BrickState> = Object.fromEntries(
       brickIds.map((b) => [b, "enabled" as const]),
     );
+    const taxLabel = values.tax_label.trim();
     quoteMutation.mutate(
       {
         catalog: defaultCatalog(values.currency_code),
@@ -250,10 +196,10 @@ export function PricingPanel({ defaultBricks }: PricingPanelProps) {
             backup_storage_gb: 0,
           },
           billing_cycle: values.billing_cycle,
-          tax_components: [{ label: values.tax_label, rate_bps: values.tax_rate_bps }],
+          tax_components: taxLabel ? [{ label: taxLabel, rate_bps: values.tax_rate_bps }] : [],
         },
       },
-      { onSuccess: (res) => setQuote(res) },
+      { onSuccess: (res) => setQuote(res), onError: () => setQuote(null) },
     );
   });
 
@@ -266,6 +212,9 @@ export function PricingPanel({ defaultBricks }: PricingPanelProps) {
               <IconCalculator size={20} />
               <Title order={4}>4-axis subscription quote</Title>
             </Group>
+            <Text size="xs" c="dimmed">
+              Illustrative reference catalog · Bricks quoted: {brickIds.join(", ")}
+            </Text>
             <QuoteInputFields control={control} errors={errors} />
             {quoteMutation.isError && (
               <Alert tone="danger" title="Quote calculation failed">

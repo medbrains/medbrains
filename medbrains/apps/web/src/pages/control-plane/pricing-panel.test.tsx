@@ -3,6 +3,7 @@ import { controlPlaneApi, type PricingQuote } from "@medbrains/api/modules/contr
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@/test/test-utils";
+import { currencyMinorExponent, formatMinor } from "./pricing-catalog";
 import { PricingPanel } from "./pricing-panel";
 
 const held = vi.hoisted(() => new Set<string>());
@@ -38,12 +39,19 @@ describe("PricingPanel", () => {
     vi.restoreAllMocks();
   });
 
+  it("derives ISO-4217 minor-unit exponents for 0, 2, and 3 decimal currencies", () => {
+    expect(currencyMinorExponent("JPY")).toBe(0);
+    expect(currencyMinorExponent("USD")).toBe(2);
+    expect(currencyMinorExponent("KWD")).toBe(3);
+    expect(formatMinor(5000, 0, "JPY")).toBe("JPY 5000");
+  });
+
   it("disables quote calculation without pricing permission", () => {
     render(<PricingPanel defaultBricks={[]} />);
     expect(screen.getByRole("button", { name: /calculate quote/i })).toBeDisabled();
   });
 
-  it("calculates and displays minor-unit itemized quote and handles API errors", async () => {
+  it("submits expected payload, renders tax lines, and clears stale quote on error", async () => {
     const user = userEvent.setup();
     held.add("control_plane.pricing.quote");
     const spy = vi
@@ -55,10 +63,13 @@ describe("PricingPanel", () => {
     await user.click(screen.getByRole("button", { name: /calculate quote/i }));
 
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][0].catalog.minor_unit_exponent).toBe(2);
+    expect(spy.mock.calls[0][0].request.bricks).toEqual({ opd: "enabled", pharmacy: "enabled" });
     expect(await screen.findByText("USD 637.20")).toBeInTheDocument();
-    expect(screen.getByText("USD 60.00")).toBeInTheDocument();
+    expect(screen.getByText("USD 97.20")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /calculate quote/i }));
     expect(await screen.findByText(/missing edition price/i)).toBeInTheDocument();
+    expect(screen.queryByText("USD 637.20")).not.toBeInTheDocument();
   });
 });
