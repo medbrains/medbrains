@@ -14,6 +14,7 @@ import {
   IconBuildingHospital,
   IconCalculator,
   IconChecklist,
+  IconServer,
   IconShieldCheck,
   IconStethoscope,
 } from "@tabler/icons-react";
@@ -26,11 +27,24 @@ import {
   useEvaluateIntakeMutation,
 } from "./control-plane/control-plane.queries";
 import { BrandingLogoCard, ClinicalSeedCard } from "./control-plane/his-setup-cards";
+import { InfraComparePanel } from "./control-plane/infra-compare-panel";
 import { DEFAULT_VALUES, IntakePanel, toIntakeProfile } from "./control-plane/intake-panel";
 import { LeasePanel } from "./control-plane/lease-panel";
 import { PricingPanel } from "./control-plane/pricing-panel";
 import { ProvisioningStage } from "./control-plane/provisioning-stage";
 import { SopPanel } from "./control-plane/sop-panel";
+
+/** Derives infrastructure sizing inputs from the latest hospital discovery draft. */
+function toInfraScale(d: typeof DEFAULT_VALUES) {
+  return {
+    campuses: d.campuses,
+    total_beds: d.total_beds,
+    icu_beds: d.icu_beds,
+    clinical_seats: d.clinical_seats,
+    has_radiology_pacs: d.has_radiology_pacs,
+    high_availability: d.has_24x7_emergency || d.total_beds >= 100,
+  };
+}
 
 /** Control Plane Studio page for onboarding discovery, SOPs, quoting, and PQ leases. */
 export function ControlPlanePage() {
@@ -73,6 +87,9 @@ export function ControlPlanePage() {
           </Tabs.Tab>
           <Tabs.Tab value="pricing" leftSection={<IconCalculator size={16} />}>
             Pricing quote
+          </Tabs.Tab>
+          <Tabs.Tab value="infra" leftSection={<IconServer size={16} />}>
+            Cloud & bare metal
           </Tabs.Tab>
           <Tabs.Tab value="his-setup" leftSection={<IconStethoscope size={16} />}>
             HIS setup
@@ -128,6 +145,13 @@ export function ControlPlanePage() {
         </Tabs.Panel>
         <Tabs.Panel value="pricing" pt="md">
           <PricingPanel defaultBricks={evaluation?.blueprint.bricks ?? []} />
+        </Tabs.Panel>
+        <Tabs.Panel value="infra" pt="md">
+          <InfraComparePanel
+            key={draftKey}
+            defaultScale={toInfraScale(intakeDraft)}
+            getScale={() => toInfraScale(getIntakeValuesRef.current?.() ?? intakeDraft)}
+          />
         </Tabs.Panel>
         <Tabs.Panel value="his-setup" pt="md">
           <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
