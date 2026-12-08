@@ -49,29 +49,32 @@ export function formatMinor(minor: number, exponent: number, currency: string): 
 /** Builds an illustrative 4-axis reference catalog scaled to the currency's ISO exponent. */
 export function defaultCatalog(currencyCode: string): PriceCatalog {
   const code = currencyCode.trim().toUpperCase();
+  const exp = currencyMinorExponent(code);
+  /** Scales a 2-decimal minor-unit reference amount to the target ISO currency exponent. */
+  const s = (n: number) => (exp >= 2 ? n * 10 ** (exp - 2) : Math.round(n / 10 ** (2 - exp)));
   return {
     currency_code: code,
-    minor_unit_exponent: currencyMinorExponent(code),
+    minor_unit_exponent: exp,
     edition_base_minor: {
-      clinic_starter: 15_000,
-      multi_specialty_growth: 60_000,
-      tertiary_enterprise: 150_000,
-      sovereign_air_gap: 220_000,
+      clinic_starter: s(15_000),
+      multi_specialty_growth: s(60_000),
+      tertiary_enterprise: s(150_000),
+      sovereign_air_gap: s(220_000),
     },
-    default_brick_minor: 6_000,
-    brick_overrides_minor: { pharmacy: 9_000, ipd: 10_000 },
+    default_brick_minor: s(6_000),
+    brick_overrides_minor: { pharmacy: s(9_000), ipd: s(10_000) },
     capacity_bands: [
-      { up_to: 50, unit_price_minor: 500 },
-      { up_to: 200, unit_price_minor: 350 },
-      { up_to: 10_000, unit_price_minor: 250 },
+      { up_to: 50, unit_price_minor: s(500) },
+      { up_to: 200, unit_price_minor: s(350) },
+      { up_to: 10_000, unit_price_minor: s(250) },
     ],
     meter_rates: {
-      sms_unit_minor: 2,
-      whatsapp_unit_minor: 5,
-      ai_thousand_tokens_minor: 10,
-      compose_thousand_calls_minor: 20,
-      object_storage_gb_minor: 15,
-      backup_storage_gb_minor: 10,
+      sms_unit_minor: s(2),
+      whatsapp_unit_minor: s(5),
+      ai_thousand_tokens_minor: s(10),
+      compose_thousand_calls_minor: s(20),
+      object_storage_gb_minor: s(15),
+      backup_storage_gb_minor: s(10),
     },
     annual_discount_bps: 1_000,
     multi_campus_discount_bps: 500,

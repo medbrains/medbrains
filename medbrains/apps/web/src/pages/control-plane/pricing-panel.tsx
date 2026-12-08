@@ -105,17 +105,16 @@ function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
         <Title order={4}>Itemized commercial summary</Title>
         {!quote ? (
           <Text size="sm" c="dimmed">
-            Run the calculator to view minor-unit line items across Base OS, Bricks, Capacity Bands,
-            and Metered Envelopes.
+            Run the calculator to view minor-unit line items across all four pricing axes.
           </Text>
         ) : (
           <Stack gap="sm">
             <Table>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>Axis</Table.Th>
-                  <Table.Th>Item</Table.Th>
-                  <Table.Th>Amount</Table.Th>
+                  {["Axis", "Item", "Amount"].map((h) => (
+                    <Table.Th key={h}>{h}</Table.Th>
+                  ))}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -221,7 +220,7 @@ export function PricingPanel({ defaultBricks }: PricingPanelProps) {
               <Alert tone="danger" title="Quote calculation failed">
                 {quoteMutation.error instanceof Error
                   ? quoteMutation.error.message
-                  : "Verify quote parameters and retry."}
+                  : "Retry quote."}
               </Alert>
             )}
             <Group justify="flex-end">

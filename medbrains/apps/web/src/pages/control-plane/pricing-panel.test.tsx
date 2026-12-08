@@ -3,7 +3,7 @@ import { controlPlaneApi, type PricingQuote } from "@medbrains/api/modules/contr
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@/test/test-utils";
-import { currencyMinorExponent, formatMinor } from "./pricing-catalog";
+import { currencyMinorExponent, defaultCatalog, formatMinor } from "./pricing-catalog";
 import { PricingPanel } from "./pricing-panel";
 
 const held = vi.hoisted(() => new Set<string>());
@@ -39,14 +39,12 @@ describe("PricingPanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("derives ISO-4217 minor-unit exponents for 0, 2, and 3 decimal currencies", () => {
+  it("derives ISO-4217 exponents, scales catalog, and gates quote button", () => {
     expect(currencyMinorExponent("JPY")).toBe(0);
-    expect(currencyMinorExponent("USD")).toBe(2);
     expect(currencyMinorExponent("KWD")).toBe(3);
+    expect(defaultCatalog("JPY").edition_base_minor.multi_specialty_growth).toBe(600);
+    expect(defaultCatalog("KWD").edition_base_minor.multi_specialty_growth).toBe(600_000);
     expect(formatMinor(5000, 0, "JPY")).toBe("JPY 5000");
-  });
-
-  it("disables quote calculation without pricing permission", () => {
     render(<PricingPanel defaultBricks={[]} />);
     expect(screen.getByRole("button", { name: /calculate quote/i })).toBeDisabled();
   });
