@@ -187,6 +187,83 @@ export interface LeaseVerifyResponse {
   diagnostic_only: boolean;
 }
 
+export type InfraProvider =
+  | "aws"
+  | "azure"
+  | "gcp"
+  | "vultr_bare_metal"
+  | "ovh_bare_metal"
+  | "sovereign_on_prem";
+export type RegionZone =
+  | "south_asia"
+  | "north_america"
+  | "europe"
+  | "southeast_asia"
+  | "middle_east";
+export type PriceSourceKind =
+  | "live_provider_api"
+  | "cached_provider_api"
+  | "official_calculator_link"
+  | "offline_hardware_bom";
+
+export interface InfraSizingInput {
+  campuses: number;
+  total_beds: number;
+  icu_beds: number;
+  clinical_seats: number;
+  has_radiology_pacs: boolean;
+  high_availability: boolean;
+}
+
+export interface InfraSizingSpec {
+  app_vcpu: number;
+  app_ram_gb: number;
+  app_nodes: number;
+  db_vcpu: number;
+  db_ram_gb: number;
+  db_ha_standby: boolean;
+  block_storage_gb: number;
+  object_storage_gb: number;
+  backup_storage_gb: number;
+  azure_vm_sku: string;
+  aws_instance_type: string;
+  gcp_machine_type: string;
+}
+
+export interface InfraProviderEstimate {
+  provider: InfraProvider;
+  region: string;
+  currency_code: string;
+  minor_unit_exponent: number;
+  source: PriceSourceKind;
+  fetched_at_unix: number | null;
+  calculator_url: string;
+  sizing: InfraSizingSpec;
+  items: {
+    category: string;
+    provider_sku: string;
+    description: string;
+    quantity: number;
+    unit_monthly_minor: number;
+    monthly_minor: number;
+  }[];
+  monthly_total_minor: number | null;
+  notes: string[];
+}
+
+export interface InfraEstimateRequest {
+  sizing: InfraSizingInput;
+  zone: RegionZone;
+  providers: InfraProvider[];
+  currency_code: string;
+  minor_unit_exponent: number;
+}
+
+export interface InfraEstimateResponse {
+  sizing: InfraSizingSpec;
+  estimates: InfraProviderEstimate[];
+}
+
 export const controlPlaneApi = {
   /** Fetches Control Plane API capabilities and PQ lease format metadata. */
   getControlPlaneCapabilities: () =>
@@ -210,6 +287,12 @@ export const controlPlaneApi = {
   /** Calculates an itemized 4-axis commercial quote in integer minor currency units. */
   calculateControlPlaneQuote: (body: { catalog: PriceCatalog; request: QuoteRequest }) =>
     request<PricingQuote>("/control-plane/pricing/quote", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Compares live official cloud & bare-metal infrastructure costs across providers and regions. */
+  estimateControlPlaneInfra: (body: InfraEstimateRequest) =>
+    request<InfraEstimateResponse>("/control-plane/pricing/infrastructure", {
       method: "POST",
       body: JSON.stringify(body),
     }),
