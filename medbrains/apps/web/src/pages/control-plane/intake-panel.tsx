@@ -147,12 +147,8 @@ function IntakeCoreFields({
               label={label}
               min={min}
               max={max}
-              value={field.value}
-              onChange={(v) => {
-                if (v === "") return;
-                const parsed = Number(v);
-                if (!Number.isNaN(parsed)) field.onChange(parsed);
-              }}
+              value={Number.isNaN(field.value) ? "" : field.value}
+              onChange={(v) => field.onChange(v === "" ? Number.NaN : Number(v))}
               error={errors[name]?.message}
             />
           )}
