@@ -172,6 +172,9 @@ pub(super) async fn fetch_aws_live(
     c: &reqwest::Client,
     ctx: EstimateCtx<'_>,
 ) -> Option<InfraProviderEstimate> {
+    if !ctx.currency.eq_ignore_ascii_case("USD") {
+        return None;
+    }
     let access_key = env_non_empty("AWS_ACCESS_KEY_ID")?;
     let secret_key = env_non_empty("AWS_SECRET_ACCESS_KEY")?;
     let session_token = env_non_empty("AWS_SESSION_TOKEN");

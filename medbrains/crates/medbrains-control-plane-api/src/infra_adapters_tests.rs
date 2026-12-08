@@ -78,11 +78,11 @@ async fn caches_positive_and_negative_with_ttl_and_keeps_fallbacks_honest()
         "20261208T120000Z",
         "{}",
     );
-    assert!(auth.as_deref().is_some_and(|h| {
-        h.starts_with(
-            "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY001/20261208/us-east-1/pricing/aws4_request",
-        ) && h.contains("x-amz-security-token")
-            && h.contains("Signature=")
-    }));
+    assert_eq!(
+        auth.as_deref(),
+        Some(
+            "AWS4-HMAC-SHA256 Credential=TESTACCESSKEY001/20261208/us-east-1/pricing/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token;x-amz-target, Signature=f0a4e78d4191f5e009978009d05203ba15921fc23d08260ee1d1aebef802dc80"
+        )
+    );
     Ok(())
 }
