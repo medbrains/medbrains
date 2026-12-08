@@ -127,9 +127,15 @@ pub(super) fn validate_mailbox_input(raw_email: &str, password: &str) -> Result<
     Ok(format!("{local}@{clean_domain}"))
 }
 
-/// Normalizes an existing SPF record to end with `-all` (hard fail).
+/// Normalizes an existing SPF record to end with `-all` (hard fail), preserving `redirect=` policies.
 fn harden_spf_value(raw: &str) -> String {
     let base = raw.trim_end();
+    if base
+        .split_whitespace()
+        .any(|tok| tok.to_ascii_lowercase().starts_with("redirect="))
+    {
+        return base.to_owned();
+    }
     let stem = base
         .rsplit_once(' ')
         .filter(|(_, last)| matches!(*last, "~all" | "+all" | "?all" | "-all"))

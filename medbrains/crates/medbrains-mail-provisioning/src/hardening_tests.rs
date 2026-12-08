@@ -83,4 +83,13 @@ fn upgrades_weak_dmarc_and_spf_deduplicates_dmarc_and_appends_mta_sts_and_tls_rp
             .iter()
             .any(|r| r.host == "care.org" && r.value == "v=spf1 mx -all")
     );
+    let delegated = augment_hardened_dns_records(
+        "care.org",
+        vec![txt("care.org", "v=spf1 redirect=_spf.provider.net")],
+    );
+    assert!(
+        delegated
+            .iter()
+            .any(|r| r.host == "care.org" && r.value == "v=spf1 redirect=_spf.provider.net")
+    );
 }
