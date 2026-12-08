@@ -81,4 +81,39 @@ describe("CheckoutActivationCard", () => {
     ).not.toBeInTheDocument();
     expect(buildProFormaSummary(makeQuote("USD", 99_900))).toContain("Total payable:");
   });
+
+  it("shows QR generation failure, clipboard copy feedback, and image QR URI", async () => {
+    const user = userEvent.setup();
+    held.add("billing.payments.create");
+    vi.spyOn(paymentsApi, "listPaymentProviders").mockResolvedValue({
+      active_provider: "cashfree",
+      providers: [],
+    });
+    const qrSpy = vi
+      .spyOn(paymentsApi, "generateUpiQr")
+      .mockRejectedValueOnce(new Error("gateway offline"))
+      .mockResolvedValueOnce({
+        source: "cashfree",
+        upi_uri: "upi://pay?pa=cf@icici&am=531",
+        vpa: "cf@icici",
+        amount: 531,
+        transaction_ref: "CF-202",
+        transaction_id: "txn-2",
+        image_url: "https://example.test/cf-qr.png",
+        close_by: null,
+        fallback_reason: null,
+      });
+
+    render(<CheckoutActivationCard quote={makeQuote("INR", 53_100)} />);
+    await user.click(screen.getByRole("button", { name: /generate instant upi qr/i }));
+    expect(await screen.findByText(/gateway offline/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /generate instant upi qr/i }));
+    await waitFor(() => expect(qrSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("CF-202")).toBeInTheDocument();
+    expect(screen.getByText(/upi:\/\/pay\?pa=cf@icici/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /copy pro-forma quote/i }));
+    expect(await screen.findByRole("button", { name: /pro-forma copied/i })).toBeInTheDocument();
+  });
 });

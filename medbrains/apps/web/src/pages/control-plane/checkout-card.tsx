@@ -67,6 +67,11 @@ function UpiQrPreview({ qr }: { qr: UpiQrResponse }) {
         <Text size="xs" c="dimmed">
           Ref: <Code>{qr.transaction_ref}</Code>
         </Text>
+        {isSafeImageUrl(qr.image_url) && qr.upi_uri && (
+          <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>
+            URI: <Code>{qr.upi_uri}</Code>
+          </Text>
+        )}
         {qr.fallback_reason && (
           <Alert tone="warning" title="Fallback UPI rail used">
             {qr.fallback_reason}
