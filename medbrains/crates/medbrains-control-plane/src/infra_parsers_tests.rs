@@ -7,17 +7,21 @@ use crate::infra_parsers::{
 use crate::infra_pricing::{InfraPricingError, InfraSizingInput, size_hospital_infra};
 
 #[test]
-fn parses_azure_vultr_and_ovh_live_catalog_payloads() -> Result<(), InfraPricingError> {
+fn parses_azure_vultr_and_ovh_catalog_fixtures() -> Result<(), InfraPricingError> {
     let az_vm = r#"{"Items":[
-        {"retailPrice":0.40,"productName":"Virtual Machines Dsv5 Windows","skuName":"Standard_D4s_v5","unitOfMeasure":"1 Hour"},
-        {"retailPrice":0.07,"productName":"Virtual Machines Dsv5 Series","skuName":"Standard_D4s_v5 Spot","unitOfMeasure":"1 Hour"},
-        {"retailPrice":0.202,"productName":"Virtual Machines Dsv5 Series","skuName":"Standard_D4s_v5","unitOfMeasure":"1 Hour"}
+        {"retailPrice":0.10,"productName":"Virtual Machines Dsv5 Series","skuName":"Standard_D2s_v5","armSkuName":"Standard_D2s_v5","unitOfMeasure":"1 Hour"},
+        {"retailPrice":0.40,"productName":"Virtual Machines Dsv5 Windows","skuName":"Standard_D4s_v5","armSkuName":"Standard_D4s_v5","unitOfMeasure":"1 Hour"},
+        {"retailPrice":0.07,"productName":"Virtual Machines Dsv5 Series","skuName":"Standard_D4s_v5 Spot","armSkuName":"Standard_D4s_v5","unitOfMeasure":"1 Hour"},
+        {"retailPrice":0.202,"productName":"Virtual Machines Dsv5 Series","skuName":"Standard_D4s_v5","armSkuName":"Standard_D4s_v5","unitOfMeasure":"1 Hour"}
     ]}"#;
     assert_eq!(
-        parse_azure_linux_vm_rate(az_vm),
+        parse_azure_linux_vm_rate(az_vm, "Standard_D4s_v5"),
         Some(("Virtual Machines Dsv5 Series".into(), 0.202))
     );
-    let az_pg = r#"{"Items":[{"retailPrice":0.1425,"productName":"Azure Database for PostgreSQL Flexible Server","meterName":"1 vCore","unitOfMeasure":"1 Hour"}]}"#;
+    let az_pg = r#"{"Items":[
+        {"retailPrice":2.008,"productName":"Azure Database for PostgreSQL Flexible Server","meterName":"16 vCore","unitOfMeasure":"1 Hour"},
+        {"retailPrice":0.1425,"productName":"Azure Database for PostgreSQL Flexible Server","meterName":"1 vCore","unitOfMeasure":"1 Hour"}
+    ]}"#;
     assert!(parse_azure_pg_vcore_rate(az_pg).is_some_and(|(_, r)| (r - 0.1425).abs() < 1e-9));
 
     let sizing = size_hospital_infra(&InfraSizingInput {

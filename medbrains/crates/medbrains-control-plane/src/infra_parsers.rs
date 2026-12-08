@@ -18,20 +18,24 @@ struct AzureRetailItem {
     product_name: String,
     #[serde(rename = "skuName", default)]
     sku_name: String,
+    #[serde(rename = "armSkuName", default)]
+    arm_sku_name: String,
     #[serde(rename = "meterName", default)]
     meter_name: String,
     #[serde(rename = "unitOfMeasure", default)]
     unit_of_measure: String,
 }
 
-/// Parses Azure Retail Prices JSON for a Linux On-Demand VM hourly rate.
+/// Parses Azure Retail Prices JSON for a Linux On-Demand VM hourly rate matching `expected_sku`.
 #[must_use]
-pub fn parse_azure_linux_vm_rate(json: &str) -> Option<(String, f64)> {
+pub fn parse_azure_linux_vm_rate(json: &str, expected_sku: &str) -> Option<(String, f64)> {
     let parsed: AzureRetailResponse = serde_json::from_str(json).ok()?;
     parsed.items.into_iter().find_map(|i| {
         let prod = i.product_name.to_ascii_lowercase();
         let sku = i.sku_name.to_ascii_lowercase();
-        let ok = i.retail_price > 0.0
+        let matches_sku = i.arm_sku_name == expected_sku || i.sku_name == expected_sku;
+        let ok = matches_sku
+            && i.retail_price > 0.0
             && i.unit_of_measure == "1 Hour"
             && !prod.contains("windows")
             && !sku.contains("spot")
@@ -40,7 +44,7 @@ pub fn parse_azure_linux_vm_rate(json: &str) -> Option<(String, f64)> {
     })
 }
 
-/// Parses Azure Retail Prices JSON for PostgreSQL Flexible Server 1-vCore hourly compute rate.
+/// Parses Azure Retail Prices JSON for PostgreSQL Flexible Server exact `1 vCore` hourly rate.
 #[must_use]
 pub fn parse_azure_pg_vcore_rate(json: &str) -> Option<(String, f64)> {
     let parsed: AzureRetailResponse = serde_json::from_str(json).ok()?;
@@ -48,7 +52,7 @@ pub fn parse_azure_pg_vcore_rate(json: &str) -> Option<(String, f64)> {
         let ok = i.retail_price > 0.0
             && i.unit_of_measure == "1 Hour"
             && i.product_name.contains("Flexible Server")
-            && i.meter_name.contains("vCore");
+            && i.meter_name == "1 vCore";
         ok.then_some((i.product_name, i.retail_price))
     })
 }
