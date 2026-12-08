@@ -1,5 +1,6 @@
 /** TanStack Query mutation hooks for the Control Plane Console. */
 import type {
+  InfraEstimateRequest,
   IntakeProfile,
   PriceCatalog,
   QuoteRequest,
@@ -9,6 +10,7 @@ import type {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   calculatePricingQuote,
+  estimateInfrastructure,
   evaluateIntake,
   getCapabilities,
   transitionSopStep,
@@ -44,6 +46,13 @@ export function useCalculateQuoteMutation() {
   return useMutation({
     mutationFn: (vars: { catalog: PriceCatalog; request: QuoteRequest }) =>
       calculatePricingQuote(vars.catalog, vars.request),
+  });
+}
+
+/** Mutation hook for comparing live official cloud & bare-metal infrastructure prices. */
+export function useEstimateInfraMutation() {
+  return useMutation({
+    mutationFn: (req: InfraEstimateRequest) => estimateInfrastructure(req),
   });
 }
 

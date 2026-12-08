@@ -2,6 +2,8 @@
 import {
   type ControlPlaneCapabilities,
   controlPlaneApi,
+  type InfraEstimateRequest,
+  type InfraEstimateResponse,
   type IntakeEvaluationResponse,
   type IntakeProfile,
   type LeaseVerifyResponse,
@@ -43,6 +45,11 @@ export function calculatePricingQuote(
   request: QuoteRequest,
 ): Promise<PricingQuote> {
   return controlPlaneApi.calculateControlPlaneQuote({ catalog, request });
+}
+
+/** Compares live official cloud & bare-metal infrastructure prices across providers. */
+export function estimateInfrastructure(body: InfraEstimateRequest): Promise<InfraEstimateResponse> {
+  return controlPlaneApi.estimateControlPlaneInfra(body);
 }
 
 /** Verifies a post-quantum hybrid `.mblease` JSON envelope and watermarks. */
