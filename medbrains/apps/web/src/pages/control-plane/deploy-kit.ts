@@ -11,14 +11,14 @@ export interface DeployKitOptions {
 
 /** Sanitizes a hospital name into a safe lowercase RFC-1123 hostname slug (no YAML/shell injection). */
 export function sanitizeHostSlug(raw: string): string {
-  const cleaned = raw
+  const parts = raw
     .trim()
     .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replaceAll(/-+$/g, "");
-  return cleaned || "hospital";
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  let out = parts.join("-").slice(0, 40);
+  while (out.endsWith("-")) out = out.slice(0, -1);
+  return out || "hospital";
 }
 
 /** Builds a standalone single-server .env file matching deploy/onprem/.env.example with zero secrets. */
