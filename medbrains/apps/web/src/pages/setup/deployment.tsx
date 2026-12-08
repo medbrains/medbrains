@@ -88,7 +88,8 @@ function LiveCalculatorBanner() {
       <Group justify="space-between" align="center" wrap="wrap" gap="sm">
         <Text size="sm">
           For live official Azure Retail Prices, Vultr Bare Metal, AWS, GCP, and Sovereign Air-Gap
-          sizing in your billing currency, open Control Plane Studio.
+          sizing in your billing currency
+          {canOpenStudio ? ", open Control Plane Studio." : "."}
         </Text>
         {canOpenStudio && (
           <Button
