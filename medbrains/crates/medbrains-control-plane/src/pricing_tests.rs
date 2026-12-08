@@ -58,6 +58,7 @@ fn calculates_four_axes_discounts_and_taxes() -> Result<(), PricingError> {
             ("pharmacy".to_owned(), BrickState::Enabled),
             ("lab".to_owned(), BrickState::Enabled),
             ("cath_lab".to_owned(), BrickState::ReadOnlyArchive),
+            ("blood_bank".to_owned(), BrickState::Disabled),
         ]),
         metered: MeteredEnvelope {
             sms_units: 1_000,
@@ -129,5 +130,22 @@ fn rejects_invalid_catalog_and_request_inputs() {
     assert_eq!(
         calculate_quote(&bad_disc, &req),
         Err(PricingError::InvalidDiscount(6_000))
+    );
+
+    let mut missing_ed = sample_catalog();
+    missing_ed.edition_base_minor.remove("clinic_starter");
+    assert_eq!(
+        calculate_quote(&missing_ed, &req),
+        Err(PricingError::MissingEditionPrice("clinic_starter"))
+    );
+
+    let mut huge = sample_catalog();
+    huge.edition_base_minor
+        .insert("clinic_starter".to_owned(), u64::MAX);
+    let mut annual_req = req;
+    annual_req.billing_cycle = BillingCycle::Annual;
+    assert_eq!(
+        calculate_quote(&huge, &annual_req),
+        Err(PricingError::Overflow)
     );
 }

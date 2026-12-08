@@ -81,27 +81,42 @@ fn price_capacity_bands(units: u32, bands: &[TierBand]) -> Result<u64, PricingEr
     Ok(total)
 }
 
+/// Appends one itemized [`QuoteLineItem`] to `items`.
+fn add(
+    items: &mut Vec<QuoteLineItem>,
+    axis: PricingAxis,
+    code: &str,
+    qty: u64,
+    unit: u64,
+    amt: u64,
+) {
+    items.push(QuoteLineItem {
+        axis,
+        code: code.to_owned(),
+        quantity: qty,
+        unit_minor: unit,
+        amount_minor: amt,
+    });
+}
+
 /// Appends axes 1–3 (base platform, billable bricks, and progressive capacity tier).
 fn push_core_axes(
     items: &mut Vec<QuoteLineItem>,
     cat: &PriceCatalog,
     req: &QuoteRequest,
 ) -> Result<(), PricingError> {
-    let ed_key = edition_key(req.edition);
-    let base_unit = cat.edition_base_minor.get(ed_key).copied().unwrap_or(0);
-    let base_amt = base_unit
-        .checked_mul(u64::from(req.campuses))
-        .ok_or(PricingError::Overflow)?;
-    items.push(QuoteLineItem {
-        axis: PricingAxis::BasePlatform,
-        code: ed_key.to_owned(),
-        quantity: u64::from(req.campuses),
-        unit_minor: base_unit,
-        amount_minor: base_amt,
-    });
+    let ed = edition_key(req.edition);
+    let base_u = cat
+        .edition_base_minor
+        .get(ed)
+        .copied()
+        .ok_or(PricingError::MissingEditionPrice(ed))?;
+    let camps = u64::from(req.campuses);
+    let base_a = base_u.checked_mul(camps).ok_or(PricingError::Overflow)?;
+    add(items, PricingAxis::BasePlatform, ed, camps, base_u, base_a);
     for (brick, state) in &req.bricks {
         // Statutory read-only archive and disabled bricks are never billed.
-        let unit = if state.is_billable() {
+        let u = if state.is_billable() {
             cat.brick_overrides_minor
                 .get(brick)
                 .copied()
@@ -109,76 +124,46 @@ fn push_core_axes(
         } else {
             0
         };
-        items.push(QuoteLineItem {
-            axis: PricingAxis::BrickSubscription,
-            code: brick.clone(),
-            quantity: 1,
-            unit_minor: unit,
-            amount_minor: unit,
-        });
+        add(items, PricingAxis::BrickSubscription, brick, 1, u, u);
     }
-    let (cap_code, cap_qty) = if req.total_beds > 0 {
+    let (code, qty) = if req.total_beds > 0 {
         ("beds", req.total_beds)
     } else {
         ("clinical_seats", req.clinical_seats)
     };
-    let cap_amt = price_capacity_bands(cap_qty, &cat.capacity_bands)?;
-    items.push(QuoteLineItem {
-        axis: PricingAxis::CapacityTier,
-        code: cap_code.to_owned(),
-        quantity: u64::from(cap_qty),
-        unit_minor: cap_amt.checked_div(u64::from(cap_qty)).unwrap_or(0),
-        amount_minor: cap_amt,
-    });
+    let amt = price_capacity_bands(qty, &cat.capacity_bands)?;
+    let unit = amt.checked_div(u64::from(qty)).unwrap_or(0);
+    add(
+        items,
+        PricingAxis::CapacityTier,
+        code,
+        u64::from(qty),
+        unit,
+        amt,
+    );
     Ok(())
 }
 
 /// Appends axis-4 metered line items for non-zero usage counters.
 fn push_metered_items(
     items: &mut Vec<QuoteLineItem>,
-    env: MeteredEnvelope,
-    rates: MeterRates,
+    m: MeteredEnvelope,
+    r: MeterRates,
 ) -> Result<(), PricingError> {
-    let pairs = [
-        ("sms_units", env.sms_units, rates.sms_unit_minor),
-        (
-            "whatsapp_units",
-            env.whatsapp_units,
-            rates.whatsapp_unit_minor,
-        ),
-        (
-            "ai_tokens_thousands",
-            env.ai_tokens_thousands,
-            rates.ai_thousand_tokens_minor,
-        ),
-        (
-            "compose_api_thousands",
-            env.compose_api_thousands,
-            rates.compose_thousand_calls_minor,
-        ),
-        (
-            "object_storage_gb",
-            env.object_storage_gb,
-            rates.object_storage_gb_minor,
-        ),
-        (
-            "backup_storage_gb",
-            env.backup_storage_gb,
-            rates.backup_storage_gb_minor,
-        ),
+    #[rustfmt::skip]
+    let rows = [
+        ("sms_units", m.sms_units, r.sms_unit_minor),
+        ("whatsapp_units", m.whatsapp_units, r.whatsapp_unit_minor),
+        ("ai_tokens_thousands", m.ai_tokens_thousands, r.ai_thousand_tokens_minor),
+        ("compose_api_thousands", m.compose_api_thousands, r.compose_thousand_calls_minor),
+        ("object_storage_gb", m.object_storage_gb, r.object_storage_gb_minor),
+        ("backup_storage_gb", m.backup_storage_gb, r.backup_storage_gb_minor),
     ];
-    for (code, qty, unit) in pairs {
-        if qty == 0 {
-            continue;
+    for (code, qty, unit) in rows {
+        if qty > 0 {
+            let amt = qty.checked_mul(unit).ok_or(PricingError::Overflow)?;
+            add(items, PricingAxis::MeteredUsage, code, qty, unit, amt);
         }
-        let amount = qty.checked_mul(unit).ok_or(PricingError::Overflow)?;
-        items.push(QuoteLineItem {
-            axis: PricingAxis::MeteredUsage,
-            code: code.to_owned(),
-            quantity: qty,
-            unit_minor: unit,
-            amount_minor: amount,
-        });
     }
     Ok(())
 }
@@ -235,10 +220,9 @@ pub fn calculate_quote(
         .iter()
         .try_fold(0u64, |acc, it| acc.checked_add(it.amount_minor))
         .ok_or(PricingError::Overflow)?;
-    let months = if req.billing_cycle == BillingCycle::Annual {
-        12
-    } else {
-        1
+    let months = match req.billing_cycle {
+        BillingCycle::Annual => 12,
+        BillingCycle::Monthly => 1,
     };
     let cycle_subtotal = monthly.checked_mul(months).ok_or(PricingError::Overflow)?;
     let (discount_minor, net_before_tax_minor, tax_lines, total_minor) =

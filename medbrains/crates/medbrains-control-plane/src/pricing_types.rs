@@ -21,6 +21,8 @@ pub enum PricingError {
     InvalidDiscount(u32),
     #[error("tax component `{0}` has invalid rate or empty label")]
     InvalidTax(String),
+    #[error("catalog missing base price for edition `{0}`")]
+    MissingEditionPrice(&'static str),
     #[error("arithmetic overflow while calculating quote")]
     Overflow,
 }
