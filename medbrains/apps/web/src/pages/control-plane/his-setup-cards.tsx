@@ -12,7 +12,7 @@ import {
   useSeedClinicalSetupMutation,
 } from "./his-setup.queries";
 
-const MAX_LOGO_BYTES = 512 * 1024;
+const MAX_LOGO_BYTES = 200 * 1024;
 const SEEDABLE = new Set(["opd", "ipd", "pharmacy", "lab", "radiology", "billing"]);
 
 /** Renders a consistent success or error banner for Control Plane HIS setup mutations. */
@@ -51,12 +51,13 @@ export function BrandingLogoCard({ defaultName }: { defaultName: string }) {
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
 
-  /** Reads an uploaded image file into a bounded data URL for instant preview and saving. */
+  /** Reads an uploaded raster logo (<=200 KB) into a data URL, clearing prior logo on rejection. */
   const handleFile = (file: File | null) => {
     setFileError(null);
     if (!file) return;
     if (file.size > MAX_LOGO_BYTES) {
-      setFileError("Logo image must be 512 KB or smaller.");
+      setLogoDataUrl(null);
+      setFileError("Logo image must be 200 KB or smaller (PNG, JPEG, or WebP).");
       return;
     }
     const reader = new FileReader();
@@ -80,7 +81,7 @@ export function BrandingLogoCard({ defaultName }: { defaultName: string }) {
           onChange={(e) => setDisplayName(e.currentTarget.value)}
         />
         <Group gap="sm" align="center">
-          <FileButton onChange={handleFile} accept="image/png,image/jpeg,image/webp,image/svg+xml">
+          <FileButton onChange={handleFile} accept="image/png,image/jpeg,image/webp">
             {(p) => (
               <Button
                 {...p}
@@ -125,11 +126,12 @@ export function BrandingLogoCard({ defaultName }: { defaultName: string }) {
 export function ClinicalSeedCard({ bricks }: { bricks: string[] }) {
   const navigate = useNavigate();
   const canManage = useHasPermission(P.ADMIN.SETTINGS.GENERAL.MANAGE);
-  const canSeed = useHasPermission(P.ADMIN.SETTINGS.DEPARTMENTS.CREATE);
+  const canCreateDepts = useHasPermission(P.ADMIN.SETTINGS.DEPARTMENTS.CREATE);
+  const canManageModules = useHasPermission(P.ADMIN.SETTINGS.MODULES.MANAGE);
   const { data: status } = useHisCompletenessQuery(canManage);
   const seed = useSeedClinicalSetupMutation();
-  const filtered = bricks.filter((b) => SEEDABLE.has(b));
-  const seedList = filtered.length > 0 ? filtered : ["opd", "pharmacy", "lab"];
+  const seedList = bricks.filter((b) => SEEDABLE.has(b));
+  const canSeed = canCreateDepts && (seedList.length === 0 || canManageModules);
 
   return (
     <Card padding="md" withBorder data-testid="his-clinical-seed-card">
@@ -139,7 +141,9 @@ export function ClinicalSeedCard({ bricks }: { bricks: string[] }) {
           <Title order={4}>Clinical setup & payments</Title>
         </Group>
         <Text size="xs" c="dimmed">
-          Seed departments and module masters for {seedList.join(", ")}.
+          {seedList.length > 0
+            ? `Seed departments and module masters for ${seedList.join(", ")}.`
+            : "No clinical module bricks selected — seeds standard hospital departments only."}
         </Text>
         {status && (
           <Group gap="xs" wrap="wrap">

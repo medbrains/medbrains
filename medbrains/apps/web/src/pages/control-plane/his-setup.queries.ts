@@ -9,23 +9,35 @@ export function useHisCompletenessQuery(enabled: boolean) {
   return useQuery({ queryKey: CK, queryFn: () => setupApi.completenessCheck(), enabled });
 }
 
-/** Saves hospital display name and uploaded logo data URL to tenant branding. */
+/** Saves hospital display name and uploaded logo data URL with partial-failure reporting. */
 export function useSaveHospitalBrandingMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { displayName: string; logoDataUrl: string | null }) => {
       const name = input.displayName.trim();
-      if (name) await setupApi.updateBranding({ key: "display_name", value: name });
-      if (input.logoDataUrl) {
-        await setupApi.updateBranding({ key: "logo_url", value: input.logoDataUrl });
+      let savedName = false;
+      if (name) {
+        await setupApi.updateBranding({ key: "display_name", value: name });
+        savedName = true;
       }
-      return { savedName: Boolean(name), savedLogo: Boolean(input.logoDataUrl) };
+      if (input.logoDataUrl) {
+        try {
+          await setupApi.updateBranding({ key: "logo_url", value: input.logoDataUrl });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "upload failed";
+          throw new Error(savedName ? `Name saved, but logo failed: ${msg}` : msg);
+        }
+      }
+      return { savedName, savedLogo: Boolean(input.logoDataUrl) };
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: CK }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: CK });
+      void qc.invalidateQueries({ queryKey: ["branding"] });
+    },
   });
 }
 
-/** Seeds standard clinical departments and module masters for the active hospital bricks. */
+/** Seeds standard clinical departments and selected module masters with partial-failure reporting. */
 export function useSeedClinicalSetupMutation() {
   const qc = useQueryClient();
   return useMutation({
@@ -33,11 +45,18 @@ export function useSeedClinicalSetupMutation() {
       const dept = await setupApi.seedDepartmentTemplate();
       const seededModules: string[] = [];
       for (const code of moduleCodes.slice(0, 6)) {
-        await setupApi.seedModuleMasters({ module_code: code });
-        seededModules.push(code);
+        try {
+          await setupApi.seedModuleMasters({ module_code: code });
+          seededModules.push(code);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "seed failed";
+          throw new Error(
+            `Created ${dept.created} dept(s); seeded [${seededModules.join(", ")}], failed on ${code}: ${msg}`,
+          );
+        }
       }
       return { departmentsCreated: dept.created, seededModules };
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: CK }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: CK }),
   });
 }

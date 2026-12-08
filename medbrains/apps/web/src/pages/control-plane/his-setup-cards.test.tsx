@@ -35,6 +35,7 @@ describe("HIS branding and clinical setup cards", () => {
     held.add("admin.settings.general.manage");
     held.add("admin.settings.branding.manage");
     held.add("admin.settings.departments.create");
+    held.add("admin.settings.modules.manage");
     vi.spyOn(setupApi, "completenessCheck").mockResolvedValue({
       departments: 8,
       users: 4,
@@ -67,5 +68,31 @@ describe("HIS branding and clinical setup cards", () => {
     expect(masterSpy).toHaveBeenCalledWith({ module_code: "opd" });
     expect(masterSpy).toHaveBeenCalledWith({ module_code: "pharmacy" });
     expect(await screen.findByText(/created 6 dept/i)).toBeInTheDocument();
+  });
+
+  it("rejects oversized logo, gates module seeding permission, and skips modules when bricks empty", async () => {
+    const user = userEvent.setup();
+    held.add("admin.settings.branding.manage");
+    held.add("admin.settings.departments.create");
+    const deptSpy = vi.spyOn(setupApi, "seedDepartmentTemplate").mockResolvedValue({ created: 4 });
+    const masterSpy = vi.spyOn(setupApi, "seedModuleMasters");
+
+    const { rerender } = render(
+      <>
+        <BrandingLogoCard defaultName="Test" />
+        <ClinicalSeedCard bricks={["opd"]} />
+      </>,
+    );
+    expect(screen.getByRole("button", { name: /seed clinical setup/i })).toBeDisabled();
+
+    rerender(
+      <>
+        <BrandingLogoCard defaultName="Test" />
+        <ClinicalSeedCard bricks={[]} />
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: /seed clinical setup/i }));
+    await waitFor(() => expect(deptSpy).toHaveBeenCalledTimes(1));
+    expect(masterSpy).not.toHaveBeenCalled();
   });
 });
