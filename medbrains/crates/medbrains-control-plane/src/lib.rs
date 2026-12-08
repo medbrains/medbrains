@@ -1,10 +1,12 @@
-//! `MedBrains` Control Plane domain engine.
-//!
-//! Models preliminary hospital onboarding intake questionnaires and deterministic edition/brick
-//! setup blueprints (CP-1a).
+//! `MedBrains` Control Plane engines: hospital discovery intake, go-live SOPs, pricing, and PQ leases.
 
 pub mod intake;
+pub mod sop;
 
 #[cfg(test)]
 #[path = "intake_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sop_tests.rs"]
+mod sop_tests;
