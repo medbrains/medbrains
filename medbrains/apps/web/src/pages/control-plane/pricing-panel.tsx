@@ -96,6 +96,7 @@ function QuoteInputFields({
 
 /** Renders itemized minor-unit line items, discounts, and final cycle total. */
 function QuoteSummaryCard({ quote }: { quote: PricingQuote | null }) {
+  /** Formats minor units in the active quote's currency. */
   const fmt = (minor: number) =>
     quote ? formatMinor(minor, quote.minor_unit_exponent, quote.currency_code) : "";
   return (
