@@ -288,9 +288,6 @@
   "locale_in": 1,
   "rupee": 1
  },
- "apps/web/src/features/prescription/RxPrint.tsx": {
-  "locale_in": 1
- },
  "apps/web/src/layouts/AppNavbar.tsx": {
   "bare_to_locale_string": 1
  },
