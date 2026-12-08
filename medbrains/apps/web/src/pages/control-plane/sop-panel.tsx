@@ -16,6 +16,7 @@ import { useState } from "react";
 import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { Alert, Badge, Button, Card, Input, Modal, Table, TextArea } from "@/components/ui";
 import { useTransitionSopMutation } from "./control-plane.queries";
+import { LiveReadinessCard } from "./live-readiness-card";
 
 interface SopPanelProps {
   checklist: SopChecklist | null;
@@ -257,13 +258,14 @@ export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
   });
 
   if (!checklist || !readiness) {
-    return (
-      <Card padding="md" withBorder>
+    return [
+      <LiveReadinessCard key="live-readiness" />,
+      <Card key="empty-sop" padding="md" withBorder>
         <Text size="sm" c="dimmed">
           Evaluate a hospital intake profile first to generate its tailored go-live SOP checklist.
         </Text>
-      </Card>
-    );
+      </Card>,
+    ];
   }
 
   const errorMessage = transitionMutation.isError
@@ -274,6 +276,7 @@ export function SopPanel({ checklist, readiness, onUpdated }: SopPanelProps) {
 
   return (
     <Stack gap="md" data-testid="control-plane-sop">
+      <LiveReadinessCard />
       <SopReadinessHeader facilityName={checklist.facility_name} readiness={readiness} />
       <SopStepsTable
         steps={checklist.steps}
