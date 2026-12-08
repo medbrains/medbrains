@@ -1,6 +1,26 @@
 # Hardened Stalwart Mail Server v0.15.5 baseline for opt-in hospital tenants (CP-2c.1).
 # Policy: zero-PHI clinical alerts (link to authenticated portal; never email raw clinical reports).
 
+[storage]
+data = "rocksdb"
+fts = "rocksdb"
+blob = "rocksdb"
+lookup = "rocksdb"
+directory = "internal"
+
+[store.rocksdb]
+type = "rocksdb"
+path = "/opt/stalwart/data"
+compression = "lz4"
+
+[directory.internal]
+type = "internal"
+store = "rocksdb"
+
+[authentication.fallback-admin]
+user = "admin"
+secret = "%{env:STALWART_ADMIN_SECRET}%"
+
 [server]
 max-connections = 512
 
@@ -16,18 +36,17 @@ protocol = "smtp"
 [server.listener.submission]
 bind = ["[::]:587"]
 protocol = "smtp"
-tls.min-version = "TLSv1.3"
 
 [server.listener.submissions]
 bind = ["[::]:465"]
 protocol = "smtp"
 tls.implicit = true
-tls.min-version = "TLSv1.3"
 
-[server.listener.management]
-# Published on host loopback 127.0.0.1:8086 only via docker-compose.yml.
-bind = ["0.0.0.0:8080"]
+[server.listener.https]
+# Published on host loopback 127.0.0.1:8086 only via docker-compose.yml (matches STALWART_API_URL).
+bind = ["[::]:443"]
 protocol = "http"
+tls.implicit = true
 
 [server.auto-ban.auth]
 rate = "5/5m"
@@ -61,9 +80,21 @@ max-recipients = 25
 rewrite = []
 require-valid-sender = true
 
+[session.data]
+script = "'block-dangerous-attachments'"
+
 [session.data.limits]
-messages = "100/1h"
+messages = 25
 size = 15728640 # 15 MiB strict ceiling
+
+[[session.throttle]]
+key = ["remote-ip"]
+concurrency = 10
+rate = "30/1m"
+
+[[session.throttle]]
+key = ["authenticated-as"]
+rate = "100/1h"
 
 [session.extensions]
 pipelining = true
@@ -74,7 +105,7 @@ no-soliciting = ""
 [auth.dkim]
 verify = "strict"
 sign = [
-  { if = "listener != 'smtp'", then = ["rsa", "ed25519"] },
+  { if = "listener != 'smtp'", then = "['rsa_' + sender_domain, 'ed25519_' + sender_domain]" },
   { else = false },
 ]
 
@@ -87,9 +118,8 @@ verify = "strict"
 
 [auth.arc]
 verify = "strict"
-seal = ["rsa", "ed25519"]
 
-[queue.tls]
+[queue.outbound.tls]
 dane = "optional"
 mta-sts = "optional"
 starttls = "require"
@@ -99,8 +129,12 @@ starttls = "require"
 contents = '''
 require ["foreverypart", "mime", "reject"];
 foreverypart {
-  if header :mime :param "filename" :matches ["Content-Disposition", "Content-Type"]
-     ["*.exe", "*.scr", "*.bat", "*.cmd", "*.js", "*.jse", "*.vbs", "*.ps1", "*.hta", "*.jar", "*.iso", "*.img", "*.docm", "*.xlsm", "*.pptm"] {
+  if anyof (
+    header :mime :param "filename" :matches "Content-Disposition"
+      ["*.exe", "*.scr", "*.bat", "*.cmd", "*.js", "*.jse", "*.vbs", "*.ps1", "*.hta", "*.jar", "*.iso", "*.img", "*.docm", "*.xlsm", "*.pptm"],
+    header :mime :param "name" :matches "Content-Type"
+      ["*.exe", "*.scr", "*.bat", "*.cmd", "*.js", "*.jse", "*.vbs", "*.ps1", "*.hta", "*.jar", "*.iso", "*.img", "*.docm", "*.xlsm", "*.pptm"]
+  ) {
     reject "Attachment type blocked by hospital mail security policy.";
     stop;
   }
