@@ -51,15 +51,15 @@ describe("CheckoutActivationCard", () => {
       providers: [],
     });
     const qrSpy = vi.spyOn(paymentsApi, "generateUpiQr").mockResolvedValue({
-      source: "razorpay",
+      source: "upi_id",
       upi_uri: "upi://pay?pa=medbrains@icici&am=531",
       vpa: "medbrains@icici",
       amount: 531,
       transaction_ref: "MB-REF-901",
       transaction_id: "txn-1",
-      image_url: "https://example.test/qr.png",
+      image_url: null,
       close_by: null,
-      fallback_reason: null,
+      fallback_reason: "Using hospital VPA",
     });
 
     const { rerender } = render(<CheckoutActivationCard quote={makeQuote("INR", 53_100)} />);
@@ -71,6 +71,7 @@ describe("CheckoutActivationCard", () => {
     );
     expect(await screen.findByText("MB-REF-901")).toBeInTheDocument();
     expect(screen.getByText("medbrains@icici")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /upi payment qr code/i })).toBeInTheDocument();
 
     // Changing the quote clears stale QR for the older amount immediately.
     rerender(<CheckoutActivationCard quote={makeQuote("USD", 99_900)} />);

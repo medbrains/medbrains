@@ -12,6 +12,7 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { UpiQrCode } from "@/components/UpiQrCode";
 import { Alert, Badge, Button, Card, Image } from "@/components/ui";
 import { useGenerateQuoteUpiQrMutation, usePaymentProvidersQuery } from "./checkout.queries";
 import { formatMinor } from "./pricing-catalog";
@@ -53,8 +54,10 @@ function UpiQrPreview({ qr }: { qr: UpiQrResponse }) {
           </Text>
           <Badge tone="success">{qr.source}</Badge>
         </Group>
-        {isSafeImageUrl(qr.image_url) && (
+        {isSafeImageUrl(qr.image_url) ? (
           <Image src={qr.image_url} alt="UPI payment QR code" w={160} h={160} fit="contain" />
+        ) : (
+          qr.upi_uri && <UpiQrCode value={qr.upi_uri} />
         )}
         {qr.vpa && (
           <Text size="xs" c="dimmed">
@@ -64,11 +67,6 @@ function UpiQrPreview({ qr }: { qr: UpiQrResponse }) {
         <Text size="xs" c="dimmed">
           Ref: <Code>{qr.transaction_ref}</Code>
         </Text>
-        {qr.upi_uri && (
-          <Text size="xs" c="dimmed" style={{ wordBreak: "break-all" }}>
-            URI: <Code>{qr.upi_uri}</Code>
-          </Text>
-        )}
         {qr.fallback_reason && (
           <Alert tone="warning" title="Fallback UPI rail used">
             {qr.fallback_reason}
@@ -135,11 +133,12 @@ export function CheckoutActivationCard({ quote }: { quote: PricingQuote }) {
   const [qrState, setQrState] = useState<{ key: string; qr: UpiQrResponse } | null>(null);
   const [qrErr, setQrErr] = useState<{ key: string; msg: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [copyErr, setCopyErr] = useState<string | null>(null);
+  const [copyErr, setCopyErr] = useState<{ key: string; msg: string } | null>(null);
 
   const key = quoteFingerprint(quote);
   const activeQr = qrState?.key === key ? qrState.qr : null;
   const activeQrErr = qrErr?.key === key ? qrErr.msg : null;
+  const activeCopyErr = copyErr?.key === key ? copyErr.msg : null;
   const isInr = quote.currency_code.toUpperCase() === "INR";
   const activeProvider = providersQuery.data?.active_provider;
 
@@ -166,12 +165,13 @@ export function CheckoutActivationCard({ quote }: { quote: PricingQuote }) {
 
   /** Copies the itemized pro-forma quote summary to the system clipboard. */
   const handleCopySummary = async () => {
+    const reqKey = key;
     setCopyErr(null);
     try {
       await navigator.clipboard.writeText(buildProFormaSummary(quote));
-      setCopiedKey(key);
+      setCopiedKey(reqKey);
     } catch {
-      setCopyErr("Clipboard access blocked by browser.");
+      setCopyErr({ key: reqKey, msg: "Clipboard access blocked by browser." });
     }
   };
 
@@ -199,16 +199,16 @@ export function CheckoutActivationCard({ quote }: { quote: PricingQuote }) {
           isCopied={copiedKey === key}
           onGenerateQr={handleGenerateQr}
           onCopy={() => void handleCopySummary()}
-          onOpenSettings={() => navigate("/settings/payments")}
+          onOpenSettings={() => navigate("/admin/settings#online-payments")}
         />
         {activeQrErr && (
           <Alert tone="danger" title="UPI QR generation failed">
             {activeQrErr}
           </Alert>
         )}
-        {copyErr && (
+        {activeCopyErr && (
           <Alert tone="warning" title="Could not copy">
-            {copyErr}
+            {activeCopyErr}
           </Alert>
         )}
         {activeQr && <UpiQrPreview qr={activeQr} />}

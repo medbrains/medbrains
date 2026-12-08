@@ -158,6 +158,7 @@ export function PricingPanel({ defaultBricks }: { defaultBricks: string[] }) {
   const canQuote = useHasPermission(P.CONTROL_PLANE.PRICING_QUOTE);
   const quoteMutation = useCalculateQuoteMutation();
   const [quote, setQuote] = useState<PricingQuote | null>(null);
+  const [quoteSeq, setQuoteSeq] = useState(0);
   const form = useForm<ControlPlaneQuoteFormValues>({
     resolver: zodResolver(controlPlaneQuoteFormSchema),
     defaultValues: DEFAULT_QUOTE_VALUES,
@@ -192,7 +193,13 @@ export function PricingPanel({ defaultBricks }: { defaultBricks: string[] }) {
           tax_components: taxLabel ? [{ label: taxLabel, rate_bps: values.tax_rate_bps }] : [],
         },
       },
-      { onSuccess: (res) => setQuote(res), onError: () => setQuote(null) },
+      {
+        onSuccess: (res) => {
+          setQuote(res);
+          setQuoteSeq((n) => n + 1);
+        },
+        onError: () => setQuote(null),
+      },
     );
   });
 
@@ -232,7 +239,7 @@ export function PricingPanel({ defaultBricks }: { defaultBricks: string[] }) {
       </Card>
       <Stack gap="md">
         <QuoteSummaryCard quote={quote} />
-        {quote && <CheckoutActivationCard quote={quote} />}
+        {quote && <CheckoutActivationCard key={quoteSeq} quote={quote} />}
       </Stack>
     </SimpleGrid>
   );
