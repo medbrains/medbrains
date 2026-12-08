@@ -6296,12 +6296,16 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "futures",
+ "hex",
+ "hmac 0.13.0",
  "medbrains-control-plane",
  "medbrains-core",
  "medbrains-kernel",
  "medbrains-server-core",
  "reqwest",
  "serde",
+ "serde_json",
+ "sha2 0.11.1",
  "tokio",
 ]
 

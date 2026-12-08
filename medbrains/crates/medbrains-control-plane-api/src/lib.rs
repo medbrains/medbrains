@@ -1,6 +1,7 @@
 //! Permission-gated Axum HTTP routes for the `MedBrains` Control Plane (CP-1d).
 
 mod infra_adapters;
+mod infra_cloud_adapters;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

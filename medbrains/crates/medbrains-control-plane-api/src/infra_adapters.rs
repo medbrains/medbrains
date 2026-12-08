@@ -95,7 +95,11 @@ pub(super) fn cache_put(key: String, now: u64, ttl_secs: u64, estimate: InfraPro
 }
 
 /// Issues a bounded GET request and returns the response body text on HTTP 2xx.
-async fn get_text(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Option<String> {
+pub(super) async fn get_text(
+    client: &reqwest::Client,
+    url: &str,
+    query: &[(&str, &str)],
+) -> Option<String> {
     let resp = client.get(url).query(query).send().await.ok()?;
     if !resp.status().is_success() {
         return None;
@@ -104,7 +108,13 @@ async fn get_text(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -
 }
 
 /// Constructs a monthly infrastructure line item with saturating multiplication.
-fn line_item(cat: &str, sku: String, desc: String, qty: u32, unit: u64) -> InfraLineItem {
+pub(super) fn line_item(
+    cat: &str,
+    sku: String,
+    desc: String,
+    qty: u32,
+    unit: u64,
+) -> InfraLineItem {
     InfraLineItem {
         category: cat.into(),
         provider_sku: sku,
@@ -116,7 +126,7 @@ fn line_item(cat: &str, sku: String, desc: String, qty: u32, unit: u64) -> Infra
 }
 
 /// Builds a normalized live-API `InfraProviderEstimate` summing all `items`.
-fn live_estimate(
+pub(super) fn live_estimate(
     ctx: EstimateCtx<'_>,
     currency: (&str, u8),
     items: Vec<InfraLineItem>,
@@ -218,10 +228,11 @@ pub(super) async fn estimate_provider(ctx: EstimateCtx<'_>) -> InfraProviderEsti
             "Sovereign air-gap / on-prem hardware BOM (no cloud billing).",
         );
     }
-    if !matches!(
+    let live_supported = matches!(
         ctx.provider,
         InfraProvider::Azure | InfraProvider::VultrBareMetal
-    ) {
+    ) || crate::infra_cloud_adapters::cloud_creds_configured(ctx.provider);
+    if !live_supported {
         return fallback(ctx, "Open official calculator for exact regional pricing.");
     }
     let s = ctx.sizing;
@@ -244,6 +255,8 @@ pub(super) async fn estimate_provider(ctx: EstimateCtx<'_>) -> InfraProviderEsti
     let live = match (http_client(), ctx.provider) {
         (Some(c), InfraProvider::Azure) => fetch_azure_live(c, ctx).await,
         (Some(c), InfraProvider::VultrBareMetal) => fetch_vultr_live(c, ctx).await,
+        (Some(c), InfraProvider::Gcp) => crate::infra_cloud_adapters::fetch_gcp_live(c, ctx).await,
+        (Some(c), InfraProvider::Aws) => crate::infra_cloud_adapters::fetch_aws_live(c, ctx).await,
         _ => None,
     };
     if let Some(est) = live {
