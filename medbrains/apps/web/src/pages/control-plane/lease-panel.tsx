@@ -59,9 +59,13 @@ const LEASE_NUMBERS = [
 function LeaseFormFields({
   control,
   errors,
+  maxObservedUnix,
+  onMaxObservedUnixChange,
 }: {
   control: Control<ControlPlaneLeaseVerifyFormValues>;
   errors: FieldErrors<ControlPlaneLeaseVerifyFormValues>;
+  maxObservedUnix: number;
+  onMaxObservedUnixChange: (val: number) => void;
 }) {
   return (
     <Stack gap="sm">
@@ -100,7 +104,7 @@ function LeaseFormFields({
           />
         )}
       />
-      <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
         {LEASE_NUMBERS.map(({ name, label, min }) => (
           <Controller
             key={name}
@@ -117,6 +121,12 @@ function LeaseFormFields({
             )}
           />
         ))}
+        <NumberField
+          label="Max observed unix (anti-rollback)"
+          min={0}
+          value={Number.isNaN(maxObservedUnix) ? "" : maxObservedUnix}
+          onChange={(v) => onMaxObservedUnixChange(v === "" ? 0 : Math.max(0, Number(v)))}
+        />
       </SimpleGrid>
     </Stack>
   );
@@ -161,6 +171,7 @@ export function LeasePanel() {
   const canVerify = useHasPermission(P.CONTROL_PLANE.LEASE_VERIFY);
   const verifyMutation = useVerifyLeaseMutation();
   const [result, setResult] = useState<LeaseVerifyResponse | null>(null);
+  const [maxObservedUnix, setMaxObservedUnix] = useState(0);
   const {
     control,
     handleSubmit,
@@ -179,6 +190,7 @@ export function LeasePanel() {
   });
 
   const submitVerify = handleSubmit((values) => {
+    setResult(null);
     const signedLease = parseLeaseJson(values.lease_json);
     if (!signedLease) {
       setError("lease_json", { message: "Signed lease must be valid JSON" });
@@ -193,10 +205,10 @@ export function LeasePanel() {
         watermark: {
           min_lease_seq: values.min_lease_seq,
           min_revocation_epoch: values.min_revocation_epoch,
-          max_observed_unix: 0,
+          max_observed_unix: maxObservedUnix,
         },
       },
-      { onSuccess: (res) => setResult(res) },
+      { onSuccess: (res) => setResult(res), onError: () => setResult(null) },
     );
   });
 
@@ -209,7 +221,12 @@ export function LeasePanel() {
               <IconShieldCheck size={20} />
               <Title order={4}>Post-quantum .mblease verifier</Title>
             </Group>
-            <LeaseFormFields control={control} errors={errors} />
+            <LeaseFormFields
+              control={control}
+              errors={errors}
+              maxObservedUnix={maxObservedUnix}
+              onMaxObservedUnixChange={setMaxObservedUnix}
+            />
             {verifyMutation.isError && (
               <Alert tone="danger" title="Lease verification refused">
                 {verifyMutation.error instanceof Error

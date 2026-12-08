@@ -61,14 +61,19 @@ describe("LeasePanel", () => {
     await user.clear(leaseBox);
     await user.click(leaseBox);
     await user.paste(VALID_JSON);
+    const maxUnixBox = screen.getByLabelText(/max observed unix/i);
+    await user.clear(maxUnixBox);
+    await user.type(maxUnixBox, "1797000000");
     await user.click(screen.getByRole("button", { name: /verify hybrid signatures/i }));
 
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][0].watermark.max_observed_unix).toBe(1_797_000_000);
     expect(await screen.findByText("seq 42")).toBeInTheDocument();
     expect(screen.getByText("epoch 3")).toBeInTheDocument();
     expect(screen.getByText("5 bricks")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /verify hybrid signatures/i }));
     expect(await screen.findByText(/invalid ml-dsa-65 signature/i)).toBeInTheDocument();
+    expect(screen.queryByText("seq 42")).not.toBeInTheDocument();
   });
 });
