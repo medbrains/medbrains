@@ -40,6 +40,7 @@ members = [
     "crates/medbrains-authz-spicedb",
     "crates/medbrains-crypto",
     "crates/medbrains-control-plane",
+    "crates/medbrains-control-plane-api",
     "crates/medbrains-fastdb",
     "crates/medbrains-fhir",
     "crates/medbrains-outbox",

@@ -125,6 +125,7 @@ medbrains-clinical-ops = { path = "../medbrains-clinical-ops", optional = true }
 medbrains-identity = { path = "../medbrains-identity" }
 medbrains-approvals-api = { path = "../medbrains-approvals-api" }
 medbrains-api-keys-api = { path = "../medbrains-api-keys-api" }
+medbrains-control-plane-api = { path = "../medbrains-control-plane-api" }
 medbrains-connected-apps = { path = "../medbrains-connected-apps" }
 medbrains-materials = { path = "../medbrains-materials", optional = true }
 medbrains-facilities = { path = "../medbrains-facilities" }

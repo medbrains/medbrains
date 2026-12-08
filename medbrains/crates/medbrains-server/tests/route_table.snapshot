@@ -485,6 +485,7 @@ GET /api/consent/signatures/{id} anon=401 nocsrf=-
 GET /api/consent/templates anon=401 nocsrf=-
 GET /api/consent/templates/{id} anon=401 nocsrf=-
 GET /api/consent/verify/patient/{patient_id} anon=401 nocsrf=-
+GET /api/control-plane/capabilities anon=401 nocsrf=-
 GET /api/counter-display/{station_id}/status anon=401 nocsrf=-
 GET /api/cssd/instruments anon=401 nocsrf=-
 GET /api/cssd/issuances anon=401 nocsrf=-
@@ -2064,6 +2065,10 @@ POST /api/consent/revoke anon=401 nocsrf=403
 POST /api/consent/signatures anon=401 nocsrf=403
 POST /api/consent/templates anon=401 nocsrf=403
 POST /api/consent/verify anon=401 nocsrf=403
+POST /api/control-plane/intake/evaluate anon=401 nocsrf=403
+POST /api/control-plane/lease/verify anon=401 nocsrf=403
+POST /api/control-plane/pricing/quote anon=401 nocsrf=403
+POST /api/control-plane/sop/transition anon=401 nocsrf=403
 POST /api/counter-display/{station_id}/events anon=401 nocsrf=403
 POST /api/cssd/instruments anon=401 nocsrf=403
 POST /api/cssd/issuances anon=401 nocsrf=403
