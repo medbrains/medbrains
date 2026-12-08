@@ -942,15 +942,15 @@ fn extract_first_id(value: &serde_json::Value) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Formats the UTC calendar date `n` days before now as `YYYY-MM-DD`.
 fn date_n_days_ago(n: i64) -> String {
-    use chrono::Duration;
-    (chrono::Utc::now() - Duration::days(n))
-        .format("%Y-%m-%d")
-        .to_string()
+    let d = (time::OffsetDateTime::now_utc() - time::Duration::days(n)).date();
+    format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day())
 }
 
+/// Returns the current four-digit UTC year.
 fn current_year() -> String {
-    chrono::Utc::now().format("%Y").to_string()
+    format!("{:04}", time::OffsetDateTime::now_utc().year())
 }
 
 fn first_id_matching(arr: &[serde_json::Value], needles: &[&str]) -> Option<String> {
@@ -1246,4 +1246,20 @@ async fn create_encounter_inline(
         .and_then(|v| v.get("id"))
         .and_then(|v| v.as_str())
         .map(str::to_owned))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{current_year, date_n_days_ago};
+
+    /// Ensures the loadtest date helpers stay in ISO `YYYY-MM-DD` / `YYYY` format.
+    #[test]
+    fn date_helpers_emit_iso_shapes() {
+        let today = date_n_days_ago(0);
+        let year = current_year();
+        assert_eq!(year.len(), 4);
+        assert!(year.bytes().all(|b| b.is_ascii_digit()));
+        assert_eq!(today.len(), 10);
+        assert!(today.starts_with(&format!("{year}-")));
+    }
 }

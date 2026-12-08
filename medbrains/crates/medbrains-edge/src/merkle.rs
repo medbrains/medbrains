@@ -13,10 +13,10 @@
 //! seals the prior file with a final entry whose payload is the
 //! file's SHA-256 and whose chain-link is the prior tip.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use thiserror::Error;
+use time::{OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 #[derive(Debug, Error)]
@@ -47,7 +47,8 @@ pub struct ChainEntry {
     pub doc_id: String,
     pub op_kind: String,
     pub op_bytes_b64: String,
-    pub at: DateTime<Utc>,
+    #[serde(with = "utc_rfc3339")]
+    pub at: OffsetDateTime,
     /// SHA-256 hex of the prior entry. All zeros for seq=0.
     pub prev_hash: String,
     /// SHA-256 hex of this entry's preimage (everything above except
@@ -94,7 +95,7 @@ impl MerkleAudit {
             doc_id: doc_id.to_owned(),
             op_kind: op_kind.to_owned(),
             op_bytes_b64: base64_encode(op_bytes),
-            at: Utc::now(),
+            at: OffsetDateTime::now_utc(),
             prev_hash,
             entry_hash: String::new(),
         };
@@ -190,10 +191,59 @@ fn compute_hash(entry: &ChainEntry) -> String {
     h.update(entry.doc_id.as_bytes());
     h.update(entry.op_kind.as_bytes());
     h.update(entry.op_bytes_b64.as_bytes());
-    h.update(entry.at.to_rfc3339().as_bytes());
+    h.update(format_utc_rfc3339(entry.at, "+00:00").as_bytes());
     h.update(entry.prev_hash.as_bytes());
     let digest = h.finalize();
     hex_encode(&digest)
+}
+
+/// Formats an instant in UTC with chrono's 0/3/6/9-digit fractional seconds.
+///
+/// Matches `chrono::DateTime<Utc>::to_rfc3339()` when `suffix` is `"+00:00"` and
+/// chrono's JSON wire format when `suffix` is `"Z"`, keeping pre-existing Merkle
+/// audit chains byte-identical.
+fn format_utc_rfc3339(at: OffsetDateTime, suffix: &str) -> String {
+    let at = at.to_offset(UtcOffset::UTC);
+    let ns = at.nanosecond();
+    let frac = if ns == 0 {
+        String::new()
+    } else if ns.is_multiple_of(1_000_000) {
+        format!(".{:03}", ns / 1_000_000)
+    } else if ns.is_multiple_of(1_000) {
+        format!(".{:06}", ns / 1_000)
+    } else {
+        format!(".{ns:09}")
+    };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{frac}{suffix}",
+        at.year(),
+        u8::from(at.month()),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second()
+    )
+}
+
+mod utc_rfc3339 {
+    use serde::{Deserialize, Deserializer, Serializer};
+    use time::format_description::well_known::Rfc3339;
+    use time::{OffsetDateTime, UtcOffset};
+
+    /// Serializes a UTC instant using chrono's exact `Z` + 0/3/6/9-digit JSON form.
+    pub(super) fn serialize<S: Serializer>(at: &OffsetDateTime, ser: S) -> Result<S::Ok, S::Error> {
+        ser.serialize_str(&super::format_utc_rfc3339(*at, "Z"))
+    }
+
+    /// Deserializes an RFC 3339 timestamp string and normalizes it to UTC.
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        de: D,
+    ) -> Result<OffsetDateTime, D::Error> {
+        let raw = String::deserialize(de)?;
+        OffsetDateTime::parse(&raw, &Rfc3339)
+            .map(|dt| dt.to_offset(UtcOffset::UTC))
+            .map_err(serde::de::Error::custom)
+    }
 }
 
 fn zeros() -> String {
@@ -283,5 +333,75 @@ mod tests {
 
         let err = m.verify(tenant).await.unwrap_err();
         assert!(matches!(err, MerkleError::Integrity { .. }));
+    }
+
+    /// Asserts our UTC RFC 3339 formatter matches the chrono wire-format golden byte-for-byte.
+    #[test]
+    fn rfc3339_matches_wire_format_golden() {
+        let at = |ns: i128| OffsetDateTime::from_unix_timestamp_nanos(ns).expect("in range");
+        let ist = UtcOffset::from_hms(5, 30, 0).expect("IST");
+        let cases = [
+            (
+                1_795_152_600_000_000_000,
+                "2026-11-20T05:30:00+00:00",
+                "2026-11-20T05:30:00Z",
+            ),
+            (
+                1_795_152_600_120_000_000,
+                "2026-11-20T05:30:00.120+00:00",
+                "2026-11-20T05:30:00.120Z",
+            ),
+            (
+                1_795_152_600_123_400_000,
+                "2026-11-20T05:30:00.123400+00:00",
+                "2026-11-20T05:30:00.123400Z",
+            ),
+            (
+                1_795_152_600_123_456_789,
+                "2026-11-20T05:30:00.123456789+00:00",
+                "2026-11-20T05:30:00.123456789Z",
+            ),
+            (
+                1_798_747_200_000_000_000,
+                "2026-12-31T20:00:00+00:00",
+                "2026-12-31T20:00:00Z",
+            ),
+            (
+                1_835_395_200_000_000_000,
+                "2028-02-29T00:00:00+00:00",
+                "2028-02-29T00:00:00Z",
+            ),
+            (
+                915_148_799_999_999_999,
+                "1998-12-31T23:59:59.999999999+00:00",
+                "1998-12-31T23:59:59.999999999Z",
+            ),
+        ];
+        for (ns, rfc, z) in cases {
+            assert_eq!(format_utc_rfc3339(at(ns), "+00:00"), rfc);
+            assert_eq!(format_utc_rfc3339(at(ns).to_offset(ist), "Z"), z);
+        }
+    }
+
+    /// Proves on-disk Merkle audit logs sealed by chrono re-verify across all 4 sub-second tiers.
+    #[tokio::test]
+    async fn verifies_existing_chrono_written_chain() {
+        let dir = TempDir::new().unwrap();
+        let m = MerkleAudit::new(dir.path());
+        let tenant = Uuid::parse_str("11111111-2222-3333-4444-555555555555").unwrap();
+        let legacy_chain = concat!(
+            "{\"seq\":0,\"tenant_id\":\"11111111-2222-3333-4444-555555555555\",\"doc_id\":\"doc-a\",\"op_kind\":\"set\",\"op_bytes_b64\":\"Zmlyc3Q=\",\"at\":\"2026-11-20T05:30:00Z\",\"prev_hash\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"entry_hash\":\"d40630873ce98823481dc8fdc636b44fbcbd55a823cf9b9c8dcecec0ca195b72\"}\n",
+            "{\"seq\":1,\"tenant_id\":\"11111111-2222-3333-4444-555555555555\",\"doc_id\":\"doc-a\",\"op_kind\":\"set\",\"op_bytes_b64\":\"c2Vjb25k\",\"at\":\"2026-11-20T05:30:00.120Z\",\"prev_hash\":\"d40630873ce98823481dc8fdc636b44fbcbd55a823cf9b9c8dcecec0ca195b72\",\"entry_hash\":\"c26b142d72ea515244836ea77ce582c7b4c08f2588f0bc5bdcf98ec7c8393baa\"}\n",
+            "{\"seq\":2,\"tenant_id\":\"11111111-2222-3333-4444-555555555555\",\"doc_id\":\"doc-b\",\"op_kind\":\"del\",\"op_bytes_b64\":\"dGhpcmQ=\",\"at\":\"2026-11-20T05:30:00.123400Z\",\"prev_hash\":\"c26b142d72ea515244836ea77ce582c7b4c08f2588f0bc5bdcf98ec7c8393baa\",\"entry_hash\":\"a86d7cacb5bdd323c66dcc7d27c2b6d84e6cb75da0687d554510375bbdd7aaeb\"}\n",
+            "{\"seq\":3,\"tenant_id\":\"11111111-2222-3333-4444-555555555555\",\"doc_id\":\"doc-b\",\"op_kind\":\"set\",\"op_bytes_b64\":\"Zm91cnRo\",\"at\":\"2026-11-20T05:30:00.123456789Z\",\"prev_hash\":\"a86d7cacb5bdd323c66dcc7d27c2b6d84e6cb75da0687d554510375bbdd7aaeb\",\"entry_hash\":\"7ba1bc55df52bf787386641e33b5ae3cb4b95d0609b0704ad2579e1d365a40da\"}\n",
+        );
+        std::fs::write(m.chain_path(tenant), legacy_chain).unwrap();
+
+        let (tip, count) = m.verify(tenant).await.unwrap();
+        assert_eq!(count, 4);
+        assert_eq!(
+            tip,
+            "7ba1bc55df52bf787386641e33b5ae3cb4b95d0609b0704ad2579e1d365a40da"
+        );
     }
 }
