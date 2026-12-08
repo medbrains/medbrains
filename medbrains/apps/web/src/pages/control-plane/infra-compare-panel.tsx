@@ -11,6 +11,8 @@ import { IconExternalLink, IconServer } from "@tabler/icons-react";
 import { useState } from "react";
 import { Alert, Badge, Button, Card, Select, Table } from "@/components/ui";
 import { useEstimateInfraMutation } from "./control-plane.queries";
+import { DeployKitDownloadBar, DeployModeToggle } from "./deploy-kit-bar";
+import type { DeploymentMode } from "./deployment-topology";
 import {
   formatInfraTotal,
   INFRA_CURRENCY_OPTIONS,
@@ -72,30 +74,41 @@ function EstimateRow({ est }: { est: InfraProviderEstimate }) {
 /** Side-by-side live cloud & bare-metal infrastructure estimator backed by official vendor APIs. */
 export function InfraComparePanel({
   defaultScale,
+  getFacilityName,
   getScale,
 }: {
   defaultScale: InfraSizingInput;
+  getFacilityName?: () => string;
   getScale?: () => InfraSizingInput;
 }) {
   const canQuote = useHasPermission(P.CONTROL_PLANE.PRICING_QUOTE);
   const estimate = useEstimateInfraMutation();
   const [zone, setZone] = useState<RegionZone>("south_asia");
   const [currency, setCurrency] = useState("USD");
-
-  /** Fetches live official estimates for all 6 providers using the latest hospital sizing. */
-  const runCompare = () => {
+  const [mode, setMode] = useState<DeploymentMode>(() =>
+    defaultScale.high_availability ? "scalable_cluster" : "standalone",
+  );
+  /** Builds sizing with high_availability driven by the chosen deployment mode. */
+  const sizingFor = (m: DeploymentMode): InfraSizingInput => ({
+    ...(getScale ? getScale() : defaultScale),
+    high_availability: m === "scalable_cluster",
+  });
+  /** Runs the live cloud & bare-metal vendor pricing lookup for the chosen topology. */
+  const runCompare = (m: DeploymentMode = mode) =>
     estimate.mutate({
-      sizing: getScale ? getScale() : defaultScale,
+      sizing: sizingFor(m),
       zone,
       providers: INFRA_PROVIDER_IDS,
       currency_code: currency,
       minor_unit_exponent: currencyMinorExponent(currency),
     });
-  };
 
   const res = estimate.data;
   const s = res?.sizing;
-  const shownScale = estimate.variables?.sizing ?? defaultScale;
+  const shownScale: InfraSizingInput = {
+    ...(estimate.variables?.sizing ?? defaultScale),
+    high_availability: mode === "scalable_cluster",
+  };
 
   return (
     <Stack gap="md" data-testid="control-plane-infra-panel">
@@ -116,6 +129,13 @@ export function InfraComparePanel({
             Queries official Azure Retail Prices & Vultr Bare Metal APIs live, with direct links to
             AWS, GCP, OVHcloud, and Sovereign Air-Gap calculators.
           </Text>
+          <DeployModeToggle
+            mode={mode}
+            onChange={(next) => {
+              setMode(next);
+              if (estimate.data && canQuote) runCompare(next);
+            }}
+          />
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
             <Select
               label="Deployment region"
@@ -140,11 +160,17 @@ export function InfraComparePanel({
               tone="primary"
               loading={estimate.isPending}
               disabled={!canQuote}
-              onClick={runCompare}
+              onClick={() => runCompare()}
             >
               Compare live official prices
             </Button>
           </Group>
+          <DeployKitDownloadBar
+            key={mode}
+            mode={mode}
+            getFacilityName={() => getFacilityName?.() || "MedBrains Hospital"}
+            getScale={() => sizingFor(mode)}
+          />
         </Stack>
       </Card>
       {res && s && (
