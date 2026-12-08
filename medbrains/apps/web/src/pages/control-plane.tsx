@@ -2,7 +2,7 @@
  * Control Plane Console (CP-1d): hospital discovery blueprints, verifiable go-live SOP DAGs,
  * 4-axis commercial pricing calculator, and post-quantum `.mblease` verifier.
  */
-import { Stack, Tabs } from "@mantine/core";
+import { SimpleGrid, Stack, Tabs } from "@mantine/core";
 import type {
   GoLiveReadiness,
   IntakeEvaluationResponse,
@@ -15,6 +15,7 @@ import {
   IconCalculator,
   IconChecklist,
   IconShieldCheck,
+  IconStethoscope,
 } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { PageHeader } from "@/components";
@@ -24,6 +25,7 @@ import {
   useControlPlaneCapabilitiesQuery,
   useEvaluateIntakeMutation,
 } from "./control-plane/control-plane.queries";
+import { BrandingLogoCard, ClinicalSeedCard } from "./control-plane/his-setup-cards";
 import { DEFAULT_VALUES, IntakePanel, toIntakeProfile } from "./control-plane/intake-panel";
 import { LeasePanel } from "./control-plane/lease-panel";
 import { PricingPanel } from "./control-plane/pricing-panel";
@@ -71,6 +73,9 @@ export function ControlPlanePage() {
           </Tabs.Tab>
           <Tabs.Tab value="pricing" leftSection={<IconCalculator size={16} />}>
             Pricing quote
+          </Tabs.Tab>
+          <Tabs.Tab value="his-setup" leftSection={<IconStethoscope size={16} />}>
+            HIS setup
           </Tabs.Tab>
           <Tabs.Tab value="lease" leftSection={<IconShieldCheck size={16} />}>
             PQ lease verifier
@@ -123,6 +128,15 @@ export function ControlPlanePage() {
         </Tabs.Panel>
         <Tabs.Panel value="pricing" pt="md">
           <PricingPanel defaultBricks={evaluation?.blueprint.bricks ?? []} />
+        </Tabs.Panel>
+        <Tabs.Panel value="his-setup" pt="md">
+          <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
+            <BrandingLogoCard
+              key={evaluation?.blueprint.facility_name ?? "default"}
+              defaultName={evaluation?.blueprint.facility_name ?? ""}
+            />
+            <ClinicalSeedCard bricks={evaluation?.blueprint.bricks ?? []} />
+          </SimpleGrid>
         </Tabs.Panel>
         <Tabs.Panel value="lease" pt="md">
           <LeasePanel />
