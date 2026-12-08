@@ -4786,3 +4786,37 @@ pub mod health {
         pub const VIEW: &str = "health.intel.view";
     }
 }
+
+/// Control plane: onboarding intake, go-live SOPs, pricing, and PQ leases.
+pub mod control_plane {
+    /// Control plane studio overview.
+    pub mod studio {
+        /// View the control plane console.
+        ///
+        /// Open the hospital onboarding studio, blueprint overview, and lease inspector.
+        pub const VIEW: &str = "control_plane.studio.view";
+    }
+    /// Hospital intake discovery and go-live SOP checklists.
+    pub mod intake {
+        /// Evaluate hospital intake and SOP checklists.
+        ///
+        /// Generate deterministic edition/brick setup blueprints and verify or waive
+        /// DAG-ordered hospital go-live SOP steps.
+        pub const EVALUATE: &str = "control_plane.intake.evaluate";
+    }
+    /// Commercial 4-axis subscription pricing calculator.
+    pub mod pricing {
+        /// Calculate hospital subscription quotes.
+        ///
+        /// Run the 4-axis pricing calculator with currency-agnostic tax policies.
+        pub const QUOTE: &str = "control_plane.pricing.quote";
+    }
+    /// Post-quantum hybrid `.mblease` v2 verification.
+    pub mod lease {
+        /// Verify post-quantum hospital lease envelopes.
+        ///
+        /// Validate hybrid Ed25519 + ML-DSA-65 `.mblease` signatures, anti-rollback
+        /// watermarks, and read-only archive brick entitlements.
+        pub const VERIFY: &str = "control_plane.lease.verify";
+    }
+}

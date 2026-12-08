@@ -2258,6 +2258,8 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
             permissions::analytics::paperless::VIEW,
             permissions::analytics::paperless::REFRESH,
             permissions::admin::settings::READ,
+            permissions::control_plane::studio::VIEW,
+            permissions::control_plane::intake::EVALUATE,
             permissions::dashboard::VIEW,
             permissions::notes::USE,
         ],
@@ -2288,6 +2290,11 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
             // Watches that backups run and are sealed to the hospital's key
             // (System health backup card). Allows viewing and managing backups.
             permissions::admin::BACKUP,
+            // Control plane onboarding, SOP verification, quoting, and PQ lease checks.
+            permissions::control_plane::studio::VIEW,
+            permissions::control_plane::intake::EVALUATE,
+            permissions::control_plane::pricing::QUOTE,
+            permissions::control_plane::lease::VERIFY,
             // Not LINK_IDENTITY or admin.sso.providers.manage: identity management is administrators only.
             permissions::dashboard::VIEW,
         ],

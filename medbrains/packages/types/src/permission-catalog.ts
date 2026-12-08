@@ -19,7 +19,7 @@ export interface PermissionDef {
   module: string;
 }
 
-/** 1261 permissions, one per constant in the Rust source. */
+/** 1265 permissions, one per constant in the Rust source. */
 export const PERMISSIONS: PermissionDef[] = [
   // dashboard
   {
@@ -7667,6 +7667,31 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Read the hospital's notifiable-disease counts this week against its own usual (aggregate only, small counts suppressed), public outbreak notices for the region, weather and air-quality advisories, and whether each feed and recompute is still running.",
     module: "health",
   },
+  // control_plane
+  {
+    code: "control_plane.studio.view",
+    label: "View the control plane console",
+    description: "Open the hospital onboarding studio, blueprint overview, and lease inspector.",
+    module: "control_plane",
+  },
+  {
+    code: "control_plane.intake.evaluate",
+    label: "Evaluate hospital intake and SOP checklists",
+    description: "Generate deterministic edition/brick setup blueprints and verify or waive DAG-ordered hospital go-live SOP steps.",
+    module: "control_plane",
+  },
+  {
+    code: "control_plane.pricing.quote",
+    label: "Calculate hospital subscription quotes",
+    description: "Run the 4-axis pricing calculator with currency-agnostic tax policies.",
+    module: "control_plane",
+  },
+  {
+    code: "control_plane.lease.verify",
+    label: "Verify post-quantum hospital lease envelopes",
+    description: "Validate hybrid Ed25519 + ML-DSA-65 `.mblease` signatures, anti-rollback watermarks, and read-only archive brick entitlements.",
+    module: "control_plane",
+  },
 ];
 
 /**
@@ -9522,6 +9547,8 @@ export const ROLE_TEMPLATES: Record<string, { label: string; permissions: string
       P.ANALYTICS.PAPERLESS.VIEW,
       P.BILLING.PAYMENT_SETTINGS.NOTIFIED,
       P.BRANDING.VIEW,
+      P.CONTROL_PLANE.INTAKE.EVALUATE,
+      P.CONTROL_PLANE.STUDIO.VIEW,
       P.DASHBOARD.VIEW,
       P.FLOWS.BUILD,
       P.FLOWS.PUBLISH,
@@ -9543,6 +9570,10 @@ export const ROLE_TEMPLATES: Record<string, { label: string; permissions: string
     permissions: [
       P.ADMIN.BACKUP_MANAGE,
       P.BRANDING.VIEW,
+      P.CONTROL_PLANE.INTAKE.EVALUATE,
+      P.CONTROL_PLANE.LEASE.VERIFY,
+      P.CONTROL_PLANE.PRICING.QUOTE,
+      P.CONTROL_PLANE.STUDIO.VIEW,
       P.DASHBOARD.VIEW,
       P.DEVICES.MACHINES.REMOVE,
       P.DEVICES.MACHINES.VIEW,

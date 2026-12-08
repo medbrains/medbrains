@@ -228,6 +228,7 @@ pub fn jobs_for(id: &str) -> Vec<&'static BrickJob> {
 pub const BASE_PLATE: &[&str] = &[
     "dashboard",
     "admin",
+    "control_plane",
     "audit",
     "security",
     "storage",
