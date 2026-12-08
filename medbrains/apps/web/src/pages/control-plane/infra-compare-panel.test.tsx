@@ -161,4 +161,40 @@ describe("InfraComparePanel", () => {
       "https://calculator.aws/",
     );
   });
+
+  it("toggles Standalone vs Scalable Cluster to recalculate HA pricing and downloads the matching deploy kit", async () => {
+    const user = userEvent.setup();
+    held.add("control_plane.pricing.quote");
+    Object.defineProperty(URL, "createObjectURL", {
+      value: vi.fn(() => "blob:kit"),
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", { value: vi.fn(), configurable: true });
+    const spy = vi.spyOn(controlPlaneApi, "estimateControlPlaneInfra").mockResolvedValue({
+      sizing: SIZING,
+      estimates: [
+        row("azure", "centralindia", "live_provider_api", 28_000, "https://azure.microsoft.com/"),
+      ],
+    });
+
+    render(<InfraComparePanel defaultScale={SCALE} getFacilityName={() => "City Care"} />);
+    await user.click(screen.getByRole("button", { name: /compare live official prices/i }));
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sizing: expect.objectContaining({ high_availability: true }) }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: /download helm values\.yaml/i }));
+    expect(await screen.findByText(/downloaded medbrains-helm-values\.yaml/i)).toBeInTheDocument();
+
+    await user.click(screen.getByText("Standalone single server"));
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sizing: expect.objectContaining({ high_availability: false }) }),
+      ),
+    );
+    await user.click(screen.getByRole("checkbox", { name: /hardened stalwart mail/i }));
+    await user.click(screen.getByRole("button", { name: /download standalone \.env/i }));
+    expect(await screen.findByText(/downloaded medbrains-standalone\.env/i)).toBeInTheDocument();
+  });
 });

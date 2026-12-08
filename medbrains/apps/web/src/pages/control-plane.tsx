@@ -153,6 +153,7 @@ export function ControlPlanePage() {
             key={draftKey}
             defaultScale={toInfraScale(intakeDraft)}
             getScale={() => toInfraScale(getIntakeValuesRef.current?.() ?? intakeDraft)}
+            getFacilityName={() => (getIntakeValuesRef.current?.() ?? intakeDraft).facility_name}
           />
         </Tabs.Panel>
         <Tabs.Panel value="his-setup" pt="md">
