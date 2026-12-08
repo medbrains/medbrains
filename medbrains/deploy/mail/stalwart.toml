@@ -28,6 +28,7 @@ max-connections = 512
 enable = true
 implicit = false
 timeout = "1m"
+protocols = ["TLSv1.2", "TLSv1.3"]
 
 [server.listener.smtp]
 bind = ["[::]:25"]
@@ -36,11 +37,13 @@ protocol = "smtp"
 [server.listener.submission]
 bind = ["[::]:587"]
 protocol = "smtp"
+tls.protocols = ["TLSv1.3"]
 
 [server.listener.submissions]
 bind = ["[::]:465"]
 protocol = "smtp"
 tls.implicit = true
+tls.protocols = ["TLSv1.3"]
 
 [server.listener.https]
 # Published on host loopback 127.0.0.1:8086 only via docker-compose.yml (matches STALWART_API_URL).
