@@ -80,6 +80,7 @@ describe("InfraComparePanel", () => {
   beforeEach(() => {
     held.clear();
     vi.restoreAllMocks();
+    Element.prototype.scrollIntoView = vi.fn();
   });
 
   it("disables comparison when control_plane.pricing.quote is absent", () => {
@@ -121,5 +122,43 @@ describe("InfraComparePanel", () => {
     expect(screen.getByText("Live API")).toBeInTheDocument();
     expect(screen.getByText("On-prem BOM")).toBeInTheDocument();
     expect(screen.getByTestId("infra-sizing-badges")).toHaveTextContent("Standard_D4s_v5");
+  });
+
+  it("updates region and currency filters and handles non-Error failures and non-HA sizing", async () => {
+    const user = userEvent.setup();
+    held.add("control_plane.pricing.quote");
+    const nonHaScale: InfraSizingInput = {
+      ...SCALE,
+      has_radiology_pacs: false,
+      high_availability: false,
+    };
+    const spy = vi
+      .spyOn(controlPlaneApi, "estimateControlPlaneInfra")
+      .mockRejectedValueOnce("network")
+      .mockResolvedValueOnce({
+        sizing: { ...SIZING, db_ha_standby: false },
+        estimates: [
+          row("aws", "eu-central-1", "official_calculator_link", null, "https://calculator.aws/"),
+        ],
+      });
+
+    render(<InfraComparePanel defaultScale={nonHaScale} />);
+    await user.click(screen.getByRole("combobox", { name: /deployment region/i }));
+    await user.click(await screen.findByText(/europe/i));
+    await user.click(screen.getByRole("combobox", { name: /display currency/i }));
+    await user.click(await screen.findByText("EUR"));
+
+    await user.click(screen.getByRole("button", { name: /compare live official prices/i }));
+    expect(await screen.findByText(/retry lookup/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /compare live official prices/i }));
+    await waitFor(() =>
+      expect(spy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ zone: "europe", currency_code: "EUR" }),
+      ),
+    );
+    expect(await screen.findByRole("link", { name: /official calculator/i })).toHaveAttribute(
+      "href",
+      "https://calculator.aws/",
+    );
   });
 });
