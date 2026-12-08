@@ -45,6 +45,7 @@ import { commandCenterApi } from "./modules/command-center.js";
 import { communicationsApi } from "./modules/communications.js";
 import { complianceRequirementsApi } from "./modules/compliance-requirements.js";
 import { consentApi } from "./modules/consent.js";
+import { controlPlaneApi } from "./modules/control-plane.js";
 import { counterDisplayApi } from "./modules/counter-display.js";
 import { cssdApi } from "./modules/cssd.js";
 import { dashboardApi } from "./modules/dashboard.js";
@@ -210,6 +211,7 @@ export const api = {
   ...communicationsApi,
   ...complianceRequirementsApi,
   ...consentApi,
+  ...controlPlaneApi,
   ...counterDisplayApi,
   ...cssdApi,
   ...dashboardApi,
