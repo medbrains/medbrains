@@ -9,6 +9,7 @@ import { IconCalculator } from "@tabler/icons-react";
 import { useState } from "react";
 import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { Alert, Badge, Button, Card, Input, NumberField, Select, Table } from "@/components/ui";
+import { CheckoutActivationCard } from "./checkout-card";
 import { useCalculateQuoteMutation } from "./control-plane.queries";
 import {
   CYCLE_OPTIONS,
@@ -229,7 +230,10 @@ export function PricingPanel({ defaultBricks }: { defaultBricks: string[] }) {
           </Stack>
         </form>
       </Card>
-      <QuoteSummaryCard quote={quote} />
+      <Stack gap="md">
+        <QuoteSummaryCard quote={quote} />
+        {quote && <CheckoutActivationCard quote={quote} />}
+      </Stack>
     </SimpleGrid>
   );
 }
