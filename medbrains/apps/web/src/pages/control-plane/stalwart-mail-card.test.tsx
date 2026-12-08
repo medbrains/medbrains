@@ -34,9 +34,9 @@ describe("StalwartMailSetupCard", () => {
   it("provisions a hardened domain, displays strict DNS records, and surfaces errors", async () => {
     const user = userEvent.setup();
     held.add("admin.settings.general.manage");
-    vi.spyOn(adminApi, "getDomainStatus").mockResolvedValue({
-      domain: "care.org",
-      all_ok: true,
+    const statusSpy = vi.spyOn(adminApi, "getDomainStatus").mockResolvedValue({
+      domain: "hospital.org",
+      all_ok: false,
       records: [],
     });
     const provisionSpy = vi
@@ -56,7 +56,9 @@ describe("StalwartMailSetupCard", () => {
 
     render(<StalwartMailSetupCard />);
     await user.click(screen.getByRole("switch", { name: /enable medbrains-managed/i }));
-    expect(await screen.findByText("DNS verified")).toBeInTheDocument();
+    expect(await screen.findByText("DNS propagation pending")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /refresh dns/i }));
+    await waitFor(() => expect(statusSpy).toHaveBeenCalledTimes(2));
 
     const input = screen.getByLabelText(/hospital mail domain/i);
     await user.type(input, "care.org");
@@ -67,6 +69,7 @@ describe("StalwartMailSetupCard", () => {
     await waitFor(() => expect(provisionSpy).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId("stalwart-dns-table")).toHaveTextContent("p=reject");
     expect(screen.getByTestId("stalwart-dns-table")).toHaveTextContent("v=spf1 mx -all");
+    expect(screen.getByText(/update your custom domain in domains & email/i)).toBeInTheDocument();
 
     const writeText = vi
       .fn()
@@ -77,5 +80,6 @@ describe("StalwartMailSetupCard", () => {
     expect(await screen.findByText(/clipboard unavailable/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /copy command/i }));
     expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("openssl rand -hex 32"));
   });
 });

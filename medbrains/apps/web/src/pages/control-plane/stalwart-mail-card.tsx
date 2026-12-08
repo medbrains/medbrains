@@ -8,6 +8,7 @@ import {
   IconCopy,
   IconExternalLink,
   IconMail,
+  IconRefresh,
   IconShieldLock,
 } from "@tabler/icons-react";
 import { useState } from "react";
@@ -22,7 +23,7 @@ import {
 
 const LABEL_RE = /^[a-z0-9-]+$/;
 const LAUNCH_CMD =
-  "STALWART_ADMIN_SECRET=<32-byte-secret> docker compose -f deploy/mail/docker-compose.yml up -d";
+  'STALWART_ADMIN_SECRET="$(openssl rand -hex 32)" docker compose -f deploy/mail/docker-compose.yml up -d';
 
 /** Linear-time RFC-1035 domain check (no regex backtracking; rejects IPs and single labels). */
 function isValidMailDomain(raw: string): boolean {
@@ -164,15 +165,35 @@ function StalwartProvisionBody({
       )}
       {provision.isError && <Alert tone="danger">{provision.error.message}</Alert>}
       {statusQuery.data && (
-        <Group gap="xs">
-          <Badge tone={statusQuery.data.all_ok ? "success" : "warning"}>
-            {statusQuery.data.all_ok ? "DNS verified" : "DNS propagation pending"}
-          </Badge>
-          <Text size="xs" c="dimmed">
-            Active domain: {statusQuery.data.domain}
-          </Text>
+        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+          <Group gap="xs">
+            <Badge tone={statusQuery.data.all_ok ? "success" : "warning"}>
+              {statusQuery.data.all_ok ? "DNS verified" : "DNS propagation pending"}
+            </Badge>
+            <Text size="xs" c="dimmed">
+              Tenant domain: {statusQuery.data.domain}
+            </Text>
+          </Group>
+          <Button
+            tone="secondary"
+            size="xs"
+            leftSection={<IconRefresh size={16} />}
+            loading={statusQuery.isFetching}
+            onClick={() => void statusQuery.refetch()}
+          >
+            Refresh DNS
+          </Button>
         </Group>
       )}
+      {provision.data &&
+        statusQuery.data &&
+        provision.data.domain.toLowerCase() !== statusQuery.data.domain.toLowerCase() && (
+          <Alert tone="warning">
+            Provisioned {provision.data.domain}, while live DNS checks track tenant domain{" "}
+            {statusQuery.data.domain}. Update your custom domain in Domains &amp; email to monitor{" "}
+            {provision.data.domain}.
+          </Alert>
+        )}
       {provision.data && <HardenedDnsTable records={provision.data.dns_records} />}
       <Group justify="flex-end">
         <Button

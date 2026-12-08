@@ -31,7 +31,7 @@ import { LeasePanel } from "./control-plane/lease-panel";
 import { PricingPanel } from "./control-plane/pricing-panel";
 import { ProvisioningStage } from "./control-plane/provisioning-stage";
 import { SopPanel } from "./control-plane/sop-panel";
-import type { StaffQuickAddCard } from "./control-plane/staff-quick-add-card";
+import { StaffQuickAddCard } from "./control-plane/staff-quick-add-card";
 import { StalwartMailSetupCard } from "./control-plane/stalwart-mail-card";
 
 /** Control Plane Studio page for onboarding discovery, SOPs, quoting, and PQ leases. */

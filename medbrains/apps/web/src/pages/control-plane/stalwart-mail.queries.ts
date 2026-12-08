@@ -4,12 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 const STATUS_KEY = ["control-plane", "stalwart-domain-status"] as const;
 
-/** Reads live DNS verification status for the hospital's provisioned mail domain. */
+/** Reads live DNS verification status, polling every 8s while propagation is pending. */
 export function useStalwartDomainStatusQuery(enabled: boolean) {
   return useQuery({
     queryKey: STATUS_KEY,
     queryFn: () => adminApi.getDomainStatus(),
     enabled,
+    refetchInterval: (query) => (query.state.data && !query.state.data.all_ok ? 8000 : false),
   });
 }
 
