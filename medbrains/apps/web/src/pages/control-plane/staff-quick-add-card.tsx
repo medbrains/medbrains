@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { type HisStaffQuickAddValues, hisStaffQuickAddSchema } from "@medbrains/schemas";
 import { useHasPermission } from "@medbrains/stores";
-import { P } from "@medbrains/types";
+import { type CustomRole, P } from "@medbrains/types";
 import { IconUserPlus } from "@tabler/icons-react";
 import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { Alert, Badge, Button, Card, Input, NewPasswordField, Select } from "@/components/ui";
@@ -84,6 +84,16 @@ function StaffFormFields({
   );
 }
 
+/** Maps active hospital roles into deduplicated Select options keyed by role code. */
+function activeRoleOptions(roles: readonly CustomRole[] | undefined) {
+  if (!roles) return [];
+  return Array.from(
+    new Map(
+      roles.filter((r) => r.is_active).map((r) => [r.code, { value: r.code, label: r.name }]),
+    ).values(),
+  );
+}
+
 /** Quick staff onboarding form creating doctors, nurses, pharmacists, and admin users inline. */
 export function StaffQuickAddCard() {
   const canCreate = useHasPermission(P.ADMIN.USERS.CREATE);
@@ -95,13 +105,7 @@ export function StaffQuickAddCard() {
     defaultValues: EMPTY_STAFF,
   });
 
-  const activeRoles = Array.from(
-    new Map(
-      (rolesQuery.data ?? [])
-        .filter((r) => r.is_active)
-        .map((r) => [r.code, { value: r.code, label: r.name }]),
-    ).values(),
-  );
+  const activeRoles = activeRoleOptions(rolesQuery.data);
   const canSubmit = canCreate && canListRoles && !rolesQuery.isError && activeRoles.length > 0;
 
   const submitStaff = form.handleSubmit((values) => {
