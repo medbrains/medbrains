@@ -16,7 +16,8 @@ export function sanitizeHostSlug(raw: string): string {
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, "-")
     .replaceAll(/^-+|-+$/g, "")
-    .slice(0, 40);
+    .slice(0, 40)
+    .replaceAll(/-+$/g, "");
   return cleaned || "hospital";
 }
 

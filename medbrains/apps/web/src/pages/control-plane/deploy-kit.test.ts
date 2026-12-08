@@ -17,6 +17,9 @@ describe("deploy-kit generator", () => {
       "apollo-care-research-south",
     );
     expect(sanitizeHostSlug("!!!")).toBe("hospital");
+    const slug = sanitizeHostSlug(`${"a".repeat(39)} hospital campus`);
+    expect(slug).toBe("a".repeat(39));
+    expect(slug.endsWith("-")).toBe(false);
   });
 
   it("generates a zero-secret standalone .env matching deploy/onprem/.env.example", () => {
