@@ -16,7 +16,7 @@ import {
   IconChecklist,
   IconShieldCheck,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageHeader } from "@/components";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { AiCopilotBar } from "./control-plane/ai-copilot-bar";
@@ -40,6 +40,7 @@ export function ControlPlanePage() {
   const [evaluation, setEvaluation] = useState<IntakeEvaluationResponse | null>(null);
   const [intakeDraft, setIntakeDraft] = useState(DEFAULT_VALUES);
   const [draftKey, setDraftKey] = useState(0);
+  const getIntakeValuesRef = useRef<(() => typeof DEFAULT_VALUES) | null>(null);
   const [checklist, setChecklist] = useState<SopChecklist | null>(null);
   const [readiness, setReadiness] = useState<GoLiveReadiness | null>(null);
 
@@ -82,7 +83,8 @@ export function ControlPlanePage() {
               busy={evaluateMutation.isPending}
               canEvaluate={canEvaluate}
               onApplyProfile={(patch, autoRun) => {
-                const merged = { ...intakeDraft, ...patch };
+                const live = getIntakeValuesRef.current?.() ?? intakeDraft;
+                const merged = { ...live, ...patch };
                 const next = {
                   ...merged,
                   facility_name: merged.facility_name.trim() || "MedBrains Hospital",
@@ -98,6 +100,7 @@ export function ControlPlanePage() {
             <IntakePanel
               key={draftKey}
               initialValues={intakeDraft}
+              getValuesRef={getIntakeValuesRef}
               evaluation={evaluation}
               onEvaluated={handleEvaluated}
             />
