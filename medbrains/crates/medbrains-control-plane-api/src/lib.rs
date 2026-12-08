@@ -1,5 +1,7 @@
 //! Permission-gated Axum HTTP routes for the `MedBrains` Control Plane (CP-1d).
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use axum::{
     Extension, Json, Router,
     routing::{get, post},
@@ -50,7 +52,11 @@ pub struct PricingQuoteRequest {
     pub request: QuoteRequest,
 }
 
-/// Request body for offline post-quantum hybrid `.mblease` verification.
+/// Request body for stateless diagnostic inspection of a hybrid PQ `.mblease`.
+///
+/// This endpoint performs a read-only cryptographic self-consistency check against a caller-supplied
+/// release public key and watermark without mutating server watermarks or activating entitlements;
+/// evaluation always uses the server's authoritative wall clock.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeaseVerifyRequest {
     pub signed_lease: SignedLease,
@@ -58,16 +64,17 @@ pub struct LeaseVerifyRequest {
     pub ed25519_pub_b64: String,
     pub ml_dsa_65_pub_b64: String,
     pub watermark: LeaseWatermark,
-    pub now_unix: u64,
 }
 
-/// Verification summary returned when a hybrid `.mblease` passes both signatures and watermarks.
+/// Diagnostic verification summary returned when a hybrid `.mblease` passes both signatures.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeaseVerifyResponse {
     pub status: LeaseStatus,
     pub lease_seq: u64,
     pub revocation_epoch: u64,
     pub brick_count: usize,
+    pub verified_at_unix: u64,
+    pub diagnostic_only: bool,
 }
 
 /// Static capabilities advertised by the Control Plane API surface.
@@ -134,11 +141,22 @@ pub fn apply_sop_transition(req: SopTransitionRequest) -> Result<SopTransitionRe
     })
 }
 
-/// Pure helper decoding verification keys and verifying a hybrid PQ `.mblease`.
+/// Reads the authoritative server Unix timestamp in seconds, failing closed on clock skew.
+fn current_unix_secs() -> Result<u64, AppError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .map_err(|_| AppError::Internal("server clock predates Unix epoch".to_owned()))
+}
+
+/// Pure helper decoding verification keys and checking a hybrid PQ `.mblease` at `now_unix`.
 ///
 /// # Errors
 /// Returns [`AppError::BadRequest`] on invalid key encoding, signature mismatch, or rollback.
-pub fn verify_lease_bundle(req: &LeaseVerifyRequest) -> Result<LeaseVerifyResponse, AppError> {
+pub fn verify_lease_bundle(
+    req: &LeaseVerifyRequest,
+    now_unix: u64,
+) -> Result<LeaseVerifyResponse, AppError> {
     let ed25519_pub = B64
         .decode(req.ed25519_pub_b64.trim())
         .map_err(|_| AppError::BadRequest("invalid ed25519 public key base64".to_owned()))?;
@@ -150,13 +168,15 @@ pub fn verify_lease_bundle(req: &LeaseVerifyRequest) -> Result<LeaseVerifyRespon
         ed25519_pub,
         ml_dsa_65_pub,
     };
-    let status = verify_lease(&req.signed_lease, &vk, &req.watermark, req.now_unix)
+    let status = verify_lease(&req.signed_lease, &vk, &req.watermark, now_unix)
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
     Ok(LeaseVerifyResponse {
         status,
         lease_seq: req.signed_lease.payload.lease_seq,
         revocation_epoch: req.signed_lease.payload.revocation_epoch,
         brick_count: req.signed_lease.payload.bricks.len(),
+        verified_at_unix: now_unix,
+        diagnostic_only: true,
     })
 }
 
@@ -201,13 +221,14 @@ async fn handle_pricing_quote(
     Ok(Json(quote))
 }
 
-/// `POST /api/control-plane/lease/verify` — checks hybrid PQ `.mblease` signatures and watermarks.
+/// `POST /api/control-plane/lease/verify` — diagnostic PQ `.mblease` check using server wall clock.
 async fn handle_lease_verify(
     Extension(claims): Extension<Claims>,
     Json(req): Json<LeaseVerifyRequest>,
 ) -> Result<Json<LeaseVerifyResponse>, AppError> {
     require_permission(&claims, lease::VERIFY)?;
-    Ok(Json(verify_lease_bundle(&req)?))
+    let now_unix = current_unix_secs()?;
+    Ok(Json(verify_lease_bundle(&req, now_unix)?))
 }
 
 #[cfg(test)]

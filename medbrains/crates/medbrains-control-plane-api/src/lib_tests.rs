@@ -100,14 +100,15 @@ fn lease_verify_bundle_checks_hybrid_pq_and_bad_keys() -> Result<(), Box<dyn std
         ed25519_pub_b64: B64.encode(ed.public_key()),
         ml_dsa_65_pub_b64: B64.encode(pq.public_key()),
         watermark: LeaseWatermark::default(),
-        now_unix: 1_797_000_000,
     };
-    let res = verify_lease_bundle(&req)?;
+    let res = verify_lease_bundle(&req, 1_797_000_000)?;
     assert_eq!(res.status, LeaseStatus::Active);
     assert_eq!(res.brick_count, 1);
+    assert_eq!(res.verified_at_unix, 1_797_000_000);
+    assert!(res.diagnostic_only);
 
     let mut bad = req;
     bad.ed25519_pub_b64 = "!!!not-base64!!!".to_owned();
-    assert!(verify_lease_bundle(&bad).is_err());
+    assert!(verify_lease_bundle(&bad, 1_797_000_000).is_err());
     Ok(())
 }
