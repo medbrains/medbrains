@@ -1,6 +1,8 @@
 //! How an app's view is set up: what it may reach, store and do. Everything here is the safety
 //! boundary around a page, so it is kept apart from the steps of opening one.
 
+use std::time::Duration;
+
 use gtk4::prelude::{Cast, ObjectExt, WidgetExt};
 use webkit6::prelude::{PolicyDecisionExt, WebViewExt};
 use webkit6::{
@@ -55,18 +57,64 @@ fn leaves_this_app(
     })
 }
 
-/// Memory WebKit may use before it starts giving memory back, in MB. At half of it the page
-/// process drops its caches; at two thirds it also drops compiled JavaScript. Nothing is killed:
-/// a clinician's page is never ended to save memory. Tune from measurements (OS-BUILD-PLAN D4.11).
-const WEB_PROCESS_LIMIT_MB: u32 = 512;
-/// The same for WebKit's network process, which holds connections and the HTTP cache.
-const NETWORK_PROCESS_LIMIT_MB: u32 = 128;
-/// Share of the limit at which caches are dropped, then compiled code too.
+/// System RAM tier cutoffs (MiB) used by `web_process_limit_mb`:
+/// <= 4.5 GiB gets a 256 MiB page-process ceiling, <= 8.5 GiB gets 384 MiB, larger hosts get 512 MiB.
+const LOW_RAM_MB: u64 = 4_608;
+const MID_RAM_MB: u64 = 8_704;
+/// Share of the WebKit memory limit at which caches are dropped (`CONSERVATIVE_SHARE`), then
+/// compiled JavaScript (`STRICT_SHARE`); nothing is killed so clinician pages stay open.
 const CONSERVATIVE_SHARE: f64 = 0.5;
 const STRICT_SHARE: f64 = 0.65;
 // Caches go before compiled code, and both well before the limit, so the page slows a little rather
 // than running out. Checked when the shell is compiled.
 const _: () = assert!(CONSERVATIVE_SHARE < STRICT_SHARE && STRICT_SHARE < 1.0);
+
+/// Parses `MemTotal:` (in KiB) from `/proc/meminfo` text and returns MiB.
+fn parse_meminfo_total_mb(meminfo: &str) -> Option<u64> {
+    meminfo.lines().find_map(|line| {
+        let rest = line.strip_prefix("MemTotal:")?;
+        let kib: u64 = rest.split_whitespace().next()?.parse().ok()?;
+        Some(kib / 1024)
+    })
+}
+
+/// Reads total system memory in MiB from `/proc/meminfo`, defaulting to a 4 GiB profile if unreadable.
+fn system_ram_mb() -> u64 {
+    std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| parse_meminfo_total_mb(&text))
+        .unwrap_or(LOW_RAM_MB)
+}
+
+/// Returns the WebKit page-process soft memory ceiling (MiB) for a given total machine RAM (MiB).
+const fn web_process_limit_mb(total_ram_mb: u64) -> u32 {
+    if total_ram_mb <= LOW_RAM_MB {
+        256
+    } else if total_ram_mb <= MID_RAM_MB {
+        384
+    } else {
+        512
+    }
+}
+
+/// Returns the WebKit network-process soft memory ceiling (MiB) for a given total machine RAM (MiB).
+const fn network_process_limit_mb(total_ram_mb: u64) -> u32 {
+    if total_ram_mb <= LOW_RAM_MB { 64 } else { 128 }
+}
+
+/// Returns how long an idle hidden web view stays loaded before reclaiming its RAM.
+const fn idle_view_limit_for_ram(total_ram_mb: u64) -> Duration {
+    if total_ram_mb <= LOW_RAM_MB {
+        Duration::from_secs(180)
+    } else {
+        Duration::from_secs(600)
+    }
+}
+
+/// Returns the background-app idle timeout scaled to this machine's physical memory.
+pub(crate) fn idle_view_limit() -> Duration {
+    idle_view_limit_for_ram(system_ram_mb())
+}
 
 /// The memory pressure thresholds for one WebKit process.
 fn pressure(limit_mb: u32) -> MemoryPressureSettings {
@@ -82,9 +130,10 @@ thread_local! {
     /// smallest cache model: no large memory cache and no back-forward page cache, which an app
     /// that reloads from its own server does not need.
     static CONTEXT: WebContext = {
-        NetworkSession::set_memory_pressure_settings(&mut pressure(NETWORK_PROCESS_LIMIT_MB));
+        let ram_mb = system_ram_mb();
+        NetworkSession::set_memory_pressure_settings(&mut pressure(network_process_limit_mb(ram_mb)));
         let context = WebContext::builder()
-            .memory_pressure_settings(&pressure(WEB_PROCESS_LIMIT_MB))
+            .memory_pressure_settings(&pressure(web_process_limit_mb(ram_mb)))
             .build();
         context.set_cache_model(CacheModel::DocumentViewer);
         context
@@ -177,7 +226,34 @@ fn forget_sign_in_on_sign_out(view: &WebView, session: &NetworkSession, origin: 
 
 #[cfg(test)]
 mod tests {
-    use super::{is_local_page, is_sign_in_page};
+    use std::time::Duration;
+
+    use super::{
+        idle_view_limit_for_ram, is_local_page, is_sign_in_page, network_process_limit_mb,
+        parse_meminfo_total_mb, web_process_limit_mb,
+    };
+
+    /// `/proc/meminfo` `MemTotal` parses to MiB cleanly and ignores malformed input.
+    #[test]
+    fn meminfo_total_parses_kib_to_mib() {
+        let sample = "MemTotal:        4024320 kB\nMemFree:          512000 kB\n";
+        assert_eq!(parse_meminfo_total_mb(sample), Some(3930));
+        assert_eq!(parse_meminfo_total_mb("MemFree: 100 kB\n"), None);
+    }
+
+    /// Low-memory appliances (<= 4 GiB) use tighter WebKit ceilings and faster idle reclaim.
+    #[test]
+    fn memory_limits_scale_down_on_small_appliances() {
+        assert_eq!(web_process_limit_mb(3930), 256);
+        assert_eq!(network_process_limit_mb(3930), 64);
+        assert_eq!(idle_view_limit_for_ram(3930), Duration::from_secs(180));
+
+        assert_eq!(web_process_limit_mb(8192), 384);
+        assert_eq!(network_process_limit_mb(8192), 128);
+        assert_eq!(idle_view_limit_for_ram(8192), Duration::from_secs(600));
+
+        assert_eq!(web_process_limit_mb(16384), 512);
+    }
 
     /// Only the app's own sign-in page clears the view's cookies, not a page that merely looks like it.
     #[test]
