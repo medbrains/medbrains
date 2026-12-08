@@ -1,9 +1,11 @@
 import { Card, Group, NumberInput, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
-import { IconServerCog } from "@tabler/icons-react";
+import { IconExternalLink, IconServerCog } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { PageHeader } from "@/components";
-import { Alert, Badge, Table } from "@/components/ui";
+import { Alert, Badge, Button, Table } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 
 // Researched mid-2026 reference ranges (monthly, on-demand; committed use cuts 30–60%).
@@ -77,6 +79,33 @@ function recommendSize(beds: number, workload: string, multiSite: boolean): Size
   return "clinic";
 }
 
+/** Links operators from static reference ranges to the live Control Plane pricing calculator. */
+function LiveCalculatorBanner() {
+  const navigate = useNavigate();
+  const canOpenStudio = useHasPermission(P.CONTROL_PLANE.STUDIO_VIEW);
+  return (
+    <Alert tone="info" title="Reference ranges below are mid-2026 baselines">
+      <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+        <Text size="sm">
+          For live official Azure Retail Prices, Vultr Bare Metal, AWS, GCP, and Sovereign Air-Gap
+          sizing in your billing currency
+          {canOpenStudio ? ", open Control Plane Studio." : "."}
+        </Text>
+        {canOpenStudio && (
+          <Button
+            tone="primary"
+            size="xs"
+            rightSection={<IconExternalLink size={16} />}
+            onClick={() => navigate("/control-plane")}
+          >
+            Open live provider calculator
+          </Button>
+        )}
+      </Group>
+    </Alert>
+  );
+}
+
 export function DeploymentCostPage() {
   useRequirePermission(P.ADMIN.SETTINGS.GENERAL.MANAGE);
 
@@ -100,6 +129,7 @@ export function DeploymentCostPage() {
         title="Deployment & Cost"
         subtitle="MedBrains is open source — there's no licence fee. This estimates YOUR infrastructure cost so you can pick what fits."
       />
+      <LiveCalculatorBanner />
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
         <Card withBorder padding="lg">
