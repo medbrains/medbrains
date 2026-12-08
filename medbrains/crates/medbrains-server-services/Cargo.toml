@@ -24,6 +24,7 @@ rig-reqwest = { workspace = true }
 schemars = { workspace = true }
 # Jaro-Winkler for the duplicate check's names; already in the lock (clap).
 strsim = "0.11"
+tokio = { workspace = true, features = ["rt", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]

@@ -52,6 +52,7 @@ pub const PLATFORM_JOBS: &[&str] = &[
     "medbrains_dictation::purge",
     "retention",
     "queue_rollover",
+    "medbrains_server_services::clinical_safety_snapshot",
 ];
 
 /// What the jobs are started with.
@@ -99,10 +100,9 @@ fn start(job: &BrickJob, ctx: &Ctx) -> Option<JoinHandle<()>> {
     })
 }
 
-/// Runs the supervisor for the life of the server: read the switches, reconcile, wait.
-///
-/// An unreadable switch is logged and every brick job is kept running (fail-safe).
+/// Runs the supervisor for the life of the server; unreadable switches keep brick jobs running.
 pub fn supervise(ctx: Ctx) -> JoinHandle<()> {
+    medbrains_server_services::clinical_safety_snapshot::spawn(ctx.worker.clone());
     tokio::spawn(async move {
         let mut running = HashMap::new();
         loop {
