@@ -308,8 +308,42 @@ fn clock_is_true() -> bool {
         .is_ok_and(|csv| csv.contains("Normal"))
 }
 
+/// Logs any clinical reboot veto to stderr and returns `true` only when `guard` allows reboot.
+fn tick_guard_allows(guard: Result<(), crate::clinical_guard::RebootVeto>) -> bool {
+    if let Err(veto) = guard {
+        drop(std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!("unattended update deferred: {veto:?}\n"),
+        ));
+        return false;
+    }
+    true
+}
+
+/// Evaluates all unattended reboot guards (quiet window, true clock, idle, clinical safety)
+/// before invoking `apply_fn`. Factored out of [`tick`] so unit tests verify the wiring directly.
+fn tick_with<FClock, FInUse, FClinical, FApply>(
+    window: &str,
+    time: &str,
+    clock_ok: FClock,
+    in_use: FInUse,
+    clinical_guard: FClinical,
+    apply_fn: FApply,
+) -> Result<(), String>
+where
+    FClock: FnOnce() -> bool,
+    FInUse: FnOnce() -> bool,
+    FClinical: FnOnce() -> Result<(), crate::clinical_guard::RebootVeto>,
+    FApply: FnOnce() -> Result<(), String>,
+{
+    if in_window(window, time) && clock_ok() && !in_use() && tick_guard_allows(clinical_guard()) {
+        return apply_fn();
+    }
+    Ok(())
+}
+
 /// Run every few minutes by a timer: applies a waiting update only in the quiet window, with a true
-/// clock and nobody connected. A security fix waits like any other, and the screen urges a person.
+/// clock, nobody connected, and clinical reboot guardrails clear.
 pub fn tick() -> Result<(), String> {
     let state = State::load(Path::new(paths::STATE_FILE))?;
     if state.stage != Stage::Waiting {
@@ -319,15 +353,73 @@ pub fn tick() -> Result<(), String> {
         return Ok(());
     };
     let time = disk::run_text("date", &["+%H:%M"], USUAL_LIMIT)?;
-    if in_window(&window, &time) && clock_is_true() && !machine_in_use() {
-        return apply();
-    }
-    Ok(())
+    tick_with(
+        &window,
+        &time,
+        clock_is_true,
+        machine_in_use,
+        crate::clinical_guard::check_host_reboot_guard,
+        apply,
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{health_says_ok, in_window};
+    use super::{health_says_ok, in_window, tick_with};
+    use crate::clinical_guard::RebootVeto;
+
+    /// `tick_with` enforces the clinical guard and invokes `apply` only when all guards pass.
+    #[test]
+    fn tick_wiring_enforces_clinical_guard_before_apply() {
+        let mut applied = false;
+        assert!(
+            tick_with(
+                "02:00-04:00",
+                "02:30",
+                || true,
+                || false,
+                || Err(RebootVeto::ActiveOtSurgery(1)),
+                || {
+                    applied = true;
+                    Ok(())
+                },
+            )
+            .is_ok()
+        );
+        assert!(!applied, "active OT surgery must block unattended apply");
+
+        assert!(
+            tick_with(
+                "02:00-04:00",
+                "02:30",
+                || true,
+                || false,
+                || Err(RebootVeto::SafetySnapshotMissingOrStale),
+                || {
+                    applied = true;
+                    Ok(())
+                },
+            )
+            .is_ok()
+        );
+        assert!(!applied, "missing/stale snapshot must fail closed");
+
+        assert!(
+            tick_with(
+                "02:00-04:00",
+                "02:30",
+                || true,
+                || false,
+                || Ok(()),
+                || {
+                    applied = true;
+                    Ok(())
+                },
+            )
+            .is_ok()
+        );
+        assert!(applied, "clear quiet window and clinical guard must apply");
+    }
 
     /// The window is what decides a restart with nobody asking, so a bad setting must mean no.
     #[test]
