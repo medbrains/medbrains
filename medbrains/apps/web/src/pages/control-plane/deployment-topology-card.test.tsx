@@ -3,11 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
-import {
-  alignSubstrateForMode,
-  type DeploymentMode,
-  recommendDeploymentMode,
-} from "./deployment-topology";
+import { type DeploymentMode, recommendDeploymentMode } from "./deployment-topology";
 import { DeploymentTopologyCard } from "./deployment-topology-card";
 
 /** Stateful test harness wrapping DeploymentTopologyCard for interactive mode switching. */
@@ -32,10 +28,6 @@ describe("DeploymentTopologyCard", () => {
     expect(recommendDeploymentMode({ campuses: 1, total_beds: 30, has_24x7_emergency: true })).toBe(
       "scalable_cluster",
     );
-    expect(alignSubstrateForMode("standalone", "cloud_aws")).toBe("bare_metal");
-    expect(alignSubstrateForMode("standalone", "sovereign_air_gap")).toBe("sovereign_air_gap");
-    expect(alignSubstrateForMode("scalable_cluster", "bare_metal")).toBe("cloud_aws");
-    expect(alignSubstrateForMode("scalable_cluster", "cloud_gcp")).toBe("cloud_gcp");
   });
 
   it("switches between standalone single server and scalable Kubernetes/Docker cluster commands", async () => {
@@ -46,7 +38,7 @@ describe("DeploymentTopologyCard", () => {
       "deploy/standalone/install.sh",
     );
     expect(screen.getByTestId("deployment-launch-commands")).toHaveTextContent(
-      "deploy/onprem/docker-compose.yml",
+      "--env-file deploy/onprem/.env",
     );
 
     await user.click(
@@ -56,7 +48,7 @@ describe("DeploymentTopologyCard", () => {
       "helm upgrade --install medbrains deploy/helm/medbrains-server",
     );
     expect(screen.getByTestId("deployment-launch-commands")).toHaveTextContent(
-      "deploy/standalone/docker-compose.prod.yml",
+      "TF_VAR_tier=enterprise-k3s",
     );
 
     const writeText = vi

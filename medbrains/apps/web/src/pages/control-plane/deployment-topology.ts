@@ -1,5 +1,4 @@
 /** Two-option hospital deployment topology catalog: Standalone Single Server vs Scalable Cluster (CP-2d). */
-import type { ControlPlaneIntakeFormValues } from "@medbrains/schemas";
 
 export type DeploymentMode = "standalone" | "scalable_cluster";
 export interface LaunchCommand {
@@ -28,13 +27,14 @@ export const DEPLOYMENT_MODES: readonly [DeploymentModeSpec, DeploymentModeSpec]
     highlights: ["1 App Node", "Local PostgreSQL", "10-min spin-up", "Air-gap / LAN ready"],
     commands: [
       {
-        label: "Bare-metal / VM appliance (Ubuntu + systemd)",
+        label: "Linux bare-metal / VM appliance (systemd + Pingora)",
         command: "sudo bash deploy/standalone/install.sh",
         sourcePath: "deploy/standalone/install.sh",
       },
       {
-        label: "Single-server Docker Compose + Caddy TLS",
-        command: "docker compose -f deploy/onprem/docker-compose.yml up -d",
+        label: "On-prem LAN Docker Compose (Windows / Linux / macOS + Caddy)",
+        command:
+          "cp deploy/onprem/.env.example deploy/onprem/.env && docker compose --env-file deploy/onprem/.env -f deploy/onprem/docker-compose.yml up -d",
         sourcePath: "deploy/onprem/docker-compose.yml",
       },
     ],
@@ -48,14 +48,15 @@ export const DEPLOYMENT_MODES: readonly [DeploymentModeSpec, DeploymentModeSpec]
     highlights: ["2+ App Nodes (HPA)", "HA Postgres Standby", "Multi-AZ LB", "Rolling Upgrades"],
     commands: [
       {
-        label: "Kubernetes / Helm (EKS · AKS · GKE · k3s)",
+        label: "Kubernetes / Helm (EKS · AKS · GKE · k3s with HPA)",
         command:
           "helm upgrade --install medbrains deploy/helm/medbrains-server -n medbrains --create-namespace",
         sourcePath: "deploy/helm/medbrains-server",
       },
       {
-        label: "Multi-node Docker / k3s HA stack",
-        command: "docker compose -f deploy/standalone/docker-compose.prod.yml up -d",
+        label: "Enterprise-k3s cluster via Terraform (EC2 + Multi-AZ RDS + S3)",
+        command:
+          "TF_VAR_tier=enterprise-k3s make -C infra/terraform/envs/standalone/hospital-a apply",
         sourcePath: "deploy/k3s-deploy-plan.md",
       },
     ],
@@ -76,14 +77,4 @@ export function recommendDeploymentMode(scale: {
 /** Looks up the specification record for a selected deployment mode. */
 export function getDeploymentModeSpec(mode: DeploymentMode): DeploymentModeSpec {
   return mode === "scalable_cluster" ? DEPLOYMENT_MODES[1] : DEPLOYMENT_MODES[0];
-}
-
-/** Keeps an already-compatible substrate or aligns it to the selected deployment architecture. */
-export function alignSubstrateForMode(
-  mode: DeploymentMode,
-  current: ControlPlaneIntakeFormValues["substrate"],
-): ControlPlaneIntakeFormValues["substrate"] {
-  const isCloud = current === "cloud_aws" || current === "cloud_azure" || current === "cloud_gcp";
-  if (mode === "standalone") return isCloud ? "bare_metal" : current;
-  return isCloud || current === "on_prem_vm" ? current : "cloud_aws";
 }

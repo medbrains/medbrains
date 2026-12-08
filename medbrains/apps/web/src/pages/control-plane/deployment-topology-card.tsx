@@ -3,10 +3,9 @@ import { Code, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import type { ControlPlaneIntakeFormValues } from "@medbrains/schemas";
 import { IconCheck, IconCloudComputing, IconCopy, IconServer } from "@tabler/icons-react";
 import { useState } from "react";
-import { type Control, type UseFormSetValue, useWatch } from "react-hook-form";
+import { type Control, useWatch } from "react-hook-form";
 import { Alert, Badge, Button, Card } from "@/components/ui";
 import {
-  alignSubstrateForMode,
   DEPLOYMENT_MODES,
   type DeploymentMode,
   type DeploymentModeSpec,
@@ -102,7 +101,8 @@ export function DeploymentTopologyCard({
           <Stack gap={2}>
             <Title order={4}>Deployment architecture</Title>
             <Text size="xs" c="dimmed">
-              Choose a standalone single hospital server or a scalable Kubernetes / Docker cluster.
+              Choose a standalone single hospital server or a scalable Kubernetes / Docker cluster
+              runbook (keeps your chosen hosting substrate below).
             </Text>
           </Stack>
           <Badge tone={active.highAvailability ? "info" : "neutral"}>
@@ -156,34 +156,28 @@ export function DeploymentTopologyCard({
   );
 }
 
-/** RHF-bound topology picker syncing Standalone vs Scalable Cluster with the Intake form. */
+/** RHF-bound topology picker deriving recommendations live without clobbering substrate. */
 export function IntakeTopologyPicker({
   control,
-  setValue,
-  initialValues,
 }: {
   control: Control<ControlPlaneIntakeFormValues>;
-  setValue: UseFormSetValue<ControlPlaneIntakeFormValues>;
-  initialValues: ControlPlaneIntakeFormValues;
 }) {
-  const [campuses, totalBeds, hasEr, substrate] = useWatch({
+  const [campuses, totalBeds, hasEr] = useWatch({
     control,
-    name: ["campuses", "total_beds", "has_24x7_emergency", "substrate"],
+    name: ["campuses", "total_beds", "has_24x7_emergency"],
   });
   const recommended = recommendDeploymentMode({
     campuses,
     total_beds: totalBeds,
     has_24x7_emergency: hasEr,
   });
-  const [mode, setMode] = useState<DeploymentMode>(() => recommendDeploymentMode(initialValues));
+  const [overrideMode, setOverrideMode] = useState<DeploymentMode | null>(null);
+  const mode = overrideMode ?? recommended;
   return (
     <DeploymentTopologyCard
       mode={mode}
       recommendedMode={recommended}
-      onSelectMode={(next) => {
-        setMode(next);
-        setValue("substrate", alignSubstrateForMode(next, substrate));
-      }}
+      onSelectMode={(next) => setOverrideMode(next === recommended ? null : next)}
     />
   );
 }

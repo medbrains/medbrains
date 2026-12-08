@@ -224,7 +224,6 @@ export function IntakePanel({
   const {
     control,
     getValues,
-    setValue,
     handleSubmit,
     formState: { errors },
   } = useForm<ControlPlaneIntakeFormValues>({
@@ -238,12 +237,7 @@ export function IntakePanel({
   });
 
   return [
-    <IntakeTopologyPicker
-      key="topology"
-      control={control}
-      setValue={setValue}
-      initialValues={initialValues}
-    />,
+    <IntakeTopologyPicker key="topology" control={control} />,
     <SimpleGrid key="grid" cols={{ base: 1, lg: 2 }} spacing="md" mt="md">
       <Card padding="md" withBorder>
         <form onSubmit={(e) => void submitForm(e)}>
