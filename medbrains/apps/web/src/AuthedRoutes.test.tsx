@@ -53,6 +53,7 @@ const SHELL_ROUTES = new Set([
   "/admin/device-integrations",
   "/admin/integration-builder/*",
   "/admin/tv-displays",
+  "/control-plane",
 ]);
 
 describe("the signed-in routes", () => {

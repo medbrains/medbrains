@@ -16,10 +16,11 @@ import {
 } from "./control-plane.service";
 
 /** Query hook loading Control Plane studio capabilities and PQ lease metadata. */
-export function useControlPlaneCapabilitiesQuery() {
+export function useControlPlaneCapabilitiesQuery(enabled = true) {
   return useQuery({
     queryKey: ["control-plane", "capabilities"] as const,
     queryFn: getCapabilities,
+    enabled,
   });
 }
 

@@ -300,6 +300,7 @@
     "pages/verify-signature": "core",
     "pages/ward-stock": "pharmacy",
     "providers": "shared",
+    "routes": "core",
     "services/abdmRecords": "not-yet:abdm",
     "services/abdmRegistry": "not-yet:abdm",
     "services/abdmScanShare": "not-yet:abdm",
