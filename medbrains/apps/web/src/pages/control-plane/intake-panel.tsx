@@ -28,7 +28,7 @@ const CAPABILITY_TOGGLES = [
   ["has_24x7_emergency", "24x7 emergency department"],
 ] as const;
 
-const DEFAULT_VALUES: ControlPlaneIntakeFormValues = {
+export const DEFAULT_VALUES: ControlPlaneIntakeFormValues = {
   facility_name: "",
   country_code: "IN",
   campuses: 1,
@@ -52,7 +52,7 @@ const DEFAULT_VALUES: ControlPlaneIntakeFormValues = {
 };
 
 /** Maps validated form values into the backend `IntakeProfile` wire contract. */
-function toIntakeProfile(v: ControlPlaneIntakeFormValues): IntakeProfile {
+export function toIntakeProfile(v: ControlPlaneIntakeFormValues): IntakeProfile {
   return {
     facility_name: v.facility_name,
     country_code: v.country_code,

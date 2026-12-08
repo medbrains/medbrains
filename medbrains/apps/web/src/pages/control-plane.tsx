@@ -19,8 +19,12 @@ import {
 import { useState } from "react";
 import { PageHeader } from "@/components";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
-import { useControlPlaneCapabilitiesQuery } from "./control-plane/control-plane.queries";
-import { IntakePanel } from "./control-plane/intake-panel";
+import { AiCopilotBar } from "./control-plane/ai-copilot-bar";
+import {
+  useControlPlaneCapabilitiesQuery,
+  useEvaluateIntakeMutation,
+} from "./control-plane/control-plane.queries";
+import { DEFAULT_VALUES, IntakePanel, toIntakeProfile } from "./control-plane/intake-panel";
 import { LeasePanel } from "./control-plane/lease-panel";
 import { PricingPanel } from "./control-plane/pricing-panel";
 import { ProvisioningStage } from "./control-plane/provisioning-stage";
@@ -30,7 +34,9 @@ import { SopPanel } from "./control-plane/sop-panel";
 export function ControlPlanePage() {
   useRequirePermission(P.CONTROL_PLANE.STUDIO_VIEW);
   const canViewStudio = useHasPermission(P.CONTROL_PLANE.STUDIO_VIEW);
+  const canEvaluate = useHasPermission(P.CONTROL_PLANE.INTAKE_EVALUATE);
   const { data: capabilities } = useControlPlaneCapabilitiesQuery(canViewStudio);
+  const evaluateMutation = useEvaluateIntakeMutation();
   const [evaluation, setEvaluation] = useState<IntakeEvaluationResponse | null>(null);
   const [checklist, setChecklist] = useState<SopChecklist | null>(null);
   const [readiness, setReadiness] = useState<GoLiveReadiness | null>(null);
@@ -69,7 +75,24 @@ export function ControlPlanePage() {
         </Tabs.List>
 
         <Tabs.Panel value="intake" pt="md">
-          <IntakePanel evaluation={evaluation} onEvaluated={handleEvaluated} />
+          <Stack gap="md">
+            <AiCopilotBar
+              busy={evaluateMutation.isPending}
+              canEvaluate={canEvaluate}
+              onApplyProfile={(patch, autoRun) => {
+                if (autoRun) {
+                  const merged = { ...DEFAULT_VALUES, ...patch };
+                  const next = {
+                    ...merged,
+                    facility_name: merged.facility_name.trim() || "MedBrains Hospital",
+                    icu_beds: Math.min(merged.total_beds, merged.icu_beds),
+                  };
+                  evaluateMutation.mutate(toIntakeProfile(next), { onSuccess: handleEvaluated });
+                }
+              }}
+            />
+            <IntakePanel evaluation={evaluation} onEvaluated={handleEvaluated} />
+          </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="sop" pt="md">
           <Stack gap="md">
