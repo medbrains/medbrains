@@ -166,6 +166,18 @@ export interface ControlPlaneCapabilities {
   hybrid_algorithms: string[];
 }
 
+export interface HybridLeaseSignatures {
+  sig_alg: string;
+  key_ver: number;
+  ed25519_b64: string;
+  ml_dsa_65_b64: string;
+}
+
+export interface SignedLease {
+  payload: Record<string, unknown>;
+  signatures: HybridLeaseSignatures;
+}
+
 export interface LeaseVerifyResponse {
   status: { state: "active" } | { state: "grace"; expires_at_unix: number } | { state: "expired" };
   lease_seq: number;
@@ -203,7 +215,7 @@ export const controlPlaneApi = {
     }),
   /** Runs a diagnostic PQ `.mblease` check against the server wall clock. */
   verifyControlPlaneLease: (body: {
-    signed_lease: Record<string, unknown>;
+    signed_lease: SignedLease;
     key_ver: number;
     ed25519_pub_b64: string;
     ml_dsa_65_pub_b64: string;
