@@ -2,11 +2,12 @@
 import { Box, Stack, Text, Title } from "@mantine/core";
 import type { GoLiveReadiness, SopChecklist } from "@medbrains/api/modules/control-plane";
 import {
+  IconBuildingHospital,
   IconCheck,
   IconChecklist,
   IconCpu,
-  IconDatabase,
   IconKey,
+  IconPlugConnected,
   IconRocket,
   IconShieldCheck,
 } from "@tabler/icons-react";
@@ -21,20 +22,27 @@ interface StageNode {
 
 const PHASE_LABELS: Record<string, string> = {
   infrastructure: "Core OS",
-  identity_access: "IAM & Roles",
-  clinical_config: "Clinical Bricks",
-  compliance_safety: "Safety & Law",
-  data_migration: "Data & Backup",
-  go_live_drill: "Go-Live Ready",
+  identity_and_access: "IAM & Roles",
+  facility_masters: "Clinical Masters",
+  regulatory: "Safety & Law",
+  integrations: "Integrations",
+  training_and_cutover: "Go-Live Cutover",
+};
+
+const STATE_COPY: Record<StageNode["state"], string> = {
+  done: "Ready",
+  active: "Setting up",
+  pending: "Queued",
 };
 
 /** Returns a Carbon-sized Tabler icon for a commissioning phase. */
 function PhaseIcon({ phase }: { phase: string }) {
   if (phase === "infrastructure") return <IconCpu size={20} />;
-  if (phase === "identity_access") return <IconKey size={20} />;
-  if (phase === "compliance_safety") return <IconShieldCheck size={20} />;
-  if (phase === "data_migration") return <IconDatabase size={20} />;
-  if (phase === "go_live_drill") return <IconRocket size={20} />;
+  if (phase === "identity_and_access") return <IconKey size={20} />;
+  if (phase === "facility_masters") return <IconBuildingHospital size={20} />;
+  if (phase === "regulatory") return <IconShieldCheck size={20} />;
+  if (phase === "integrations") return <IconPlugConnected size={20} />;
+  if (phase === "training_and_cutover") return <IconRocket size={20} />;
   return <IconChecklist size={20} />;
 }
 
@@ -86,17 +94,25 @@ export function ProvisioningStage({ checklist, readiness }: ProvisioningStagePro
                   ? `${styles.halo} ${styles.haloActive}`
                   : `${styles.halo} ${styles.haloPending}`;
             return (
-              <Box key={node.phase} className={styles.tile} role="listitem">
-                <Box className={haloClass} aria-label={`${node.label}: ${node.state}`}>
+              <Box
+                key={node.phase}
+                className={styles.tile}
+                role="listitem"
+                aria-current={node.state === "active" ? "step" : undefined}
+              >
+                <Box className={haloClass} aria-hidden="true">
                   <PhaseIcon phase={node.phase} />
                   {node.state === "done" && (
-                    <Box className={styles.checkDot} aria-hidden="true">
+                    <Box className={styles.checkDot}>
                       <IconCheck size={16} />
                     </Box>
                   )}
                 </Box>
                 <Text size="xs" fw={node.state === "active" ? 600 : 500} ta="center">
                   {node.label}
+                </Text>
+                <Text size="xs" c="dimmed" ta="center">
+                  {STATE_COPY[node.state]}
                 </Text>
               </Box>
             );

@@ -190,6 +190,7 @@
     "pages/communications": "core",
     "pages/components-inputs": "core",
     "pages/consent": "registration",
+    "pages/control-plane": "core",
     "pages/cssd": "ot",
     "pages/dashboard": "core",
     "pages/demo-dicom-fixtures": "core",
