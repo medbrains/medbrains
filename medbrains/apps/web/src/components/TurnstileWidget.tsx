@@ -39,20 +39,33 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
     script.addEventListener("load", () => resolve((window as TurnstileWindow).turnstile ?? null), {
       once: true,
     });
-    script.addEventListener("error", () => resolve(null), { once: true });
+    script.addEventListener(
+      "error",
+      () => {
+        script.remove();
+        scriptPromise = null;
+        resolve(null);
+      },
+      { once: true },
+    );
     document.head.appendChild(script);
   });
   return scriptPromise;
 }
 
+/** Queries the server's Turnstile configuration (`sitekey: null` on air-gapped on-prem installs). */
+function useTurnstileConfigQuery() {
+  return useQuery({
+    queryKey: ["public-turnstile-config"],
+    queryFn: () => publicApi.getTurnstileConfig(),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: 1,
+  });
+}
+
 /** Fetches the server's active Turnstile sitekey (`null` on air-gapped on-prem installs). */
 export function useTurnstileSitekey(): string | null {
-  const { data } = useQuery({
-    queryKey: ["public-turnstile-config"],
-    queryFn: () => publicApi.getTurnstileConfig().catch(() => ({ sitekey: null })),
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
-  });
+  const { data } = useTurnstileConfigQuery();
   return data?.sitekey ?? null;
 }
 
@@ -128,12 +141,17 @@ export function TurnstileWidget({
 
 /** Manages Turnstile sitekey lookup, token state, reset lifecycle, and widget element in one call. */
 export function useTurnstile(action: string) {
-  const sitekey = useTurnstileSitekey();
+  const { data, isPending, isError } = useTurnstileConfigQuery();
+  const sitekey = data?.sitekey ?? null;
   const [token, setToken] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const reset = useCallback(() => setResetKey((k) => k + 1), []);
-  const ready = !sitekey || Boolean(token);
-  const widget = (
+  const ready = !isPending && !isError && (!sitekey || Boolean(token));
+  const widget = isError ? (
+    <Text size="xs" tone="danger" role="alert">
+      Human verification check could not be reached. Reload the page to continue.
+    </Text>
+  ) : (
     <TurnstileWidget sitekey={sitekey} action={action} resetKey={resetKey} onToken={setToken} />
   );
   return { sitekey, token, ready, reset, widget };
