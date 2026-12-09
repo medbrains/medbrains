@@ -16,8 +16,7 @@
 use medbrains_core::ai_redact::Redacted;
 use rig::DynModel;
 use rig::operation::Completion;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use medbrains_server_core::error::AppError;
@@ -27,7 +26,10 @@ use medbrains_server_core::state::AppState;
 const DEFAULT_MODEL: &str = rig::providers::anthropic::CLAUDE_SONNET_4_6;
 
 pub mod anthropic;
+pub mod bedrock_audio;
 pub mod local_address;
+pub mod transcribe_audio;
+mod transcribe_wire;
 
 /// Resolved per-tenant AI provider settings.
 pub struct AiConfig {

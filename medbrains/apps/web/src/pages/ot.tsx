@@ -1,12 +1,13 @@
 import { Tabs } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
-import { IconChartBar, IconScissors } from "@tabler/icons-react";
+import { IconScissors } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { PageHeader } from "@/components";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { BookingsTab } from "./ot/bookings-tab";
+import { OtWorkflowRail } from "./ot/OtWorkflowRail";
 import { PreferencesTab } from "./ot/preferences-tab";
 import { OtReportsTab } from "./ot/reports-tab";
 import { RoomsTab } from "./ot/rooms-tab";
@@ -76,17 +77,11 @@ export function OtPage() {
       />
 
       <Tabs value={selectedTab} onChange={setSelectedTab}>
-        <Tabs.List>
-          {visibleTabs.map((tab) => (
-            <Tabs.Tab
-              key={tab.value}
-              value={tab.value}
-              leftSection={tab.value === "reports" ? <IconChartBar size={16} /> : undefined}
-            >
-              {tab.label}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
+        <OtWorkflowRail
+          selectedTab={selectedTab}
+          onSelectTab={setSelectedTab}
+          visibleTabs={visibleTabs}
+        />
 
         {canListBookings && (
           <Tabs.Panel value="schedule" pt="md">

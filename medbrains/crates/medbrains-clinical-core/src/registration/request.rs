@@ -58,9 +58,17 @@ pub fn registration_request(draft: &Draft, today_year: i32) -> Value {
     }
     let unknown = value(draft, "is_unknown_patient") == "true";
     if unknown {
-        insert(&mut body, "first_name", Value::from("Unknown"));
-        insert(&mut body, "last_name", Value::from("Patient"));
-        insert(&mut body, "gender", Value::from("unknown"));
+        let sex = value(draft, "gender");
+        let first = if sex.eq_ignore_ascii_case("female") {
+            "Jane"
+        } else {
+            "John"
+        };
+        insert(&mut body, "first_name", Value::from(first));
+        insert(&mut body, "last_name", Value::from("Doe"));
+        if sex.is_empty() {
+            insert(&mut body, "gender", Value::from("unknown"));
+        }
     }
     // The server's name field is not optional; a single name sends an empty one.
     body.entry("last_name").or_insert_with(|| Value::from(""));
@@ -134,9 +142,17 @@ mod tests {
             &draft(&[("is_unknown_patient", "true"), ("phone", "98765")]),
             2026,
         );
-        assert_eq!(body["first_name"], "Unknown");
+        assert_eq!(body["first_name"], "John");
+        assert_eq!(body["last_name"], "Doe");
         assert_eq!(body["gender"], "unknown");
         assert_eq!(body["phone"], "");
+        let female_unknown = registration_request(
+            &draft(&[("is_unknown_patient", "true"), ("gender", "female")]),
+            2026,
+        );
+        assert_eq!(female_unknown["first_name"], "Jane");
+        assert_eq!(female_unknown["last_name"], "Doe");
+        assert_eq!(female_unknown["gender"], "female");
         let body = registration_request(
             &draft(&[
                 ("first_name", "Kamala"),

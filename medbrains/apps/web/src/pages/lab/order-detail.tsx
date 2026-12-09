@@ -441,8 +441,7 @@ export function LabOrderDetail({
         <PatientJourneyActions
           context={journeyContext}
           hiddenActionIds={["lab.open_order", "lab.record_result"]}
-          layout="rail"
-          size="sm"
+          size="xs"
         />
       )}
       <PrintDocumentMenu

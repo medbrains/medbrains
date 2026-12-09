@@ -2,111 +2,49 @@ import { Box, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { isBloodPressureValid } from "@medbrains/schemas";
 import { useLocaleConfig } from "@medbrains/stores";
 import type { CreateVitalRequest } from "@medbrains/types";
-import {
-  IconDroplet,
-  IconHeartRateMonitor,
-  IconLungs,
-  IconRuler2,
-  IconRulerMeasure,
-  IconScale,
-  IconTemperature,
-} from "@tabler/icons-react";
+import { IconHeartbeat } from "@tabler/icons-react";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Badge,
-  type BadgeTone,
-  Button,
-  NumberField,
-  SignatureHero,
-  TextArea,
-  ThemeIcon,
-} from "@/components/ui";
-import {
-  getHeightConfig,
-  getTemperatureConfig,
-  getWeightConfig,
-  heightToCm,
-  weightToKg,
-} from "@/lib/vital-units";
-import {
-  ADULT_VITAL_BANDS,
-  bloodPressureGrade,
-  gradeLabel,
-  gradeTone,
-  gradeVital,
-  type VitalBands,
-  type VitalGrade,
-} from "@/pages/opd/vitals-thresholds";
+import { Badge, type BadgeTone, Button, Input } from "@/components/ui";
+import { heightToCm, weightToKg } from "@/lib/vital-units";
+import { bloodPressureGrade, type VitalGrade } from "@/pages/opd/vitals-thresholds";
 import { BloodPressureInput } from "./BloodPressureInput";
 import { BloodPressureStatus } from "./BloodPressureStatus";
 import { useClinicalSetting } from "./useClinicalSetting";
+import { VitalAnthroCard } from "./VitalAnthroCard";
+import { gradeLevel, meterPercent, type RangeLevel, VitalMetricCard } from "./VitalMetricCard";
+import { buildVitalConfigs } from "./vital-configs";
+import { VitalsAiDraftBar } from "./vitals-ai-draft";
+import { buildVitalRequest, computeNews2, type VitalValues } from "./vitals-quick-parse";
 import styles from "./vitals-recorder.module.scss";
 
-type RangeLevel = "normal" | "borderline" | "critical";
+const PRIMARY_KEYS = new Set(["pulse", "temperature", "spo2", "respiratory_rate"]);
 
-interface VitalConfig {
-  key: string;
-  labelKey: string;
-  unit: string;
-  icon: React.ReactNode;
-  min: number;
-  max: number;
-  step: number;
-  precision: number;
-  ranges: VitalBands & { critical: readonly [number, number] };
-}
-
-/** The card's colour level for a grade: borderline for low/high, critical beyond. */
-function gradeLevel(grade: VitalGrade): RangeLevel {
-  if (grade === "normal") return "normal";
-  return grade === "low" || grade === "high" ? "borderline" : "critical";
-}
-
-/** The card's colour level for a typed reading; none until something is typed. */
-function getRangeLevel(config: VitalConfig, value: number | undefined): RangeLevel | null {
-  return value === undefined ? null : gradeLevel(gradeVital(value, config.ranges));
-}
-
-/** The normal range as text ("12–20", "≥96"); empty when the vital has none. */
-function getRangeLabel(config: VitalConfig): string {
-  const { normal } = config.ranges;
-  if (normal[0] === 0 && normal[1] >= 999) return "";
-  return normal[1] === Number.POSITIVE_INFINITY ? `≥${normal[0]}` : `${normal[0]}–${normal[1]}`;
-}
-
-/** The reading's grade in words and its tone, by the rule the doctor's view uses. */
-function getRangeStatus(
-  config: VitalConfig,
-  value: number | undefined,
-): { label: string; color: BadgeTone } | null {
-  if (value === undefined) return null;
-  const grade = gradeVital(value, config.ranges);
-  return { label: gradeLabel(grade), color: grade === "normal" ? "success" : gradeTone(grade) };
-}
-
-function computeBmi(weightKg: number | undefined, heightCm: number | undefined): number | null {
+/** Computes BMI from metric weight (kg) and height (cm). */
+function computeBmi(weightKg?: number, heightCm?: number): number | null {
   if (!weightKg || !heightCm || heightCm <= 0) return null;
   const heightM = heightCm / 100;
   return weightKg / (heightM * heightM);
 }
 
-function getBmiCategory(bmi: number): { labelKey: string; color: BadgeTone } {
-  if (bmi < 18.5) return { labelKey: "vitals.underweight", color: "warning" };
-  if (bmi < 25) return { labelKey: "vitals.normal", color: "success" };
-  if (bmi < 30) return { labelKey: "vitals.overweight", color: "warning" };
-  return { labelKey: "vitals.obese", color: "danger" };
+/** Classifies adult BMI into a clinical category, badge tone, and card meter level. */
+function bmiMeta(bmi: number): { labelKey: string; tone: BadgeTone; level: RangeLevel } {
+  if (bmi < 18.5) return { labelKey: "vitals.underweight", tone: "warning", level: "borderline" };
+  if (bmi < 25) return { labelKey: "vitals.normal", tone: "success", level: "normal" };
+  if (bmi < 30) return { labelKey: "vitals.overweight", tone: "warning", level: "borderline" };
+  return { labelKey: "vitals.obese", tone: "danger", level: "critical" };
 }
 
-/** The BP grade once both numbers are in: half a reading is not yet a reading. */
-function completeBloodPressureGrade(systolic?: number, diastolic?: number): VitalGrade | null {
-  if (systolic === undefined || diastolic === undefined) return null;
-  return bloodPressureGrade(systolic, diastolic);
-}
-
-function computeMap(systolic: number | undefined, diastolic: number | undefined): number | null {
+/** Computes Mean Arterial Pressure from systolic and diastolic blood pressure. */
+function computeMap(systolic?: number, diastolic?: number): number | null {
   if (!systolic || !diastolic) return null;
   return Math.round((systolic + 2 * diastolic) / 3);
+}
+
+/** Returns the BP grade once both systolic and diastolic readings are entered. */
+function completeBpGrade(systolic?: number, diastolic?: number): VitalGrade | null {
+  if (systolic === undefined || diastolic === undefined) return null;
+  return bloodPressureGrade(systolic, diastolic);
 }
 
 interface VitalsRecorderProps {
@@ -118,8 +56,11 @@ interface VitalsRecorderProps {
   showNotes?: boolean;
 }
 
-type VitalValues = Record<string, number | undefined>;
-
+/**
+ * Stitch-designed Enterprise Carbon Vitals Recorder: live NEWS2/MAP/BMI strip,
+ * 1-line quick-entry parser + AI-gated Hindi fill, 3×2 uniform vital cards
+ * with range meters & temperature presets, and Cmd+Enter save footer.
+ */
 export function VitalsRecorder({
   onSubmit,
   onChange,
@@ -132,172 +73,47 @@ export function VitalsRecorder({
   const localeConfig = useLocaleConfig();
   const [values, setValues] = useState<VitalValues>({});
   const [notes, setNotes] = useState("");
+  const [onOxygen, setOnOxygen] = useState(false);
   const [showBpErrors, setShowBpErrors] = useState(false);
   const idBase = useId();
 
-  // Load hospital-configurable vital fields (if customized in settings)
   const vitalParameters = useClinicalSetting("vital_parameters");
-  const enabledVitals = useMemo(() => {
-    if (Array.isArray(vitalParameters)) return new Set(vitalParameters as string[]);
-    return null; // null = show all defaults
-  }, [vitalParameters]);
-
-  // Build vital configs dynamically based on locale
-  const vitalConfigs = useMemo((): VitalConfig[] => {
-    const tempCfg = getTemperatureConfig(localeConfig.temperature_unit);
-    const weightCfg = getWeightConfig(localeConfig.weight_unit);
-    const heightCfg = getHeightConfig(localeConfig.height_unit);
-
-    return [
-      {
-        key: "temperature",
-        labelKey: "vitals.temperature",
-        unit: tempCfg.unit,
-        icon: <IconTemperature size={18} />,
-        min: tempCfg.min,
-        max: tempCfg.max,
-        step: tempCfg.step,
-        precision: tempCfg.precision,
-        ranges: {
-          normal: tempCfg.normalRange,
-          borderline: tempCfg.borderlineRange,
-          critical: [0, 200],
-        },
-      },
-      {
-        key: "pulse",
-        labelKey: "vitals.pulse",
-        unit: "bpm",
-        icon: <IconHeartRateMonitor size={18} />,
-        min: 20,
-        max: 250,
-        step: 1,
-        precision: 0,
-        ranges: { ...ADULT_VITAL_BANDS.pulse, critical: [0, 300] },
-      },
-      {
-        key: "spo2",
-        labelKey: "vitals.spo2",
-        unit: "%",
-        icon: <IconDroplet size={18} />,
-        min: 50,
-        max: 100,
-        step: 1,
-        precision: 0,
-        ranges: { ...ADULT_VITAL_BANDS.spo2, critical: [0, 100] },
-      },
-      {
-        key: "respiratory_rate",
-        labelKey: "vitals.respiratoryRate",
-        unit: "/min",
-        icon: <IconLungs size={18} />,
-        min: 4,
-        max: 60,
-        step: 1,
-        precision: 0,
-        ranges: { ...ADULT_VITAL_BANDS.respiratory_rate, critical: [0, 60] },
-      },
-      {
-        key: "weight",
-        labelKey: "vitals.weight",
-        unit: weightCfg.unit,
-        icon: <IconScale size={18} />,
-        min: weightCfg.min,
-        max: weightCfg.max,
-        step: weightCfg.step,
-        precision: weightCfg.precision,
-        ranges: {
-          normal: weightCfg.normalRange,
-          borderline: weightCfg.borderlineRange,
-          critical: [0, 9999],
-        },
-      },
-      {
-        key: "height",
-        labelKey: "vitals.height",
-        unit: heightCfg.unit,
-        icon: <IconRuler2 size={18} />,
-        min: heightCfg.min,
-        max: heightCfg.max,
-        step: heightCfg.step,
-        precision: heightCfg.precision,
-        ranges: {
-          normal: heightCfg.normalRange,
-          borderline: heightCfg.borderlineRange,
-          critical: [0, 9999],
-        },
-      },
-      {
-        // Charted for children (WHO head circumference-for-age); the growth
-        // chart judges it, so no adult range is drawn here.
-        key: "head_circumference",
-        labelKey: "vitals.headCircumference",
-        unit: "cm",
-        icon: <IconRulerMeasure size={18} />,
-        min: 20,
-        max: 70,
-        step: 0.1,
-        precision: 1,
-        ranges: { normal: [0, 999], borderline: [0, 999], critical: [0, 999] },
-      },
-    ];
-  }, [localeConfig.temperature_unit, localeConfig.weight_unit, localeConfig.height_unit]);
-
-  // Filter by hospital config (if set). null = show all.
-  const filteredVitalConfigs = enabledVitals
+  const enabledVitals = useMemo(
+    () => (Array.isArray(vitalParameters) ? new Set(vitalParameters as string[]) : null),
+    [vitalParameters],
+  );
+  const vitalConfigs = useMemo(() => buildVitalConfigs(localeConfig), [localeConfig]);
+  const visible = enabledVitals
     ? vitalConfigs.filter((v) => enabledVitals.has(v.key))
     : vitalConfigs;
 
+  const primaryVitals = visible.filter((v) => PRIMARY_KEYS.has(v.key));
+  const weightCfg = visible.find((v) => v.key === "weight");
+  const heightCfg = visible.find((v) => v.key === "height");
+  const headCfg = visible.find((v) => v.key === "head_circumference");
   const showBp =
     !enabledVitals || enabledVitals.has("systolic_bp") || enabledVitals.has("diastolic_bp");
-  const bpGrade = completeBloodPressureGrade(values.systolic_bp, values.diastolic_bp);
-  const bpLevel = bpGrade && gradeLevel(bpGrade);
 
-  // BMI calculation — convert display values to metric for computation
-  const bmiValues = useMemo(() => {
-    const rawWeight = values.weight;
-    const rawHeight = values.height;
-    const weightKg =
-      rawWeight !== undefined ? weightToKg(rawWeight, localeConfig.weight_unit) : undefined;
-    const heightCm =
-      rawHeight !== undefined ? heightToCm(rawHeight, localeConfig.height_unit) : undefined;
-    return { weightKg, heightCm };
-  }, [values.weight, values.height, localeConfig.weight_unit, localeConfig.height_unit]);
-
-  const bmi = useMemo(
-    () => computeBmi(bmiValues.weightKg, bmiValues.heightCm),
-    [bmiValues.weightKg, bmiValues.heightCm],
-  );
-
+  const bpGrade = completeBpGrade(values.systolic_bp, values.diastolic_bp);
+  const bpLevel = bpGrade ? gradeLevel(bpGrade) : null;
   const map = useMemo(
     () => computeMap(values.systolic_bp, values.diastolic_bp),
     [values.systolic_bp, values.diastolic_bp],
   );
+  const bmi = useMemo(() => {
+    const wt =
+      values.weight !== undefined ? weightToKg(values.weight, localeConfig.weight_unit) : undefined;
+    const ht =
+      values.height !== undefined ? heightToCm(values.height, localeConfig.height_unit) : undefined;
+    return computeBmi(wt, ht);
+  }, [values.weight, values.height, localeConfig.weight_unit, localeConfig.height_unit]);
 
-  const toRequest = (nextValues: VitalValues, nextNotes: string): CreateVitalRequest => {
-    const req: CreateVitalRequest = {};
-    // Temperature is stored as-entered (unit tracked separately)
-    if (nextValues.temperature !== undefined) req.temperature = nextValues.temperature;
-    if (nextValues.pulse !== undefined) req.pulse = nextValues.pulse;
-    if (nextValues.systolic_bp !== undefined) req.systolic_bp = nextValues.systolic_bp;
-    if (nextValues.diastolic_bp !== undefined) req.diastolic_bp = nextValues.diastolic_bp;
-    if (nextValues.respiratory_rate !== undefined)
-      req.respiratory_rate = nextValues.respiratory_rate;
-    if (nextValues.spo2 !== undefined) req.spo2 = nextValues.spo2;
-    // Convert weight/height to metric for storage
-    if (nextValues.weight !== undefined) {
-      req.weight_kg =
-        Math.round(weightToKg(nextValues.weight, localeConfig.weight_unit) * 1000) / 1000;
-    }
-    if (nextValues.height !== undefined) {
-      req.height_cm = Math.round(heightToCm(nextValues.height, localeConfig.height_unit) * 10) / 10;
-    }
-    if (nextValues.head_circumference !== undefined) {
-      req.head_circumference_cm = Math.round(nextValues.head_circumference * 10) / 10;
-    }
-    if (nextNotes.trim()) req.notes = nextNotes.trim();
-    return req;
-  };
+  const tempUnit = localeConfig.temperature_unit === "celsius" ? "C" : "F";
+  const news2 = useMemo(() => computeNews2(values, tempUnit), [values, tempUnit]);
+  const bmiInfo = bmi !== null ? bmiMeta(bmi) : null;
+
+  const toRequest = (nextValues: VitalValues, nextNotes: string): CreateVitalRequest =>
+    buildVitalRequest(nextValues, nextNotes, localeConfig.weight_unit, localeConfig.height_unit);
 
   const updateValues = (patch: VitalValues) => {
     setValues((prev) => {
@@ -317,6 +133,15 @@ export function VitalsRecorder({
     onChange?.(toRequest(values, value));
   };
 
+  const toggleOxygen = () => {
+    const next = !onOxygen;
+    setOnOxygen(next);
+    const cleaned = notes.replace(/\bOn supplemental O2\b\.?\s*/gi, "").trim();
+    handleNotesChange(
+      next ? (cleaned ? `On supplemental O2. ${cleaned}` : "On supplemental O2") : cleaned,
+    );
+  };
+
   const handleSubmit = () => {
     if (!isBloodPressureValid(values.systolic_bp, values.diastolic_bp)) {
       setShowBpErrors(true);
@@ -326,17 +151,62 @@ export function VitalsRecorder({
   };
 
   return (
-    <Stack gap="md">
-      <SignatureHero
-        compact
-        eyebrow={t("vitals.title", "Vitals")}
-        title={t("vitals.recordVitals", "Record vitals")}
-        subtitle={t("vitals.subtitle", "Capture the encounter's vital signs")}
-        icon={<IconHeartRateMonitor size={20} />}
+    <Stack
+      gap="sm"
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && showActions) {
+          e.preventDefault();
+          handleSubmit();
+        }
+      }}
+    >
+      <LiveTelemetryBar
+        news2={news2}
+        map={map}
+        bmi={bmi}
+        bmiLabel={bmiInfo ? t(bmiInfo.labelKey) : undefined}
+        bmiTone={bmiInfo?.tone}
+        hasAny={Object.values(values).some((v) => v !== undefined)}
+        onClear={() => {
+          setValues({});
+          setOnOxygen(false);
+          onChange?.(toRequest({}, notes));
+        }}
       />
-      <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
+
+      <VitalsAiDraftBar
+        locale={localeConfig}
+        values={values}
+        onPatch={updateValues}
+        onNotes={handleNotesChange}
+      />
+
+      <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="sm">
         {showBp && (
-          <Box className={`${styles.vitalCard} ${styles.bpCard}`} data-level={bpLevel}>
+          <Box className={styles.metricCard} data-level={bpLevel}>
+            <Group justify="space-between" align="center" gap="xs" wrap="nowrap">
+              <Group gap={6} wrap="nowrap">
+                <Box c="var(--mb-text-muted)" aria-hidden>
+                  <IconHeartbeat size={16} />
+                </Box>
+                <Text size="xs" fw={600} lh={1.2}>
+                  {t("vitals.bloodPressure", "Blood pressure")}
+                </Text>
+              </Group>
+              <Box role="status" aria-live="polite">
+                {bpGrade === "normal" ? (
+                  <Badge size="xs" tone="success">
+                    {t("vitals.normal", "Normal")}
+                  </Badge>
+                ) : (
+                  <BloodPressureStatus
+                    systolic={values.systolic_bp}
+                    diastolic={values.diastolic_bp}
+                    grade={bpGrade}
+                  />
+                )}
+              </Box>
+            </Group>
             <BloodPressureInput
               label={t("vitals.bloodPressure", "Blood pressure")}
               value={{ systolic: values.systolic_bp, diastolic: values.diastolic_bp }}
@@ -344,137 +214,149 @@ export function VitalsRecorder({
                 updateValues({ systolic_bp: bp.systolic, diastolic_bp: bp.diastolic })
               }
               showErrors={showBpErrors}
+              hideHeading
+              inputClassName={styles.anthroInput}
             />
-            <Box role="status" aria-live="polite">
-              <BloodPressureStatus
-                systolic={values.systolic_bp}
-                diastolic={values.diastolic_bp}
-                grade={bpGrade}
+            <Group justify="space-between" align="center">
+              <Text size="xs" c="dimmed" ff="monospace">
+                {map !== null ? `MAP ${map} mmHg` : "MAP —"}
+              </Text>
+              <Text size="xs" c="dimmed" ff="monospace">
+                90–129 / 60–84
+              </Text>
+            </Group>
+            <Box className={styles.meterTrack} aria-hidden>
+              <Box
+                className={styles.meterFill}
+                data-level={bpLevel}
+                style={{ width: `${meterPercent(values.systolic_bp, 60, 220)}%` }}
               />
             </Box>
           </Box>
         )}
-        {filteredVitalConfigs.map((config) => {
-          const val = values[config.key];
-          const level = getRangeLevel(config, val);
-          const rangeLabel = getRangeLabel(config);
-          const status = getRangeStatus(config, val);
 
-          const labelId = `${idBase}-${config.key}-label`;
-          const name = t(config.labelKey);
+        {primaryVitals.map((config) => (
+          <VitalMetricCard
+            key={config.key}
+            config={config}
+            name={t(config.labelKey)}
+            normalPrefix={t("vitals.normalRange", "Normal")}
+            labelId={`${idBase}-${config.key}-label`}
+            value={values[config.key]}
+            onChange={(v) => handleChange(config.key, v)}
+            headerControl={
+              config.key === "spo2" ? (
+                <Button size="xs" tone={onOxygen ? "danger" : "secondary"} onClick={toggleOxygen}>
+                  {onOxygen ? "O2" : "Room Air"}
+                </Button>
+              ) : undefined
+            }
+          />
+        ))}
 
-          return (
-            <Box key={config.key} className={styles.vitalCard} data-level={level}>
-              <Group gap={6} mb={4} wrap="nowrap">
-                <ThemeIcon
-                  aria-hidden
-                  size={28}
-                  tone={
-                    level === "critical" ? "danger" : level === "borderline" ? "warning" : "primary"
+        {(weightCfg || heightCfg || headCfg) && (
+          <VitalAnthroCard
+            weightCfg={weightCfg}
+            heightCfg={heightCfg}
+            headCfg={headCfg}
+            weightName={t("vitals.weight", "Weight")}
+            heightName={t("vitals.height", "Height")}
+            headName={t("vitals.headCircumference", "Head circumference")}
+            title={t("vitals.weightAndHeight", "Weight & Height")}
+            bmi={
+              bmi !== null && bmiInfo
+                ? {
+                    value: bmi,
+                    label: t(bmiInfo.labelKey),
+                    tone: bmiInfo.tone,
+                    level: bmiInfo.level,
                   }
-                >
-                  {config.icon}
-                </ThemeIcon>
-                <Box id={labelId}>
-                  <Text size="xs" fw={600} lh={1.2}>
-                    {name}
-                  </Text>
-                  <Text size="xs" c="dimmed" lh={1}>
-                    {config.unit}
-                  </Text>
-                </Box>
-              </Group>
-              {/* Named by its visible label and unit, described by its normal
-                  range; the reading's status is announced as it changes. */}
-              <NumberField
-                aria-labelledby={labelId}
-                description={
-                  rangeLabel
-                    ? `${t("vitals.normalRange", "Normal")} ${rangeLabel} ${config.unit}`
-                    : undefined
-                }
-                inputWrapperOrder={["input", "description"]}
-                value={val ?? ""}
-                onChange={(v) => handleChange(config.key, v)}
-                min={config.min}
-                max={config.max}
-                step={config.step}
-                decimalScale={config.precision}
-                hideControls
-                size="sm"
-                placeholder="—"
-                classNames={{ input: styles.vitalInput }}
-                data-testid={`vital-${config.key}`}
-              />
-              <Group gap={4} mt={4} justify="center">
-                <Box role="status" aria-live="polite">
-                  {status && (
-                    <Badge size="xs" tone={status.color}>
-                      {`${name}: ${status.label}`}
-                    </Badge>
-                  )}
-                </Box>
-              </Group>
-            </Box>
-          );
-        })}
+                : null
+            }
+            idBase={idBase}
+            values={values}
+            onChange={handleChange}
+          />
+        )}
       </SimpleGrid>
 
-      {/* Auto-calculated values */}
-      {(bmi !== null || map !== null) && (
-        <Group gap="md" role="status" aria-live="polite">
-          {bmi !== null && (
-            <Box className={styles.calcBadge}>
-              <Text size="xs" c="dimmed">
-                {t("vitals.bmi")}
-              </Text>
-              <Group gap={4}>
-                <Text size="sm" fw={700}>
-                  {bmi.toFixed(1)}
-                </Text>
-                <Badge size="xs" tone={getBmiCategory(bmi).color}>
-                  {t(getBmiCategory(bmi).labelKey)}
-                </Badge>
-              </Group>
+      {(showNotes || showActions) && (
+        <Box className={styles.footerBar}>
+          {showNotes && (
+            <Box className={styles.notesInline}>
+              <Input
+                size="sm"
+                aria-label={t("vitals.notes", "Notes")}
+                placeholder={t(
+                  "vitals.additionalObservations",
+                  "Add clinical notes or observation...",
+                )}
+                value={notes}
+                onChange={(e) => handleNotesChange(e.currentTarget.value)}
+              />
             </Box>
           )}
-          {map !== null && (
-            <Box className={styles.calcBadge}>
-              <Text size="xs" c="dimmed">
-                {t("vitals.map")}
-              </Text>
-              <Text size="sm" fw={700}>
-                {map} mmHg
-              </Text>
-            </Box>
+          {showActions && (
+            <Group gap="xs" ml="auto" wrap="nowrap">
+              {onCancel && (
+                <Button tone="secondary" size="sm" onClick={onCancel}>
+                  {t("common:cancel", "Cancel")}
+                </Button>
+              )}
+              <Button tone="primary" size="sm" onClick={handleSubmit} loading={isSubmitting}>
+                {t("vitals.recordVitals", "Save Vitals")}
+              </Button>
+            </Group>
           )}
-        </Group>
-      )}
-
-      {showNotes && (
-        <TextArea
-          label={t("vitals.notes")}
-          placeholder={t("vitals.additionalObservations")}
-          value={notes}
-          onChange={(e) => handleNotesChange(e.currentTarget.value)}
-          autosize
-          minRows={2}
-          maxRows={4}
-        />
-      )}
-
-      {showActions && (
-        <Group justify="flex-end">
-          {onCancel && (
-            <Button tone="secondary" size="sm" onClick={onCancel}>
-              {t("common:cancel")}
-            </Button>
-          )}
-          <Button tone="primary" size="sm" onClick={handleSubmit} loading={isSubmitting}>
-            {t("vitals.recordVitals")}
-          </Button>
-        </Group>
+        </Box>
       )}
     </Stack>
+  );
+}
+
+/** Live NEWS2, MAP, and BMI telemetry strip (only takes space once any vital is entered). */
+function LiveTelemetryBar({
+  news2,
+  map,
+  bmi,
+  bmiLabel,
+  bmiTone,
+  hasAny,
+  onClear,
+}: {
+  news2: { label: string; tone: BadgeTone } | null;
+  map: number | null;
+  bmi: number | null;
+  bmiLabel?: string;
+  bmiTone?: BadgeTone;
+  hasAny: boolean;
+  onClear: () => void;
+}) {
+  if (!hasAny && !news2 && map === null && bmi === null) return null;
+  return (
+    <Box className={styles.telemetryRow} role="status" aria-live="polite">
+      <Group gap="xs" wrap="wrap">
+        {news2 && (
+          <Badge size="sm" tone={news2.tone}>
+            {news2.label}
+          </Badge>
+        )}
+        {map !== null && (
+          <Badge size="sm" tone="neutral">
+            {`MAP ${map} mmHg`}
+          </Badge>
+        )}
+        {bmi !== null && bmiLabel && bmiTone && (
+          <Badge size="sm" tone={bmiTone}>
+            {`BMI ${bmi.toFixed(1)} · ${bmiLabel}`}
+          </Badge>
+        )}
+      </Group>
+      {hasAny && (
+        <Button size="xs" tone="secondary" onClick={onClear}>
+          Clear all
+        </Button>
+      )}
+    </Box>
   );
 }

@@ -1,5 +1,6 @@
 import { Tooltip } from "@mantine/core";
 import { AiOrb, Button, IconButton } from "@/components/ui";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import type { ChatContext } from "./transport/types";
 import { useAiAssistant } from "./useAiAssistant";
 
@@ -27,7 +28,9 @@ export function AskAiButton({
   iconOnly = false,
   size = "xs",
 }: AskAiButtonProps) {
+  const { enabled } = useAiEnabled();
   const assistant = useAiAssistant();
+  if (!enabled) return null;
   const handleClick = () => assistant.ask(prompt, context);
 
   if (iconOnly) {

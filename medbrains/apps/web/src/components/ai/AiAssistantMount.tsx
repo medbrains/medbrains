@@ -1,12 +1,11 @@
 import { Group, Menu, Tooltip, UnstyledButton } from "@mantine/core";
 import { aiApi } from "@medbrains/api/modules/ai";
-import { useHasPermission } from "@medbrains/stores";
-import { P } from "@medbrains/types";
 import { IconHistory, IconMaximize, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Crab, IconButton, Modal } from "@/components/ui";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import { useWhispers } from "@/hooks/useWhispers";
 import styles from "./ai-assistant-mount.module.scss";
 import { useAiAssistantStore } from "./assistant-store";
@@ -34,7 +33,7 @@ export interface AiAssistantMountProps {
  * stream (`useWhispers`) runs either way: it is gated on its own permission.
  */
 export function AiAssistantMount({ suggestions }: AiAssistantMountProps) {
-  const canUse = useHasPermission(P.AI.ASSISTANT.USE);
+  const { enabled: canUse } = useAiEnabled();
   const isOpen = useAiAssistantStore((state) => state.isOpen);
   const close = useAiAssistantStore((state) => state.close);
   const toggle = useAiAssistantStore((state) => state.toggle);

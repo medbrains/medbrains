@@ -7,10 +7,15 @@ import { useDictatedRxStore } from "./dictated-rx-store";
 
 const dictation = vi.hoisted(() => ({
   createDictation: vi.fn(),
+  getLatestDictation: vi.fn().mockResolvedValue(null),
   retryDictation: vi.fn(),
   reviewDictation: vi.fn(),
 }));
-const notes = vi.hoisted(() => ({ createNote: vi.fn(), saveNoteDraft: vi.fn() }));
+const notes = vi.hoisted(() => ({
+  createNote: vi.fn(),
+  saveNoteDraft: vi.fn(),
+  listNoteTypes: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@/services/dictation.service", () => ({ dictationService: dictation }));
 vi.mock("@/services/clinicalNotes.service", () => ({ clinicalNotesService: notes }));
 
@@ -65,6 +70,8 @@ beforeEach(() => {
   usePermissionStore
     .getState()
     .setPermissions("doctor", [P.OPD.DICTATION.USE, P.CLINICAL_NOTES.WRITE]);
+  dictation.getLatestDictation.mockResolvedValue(null);
+  notes.listNoteTypes.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -77,7 +84,7 @@ describe("DictationPanel", () => {
   it("is not offered without the dictation permission", () => {
     usePermissionStore.getState().setPermissions("doctor", [P.CLINICAL_NOTES.WRITE]);
     render(<DictationPanel encounterId="enc-1" notes={[]} />);
-    expect(screen.queryByRole("button", { name: "Dictate" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start conversing" })).not.toBeInTheDocument();
   });
 
   it("shows the draft beside the transcript and saves nothing until every line is decided", async () => {
@@ -91,6 +98,7 @@ describe("DictationPanel", () => {
       expect.any(File),
       0,
       "uploaded",
+      "ta-IN,en-IN",
     );
     expect(screen.getByLabelText("Subjective as drafted")).toHaveValue(
       "Complaint: Fever for three days",
@@ -220,7 +228,7 @@ describe("DictationPanel", () => {
     dictation.createDictation.mockResolvedValue(session({}));
     render(<DictationPanel encounterId="enc-1" notes={[]} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Dictate" }));
+    await userEvent.click(screen.getByRole("button", { name: "Start conversing" }));
     expect(await screen.findByText(/Recording 0:00 of 10:00/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Stop dictation" }));
 
@@ -230,6 +238,7 @@ describe("DictationPanel", () => {
         expect.any(Blob),
         expect.any(Number),
         "recorded",
+        "ta-IN,en-IN",
       ),
     );
     expect(stopTrack).toHaveBeenCalled();

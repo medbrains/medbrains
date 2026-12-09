@@ -561,9 +561,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
     // Tightened CSP — blocks plugins, iframes, web workers from CDNs,
-    // forces HTTPS for any nested loads. Same allow-list as before
-    // for the frontend SPA.
-    let csp = SetResponseHeaderLayer::overriding(
+    // forces HTTPS for any nested loads. Uses `if_not_present` so PDF
+    // streaming routes can emit their own tight PDF-viewer CSP (`object-src 'self'`).
+    let csp = SetResponseHeaderLayer::if_not_present(
         HeaderName::from_static("content-security-policy"),
         content_security_policy(std::env::var("ANATOMY_CDN_ORIGIN").ok().as_deref()),
     );

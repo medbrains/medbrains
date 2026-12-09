@@ -1,0 +1,97 @@
+import { Box, Group, Stack, Text } from "@mantine/core";
+import { useAuthStore } from "@medbrains/stores";
+import { IconFilter, IconKey } from "@tabler/icons-react";
+import { useNavigate } from "react-router";
+import { Badge, Button, Input } from "@/components/ui";
+import styles from "./launcher.module.scss";
+
+/** Time-of-day greeting prefix based on local clock hour. */
+function greetingPrefix(hour: number): string {
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** Formats a role code like `super_admin` as readable sentence-case label. */
+function formatRole(role: string): string {
+  return role
+    .split("_")
+    .map((p) => (p ? p.charAt(0).toUpperCase() + p.slice(1) : ""))
+    .join(" ");
+}
+
+/**
+ * Stitch-designed workspace context bar at the top of `/home`: live status
+ * indicator, personalised greeting + role + date, quick app/favourite filter,
+ * and direct Signature & passkeys shortcut.
+ */
+export function LauncherHeader({
+  query,
+  onQueryChange,
+}: {
+  query: string;
+  onQueryChange: (val: string) => void;
+}) {
+  const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
+  const now = new Date();
+  const dateText = now.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const displayName = user?.full_name || user?.username;
+  const securityPath = user?.role === "doctor" ? "/doctor/profile" : "/profile";
+
+  return (
+    <Box className={styles.contextBar}>
+      <Stack gap={4}>
+        <Group gap={8} align="center">
+          <Box component="span" className={styles.liveDot} aria-hidden />
+          <Text size="xs" fw={600} c="dimmed" tt="uppercase" ff="monospace">
+            MedBrains Hospital OS
+          </Text>
+        </Group>
+        <Group gap="xs" align="center" wrap="wrap">
+          <Text fz="lg" fw={700} lh={1.2}>
+            {displayName
+              ? `${greetingPrefix(now.getHours())}, ${displayName}`
+              : "Clinical workspace"}
+          </Text>
+          {user?.role && (
+            <Badge size="xs" tone="neutral">
+              {formatRole(user.role)}
+            </Badge>
+          )}
+          <Text size="xs" c="dimmed" ff="monospace">
+            {dateText}
+          </Text>
+        </Group>
+      </Stack>
+
+      <Group gap="xs" align="center" wrap="wrap">
+        <Box className={styles.filterInput}>
+          <Input
+            size="xs"
+            leftSection={<IconFilter size={14} />}
+            aria-label="Filter apps and favourites"
+            placeholder="Filter apps & favourites..."
+            value={query}
+            onChange={(e) => onQueryChange(e.currentTarget.value)}
+          />
+        </Box>
+        {user && (
+          <Button
+            size="xs"
+            tone="secondary"
+            leftSection={<IconKey size={14} />}
+            onClick={() => navigate(securityPath)}
+          >
+            Signature &amp; passkeys
+          </Button>
+        )}
+      </Group>
+    </Box>
+  );
+}

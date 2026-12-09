@@ -1,5 +1,7 @@
 import { Box, Text } from "@mantine/core";
-import type { OpdPrescriptionPrintData, PrescriptionMedication } from "@medbrains/types";
+import { useDisclosure } from "@mantine/hooks";
+import { useHasPermission } from "@medbrains/stores";
+import { type OpdPrescriptionPrintData, P, type PrescriptionMedication } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { useRef } from "react";
@@ -9,9 +11,12 @@ import {
   usePrintLetterhead,
 } from "@/components/PrintLetterhead";
 import { PrintSignatureBlock } from "@/components/PrintSignatureBlock";
+import { SignatureSetupModal } from "@/components/Signatures/SignatureSetupModal";
 import { Alert, Button, Modal } from "@/components/ui";
+import { instructionsDisplayText } from "@/lib/medication-timing-utils";
 import { genderLabel } from "@/lib/print/print-html";
 import { printFramed } from "@/lib/print/print-layout";
+import { htmlToPlainText } from "@/lib/text-shape";
 import { opdService } from "@/services/opd.service";
 import { buildCopyPrintHtml, copyPrintStyles, PRINT_COPY_PACKETS } from "@/utils/printCopies";
 
@@ -28,7 +33,7 @@ interface Props {
 /** Inline CSS for the A4 — used in the modal preview AND the print window, so
  *  what's previewed is exactly what prints (print window has no module CSS). */
 const RX_PRINT_CSS = `
-.rxp { font-family: 'MedBrains Sans', system-ui, sans-serif; color: #161616; font-size: 12.5px; background: #fff; color-scheme: light; padding: 16px; }
+.rxp { font-family: 'MedBrains Sans', system-ui, sans-serif; color: #161616; font-size: 12.5px; background: #fff; color-scheme: light; --mantine-color-text: #161616; --mb-text-secondary: #525252; --mb-border-strong: #161616; padding: 16px; }
 .rxp-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #161616; padding-bottom: 10px; }
 .rxp-hosp { font-size: 18px; font-weight: 700; }
 .rxp-hosp-sub { font-size: 11px; color: #525252; margin-top: 2px; }
@@ -84,6 +89,59 @@ function Notice(props: { hasPadLines: boolean; isError: boolean; isEmpty: boolea
   );
 }
 
+/** Plain text from a rich-text consultation field, or null when empty. */
+function plainText(html: string | null | undefined): string | null {
+  const cleaned = html ? htmlToPlainText(html).trim() : "";
+  return cleaned || null;
+}
+
+/** Advice and follow-up blocks rendered as plain text (strips TipTap `<p>` tags). */
+function RxPrintNotes({ data }: { data: OpdPrescriptionPrintData | undefined }) {
+  const advice = plainText(data?.advice);
+  const followUp = plainText(data?.follow_up_instructions);
+  const followDate = data?.follow_up_date;
+  return (
+    <>
+      {advice && <Box className="rxp-advice">Advice: {advice}</Box>}
+      {(followDate || followUp) && (
+        <Box className="rxp-advice">
+          Follow-up: {followUp ?? ""}
+          {followDate ? ` (${followDate})` : ""}
+        </Box>
+      )}
+    </>
+  );
+}
+
+/** Footer actions: Print, Close, and an optional Signature setup trigger when unsigned. */
+function RxPrintFooter(props: {
+  showSetupSignature: boolean;
+  canPrint: boolean;
+  onSetupSignature: () => void;
+  onClose: () => void;
+  onPrint: () => void;
+}) {
+  return (
+    <Box mt="md" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+      <Box>
+        {props.showSetupSignature && (
+          <Button tone="ghost" onClick={props.onSetupSignature}>
+            Set up signature
+          </Button>
+        )}
+      </Box>
+      <Box style={{ display: "flex", gap: 8 }}>
+        <Button tone="ghost" onClick={props.onClose}>
+          Close
+        </Button>
+        <Button tone="primary" onClick={props.onPrint} disabled={!props.canPrint}>
+          Print
+        </Button>
+      </Box>
+    </Box>
+  );
+}
+
 /** A saved line is controlled when the catalogue marks it, or it is Schedule X or H1. */
 function isControlled(med: PrescriptionMedication): boolean {
   return med.is_controlled || med.schedule === "X" || med.schedule === "H1";
@@ -97,6 +155,8 @@ function isControlled(med: PrescriptionMedication): boolean {
  */
 export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName, uhid }: Props) {
   const printRef = useRef<HTMLDivElement>(null);
+  const canManageSignature = useHasPermission(P.SIGNATURES.OWN.MANAGE);
+  const [sigModalOpen, sigModal] = useDisclosure(false);
 
   const letterhead = usePrintLetterhead();
   const { data, isError } = useQuery({
@@ -200,19 +260,13 @@ export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName
                 <td>{[med.dose, med.route].filter(Boolean).join(" · ")}</td>
                 <td>{med.frequency}</td>
                 <td>{med.duration}</td>
-                <td>{med.instructions ?? "—"}</td>
+                <td>{instructionsDisplayText(med.instructions) ?? "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
 
-        {data?.advice && <Box className="rxp-advice">Advice: {data.advice}</Box>}
-        {(data?.follow_up_date || data?.follow_up_instructions) && (
-          <Box className="rxp-advice">
-            Follow-up: {data.follow_up_instructions ?? ""}
-            {data.follow_up_date ? ` (${data.follow_up_date})` : ""}
-          </Box>
-        )}
+        <RxPrintNotes data={data} />
 
         <Box className="rxp-foot">
           <Box>
@@ -227,14 +281,14 @@ export function RxPrint({ opened, onClose, encounterId, hasPadLines, patientName
         </Box>
       </Box>
 
-      <Box mt="md" style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-        <Button tone="ghost" onClick={onClose}>
-          Close
-        </Button>
-        <Button tone="primary" onClick={handlePrint} disabled={medications.length === 0}>
-          Print
-        </Button>
-      </Box>
+      <RxPrintFooter
+        showSetupSignature={canManageSignature && data?.signatures.length === 0}
+        canPrint={medications.length > 0}
+        onSetupSignature={sigModal.open}
+        onClose={onClose}
+        onPrint={handlePrint}
+      />
+      <SignatureSetupModal opened={sigModalOpen} onClose={sigModal.close} />
     </Modal>
   );
 }

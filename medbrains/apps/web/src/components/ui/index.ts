@@ -31,6 +31,11 @@ export { FloorMap, RichTextEditor } from "./lazy-heavy";
 export { Modal } from "./Modal";
 export { ModuleBadge, type ModuleBadgeProps } from "./ModuleBadge";
 export { MultiSelect, type MultiSelectProps } from "./MultiSelect";
+export {
+  OverflowTabBar,
+  type OverflowTabBarProps,
+  type OverflowTabItem,
+} from "./OverflowTabBar";
 export { Panel, type PanelProps } from "./Panel";
 export { PermissionGate } from "./PermissionGate";
 export type { RichTextEditorProps } from "./RichTextEditor";

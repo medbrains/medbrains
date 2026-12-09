@@ -83,7 +83,7 @@ describe("PatientRegisterForm — step 1 layout (owner, 2026-11-17)", () => {
     await userEvent.click(screen.getByRole("button", { name: "actions.saveNow" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     const [req] = onSubmit.mock.calls[0];
-    expect([req.first_name, req.last_name, req.gender]).toEqual(["Unknown", "Patient", "unknown"]);
+    expect([req.first_name, req.last_name, req.gender]).toEqual(["John", "Doe", "unknown"]);
     expect(req.is_unknown_patient).toBe(true);
   }, 30_000);
 

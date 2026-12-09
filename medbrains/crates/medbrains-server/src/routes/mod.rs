@@ -11,6 +11,7 @@ pub mod debug;
 pub mod health;
 pub mod immunizations;
 pub mod message_simulator;
+pub(crate) mod passkeys;
 pub mod portal;
 pub mod portal_deliveries;
 pub mod portal_health;
@@ -162,6 +163,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_control_plane_api::router())
         .merge(medbrains_connected_apps::router())
         .route("/api/auth/step-up", post(step_up::step_up))
+        .merge(passkeys::router())
         .merge(medbrains_mfa::router())
         // Server-side document rendering (epic #267)
         .merge(medbrains_documents_render::router())

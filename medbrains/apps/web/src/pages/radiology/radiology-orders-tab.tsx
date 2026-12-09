@@ -19,7 +19,41 @@ import { statusColor } from "@/lib/status-colors";
 import { radiologyService } from "@/services/radiology.service";
 import { CreateOrderDrawer } from "./create-order-drawer";
 import { OrderDetailDrawer } from "./order-detail-drawer";
+import { RadiologyWorkbenchRail } from "./RadiologyWorkbenchRail";
 import { colorToBadgeTone, printRadiologyReportPacket, statusColors } from "./shared";
+
+const RADIOLOGY_STATUS_OPTIONS = [
+  "ordered",
+  "scheduled",
+  "in_progress",
+  "completed",
+  "reported",
+  "verified",
+  "cancelled",
+];
+
+/** Renders safety badges (contrast, allergy, pregnancy check) for a radiology order row. */
+function RadiologyFlagsCell({ o }: { o: RadiologyOrder }) {
+  return (
+    <Group gap={4}>
+      {o.contrast_required && (
+        <Badge size="xs" tone="warning">
+          Contrast
+        </Badge>
+      )}
+      {o.allergy_flagged && (
+        <Badge size="xs" tone="danger">
+          Allergy
+        </Badge>
+      )}
+      {o.pregnancy_checked && (
+        <Badge size="xs" tone="danger">
+          Preg-Chk
+        </Badge>
+      )}
+    </Group>
+  );
+}
 
 export function RadiologyOrdersTab() {
   const canCreate = useHasPermission(P.RADIOLOGY.ORDERS_CREATE);
@@ -33,6 +67,7 @@ export function RadiologyOrdersTab() {
 
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [priorityFilter, setPriorityFilter] = useState<string | null>(null);
   const [createOpen, createHandlers] = useDisclosure(false);
   // Opened from a patient's chart the order is already named, so the drawer
   // opens on it rather than leaving a clinician to find the study in a list.
@@ -80,6 +115,9 @@ export function RadiologyOrdersTab() {
   });
 
   const orders = data?.orders ?? [];
+  const filteredOrders = priorityFilter
+    ? orders.filter((o) => o.priority === priorityFilter)
+    : orders;
   const totalPages = data ? Math.ceil(data.total / data.per_page) : 1;
 
   const columns = [
@@ -112,25 +150,7 @@ export function RadiologyOrdersTab() {
     {
       key: "flags" as const,
       label: "Flags",
-      render: (o: RadiologyOrder) => (
-        <Group gap={4}>
-          {o.contrast_required && (
-            <Badge size="xs" tone="warning">
-              Contrast
-            </Badge>
-          )}
-          {o.allergy_flagged && (
-            <Badge size="xs" tone="danger">
-              Allergy
-            </Badge>
-          )}
-          {o.pregnancy_checked && (
-            <Badge size="xs" tone="danger">
-              Preg-Chk
-            </Badge>
-          )}
-        </Group>
-      ),
+      render: (o: RadiologyOrder) => <RadiologyFlagsCell o={o} />,
     },
     {
       key: "created_at" as const,
@@ -214,15 +234,7 @@ export function RadiologyOrdersTab() {
               clearable
               size="xs"
               w={160}
-              data={[
-                "ordered",
-                "scheduled",
-                "in_progress",
-                "completed",
-                "reported",
-                "verified",
-                "cancelled",
-              ]}
+              data={RADIOLOGY_STATUS_OPTIONS}
               value={statusFilter}
               onChange={setStatusFilter}
             />
@@ -240,9 +252,20 @@ export function RadiologyOrdersTab() {
         }
       />
 
+      <RadiologyWorkbenchRail
+        orders={orders}
+        priorityFilter={priorityFilter}
+        statusFilter={statusFilter}
+        onPriorityChange={setPriorityFilter}
+        onStatusChange={(next) => {
+          setStatusFilter(next);
+          setPage(1);
+        }}
+      />
+
       <DataTable
         columns={columns}
-        data={orders}
+        data={filteredOrders}
         rowKey={(o) => o.id}
         loading={isLoading}
         page={page}

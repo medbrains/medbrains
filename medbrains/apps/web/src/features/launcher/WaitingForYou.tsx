@@ -1,24 +1,41 @@
-import { Group, SimpleGrid, Skeleton, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Box, Group, SimpleGrid, Skeleton, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import type { WorkItem } from "@medbrains/types";
-import { IconCloudOff } from "@tabler/icons-react";
+import {
+  IconArrowRight,
+  IconChecklist,
+  IconCloudOff,
+  IconFlask,
+  IconSignature,
+  IconUsers,
+} from "@tabler/icons-react";
 import type { TFunction } from "i18next";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { QueryError } from "@/components/QueryError";
-import { Badge, Button, Card } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { LauncherSection } from "./LauncherSection";
 import styles from "./launcher.module.scss";
 import { countLabel, dayAndTime, minutesSince, type useMyWork, waitingState } from "./workModel";
 
 /** Four equal cards on a desktop, as on the board; two on a tablet, one on a phone. */
 const WORK_COLS = { base: 1, xs: 2, md: 4 };
-/** Each item's name on its card. */
+
+/** Each item's i18n label key on its card. */
 const ITEM_LABEL: Record<WorkItem["key"], string> = {
   lab_critical: "workLabCritical",
   opd_waiting: "workOpdWaiting",
   notes_unsigned: "workNotesUnsigned",
   approvals: "workApprovals",
+};
+
+/** Category icon shown in the top-right corner of each Stitch KPI work card. */
+const ITEM_ICON: Record<WorkItem["key"], ReactNode> = {
+  lab_critical: <IconFlask size={18} stroke={1.5} />,
+  opd_waiting: <IconUsers size={18} stroke={1.5} />,
+  notes_unsigned: <IconSignature size={18} stroke={1.5} />,
+  approvals: <IconChecklist size={18} stroke={1.5} />,
 };
 
 /** The one muted line under a card's name, worded from the server's typed value. */
@@ -33,45 +50,66 @@ function detailLine(item: WorkItem, t: TFunction<"nav">, lang: string) {
   return undefined;
 }
 
-/** One item as on the board: the big number, the name, one muted line; the card is a link. */
+/** Stitch Carbon KPI action card: top accent rail, big count + icon, title + arrow, muted line. */
 function WorkCard({ item }: { item: WorkItem }) {
   const { t, i18n } = useTranslation("nav");
   const count = countLabel(item);
   const line = detailLine(item, t, i18n.language);
   const longWaits = item.detail?.kind === "queue_wait" ? item.detail : undefined;
+  const cardTone = !count
+    ? "danger"
+    : longWaits && longWaits.long_waits > 0
+      ? "warning"
+      : "primary";
+
   return (
-    <Card p={0} pattern={false}>
+    <Box className={styles.workCard} data-tone={cardTone}>
       <UnstyledButton component={Link} to={item.href} className={styles.workLink}>
-        {count ? (
-          <Text fz={36} fw={600} lh={1.1} ff="var(--mb-font-display)">
-            {count}
-          </Text>
-        ) : (
-          <Group gap="xs" wrap="nowrap" mih={40}>
-            <IconCloudOff size={20} aria-hidden />
-            <Text fw={600}>{t("workDidntLoad")}</Text>
-          </Group>
-        )}
-        <Text fw={500}>{t(ITEM_LABEL[item.key])}</Text>
-        {(line || longWaits) && (
-          <Group gap="xs">
-            {line && (
-              <Text size="sm" c="dimmed">
-                {line}
+        <Group justify="space-between" align="flex-start" wrap="nowrap">
+          {count ? (
+            <Text fz={34} fw={700} lh={1.05} ff="var(--mb-font-display)">
+              {count}
+            </Text>
+          ) : (
+            <Group gap="xs" wrap="nowrap" mih={36}>
+              <IconCloudOff size={18} aria-hidden />
+              <Text fw={600} size="sm">
+                {t("workDidntLoad")}
               </Text>
-            )}
-            {longWaits && longWaits.long_waits > 0 && (
+            </Group>
+          )}
+          <Box c="var(--mb-text-muted)" aria-hidden>
+            {ITEM_ICON[item.key]}
+          </Box>
+        </Group>
+
+        <Stack gap={4}>
+          <Group justify="space-between" align="center" wrap="nowrap">
+            <Text fw={600} size="sm">
+              {t(ITEM_LABEL[item.key])}
+            </Text>
+            <Box c="var(--mb-text-muted)" aria-hidden>
+              <IconArrowRight size={15} />
+            </Box>
+          </Group>
+          {line && (
+            <Text size="xs" c="dimmed">
+              {line}
+            </Text>
+          )}
+          {longWaits && longWaits.long_waits > 0 && (
+            <Box mt={2}>
               <Badge tone="warning" size="xs">
                 {t("workLongWaits", {
                   count: longWaits.long_waits,
                   minutes: longWaits.long_wait_minutes,
                 })}
               </Badge>
-            )}
-          </Group>
-        )}
+            </Box>
+          )}
+        </Stack>
       </UnstyledButton>
-    </Card>
+    </Box>
   );
 }
 
@@ -110,7 +148,7 @@ interface WaitingForYouProps {
 /**
  * "Waiting for you", the page heading. Loading shows skeletons, a failed request says so, and
  * "Nothing waiting for you" appears only when every item loaded at 0. Someone with no items
- * at all (a billing clerk, say) gets no section.
+ * at all gets no section.
  */
 export function WaitingForYou({ work, items }: WaitingForYouProps) {
   const { t } = useTranslation("nav");
@@ -129,7 +167,7 @@ export function WaitingForYou({ work, items }: WaitingForYouProps) {
       ) : work.isPending ? (
         <SimpleGrid cols={WORK_COLS} aria-busy="true" aria-label={t("workLoading")}>
           {[0, 1, 2, 3].map((n) => (
-            <Skeleton key={n} height={128} animate={!reduceMotion} />
+            <Skeleton key={n} height={132} animate={!reduceMotion} />
           ))}
         </SimpleGrid>
       ) : (

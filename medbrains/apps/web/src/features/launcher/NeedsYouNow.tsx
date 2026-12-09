@@ -1,8 +1,9 @@
 import { Anchor, Group, Stack, Text } from "@mantine/core";
 import type { WorkDetail, WorkItem } from "@medbrains/types";
+import { IconAlertTriangle, IconArrowRight } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Alert } from "@/components/ui";
+import { Alert, Badge } from "@/components/ui";
 import { countLabel, minutesSince } from "./workModel";
 
 type CriticalDetail = Extract<WorkDetail, { kind: "critical_result" }>;
@@ -29,8 +30,8 @@ function CriticalLine({ detail }: { detail: CriticalDetail }) {
 }
 
 /**
- * One safety item as a slim danger strip, in words as well as colour. A failed read stays here
- * and tells the person to check, so an outage never reads as "nothing critical".
+ * One safety item as a slim Stitch danger strip, in words as well as colour. A failed read
+ * stays here and tells the person to check, so an outage never reads as "nothing critical".
  */
 function CriticalStrip({ item }: { item: WorkItem }) {
   const { t } = useTranslation("nav");
@@ -40,16 +41,24 @@ function CriticalStrip({ item }: { item: WorkItem }) {
     ? t("workCriticalFailedTitle")
     : t("workCriticalTitle", { count: item.count ?? 0, shown: countLabel(item) });
   return (
-    <Alert tone="danger" role="alert" py="xs">
-      <Group justify="space-between" align="center" gap="sm">
-        <Text size="sm">
-          <Text span fw={600}>
-            {title}
-          </Text>{" "}
-          {failed ? t("workCriticalFailed") : detail && <CriticalLine detail={detail} />}
-        </Text>
-        <Anchor component={Link} to={item.href} fw={500} size="sm" mih={24}>
-          {t(failed ? "workCriticalOpenInbox" : "workCriticalOpen")}
+    <Alert tone="danger" role="alert" py="xs" icon={<IconAlertTriangle size={16} />}>
+      <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+        <Group gap="xs" align="center" wrap="wrap">
+          <Badge size="xs" tone="danger">
+            {t("workNowTitle")}
+          </Badge>
+          <Text size="sm">
+            <Text span fw={600}>
+              {title}
+            </Text>{" "}
+            {failed ? t("workCriticalFailed") : detail && <CriticalLine detail={detail} />}
+          </Text>
+        </Group>
+        <Anchor component={Link} to={item.href} fw={600} size="sm" mih={24}>
+          <Group gap={4} wrap="nowrap">
+            <span>{t(failed ? "workCriticalOpenInbox" : "workCriticalOpen")}</span>
+            <IconArrowRight size={14} aria-hidden />
+          </Group>
         </Anchor>
       </Group>
     </Alert>

@@ -6,33 +6,13 @@ import { useHasAnyPermission, useHasPermission } from "@medbrains/stores";
 import type { Invoice } from "@medbrains/types";
 import { billingInvoiceBalanceSignal, billingInvoiceStatusSignal, P } from "@medbrains/types";
 import {
-  IconAlertTriangle,
-  IconBuildingBank,
-  IconCalendarCheck,
   IconCash,
-  IconChartBar,
-  IconClipboardList,
-  IconCoin,
   IconCopy,
-  IconCreditCard,
-  IconDatabase,
-  IconDiscount,
   IconEye,
-  IconFileInvoice,
   IconListCheck,
-  IconMoneybag,
-  IconPackage,
   IconPlus,
   IconReceipt,
-  IconRefresh,
-  IconReportMoney,
-  IconScale,
-  IconSettings,
-  IconShieldCheck,
   IconShieldHalf,
-  IconTags,
-  IconTransferIn,
-  IconWallet,
   IconX,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,7 +25,7 @@ import { PatientContextBanner } from "@/components/Patient/PatientContextBanner"
 import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator";
 import { PatientNameCell } from "@/components/PatientNameCell";
 import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
-import { Alert, Button, IconButton, toast } from "@/components/ui";
+import { Alert, Button, IconButton, OverflowTabBar, toast } from "@/components/ui";
 import { billingService } from "@/services/billing.service";
 import { PaymentExceptionsSettings } from "../admin/settings/PaymentExceptionsSettings";
 import {
@@ -63,7 +43,7 @@ import {
 } from "./accounting-tabs";
 import { AdvancesTab } from "./advances";
 import { AuditLogTab } from "./audit-log";
-import { ChargeAttentionCount } from "./charge-attention/ChargeAttentionCount";
+import { useBillingTabs } from "./billing-tabs";
 import { ChargeAttentionTab } from "./charge-attention/ChargeAttentionTab";
 import { ChargeMasterTab } from "./charge-master";
 import { CorporateTab } from "./corporate";
@@ -121,30 +101,19 @@ export function BillingPageInner() {
   const [page, setPage] = useState(1);
   const [invoiceSort, setInvoiceSort] = useState<SortState | null>(null);
   const [createOpened, { open: openCreate, close: closeCreate }] = useDisclosure(false);
-  const visibleBillingTabs = new Set<string>([
-    "invoices",
-    "charge-master",
-    "packages",
-    "rate-plans",
-    "refunds",
-    "insurance",
-    "advances",
-    "corporate",
-    "reports",
-    ...(canDayClose ? ["day-close"] : []),
-    ...(canAudit ? ["audit-log"] : []),
-    ...(canCredit ? ["credit-patients"] : []),
-    ...(canGst ? ["gst-tds"] : []),
-    ...(canJournal ? ["journal"] : []),
-    ...(canBankRecon ? ["bank-recon"] : []),
-    "financial-mis",
-    ...(canErp ? ["erp-export"] : []),
-    ...(canConcessions ? ["concessions"] : []),
-    ...(canChargeAttention ? ["charge-attention"] : []),
-    ...(canSettlements ? ["insurance-settlements"] : []),
-    ...(canReconcile ? ["payment-exceptions"] : []),
-    "settings",
-  ]);
+  const { tabs: billingTabs, visible: visibleBillingTabs } = useBillingTabs(t, {
+    canDayClose,
+    canAudit,
+    canCredit,
+    canGst,
+    canJournal,
+    canBankRecon,
+    canErp,
+    canConcessions,
+    canChargeAttention,
+    canSettlements,
+    canReconcile,
+  });
   const requestedTab = searchParams.get("tab");
   const selectedTab =
     isBillingTab(requestedTab) && visibleBillingTabs.has(requestedTab) ? requestedTab : "invoices";
@@ -496,103 +465,7 @@ export function BillingPageInner() {
       )}
 
       <Tabs value={selectedTab} onChange={setSelectedTab} keepMounted={false}>
-        <Tabs.List mb="md">
-          <Tabs.Tab value="invoices" leftSection={<IconFileInvoice size={14} />}>
-            {t("invoices")}
-          </Tabs.Tab>
-          <Tabs.Tab value="charge-master" leftSection={<IconTags size={14} />}>
-            {t("chargeMaster")}
-          </Tabs.Tab>
-          <Tabs.Tab value="packages" leftSection={<IconPackage size={14} />}>
-            {t("packages")}
-          </Tabs.Tab>
-          <Tabs.Tab value="rate-plans" leftSection={<IconCreditCard size={14} />}>
-            {t("ratePlans")}
-          </Tabs.Tab>
-          <Tabs.Tab value="refunds" leftSection={<IconRefresh size={14} />}>
-            {t("refunds&Credits")}
-          </Tabs.Tab>
-          <Tabs.Tab value="insurance" leftSection={<IconShieldCheck size={14} />}>
-            {t("insuranceClaims")}
-          </Tabs.Tab>
-          <Tabs.Tab value="advances" leftSection={<IconWallet size={14} />}>
-            {t("advances")}
-          </Tabs.Tab>
-          <Tabs.Tab value="installments" leftSection={<IconCreditCard size={14} />}>
-            EMI / Installments
-          </Tabs.Tab>
-          <Tabs.Tab value="corporate" leftSection={<IconBuildingBank size={14} />}>
-            {t("corporate")}
-          </Tabs.Tab>
-          <Tabs.Tab value="reports" leftSection={<IconChartBar size={14} />}>
-            {t("reports")}
-          </Tabs.Tab>
-          {canDayClose && (
-            <Tabs.Tab value="day-close" leftSection={<IconCalendarCheck size={14} />}>
-              {t("dayClose")}
-            </Tabs.Tab>
-          )}
-          {canAudit && (
-            <Tabs.Tab value="audit-log" leftSection={<IconClipboardList size={14} />}>
-              {t("auditLog")}
-            </Tabs.Tab>
-          )}
-          {canCredit && (
-            <Tabs.Tab value="credit-patients" leftSection={<IconMoneybag size={14} />}>
-              {t("creditPatients")}
-            </Tabs.Tab>
-          )}
-          {canGst && (
-            <Tabs.Tab value="gst-tds" leftSection={<IconReportMoney size={14} />}>
-              {t("gst&Tds")}
-            </Tabs.Tab>
-          )}
-          {canJournal && (
-            <Tabs.Tab value="journal" leftSection={<IconScale size={14} />}>
-              {t("journalEntries")}
-            </Tabs.Tab>
-          )}
-          {canBankRecon && (
-            <Tabs.Tab value="bank-recon" leftSection={<IconTransferIn size={14} />}>
-              {t("bankRecon")}
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="financial-mis" leftSection={<IconCoin size={14} />}>
-            {t("financialMis")}
-          </Tabs.Tab>
-          {canErp && (
-            <Tabs.Tab value="erp-export" leftSection={<IconDatabase size={14} />}>
-              {t("erpExport")}
-            </Tabs.Tab>
-          )}
-          {canConcessions && (
-            <Tabs.Tab value="concessions" leftSection={<IconDiscount size={14} />}>
-              Concessions
-            </Tabs.Tab>
-          )}
-          {canChargeAttention && (
-            <Tabs.Tab
-              value="charge-attention"
-              leftSection={<IconAlertTriangle size={14} />}
-              rightSection={<ChargeAttentionCount />}
-            >
-              Charges needing attention
-            </Tabs.Tab>
-          )}
-          {canSettlements && (
-            <Tabs.Tab value="insurance-settlements" leftSection={<IconShieldCheck size={14} />}>
-              Insurance settlements
-            </Tabs.Tab>
-          )}
-          {canReconcile && (
-            <Tabs.Tab value="payment-exceptions" leftSection={<IconAlertTriangle size={14} />}>
-              {t("paymentExceptions")}
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="settings" leftSection={<IconSettings size={14} />}>
-            {t("settings")}
-          </Tabs.Tab>
-        </Tabs.List>
+        <OverflowTabBar items={billingTabs} activeTab={selectedTab} onSelectTab={setSelectedTab} />
 
         <Tabs.Panel value="invoices">
           <Group mb="md">

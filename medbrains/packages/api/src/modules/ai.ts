@@ -52,6 +52,12 @@ export const aiApi = {
       signal,
     });
   },
+  getAiStatus: () => request<{ enabled: boolean }>("/ai/status"),
+  draftIntake: (body: { kind: "registration" | "vitals"; text: string }) =>
+    request<{ kind: "registration" | "vitals"; draft: Record<string, unknown> }>(
+      "/ai/intake-draft",
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   listAiConversations: () => request<AiConversationSummary[]>("/ai/conversations"),
   aiAggregatePatients: (metric: string, params: { key: string; from: string; to: string }) =>
     request<AiAggregatePatient[]>(
