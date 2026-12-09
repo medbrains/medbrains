@@ -598,18 +598,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .static_dir
         .clone()
         .unwrap_or_else(|| "/var/www/medbrains".to_owned());
-    // Serve build-time precompressed bundles (.br/.gz emitted by Vite) when the
-    // client accepts them — max ratio computed once, zero per-request CPU. Falls
-    // back to the original (which the global CompressionLayer compresses live).
-    // `fallback`, not `not_found_service`: a deep link (/dashboard) is the
-    // app, and the app is a 200. not_found_service served index.html with the
-    // miss's 404, which monitors and crawlers read as a broken page.
+    // Precompressed .br/.gz bundles emitted by Vite; fallback keeps deep links 200.
     let spa_fallback = tower_http::services::ServeDir::new(&static_dir)
         .precompressed_br()
         .precompressed_gzip()
-        .fallback(tower_http::services::ServeFile::new(format!(
-            "{static_dir}/index.html"
-        )));
+        .fallback(
+            tower_http::services::ServeFile::new(format!("{static_dir}/index.html"))
+                .precompressed_br()
+                .precompressed_gzip(),
+        );
     // Same directory, mounted separately so the immutable header lands on the
     // hashed bundles only. No not_found_service: a miss under /assets is a
     // genuine 404, not a route to hand to the SPA.
@@ -648,13 +645,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         medbrains_server::services::simulator::scheduler::spawn(state.clone());
     }
 
-    // www.medbrains.in is the landing page: the web build copies it in as
-    // home.html and it answers `/`. Every other path still falls back to the
-    // SPA shell. A dist built without the website keeps `/` on the SPA.
+    // Serve website home.html at `/` when bundled; deep links still hit SPA.
     let home_page = format!("{static_dir}/home.html");
     let router = routes::build_router(state);
     let router = if std::path::Path::new(&home_page).is_file() {
-        router.route_service("/", tower_http::services::ServeFile::new(home_page))
+        router.route_service(
+            "/",
+            tower_http::services::ServeFile::new(home_page)
+                .precompressed_br()
+                .precompressed_gzip(),
+        )
     } else {
         router
     };

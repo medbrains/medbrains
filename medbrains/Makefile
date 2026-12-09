@@ -259,6 +259,17 @@ build: build-backend build-frontend ## Build everything
 build-backend: ## Build Rust backend (release)
 	cargo build --release
 
+build-appliance-x86: ## Cross-compile Fat-LTO x86-64-v3 binary for MedBrains hardware appliances
+	bash scripts/build_guard.sh --wait
+	RUSTFLAGS="-C target-cpu=x86-64-v3" SQLX_OFFLINE=true cargo zigbuild --locked --profile release-appliance --target x86_64-unknown-linux-gnu -p medbrains-server --bin medbrains-server
+
+build-appliance-arm64: ## Cross-compile Fat-LTO Graviton/ARM64 binary for cloud & ARM appliances
+	bash scripts/build_guard.sh --wait
+	RUSTFLAGS="-C target-cpu=neoverse-n1" SQLX_OFFLINE=true cargo zigbuild --locked --profile release-appliance --target aarch64-unknown-linux-gnu -p medbrains-server --bin medbrains-server
+
+build-pgo: ## Run 3-stage Profile-Guided Optimization build trained on medbrains-loadtest
+	bash scripts/build_pgo.sh
+
 build-frontend: ## Build web frontend
 	pnpm build --filter=@medbrains/web
 

@@ -318,6 +318,17 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+# Production hardware-appliance & cloud-fleet profile: full cross-crate Fat LTO
+# + abort-on-panic (+15-25% CPU throughput on JSON/Argon2id/ML-DSA-65).
+# Use with `RUSTFLAGS="-C target-cpu=x86-64-v3"` (MedBrains x86 appliances) or
+# `RUSTFLAGS="-C target-cpu=neoverse-n1"` (AWS Graviton) and `scripts/build_pgo.sh`.
+[profile.release-appliance]
+inherits = "release"
+lto = "fat"
+panic = "abort"
+codegen-units = 1
+strip = true
+
 [profile.profiling]
 inherits = "release"
 debug = true
