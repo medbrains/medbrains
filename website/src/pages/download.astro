@@ -3,8 +3,9 @@
 // never needs editing per release.
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
+import SandboxBar from "../components/SandboxBar.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
-import { SITE, YOUTUBE } from "../consts";
+import { CONTROL_PLANE_URL, DEMO_SANDBOX, SITE, YOUTUBE } from "../consts";
 import Base from "../layouts/Base.astro";
 
 // The version shown on the page. Change this one line per release.
@@ -65,14 +66,40 @@ const schema = [
         <h1>Download <span>MedBrains.</span></h1>
         <p class="lede">Everything comes from our GitHub releases. Start with the OS image: it runs the whole hospital. MedBrains is open source under the AGPL-3.0-only licence.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="#os-title">Get the OS image</a>
+          <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Self-Onboard &amp; Price Now <span aria-hidden="true">→</span></a>
+          <a class="btn btn-accent" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Demo Now <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="#os-title">Get the OS image</a>
           <a class="btn btn-ghost" href="#verify-title">Verify your download</a>
           <a class="btn btn-ghost" href={YOUTUBE.deployment} target="_blank" rel="noopener">Watch deployment walkthrough</a>
         </div>
+        <SandboxBar />
       </div>
     </section>
 
     <div class="paper">
+      <section class="section tinted" aria-labelledby="cp-callout-title">
+        <div class="wrap">
+          <div class="cp-callout">
+            <div class="cp-copy">
+              <p class="eyebrow tag">MedBrains Control Plane</p>
+              <h2 id="cp-callout-title" class="title">Need self-service sizing, AWS Marketplace, hardware, or offline licenses?</h2>
+              <p class="cp-lede">Skip manual guesswork. Use <strong>MedBrains Control Plane</strong> — zero hospital login or patient data required — to size 10 to 10,000+ beds, configure bricks, launch a 14-day free trial, or order turnkey hardware and offline leases.</p>
+              <ul class="cp-list">
+                <li><strong>Self-service sizing &amp; cloud launch:</strong> Clinics from INR 499/mo on Shared Rust Cloud, or hospitals on AWS Marketplace in your own VPC.</li>
+                <li><strong>MedBrains OS &amp; Turnkey TPM 2.0 Appliances:</strong> Compare bare-metal OS images against pre-imaged primary and standby hospital appliances.</li>
+                <li><strong>Offline post-quantum licensing (<code>.mblease v2</code>):</strong> Dual-signed Ed25519 + FIPS 204 ML-DSA-65 leases that verify 100% offline for air-gapped hospitals.</li>
+                <li><strong>3-stage cart &amp; CFO approval:</strong> Export an itemized commercial quote with Encrypted Cloud PACS (mTLS + CMEK) and opt-in Stalwart Mail v0.15.5.</li>
+              </ul>
+              <div class="actions">
+                <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Launch Control Plane <span aria-hidden="true">→</span></a>
+                <a class="btn btn-ghost dark" href="/control-plane">Read the Control Plane guide</a>
+                <a class="btn btn-ghost dark" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try live demo</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="section" aria-labelledby="os-title">
         <div class="wrap">
           <p class="eyebrow tag">Recommended</p>
@@ -180,9 +207,25 @@ const schema = [
     h1 span { color: var(--sky); }
     .lede { color: var(--night-text); font-size: 1.15rem; max-width: 60ch; margin: 0 0 32px; }
     .btn-ghost { color: #fff; }
+    .btn-accent { background: var(--purple); color: #fff; box-shadow: 0 8px 24px var(--glow-purple); }
+    .btn-accent:hover { filter: brightness(1.1); transform: translateY(-1px); }
   }
   .crumbs-dark { margin-bottom: 28px; font-size: .88rem; color: var(--night-text); a { color: #fff; } }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  .cp-callout {
+    padding: 36px; border: 1px solid var(--line); border-top: 4px solid var(--blue); border-radius: var(--radius-lg);
+    background: var(--paper); box-shadow: var(--shadow-soft);
+    .title { margin-bottom: 14px; max-width: 30ch; }
+    .cp-lede { margin: 0 0 20px; color: var(--ink-2); max-width: 72ch; font-size: 1.06rem; }
+    .cp-list {
+      margin: 0 0 28px; padding-left: 1.2em; display: grid; gap: 10px; color: var(--ink-2); max-width: 74ch;
+      strong { color: var(--ink); }
+      code { font: 600 .86rem var(--mono); color: var(--blue-deep); }
+    }
+    .btn.dark { color: var(--ink); border-color: var(--line); }
+    .btn.dark:hover { background: var(--paper-2); }
+  }
 
   .paper { background: var(--paper); color: var(--ink); }
   .paper .section { padding: 88px 0; }

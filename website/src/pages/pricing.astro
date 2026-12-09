@@ -9,12 +9,12 @@ import Mission from "../components/Mission.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
 import { SITE } from "../consts";
 import {
-  CHARGES, COMMITMENTS, FREE, PASS_THROUGH, PILOT, PRICING_FAQ, QUOTE_ANSWERS, QUOTE_QUESTIONS, SEVA, STEPS, SUPPORT_US, ZERO,
+  CHARGES, COMMITMENTS, FREE, PASS_THROUGH, PILOT, PLAN_TIERS, PRICING_FAQ, QUOTE_ANSWERS, QUOTE_QUESTIONS, SEVA, STEPS, SUPPORT_US, ZERO,
 } from "../data/pricing";
 import Base from "../layouts/Base.astro";
 
-const title = "MedBrains Pricing: Free Software, Paid Implementation";
-const description = "MedBrains hospital software and every update cost ₹0, with a free 1-month pilot. Hospitals pay for implementation, customisation and a yearly AMC.";
+const title = "MedBrains Pricing: ₹0 Self-Hosted & Managed Cloud Plans";
+const description = "Self-host MedBrains HIS free at ₹0, or pick transparent managed plans from ₹499/mo Front-Desk and ₹1,000/mo Clinic Foundation up to 10,000-bed chains.";
 const home = new URL("/", Astro.site).href;
 const url = new URL("/pricing", Astro.site).href;
 const schema = [
@@ -88,8 +88,8 @@ const schema = [
       <div class="wrap">
         <nav class="crumbs-dark" aria-label="Breadcrumb"><a href="/">{SITE.brand}</a> / <span>Pricing</span></nav>
         <p class="eyebrow">Pricing</p>
-        <h1>Free software. <span>Expert implementation.</span></h1>
-        <p class="lede">MedBrains and every update are free for every hospital and clinic. No subscription, no charge per user. We earn by setting it up well and keeping it running.</p>
+        <h1>Self-host at ₹0. <span>Or launch managed in 60 seconds.</span></h1>
+        <p class="lede">Run MedBrains open-source software on your own server for ₹0 forever — or choose transparent managed cloud, hospital SLA, AWS Marketplace, or turnkey hardware plans in MedBrains Control Plane.</p>
         <div class="zero">
           <p class="figure" data-zero>
             <span class="sr-only">Zero, in any currency.</span>
@@ -101,8 +101,9 @@ const schema = [
           <button type="button" class="cur-toggle" aria-pressed="false" data-cur-toggle hidden>Pause currencies</button>
         </div>
         <div class="actions">
-          <a class="btn btn-primary" href="#quote">Get a quote <span aria-hidden="true">→</span></a>
-          <a class="btn btn-ghost" href="#demo">Book a demo</a>
+          <a class="btn btn-primary" href="https://control.medbrains.in/">Configure &amp; Start 14-Day Trial <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="#plans">Compare All Plans</a>
+          <a class="btn btn-ghost" href="#demo">Try Demo / Book Call</a>
         </div>
         <p class="terms-link">Read our <a href="/terms">commercial terms</a>.</p>
       </div>
@@ -111,6 +112,30 @@ const schema = [
     <Mission />
 
     <div class="paper">
+      <section id="plans" class="section tinted" aria-labelledby="plans-title">
+        <div class="wrap">
+          <p class="eyebrow tag">Transparent plans · Self-hosted ₹0 to 10,000+ beds</p>
+          <h2 id="plans-title" class="title">Choose Self-Hosted (₹0) or Managed Plans</h2>
+          <p class="lead-p">Clinic and Hospital Growth plans start with a <strong>14-day free trial (₹0 due today)</strong>; Hospital Enterprise plans support guided pilots and AWS Marketplace Private Offers. Heavy metered add-ons — Encrypted Cloud PACS (₹2,500/TB/mo), Opt-in Hardened Stalwart Mail (₹1,500/mo hosted, ₹0 self-hosted), and SMS/WhatsApp/AI — stay separate so your base software bill stays fair.</p>
+          <div class="plan-grid">
+            {PLAN_TIERS.map((plan) => (
+              <article class:list={["plan-card", { featured: plan.featured }]}>
+                <p class="plan-badge">{plan.badge}</p>
+                <h3>{plan.title}</h3>
+                <p class="plan-price">{plan.price} <span>{plan.cadence}</span></p>
+                <p class="plan-summary">{plan.summary}</p>
+                <p class="plan-sla">{plan.sla}</p>
+                <ul>{plan.items.map((item) => <li>{item}</li>)}</ul>
+                <a class:list={["btn", plan.featured ? "btn-primary" : "btn-outline"]} href={plan.ctaHref}>
+                  {plan.ctaLabel} <span aria-hidden="true">→</span>
+                </a>
+              </article>
+            ))}
+          </div>
+          <p class="note" style="margin-top: 20px;">Need exact napkin math for a 50, 250, 1,000, or 10,000-bed chain? <a href="https://control.medbrains.in/">Use the live Control Plane calculator</a>.</p>
+        </div>
+      </section>
+
       <section class="section" aria-labelledby="free-title">
         <div class="wrap">
           <p class="eyebrow tag">Free, for everyone</p>
@@ -361,8 +386,25 @@ const schema = [
   summary { cursor: pointer; padding: 20px 0; font-weight: 700; font-size: 1.08rem; }
   details p { margin: 0 0 20px; color: var(--ink-2); }
 
-  @include below(xl) { .charges { grid-template-columns: 1fr; max-width: 640px; } .steps { grid-template-columns: 1fr 1fr; } }
-  @include below(lg) { .grid { grid-template-columns: 1fr 1fr; } .calc { grid-template-columns: 1fr; padding: 28px 20px; gap: 48px; } }
+  .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 24px; }
+  .plan-card {
+    display: flex; flex-direction: column; padding: 26px 24px; border: 1px solid var(--line);
+    border-top: 4px solid var(--blue); border-radius: var(--radius-lg); background: #fff; box-shadow: var(--shadow-soft);
+    h3 { font: 800 1.35rem var(--display); letter-spacing: -.02em; margin: 4px 0 8px; }
+    ul { margin: 0 0 20px; padding-left: 1.1em; display: grid; gap: 7px; color: var(--ink-2); font-size: .94rem; flex: 1; }
+    .btn { margin-top: auto; justify-content: center; }
+    .btn-primary { color: #fff; }
+    .btn-outline { border: 1.5px solid var(--line); color: var(--ink); background: var(--paper-2); }
+    .btn-outline:hover { border-color: var(--blue); color: var(--blue-deep); }
+  }
+  .plan-card.featured { border-top-color: var(--purple); box-shadow: 0 12px 32px rgb(15 98 254 / 12%); }
+  .plan-badge { margin: 0; font: 600 .75rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--purple); }
+  .plan-price { margin: 0 0 10px; font: 800 2rem/1 var(--display); color: var(--ink); span { display: block; margin-top: 4px; font: 500 .82rem var(--mono); color: var(--ink-2); } }
+  .plan-summary { margin: 0 0 10px; color: var(--ink-2); font-size: .95rem; }
+  .plan-sla { margin: 0 0 14px; padding: 6px 10px; border-radius: 6px; background: var(--paper-2); font: 600 .78rem var(--mono); color: var(--blue-deep); }
+
+  @include below(xl) { .charges { grid-template-columns: 1fr; max-width: 640px; } .plan-grid { grid-template-columns: 1fr 1fr; } .steps { grid-template-columns: 1fr 1fr; } }
+  @include below(lg) { .grid { grid-template-columns: 1fr 1fr; } .plan-grid { grid-template-columns: 1fr; } .calc { grid-template-columns: 1fr; padding: 28px 20px; gap: 48px; } }
   @include below(sm) {
     .grid, .steps { grid-template-columns: 1fr; }
     .paper .section { padding: 56px 0; }
