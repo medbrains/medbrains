@@ -9,6 +9,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, AtomicUsize, Ordering},
 };
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
     Json,
@@ -83,6 +84,7 @@ pub struct AdmissionController {
     busy: Arc<AtomicUsize>,
     arrivals: Arc<AtomicU64>,
     admissions: Arc<AtomicU64>,
+    window_bucket: Arc<AtomicU64>,
     shed: Arc<AtomicU64>,
     cpu_pressure_bps: Arc<AtomicU64>,
 }
@@ -90,7 +92,7 @@ pub struct AdmissionController {
 /// RAII permit decrementing `busy` automatically on drop (including panics/cancellations).
 #[derive(Debug)]
 pub struct AdmissionPermit {
-    _global: OwnedSemaphorePermit,
+    _global: Option<OwnedSemaphorePermit>,
     _tenant: Option<OwnedSemaphorePermit>,
     busy: Arc<AtomicUsize>,
 }
@@ -111,6 +113,7 @@ impl AdmissionController {
             busy: Arc::new(AtomicUsize::new(0)),
             arrivals: Arc::new(AtomicU64::new(0)),
             admissions: Arc::new(AtomicU64::new(0)),
+            window_bucket: Arc::new(AtomicU64::new(current_window_bucket())),
             shed: Arc::new(AtomicU64::new(0)),
             cpu_pressure_bps: Arc::new(AtomicU64::new(0)),
             cfg,
@@ -151,19 +154,29 @@ impl AdmissionController {
 
     /// Attempts to admit one request immediately without queueing.
     ///
-    /// Returns `None` when the tenant saturated its per-tenant cap, the global cap
-    /// is full, or Little's Law pressure exceeds threshold (except priority clinical paths).
+    /// Priority clinical routes (`/api/emergency`, `/api/code-blue`, `/api/vitals`, `/api/health`)
+    /// bypass pressure shedding and both semaphores so life-safety traffic is never dropped.
     pub fn try_admit(
         &self,
         tenant_id: Option<Uuid>,
         is_priority_clinical: bool,
     ) -> Option<AdmissionPermit> {
+        self.rotate_window_if_needed();
         self.arrivals.fetch_add(1, Ordering::Relaxed);
-        if !is_priority_clinical && self.pressure() >= self.cfg.shed_pressure_threshold {
+        if is_priority_clinical {
+            self.busy.fetch_add(1, Ordering::AcqRel);
+            self.admissions.fetch_add(1, Ordering::Relaxed);
+            return Some(AdmissionPermit {
+                _global: None,
+                _tenant: None,
+                busy: Arc::clone(&self.busy),
+            });
+        }
+        if self.pressure() >= self.cfg.shed_pressure_threshold {
             self.shed.fetch_add(1, Ordering::Relaxed);
             return None;
         }
-        let tenant_permit = if let (Some(tid), false) = (tenant_id, is_priority_clinical) {
+        let tenant_permit = if let Some(tid) = tenant_id {
             let sem = self.tenant_semaphore(tid);
             if let Ok(p) = sem.try_acquire_owned() {
                 Some(p)
@@ -181,10 +194,25 @@ impl AdmissionController {
         self.busy.fetch_add(1, Ordering::AcqRel);
         self.admissions.fetch_add(1, Ordering::Relaxed);
         Some(AdmissionPermit {
-            _global: global_permit,
+            _global: Some(global_permit),
             _tenant: tenant_permit,
             busy: Arc::clone(&self.busy),
         })
+    }
+
+    /// Resets the rolling 5-second arrival/admission counters when a new window begins.
+    fn rotate_window_if_needed(&self) {
+        let now_bucket = current_window_bucket();
+        let prev = self.window_bucket.load(Ordering::Relaxed);
+        if now_bucket != prev
+            && self
+                .window_bucket
+                .compare_exchange(prev, now_bucket, Ordering::AcqRel, Ordering::Relaxed)
+                .is_ok()
+        {
+            self.arrivals.store(0, Ordering::Relaxed);
+            self.admissions.store(0, Ordering::Relaxed);
+        }
     }
 
     /// Returns or initializes the bounded per-tenant concurrency semaphore for `tenant_id`.
@@ -203,6 +231,13 @@ impl AdmissionController {
             }),
         )
     }
+}
+
+/// Returns the current 5-second rolling window bucket for arrival/admission counters.
+fn current_window_bucket() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 5)
 }
 
 /// Returns `true` for emergency/life-safety routes that must bypass pressure shedding.
@@ -303,6 +338,22 @@ mod tests {
         assert!(ctrl.try_admit(Some(tid), false).is_none());
         // Priority emergency clinical path still admitted
         assert!(is_priority_clinical_path("/api/emergency/triage"));
+        assert!(ctrl.try_admit(Some(tid), true).is_some());
+    }
+
+    /// Proves Code-Blue and emergency routes are admitted even when global_concurrency is 100% full.
+    #[test]
+    fn emergency_routes_admit_even_when_global_cap_is_full() {
+        let ctrl = AdmissionController::new(AdmissionConfig {
+            global_concurrency: 2,
+            per_tenant_concurrency: 2,
+            shed_pressure_threshold: 1.0,
+            retry_after_secs: 2,
+        });
+        let tid = Uuid::new_v4();
+        let _p1 = ctrl.try_admit(Some(tid), false);
+        let _p2 = ctrl.try_admit(Some(tid), false);
+        assert!(ctrl.try_admit(Some(tid), false).is_none());
         assert!(ctrl.try_admit(Some(tid), true).is_some());
     }
 }
