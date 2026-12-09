@@ -574,16 +574,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
 
-    // Permissions-Policy — only what the app uses: location for the attendance
-    // geofence and campus-fence setup (weather only when already granted), and
-    // payment for Razorpay checkout. Everything else stays off for every origin.
+    // Permissions-Policy: allow camera, microphone, and geolocation on self only + Razorpay payment.
     let permissions_policy = SetResponseHeaderLayer::overriding(
         HeaderName::from_static("permissions-policy"),
-        HeaderValue::from_static(
-            "camera=(), microphone=(), geolocation=(self), payment=(self \"https://api.razorpay.com\"), \
-             usb=(), magnetometer=(), accelerometer=(), gyroscope=(), \
-             interest-cohort=()",
-        ),
+        HeaderValue::from_static(PERMISSIONS_POLICY),
     );
 
     // Cross-Origin-Opener-Policy — isolates the browsing context so
@@ -1182,14 +1176,10 @@ mod tests {
 
 /// The SPA's Content-Security-Policy.
 ///
-/// No 'unsafe-inline' on script-src — Vite emits all JS as external bundles.
-/// Inline styles are allowed (Mantine generates them at runtime);
-/// 'wasm-unsafe-eval' permits the Loro CRDT wasm without enabling JS eval.
-///
-/// `anatomy_origin` (env `ANATOMY_CDN_ORIGIN`) is the CDN the body-site
-/// picker loads its anatomy model from; it joins `connect-src`. Only a bare
-/// `https://host[:port]` is accepted — anything else is ignored rather than
-/// spliced into a security header.
+/// Default `Permissions-Policy`: camera, microphone, and geolocation on `self` only.
+const PERMISSIONS_POLICY: &str = "camera=(self), microphone=(self), geolocation=(self), payment=(self \"https://api.razorpay.com\"), usb=(), magnetometer=(), accelerometer=(), gyroscope=(), interest-cohort=()";
+
+/// Build CSP header; optional `https://host[:port]` `anatomy_origin` joins `connect-src`.
 fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
     let anatomy = anatomy_origin
         .filter(|o| {
@@ -1261,5 +1251,11 @@ mod csp_tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn permissions_policy_allows_mic_and_camera_on_self_only() {
+        assert!(super::PERMISSIONS_POLICY.contains("microphone=(self)"));
+        assert!(super::PERMISSIONS_POLICY.contains("camera=(self)"));
     }
 }
