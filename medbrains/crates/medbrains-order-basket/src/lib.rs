@@ -16,6 +16,8 @@
 //! Procedure + referral basket items are reserved in the type system but
 //! not yet wired to a creation path — they'll land in a follow-up sprint.
 
+mod cost_batch;
+
 use axum::routing::{get, post};
 use axum::{
     Extension, Json,
@@ -498,6 +500,8 @@ pub async fn preview_cost(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
+    let price_maps =
+        cost_batch::fetch_basket_price_maps(&mut tx, claims.tenant_id, &body.items).await?;
     let mut lines = Vec::with_capacity(body.items.len());
     let mut subtotal = Decimal::ZERO;
 
@@ -517,15 +521,11 @@ pub async fn preview_cost(
                 }
             }
             BasketItem::Lab(it) => {
-                let row: Option<(String, Option<Decimal>)> = sqlx::query_as(
-                    "SELECT name, COALESCE(price, 0) FROM lab_test_catalog \
-                     WHERE id = $1 AND tenant_id = $2",
-                )
-                .bind(it.test_id)
-                .bind(claims.tenant_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-                let (label, price) = row.unwrap_or_else(|| (format!("Lab {}", it.test_id), None));
+                let (label, price) = price_maps
+                    .labs
+                    .get(&it.test_id)
+                    .cloned()
+                    .unwrap_or_else(|| (format!("Lab {}", it.test_id), None));
                 let unit_price = price.unwrap_or(Decimal::ZERO);
                 PreviewCostLine {
                     item_index: idx,
@@ -538,25 +538,11 @@ pub async fn preview_cost(
                 }
             }
             BasketItem::Radiology(it) => {
-                // Priced the way billing will charge it: the exam's charge
-                // code, else `RAD-<modality code>`, looked up in charge_master.
-                let row: Option<(String, Option<Decimal>)> = sqlx::query_as(
-                    "SELECT COALESCE(re.name, rm.name), cm.base_price \
-                     FROM radiology_modalities rm \
-                     LEFT JOIN radiology_exams re \
-                       ON re.id = $3 AND re.tenant_id = rm.tenant_id AND re.deleted_at IS NULL \
-                     LEFT JOIN charge_master cm ON cm.tenant_id = rm.tenant_id \
-                       AND cm.code = COALESCE(re.charge_code, 'RAD-' || rm.code) \
-                       AND cm.deleted_at IS NULL AND cm.is_active \
-                     WHERE rm.id = $1 AND rm.tenant_id = $2",
-                )
-                .bind(it.modality_id)
-                .bind(claims.tenant_id)
-                .bind(it.exam_id)
-                .fetch_optional(&mut *tx)
-                .await?;
-                let (label, price) =
-                    row.unwrap_or_else(|| (format!("Radiology {}", it.modality_id), None));
+                let (label, price) = price_maps
+                    .radiology
+                    .get(&(it.modality_id, it.exam_id))
+                    .cloned()
+                    .unwrap_or_else(|| (format!("Radiology {}", it.modality_id), None));
                 let unit_price = price.unwrap_or(Decimal::ZERO);
                 PreviewCostLine {
                     item_index: idx,
