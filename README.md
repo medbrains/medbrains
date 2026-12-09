@@ -82,18 +82,18 @@ Done counts in full and partial counts half, by each item's weight. `scripts/rea
 <!-- readiness:start -->
 | Meter | Measured | Done | Partial | Not started |
 |---|---|---|---|---|
-| OS strength | **45%** | 9 | 0 | 9 |
+| OS strength | **52%** | 10 | 0 | 8 |
 | Paperless | **38%** | 4 | 1 | 7 |
 | AI clinical flows | **38%** | 4 | 0 | 7 |
 
-<details><summary>OS strength: 45%</summary>
+<details><summary>OS strength: 52%</summary>
 
 | Item | Weight | State | Evidence |
 |---|---|---|---|
 | A bootable OS image built from source, checked by tests that boot it | 2 | Done | #5211, #5219, #5315, `medbrains/os/qemu-run.sh` |
 | Default-deny firewall, authenticated time and first Linux hardening | 2 | Done | #5217 |
 | Data disk encrypted, with every key accounted for | 3 | Done | #5230, `medbrains/os/tests/disk-setup.sh` |
-| Signed A/B updates with trial boots and rollback; tampered and rolled-back updates refused | 3 | Done | #5279, `medbrains/os/tests/make-update-bundles.py` |
+| Signed A/B updates with trial boots, rollback and clinical reboot guardrails; tampered and rolled-back updates refused (Ed25519 + ML-DSA-65) | 3 | Done | #5279, #6647, #6649, #6658, #6659, `medbrains/os/tests/make-update-bundles.py`, `medbrains/crates/medbrains-os-update/src/pq_verify.rs`, `medbrains/crates/medbrains-os-update/src/clinical_guard.rs` |
 | Built-in identity provider (Kanidm); the first administrator enrols an authenticator at setup | 2 | Done | #5242, #5316, #5317, `medbrains/os/tests/kanidm-attacks.py` |
 | A machine joins the main machine only by approval, over encrypted links | 2 | Done | #5226, `medbrains/os/tests/two-machines.sh` |
 | Memory-safe front proxy (Pingora) in place of Caddy | 1 | Done | #5234, `medbrains/os/tests/front-attacks.py` |
@@ -101,7 +101,7 @@ Done counts in full and partial counts half, by each item's weight. `scripts/rea
 | Backups sealed to an offline key, with a restore drill that proves they restore | 2 | Done | #5066, #5132, `medbrains/deploy/standalone/medbrains-restore-drill` |
 | Wipe an OS machine's data disk, restore it and verify (ransomware test) | 2 | Not started | open: medbrains/docs/architecture/OS-THREATS.md row 3 |
 | Sealed, read-only system partition (dm-verity) | 3 | Not started | open: #5451 |
-| Kernel, service sandbox and AppArmor hardening, scored against CIS | 3 | Not started | open: #5449, #5453 |
+| Kernel, service sandbox and AppArmor hardening, scored against CIS | 3 | Done | #5449, #5453, `medbrains/os/tests/cis-check.sh`, `medbrains/crates/medbrains-os-test/src/hardening.rs` |
 | Release signing keys kept offline before the update feed opens | 3 | Not started | open: #5498 |
 | Secure Boot with our own key and a signed boot image | 3 | Not started | open: medbrains/docs/architecture/OS-THREATS.md H2 |
 | Room to grow on the system partition (8 MB left today) | 1 | Not started | open: #5519 |
@@ -157,24 +157,24 @@ They are counted the same way as the meters above. A grey "not assessed" badge m
 <!-- regulation:start -->
 | Meter | Measured | Done | Partial | Not started |
 |---|---|---|---|---|
-| HIPAA readiness | **72%** | 8 | 5 | 2 |
+| HIPAA readiness | **76%** | 8 | 6 | 1 |
 | GDPR readiness | **67%** | 6 | 6 | 1 |
 | DPDP readiness | **74%** | 6 | 5 | 1 |
 | ABDM readiness | **72%** | 8 | 1 | 2 |
 | NABH readiness | not assessed | - | - | - |
 | CERT-In readiness | **68%** | 4 | 2 | 1 |
-| EU CRA readiness | **70%** | 7 | 2 | 2 |
+| EU CRA readiness | **74%** | 8 | 1 | 2 |
 | EHDS readiness | not assessed | - | - | - |
 | FHIR readiness | **43%** | 4 | 2 | 5 |
 | Medical device (SaMD) controls | **53%** | 4 | 1 | 3 |
 
-<details><summary>HIPAA readiness: 72%</summary>
+<details><summary>HIPAA readiness: 76%</summary>
 
 | Item | Weight | State | Evidence |
 |---|---|---|---|
 | Unique user identification: one login per person, unique within the hospital (164.312(a)(2)(i)) | 2 | Done | `medbrains/crates/medbrains-db-migrations/src/migrations/0040_auth.sql` |
 | Emergency access: break the glass with a reason, reviewed afterwards (164.312(a)(2)(ii)) | 2 | Done | #4772 |
-| Automatic logoff after inactivity (164.312(a)(2)(iii)); today a 7-day refresh token keeps an idle session alive | 2 | Not started | - |
+| Automatic logoff after inactivity (164.312(a)(2)(iii)); partial: OS workstation idle lock merged, web 7-day refresh token still open | 2 | Partial | #6650, `medbrains/crates/medbrains-os-setup/src/it_gate.rs` |
 | Encryption at rest (164.312(a)(2)(iv)); partial because only the OS appliance encrypts its own disk, other installs rely on the host | 2 | Partial | #5230 |
 | Audit controls: append-only, hash-chained log of changes, refusals and failed sign-ins (164.312(b)) | 3 | Done | #4771, `medbrains/crates/medbrains-db-migrations/src/migrations/1082_audit_append_only.sql` |
 | Integrity: signed records an outsider can check are unchanged (164.312(c)) | 2 | Done | #5241 |
@@ -261,7 +261,7 @@ They are counted the same way as the meters above. A grey "not assessed" badge m
 
 </details>
 
-<details><summary>EU CRA readiness: 70%</summary>
+<details><summary>EU CRA readiness: 74%</summary>
 
 | Item | Weight | State | Evidence |
 |---|---|---|---|
@@ -271,7 +271,7 @@ They are counted the same way as the meters above. A grey "not assessed" badge m
 | Security updates signed, with rollback, and tampered updates refused (Annex I part I(2)(c)) | 3 | Done | #5279 |
 | Support period declared (Art. 13(8)) | 1 | Done | `medbrains/docs/COMPATIBILITY.md` |
 | Secure by default configuration (Annex I part I(2)(b)): default-deny firewall, integrations off without their keys | 2 | Done | #5217, #4970 |
-| Limit attack surface (Annex I part I(2)(j)); partial: kernel and service hardening merged, CIS scoring open | 2 | Partial | #5449, open: #5453 |
+| Limit attack surface (Annex I part I(2)(j)): kernel, service sandboxes, AppArmor enforce profiles and CIS Level 2 scoring | 2 | Done | #5449, #5453, `medbrains/os/tests/cis-check.sh` |
 | Confidentiality and integrity of stored data (Annex I part I(2)(e-f)) | 2 | Done | #5230, #4771 |
 | Cybersecurity risk assessment in the technical file (Art. 13(2-3)); partial: a threat model for the OS only | 2 | Partial | `medbrains/docs/architecture/OS-THREATS.md` |
 | Report actively exploited vulnerabilities and severe incidents within 24 hours (Art. 14) | 2 | Not started | - |

@@ -29,10 +29,19 @@
         },
         {
           "id": "signed-updates",
-          "title": "Signed A/B updates with trial boots and rollback; tampered and rolled-back updates refused",
+          "title": "Signed A/B updates with trial boots, rollback and clinical reboot guardrails; tampered and rolled-back updates refused (Ed25519 + ML-DSA-65)",
           "weight": 3,
           "status": "done",
-          "evidence": [{ "pr": 5279 }, { "path": "medbrains/os/tests/make-update-bundles.py" }]
+          "evidence": [
+            { "pr": 5279 },
+            { "pr": 6647 },
+            { "pr": 6649 },
+            { "pr": 6658 },
+            { "pr": 6659 },
+            { "path": "medbrains/os/tests/make-update-bundles.py" },
+            { "path": "medbrains/crates/medbrains-os-update/src/pq_verify.rs" },
+            { "path": "medbrains/crates/medbrains-os-update/src/clinical_guard.rs" }
+          ]
         },
         {
           "id": "identity",
@@ -87,8 +96,13 @@
           "id": "hardening",
           "title": "Kernel, service sandbox and AppArmor hardening, scored against CIS",
           "weight": 3,
-          "status": "not-started",
-          "tracking": "#5449, #5453"
+          "status": "done",
+          "evidence": [
+            { "pr": 5449 },
+            { "pr": 5453 },
+            { "path": "medbrains/os/tests/cis-check.sh" },
+            { "path": "medbrains/crates/medbrains-os-test/src/hardening.rs" }
+          ]
         },
         {
           "id": "offline-keys",
@@ -324,9 +338,13 @@
         },
         {
           "id": "auto-logoff",
-          "title": "Automatic logoff after inactivity (164.312(a)(2)(iii)); today a 7-day refresh token keeps an idle session alive",
+          "title": "Automatic logoff after inactivity (164.312(a)(2)(iii)); partial: OS workstation idle lock merged, web 7-day refresh token still open",
           "weight": 2,
-          "status": "not-started"
+          "status": "partial",
+          "evidence": [
+            { "pr": 6650 },
+            { "path": "medbrains/crates/medbrains-os-setup/src/it_gate.rs" }
+          ]
         },
         {
           "id": "encryption-rest",
@@ -799,11 +817,14 @@
         },
         {
           "id": "attack-surface",
-          "title": "Limit attack surface (Annex I part I(2)(j)); partial: kernel and service hardening merged, CIS scoring open",
+          "title": "Limit attack surface (Annex I part I(2)(j)): kernel, service sandboxes, AppArmor enforce profiles and CIS Level 2 scoring",
           "weight": 2,
-          "status": "partial",
-          "evidence": [{ "pr": 5449 }],
-          "tracking": "#5453"
+          "status": "done",
+          "evidence": [
+            { "pr": 5449 },
+            { "pr": 5453 },
+            { "path": "medbrains/os/tests/cis-check.sh" }
+          ]
         },
         {
           "id": "confidentiality",
