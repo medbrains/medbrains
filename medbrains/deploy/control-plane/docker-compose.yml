@@ -1,0 +1,57 @@
+# Production deployment for standalone MedBrains Control Plane (control.medbrains.in)
+# Zero hospital HIS or PHI coupling — runs as one Rust binary serving both API & SPA.
+#
+# Required secrets in .env (generate with `openssl rand -base64 32`):
+#   CP_ED25519_SEED_B64=<32-byte base64>
+#   CP_ML_DSA_65_SEED_B64=<32-byte base64>
+#   CP_DOMAIN=control.medbrains.in
+name: medbrains-control-plane
+
+services:
+  control-plane:
+    image: debian:bookworm-slim
+    restart: unless-stopped
+    working_dir: /opt/medbrains-cp
+    command: ["/opt/medbrains-cp/medbrains-control-plane-server"]
+    environment:
+      CP_ENV: production
+      CP_BIND_ADDR: "0.0.0.0:4100"
+      CP_DB_PATH: /data/control-plane.db
+      CP_WEB_DIST: /opt/medbrains-cp/dist
+      CP_ALLOWED_ORIGIN: "https://${CP_DOMAIN:-control.medbrains.in}"
+      CP_SECURE_COOKIE: "true"
+      CP_SIGNING_KEY_VER: "${CP_SIGNING_KEY_VER:-1}"
+      CP_ED25519_SEED_B64: "${CP_ED25519_SEED_B64:?Set CP_ED25519_SEED_B64}"
+      CP_ML_DSA_65_SEED_B64: "${CP_ML_DSA_65_SEED_B64:?Set CP_ML_DSA_65_SEED_B64}"
+    volumes:
+      - ./bin/medbrains-control-plane-server:/opt/medbrains-cp/medbrains-control-plane-server:ro
+      - ../../apps/control-plane/dist:/opt/medbrains-cp/dist:ro
+      - cp_data:/data
+    expose:
+      - "4100"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/4100"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    depends_on:
+      - control-plane
+    environment:
+      CP_DOMAIN: "${CP_DOMAIN:-control.medbrains.in}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  cp_data:
+  caddy_data:
+  caddy_config:
