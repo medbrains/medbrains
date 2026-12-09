@@ -30,7 +30,7 @@ services:
     expose:
       - "4100"
     healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/4100"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4100"]
       interval: 15s
       timeout: 5s
       retries: 3
