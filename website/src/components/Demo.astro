@@ -181,6 +181,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
       sitekey,
       action: "enquiry",
       theme: "light",
+      appearance: "interaction-only",
       callback: (tok) => {
         turnstileToken = tok;
       },
@@ -356,7 +357,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
   }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--blue-tint); border-color: var(--blue); outline-offset: 0; }
   .form .btn { justify-content: center; margin-top: 4px; }
-  .turnstile-slot { min-height: 65px; }
+  .turnstile-slot { min-height: 0; }
   .trap { position: absolute; left: -9999px; width: 1px; height: 1px; }
   .status { margin: 0; font-weight: 600; color: var(--blue-deep); text-align: center; }
   .status:empty { display: none; }
