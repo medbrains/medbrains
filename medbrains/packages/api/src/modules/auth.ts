@@ -16,9 +16,10 @@ import {
 
 export const authApi = {
   // Auth
-  login: async (data: LoginRequest): Promise<LoginResponse> => {
+  login: async (data: LoginRequest, turnstileToken?: string | null): Promise<LoginResponse> => {
     const resp = await request<LoginResponse>("/auth/login", {
       method: "POST",
+      headers: turnstileToken ? { "X-Turnstile-Token": turnstileToken } : undefined,
       body: JSON.stringify(data),
     });
     // Store CSRF token from login response

@@ -24,6 +24,7 @@ import type {
 import { request } from "../client.js";
 
 export const publicApi = {
+  getTurnstileConfig: () => request<{ sitekey: string | null }>("/public/turnstile-config"),
   getErrorTrackingClientConfig: () =>
     request<ErrorTrackingClientConfig>("/public/error-tracking/config"),
   // Pre-auth: resolve the tenant for the current custom domain (login branding).
@@ -31,9 +32,10 @@ export const publicApi = {
   getTenantByHost: (domain: string) =>
     request<PublicTenant | null>(`/public/tenant-by-host?domain=${encodeURIComponent(domain)}`),
 
-  submitPublicEnquiry: (data: PublicEnquiryRequest) =>
+  submitPublicEnquiry: (data: PublicEnquiryRequest, turnstileToken?: string | null) =>
     request<PublicEnquiryResponse>("/public/marketing/enquiry", {
       method: "POST",
+      headers: turnstileToken ? { "X-Turnstile-Token": turnstileToken } : undefined,
       body: JSON.stringify(data),
     }),
 
@@ -100,14 +102,19 @@ export const publicApi = {
       `/public/appointments/slots?tenant_code=${encodeURIComponent(params.tenant_code)}` +
         `&doctor_id=${encodeURIComponent(params.doctor_id)}&date=${encodeURIComponent(params.date)}`,
     ),
-  bookPublicAppointment: (data: PublicBookingRequest) =>
+  bookPublicAppointment: (data: PublicBookingRequest, turnstileToken?: string | null) =>
     request<PublicBookingResponse>("/public/appointments/book", {
       method: "POST",
+      headers: turnstileToken ? { "X-Turnstile-Token": turnstileToken } : undefined,
       body: JSON.stringify(data),
     }),
-  requestPublicBookingOtp: (data: { tenant_code: string; patient_phone: string }) =>
+  requestPublicBookingOtp: (
+    data: { tenant_code: string; patient_phone: string },
+    turnstileToken?: string | null,
+  ) =>
     request<{ status: string; message: string }>("/public/appointments/otp", {
       method: "POST",
+      headers: turnstileToken ? { "X-Turnstile-Token": turnstileToken } : undefined,
       body: JSON.stringify(data),
     }),
   publicKioskCheckin: (data: { qr_data: string }) =>
