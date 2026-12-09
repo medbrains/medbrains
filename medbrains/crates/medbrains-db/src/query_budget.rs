@@ -1,8 +1,8 @@
 //! Shopify-style SQL round-trip IO budget ratchet for hot API endpoints.
 //!
-//! Tracks database round trips executed during an operation or test and fails fast
-//! when a handler regresses past its budgeted query count (preventing hidden N+1
-//! queries and sequential `.await` chains from slipping into clinical screens).
+//! Callers and test harnesses increment [`QueryBudget::record`] for each SQL round trip
+//! executed during an operation and call [`QueryBudget::check`] to fail fast when a
+//! handler regresses past its budgeted query ceiling.
 
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};

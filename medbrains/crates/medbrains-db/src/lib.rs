@@ -26,4 +26,4 @@ pub mod pool;
 pub mod query_budget;
 pub mod sequence;
 pub mod stock;
-pub mod tenant_timezone;
+mod tenant_timezone;

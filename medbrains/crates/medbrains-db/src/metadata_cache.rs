@@ -47,7 +47,10 @@ where
     /// Returns a cloned cached value when present and unexpired.
     #[must_use]
     pub fn get(&self, key: &K) -> Option<V> {
-        let map = self.inner.read().ok()?;
+        let map = self
+            .inner
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let val = map
             .get(key)
             .filter(|entry| entry.inserted_at.elapsed() <= self.ttl)
@@ -56,11 +59,12 @@ where
         val
     }
 
-    /// Inserts or refreshes `key`, evicting expired or oldest entries when full.
+    /// Inserts or refreshes `key`, evicting expired or oldest-inserted entries when full.
     pub fn insert(&self, key: K, value: V) {
-        let Ok(mut map) = self.inner.write() else {
-            return;
-        };
+        let mut map = self
+            .inner
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         if map.len() >= self.max_entries && !map.contains_key(&key) {
             map.retain(|_, entry| now.duration_since(entry.inserted_at) <= self.ttl);
@@ -84,22 +88,29 @@ where
 
     /// Removes one key immediately (e.g., after an admin write or `LISTEN/NOTIFY` event).
     pub fn invalidate(&self, key: &K) {
-        if let Ok(mut map) = self.inner.write() {
-            map.remove(key);
-        }
+        let mut map = self
+            .inner
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.remove(key);
     }
 
     /// Clears all entries in this cache.
     pub fn clear(&self) {
-        if let Ok(mut map) = self.inner.write() {
-            map.clear();
-        }
+        let mut map = self
+            .inner
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.clear();
     }
 
     /// Returns current resident entry count.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.inner.read().map_or(0, |m| m.len())
+        self.inner
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len()
     }
 
     /// Returns `true` when the cache holds zero entries.
@@ -123,18 +134,25 @@ pub async fn notify_cache_invalidation(
 }
 
 /// Spawns a resilient `LISTEN medbrains_cache_invalidate` task invoking `on_payload` per event.
+///
+/// Emits `"*"` on reconnect so listeners can clear any entries missed while disconnected.
 pub fn spawn_invalidation_listener<F>(pool: PgPool, on_payload: F)
 where
     F: Fn(&str) + Send + Sync + 'static,
 {
     tokio::spawn(async move {
         let mut backoff = Duration::from_secs(1);
+        let mut connected_once = false;
         loop {
             match PgListener::connect_with(&pool).await {
                 Ok(mut listener) => {
                     if let Err(err) = listener.listen(CACHE_INVALIDATE_CHANNEL).await {
                         tracing::warn!(%err, "metadata_cache: LISTEN failed");
                     } else {
+                        if connected_once {
+                            on_payload("*");
+                        }
+                        connected_once = true;
                         backoff = Duration::from_secs(1);
                         while let Ok(notif) = listener.recv().await {
                             on_payload(notif.payload());
