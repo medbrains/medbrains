@@ -3,6 +3,7 @@ import { Box, useMantineColorScheme } from "@mantine/core";
 import { publicApi } from "@medbrains/api/modules/public";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Text } from "@/components/ui";
 
 interface TurnstileApi {
   render: (
@@ -68,6 +69,7 @@ export function TurnstileWidget({
   onToken: (token: string | null) => void;
 }) {
   const { colorScheme } = useMantineColorScheme();
+  const [loadFailed, setLoadFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
@@ -76,8 +78,13 @@ export function TurnstileWidget({
   useEffect(() => {
     if (!sitekey) return;
     let cancelled = false;
+    setLoadFailed(false);
     void loadTurnstile().then((api) => {
-      if (cancelled || !api || !containerRef.current) return;
+      if (cancelled) return;
+      if (!api || !containerRef.current) {
+        setLoadFailed(true);
+        return;
+      }
       widgetIdRef.current = api.render(containerRef.current, {
         sitekey,
         action,
@@ -109,6 +116,13 @@ export function TurnstileWidget({
   }, [resetKey]);
 
   if (!sitekey) return null;
+  if (loadFailed) {
+    return (
+      <Text size="xs" tone="danger" role="alert">
+        Human verification could not load. Disable ad-blockers or reload to continue.
+      </Text>
+    );
+  }
   return <Box ref={containerRef} aria-label="Human verification check" />;
 }
 
