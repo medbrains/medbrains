@@ -1,6 +1,6 @@
 // Everything /pricing says about money lives here, so a change is one edit in one file.
-// Approved model (founder, 2026-10-25): software and updates free; implementation,
-// customisation and AMC quoted per hospital. No price is published.
+// Commercial model (updated 2026-12): AGPL-3.0 self-hosted software and updates remain ₹0 forever;
+// managed Shared Rust Cloud, Hospital Growth/Enterprise SLAs, and add-ons publish transparent Control Plane rates.
 
 export interface PlanTier {
   id: string;
