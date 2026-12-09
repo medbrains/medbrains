@@ -1,5 +1,6 @@
 pub mod access_log;
 pub mod access_log_batcher;
+pub mod admission;
 pub mod api_key;
 pub mod audit;
 pub mod auth;
