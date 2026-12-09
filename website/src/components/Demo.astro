@@ -1,6 +1,6 @@
 ---
 import chibi from "../assets/mascot/crab-chibi.svg?raw";
-import { ENQUIRY_TENANT, SITE, WHATSAPP, YOUTUBE } from "../consts";
+import { CONTROL_PLANE_URL, DEMO_SANDBOX, ENQUIRY_TENANT, SITE, TURNSTILE_SITEKEY, WHATSAPP, YOUTUBE } from "../consts";
 
 interface Props {
   /** Which page the lead came from, when the URL carries no ?from= or utm_source. */
@@ -9,22 +9,28 @@ interface Props {
   size?: { label: string; options: string[] };
   /** Wording for pages that aren't asking for a demo (partners, sponsors). */
   copy?: Partial<typeof COPY>;
+  /** Show the two zero-wait paths (Self-Onboard & Instant Live Demo) above the guided form. */
+  instantPaths?: boolean;
 }
 const COPY = {
-  eyebrow: "Book a demo",
-  title: "See it run on your departments.",
-  lede: "Tell us about your hospital. We'll walk through the screens your teams would use — with your workflows, not a slideshow.",
-  points: ["A 30-minute walkthrough, online or at your hospital", "Your departments, your tariff, your forms", "A clear plan and price for going live"],
+  eyebrow: "Option 3 · Guided walkthrough",
+  title: "Running 500–10,000+ beds or a custom migration?",
+  lede: "Tell us about your hospital. Our solution architects will walk through your departments, tariff masters, and rollout plan live — no slideshow.",
+  points: [
+    "A 30-minute architect walkthrough, online or at your hospital",
+    "Custom multi-campus sizing, AWS Marketplace, or TPM 2.0 hardware planning",
+    "Migration mapping for existing patients, lab panels, pharmacy masters, and tariffs",
+  ],
   org: "Hospital or clinic",
   ask: "What would you like to see?",
-  submit: "Request a demo",
-  intro: "Hi MedBrains, I'd like a demo.",
+  submit: "Book a guided walkthrough",
+  intro: "Hi MedBrains, I'd like a guided walkthrough.",
 };
 const SIZE = {
   label: "Beds",
-  options: ["Clinic (no beds)", "Up to 50 beds", "50–200 beds", "200+ beds", "Group of hospitals"],
+  options: ["Clinic (no beds)", "Up to 50 beds", "50–200 beds", "200–500 beds", "500–10,000+ beds / Hospital chain"],
 };
-const { source = "website", size = SIZE } = Astro.props;
+const { source = "website", size = SIZE, instantPaths = !Astro.props.copy } = Astro.props;
 const c = { ...COPY, ...Astro.props.copy };
 
 const waBase = `https://wa.me/${WHATSAPP.number}`;
@@ -33,42 +39,172 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 ---
 
 <section id="demo" class="section demo" aria-labelledby="demo-title">
-  <div class="wrap layout">
-    <div>
-      <span class="crab bob mascot" aria-hidden="true" set:html={chibi} />
-      <p class="eyebrow">{c.eyebrow}</p>
-      <h2 id="demo-title" class="section-title">{c.title}</h2>
-      <p class="section-lede">{c.lede}</p>
-      <ul class="points">{c.points.map((p) => <li>{p}</li>)}</ul>
-      <p class="alt">Rather talk now? <a href={waHref} target="_blank" rel="noopener">WhatsApp us</a>, write to <a href={`mailto:${SITE.email}`}>{SITE.email}</a>, or <a href={YOUTUBE.opdDemo} target="_blank" rel="noopener">watch our 3-minute walkthrough on YouTube</a>.</p>
-    </div>
-    <form class="form reveal" data-clarity-mask="true" action={waBase} method="GET" data-whatsapp={waBase} data-enquiry={enquiryUrl} data-tenant={ENQUIRY_TENANT || undefined} data-source={source} data-intro={c.intro}>
-      <!-- Honeypot: people never see or fill this; bots that do are dropped by the server. -->
-      <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
-      <label>Your name<input name="name" required autocomplete="name" /></label>
-      <label>{c.org}<input name="hospital" required autocomplete="organization" /></label>
-      <div class="two">
-        <label>Phone<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" /></label>
-        <label>City<input name="city" autocomplete="address-level2" /></label>
+  <div class="wrap">
+    {instantPaths && (
+      <div class="fast-block">
+        <p class="eyebrow">Get started — zero wait</p>
+        <h2 id="demo-title" class="section-title">Try MedBrains right now.</h2>
+        <p class="section-lede">No sales gate. Pick your own bricks and launch a 14-day free trial in 60 seconds, jump straight into the live sandbox, or book a guided architect call below.</p>
+        <div class="fast-grid">
+          <article class="fast-card primary-card">
+            <p class="pill">Option 1 · Zero sales wait</p>
+            <h3>Self-Onboard &amp; Start 14-Day Free Trial</h3>
+            <p>Pick your bricks, see live pricing from INR 499/mo, and launch in 60 seconds — no sales call needed.</p>
+            <ul class="mini-points">
+              <li>Shared Rust Cloud, AWS Marketplace, MedBrains OS, or TPM 2.0 hardware</li>
+              <li>Zero hospital login or patient data (PHI) required to size and quote</li>
+              <li>Export an itemized 3-stage cart for CFO or trustee sign-off</li>
+            </ul>
+            <div class="card-actions">
+              <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Open Control Plane &amp; start trial <span aria-hidden="true">→</span></a>
+              <a class="card-more" href="/control-plane">Explore Control Plane details</a>
+            </div>
+          </article>
+
+          <article class="fast-card sandbox-card">
+            <p class="pill accent">Option 2 · Instant live demo</p>
+            <h3>Try Instant Live Demo</h3>
+            <p>Click straight into our public hospital sandbox with synthetic data — test OPD, IPD, lab, pharmacy, and GST billing in seconds.</p>
+            <div class="creds" aria-label="Public live demo login credentials">
+              <div class="cred-row">
+                <span class="cred-label">Hospital Code</span>
+                <code>{DEMO_SANDBOX.hospitalCode}</code>
+                <button type="button" class="copy-btn" data-copy={DEMO_SANDBOX.hospitalCode} aria-label="Copy Hospital Code DEFAULT">Copy</button>
+              </div>
+              <div class="cred-row">
+                <span class="cred-label">Username</span>
+                <code>{DEMO_SANDBOX.username}</code>
+                <button type="button" class="copy-btn" data-copy={DEMO_SANDBOX.username} aria-label="Copy demo username">Copy</button>
+              </div>
+              <div class="cred-row">
+                <span class="cred-label">Password</span>
+                <code>{DEMO_SANDBOX.password}</code>
+                <button type="button" class="copy-btn" data-copy={DEMO_SANDBOX.password} aria-label="Copy demo password">Copy</button>
+              </div>
+            </div>
+            <p class="copy-status sr-only" role="status" aria-live="polite" data-copy-status></p>
+            <div class="card-actions">
+              <a class="btn btn-accent" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Open Live Demo at app.medbrains.in <span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+        </div>
       </div>
-      <label>{size.label}
-        <select name="beds">
-          {size.options.map((o) => <option>{o}</option>)}
-        </select>
-      </label>
-      <label>{c.ask}<textarea name="message" rows="3"></textarea></label>
-      <button class="btn btn-primary" type="submit">{c.submit} <span aria-hidden="true">→</span></button>
-      <p class="status" role="status" aria-live="polite"></p>
-      <p class="fine">We reply within one working day. We never share your details.</p>
-    </form>
+    )}
+
+    <div class:list={["layout", { "has-fast": instantPaths }]}>
+      <div>
+        <span class="crab bob mascot" aria-hidden="true" set:html={chibi} />
+        <p class="eyebrow">{c.eyebrow}</p>
+        {instantPaths
+          ? <h3 class="guided-title">{c.title}</h3>
+          : <h2 id="demo-title" class="section-title">{c.title}</h2>}
+        <p class="section-lede">{c.lede}</p>
+        <ul class="points">{c.points.map((p) => <li>{p}</li>)}</ul>
+        <p class="alt">Rather talk now? <a href={waHref} target="_blank" rel="noopener">WhatsApp us</a>, write to <a href={`mailto:${SITE.email}`}>{SITE.email}</a>, or <a href={YOUTUBE.opdDemo} target="_blank" rel="noopener">watch our 3-minute walkthrough on YouTube</a>.</p>
+      </div>
+      <form class="form reveal" data-clarity-mask="true" action={waBase} method="GET" data-whatsapp={waBase} data-enquiry={enquiryUrl} data-tenant={ENQUIRY_TENANT || undefined} data-source={source} data-intro={c.intro}>
+        <!-- Honeypot: people never see or fill this; bots that do are dropped by the server. -->
+        <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+        <label>Your name<input name="name" required autocomplete="name" /></label>
+        <label>{c.org}<input name="hospital" required autocomplete="organization" /></label>
+        <div class="two">
+          <label>Phone<input name="phone" type="tel" required autocomplete="tel" inputmode="tel" /></label>
+          <label>City<input name="city" autocomplete="address-level2" /></label>
+        </div>
+        <label>{size.label}
+          <select name="beds">
+            {size.options.map((o) => <option>{o}</option>)}
+          </select>
+        </label>
+        <label>{c.ask}<textarea name="message" rows="3"></textarea></label>
+        {TURNSTILE_SITEKEY && (
+          <div class="turnstile-slot" data-turnstile-sitekey={TURNSTILE_SITEKEY} aria-label="Human verification check"></div>
+        )}
+        <button class="btn btn-primary" type="submit">{c.submit} <span aria-hidden="true">→</span></button>
+        <p class="status" role="status" aria-live="polite"></p>
+        <p class="fine">We reply within one working day. We never share your details.</p>
+      </form>
+    </div>
   </div>
 </section>
 
 <script>
+  // 1-click Copy buttons for the public live demo credentials.
+  const copyStatus = document.querySelector<HTMLElement>("[data-copy-status]");
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(".demo [data-copy]")) {
+    btn.addEventListener("click", async () => {
+      const value = btn.dataset.copy ?? "";
+      if (!value) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        const orig = btn.textContent ?? "Copy";
+        btn.textContent = "Copied";
+        btn.classList.add("copied");
+        if (copyStatus) copyStatus.textContent = `Copied ${value} to clipboard.`;
+        window.setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove("copied");
+        }, 1800);
+      } catch {
+        if (copyStatus) copyStatus.textContent = `Select and copy: ${value}`;
+      }
+    });
+  }
+
   // The request lands in MedBrains' own Marketing → Enquiries list when a tenant
   // is configured; otherwise, or if that fails, it goes out on WhatsApp.
+  type TurnstileApi = {
+    render: (
+      el: HTMLElement,
+      opts: {
+        sitekey: string;
+        action: string;
+        theme?: "light" | "dark" | "auto";
+        callback?: (token: string) => void;
+        "expired-callback"?: () => void;
+        "error-callback"?: () => void;
+      },
+    ) => string;
+    reset: (widgetId: string) => void;
+  };
+  const cfWin = window as Window & { turnstile?: TurnstileApi };
   const form = document.querySelector<HTMLFormElement>(".demo form");
   const status = form?.querySelector<HTMLElement>(".status");
+  const turnstileSlot = form?.querySelector<HTMLElement>("[data-turnstile-sitekey]");
+  const sitekey = turnstileSlot?.dataset.turnstileSitekey ?? "";
+  let turnstileWidgetId: string | undefined;
+  let turnstileToken = "";
+
+  const mountTurnstile = () => {
+    if (!turnstileSlot || !sitekey || !cfWin.turnstile) return;
+    turnstileWidgetId = cfWin.turnstile.render(turnstileSlot, {
+      sitekey,
+      action: "enquiry",
+      theme: "light",
+      callback: (tok) => {
+        turnstileToken = tok;
+      },
+      "expired-callback": () => {
+        turnstileToken = "";
+      },
+      "error-callback": () => {
+        turnstileToken = "";
+      },
+    });
+  };
+  if (turnstileSlot && sitekey) {
+    if (cfWin.turnstile) {
+      mountTurnstile();
+    } else {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.defer = true;
+      script.addEventListener("load", mountTurnstile, { once: true });
+      document.head.appendChild(script);
+    }
+  }
+
   const params = new URLSearchParams(location.search);
   const track = [...params].filter(([k]) => k.startsWith("utm_") || k.endsWith("clid"));
 
@@ -89,15 +225,29 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (sitekey && !turnstileToken) {
+      if (status) status.textContent = "Please complete the human verification check first.";
+      return;
+    }
     const data = new FormData(form);
     const { enquiry, tenant } = form.dataset;
-    if (!enquiry || !tenant) return toWhatsApp(data);
+    const token = turnstileToken;
+    const resetTurnstile = () => {
+      turnstileToken = "";
+      if (turnstileWidgetId !== undefined) cfWin.turnstile?.reset(turnstileWidgetId);
+    };
+    if (!enquiry || !tenant) {
+      resetTurnstile();
+      return toWhatsApp(data);
+    }
     const button = form.querySelector<HTMLButtonElement>("button[type=submit]");
     if (button) button.disabled = true;
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["X-Turnstile-Token"] = token;
       const res = await fetch(enquiry, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           tenant_code: tenant,
           name: data.get("name"),
@@ -107,6 +257,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
           campaign_ref: params.get("utm_campaign"),
           external_ref: track.length ? new URLSearchParams(track).toString() : null,
           website: data.get("website"),
+          cf_turnstile_response: token || undefined,
         }),
       });
       if (!res.ok) throw new Error(String(res.status));
@@ -116,6 +267,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
       if (status) status.textContent = "We couldn't send that just now, so we've opened WhatsApp instead.";
       toWhatsApp(data);
     } finally {
+      resetTurnstile();
       if (button) button.disabled = false;
     }
   });
@@ -129,7 +281,57 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
     background: radial-gradient(800px 500px at 90% 20%, var(--glow-blue), transparent 65%),
       radial-gradient(600px 420px at 0% 90%, var(--glow-green), transparent 65%), var(--night-2);
   }
+  .fast-block { margin-bottom: 64px; padding-bottom: 56px; border-bottom: 1px solid var(--night-line); }
+  .fast-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 32px; }
+  .fast-card {
+    display: flex; flex-direction: column; padding: 30px; border-radius: var(--radius-lg);
+    background: var(--night); border: 1px solid var(--night-line); box-shadow: var(--shadow);
+    h3 { font: 800 1.4rem/1.15 var(--display); letter-spacing: -.02em; margin: 12px 0 10px; color: #fff; }
+    > p { margin: 0 0 18px; color: var(--night-text); }
+  }
+  .primary-card { border-top: 4px solid var(--blue); }
+  .sandbox-card { border-top: 4px solid var(--purple); }
+  .pill {
+    align-self: flex-start; margin: 0 !important; padding: 5px 12px; border-radius: 999px;
+    font: 600 .72rem var(--mono); letter-spacing: .1em; text-transform: uppercase;
+    background: rgb(15 98 254 / 22%); color: var(--sky) !important;
+  }
+  .pill.accent { background: var(--purple); color: #fff !important; }
+  .mini-points {
+    list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 8px; font-size: .95rem; color: var(--night-text);
+    li { padding-left: 22px; position: relative; }
+    li::before { content: "✓"; position: absolute; left: 0; color: var(--pulse); font-weight: 700; }
+  }
+  .creds {
+    display: grid; gap: 10px; margin: 0 0 24px; padding: 16px; border-radius: var(--radius);
+    background: var(--night-2); border: 1px solid var(--night-line);
+  }
+  .cred-row {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    code {
+      font: 600 .98rem var(--mono); color: #fff; padding: 4px 10px; border-radius: 8px;
+      background: rgb(255 255 255 / 8%); letter-spacing: .02em;
+    }
+  }
+  .cred-label { min-width: 112px; font: 600 .76rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--night-text); }
+  .copy-btn {
+    margin-left: auto; min-height: 36px; min-width: 72px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--night-line); background: rgb(255 255 255 / 6%); color: #fff;
+    font: 600 .84rem var(--sans); cursor: pointer; transition: background .15s ease, border-color .15s ease;
+  }
+  .copy-btn:hover { background: rgb(255 255 255 / 14%); border-color: var(--sky); }
+  .copy-btn.copied { background: var(--pulse); border-color: var(--pulse); color: var(--ink); }
+  .card-actions { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .btn-accent { background: var(--purple); color: #fff; box-shadow: 0 8px 24px var(--glow-purple); }
+  .btn-accent:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .card-more { color: var(--sky); font-size: .92rem; font-weight: 600; text-underline-offset: 3px; }
+  .card-more:hover { color: #fff; }
+
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 72px; align-items: start; }
+  .guided-title {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.025em;
+    font-size: clamp(1.7rem, 3.4vw, 2.5rem); line-height: 1.08; margin: 0 0 16px; max-width: 20ch; color: #fff;
+  }
   .points { list-style: none; padding: 0; margin: 32px 0; display: grid; gap: 12px; }
   .points li { padding-left: 32px; position: relative; font-weight: 500; }
   .points li::before { content: "✓"; position: absolute; left: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; background: var(--blue); color: #fff; }
@@ -144,10 +346,17 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
   }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--blue-tint); border-color: var(--blue); outline-offset: 0; }
   .form .btn { justify-content: center; margin-top: 4px; }
+  .turnstile-slot { min-height: 65px; }
   .trap { position: absolute; left: -9999px; width: 1px; height: 1px; }
   .status { margin: 0; font-weight: 600; color: var(--blue-deep); text-align: center; }
   .status:empty { display: none; }
   .fine { margin: 0; font-size: .82rem; color: var(--muted); text-align: center; }
-  @include below(lg) { .layout { grid-template-columns: minmax(0, 1fr); gap: 48px; } }
-  @include below(sm) { .two { grid-template-columns: 1fr; } .form { padding: 24px; } }
+  @include below(lg) {
+    .fast-grid { grid-template-columns: 1fr; }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  }
+  @include below(sm) {
+    .two { grid-template-columns: 1fr; }
+    .form, .fast-card { padding: 24px; }
+  }
 </style>
