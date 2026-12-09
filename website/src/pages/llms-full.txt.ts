@@ -28,7 +28,9 @@ import { getPosts } from "../lib/blog";
 // and claim stays strictly synchronized with the rendered pages.
 /** Returns the full citation-ready reference document for AI answer engines. */
 export const GET: APIRoute = async ({ site }) => {
+  /** Resolves a site-relative path to its canonical absolute URL. */
   const url = (path: string) => new URL(path, site).href;
+  /** Formats a markdown bullet linking a title, path, and concise note. */
   const link = (title: string, path: string, note: string) => `- [${title}](${url(path)}): ${note}`;
   const posts = await getPosts();
 
