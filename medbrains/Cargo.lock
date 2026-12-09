@@ -8119,6 +8119,8 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-db-migrations",
+ "medbrains-health-services",
  "medbrains-notifications",
  "medbrains-outbox",
  "medbrains-server-core",
@@ -8129,6 +8131,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
 ]
