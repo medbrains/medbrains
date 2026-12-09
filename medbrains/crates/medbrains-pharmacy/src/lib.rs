@@ -3751,17 +3751,18 @@ pub async fn validate_order(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let order_exists: bool = sqlx::query_scalar!(
-        "SELECT EXISTS(SELECT 1 FROM pharmacy_orders WHERE id = $1 AND tenant_id = $2) \
-         AS \"exists!\"",
-        id,
-        claims.tenant_id,
+    let order_meta: Option<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT prescription_id, encounter_id FROM pharmacy_orders \
+         WHERE id = $1 AND tenant_id = $2",
     )
-    .fetch_one(&mut *tx)
+    .bind(id)
+    .bind(claims.tenant_id)
+    .fetch_optional(&mut *tx)
     .await?;
-    if !order_exists {
+    let Some((rx_id, enc_id)) = order_meta else {
         return Err(AppError::NotFound);
-    }
+    };
+    let has_rx = rx_id.is_some() || enc_id.is_some();
 
     let items = sqlx::query_as::<_, PharmacyOrderItem>(
         "SELECT * FROM pharmacy_order_items \
@@ -3772,85 +3773,81 @@ pub async fn validate_order(
     .fetch_all(&mut *tx)
     .await?;
 
+    let cat_ids: Vec<Uuid> = items.iter().filter_map(|i| i.catalog_item_id).collect();
+    let catalog_map: HashMap<Uuid, PharmacyCatalog> = if cat_ids.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query_as::<_, PharmacyCatalog>(
+            "SELECT * FROM pharmacy_catalog WHERE tenant_id = $1 AND id = ANY($2)",
+        )
+        .bind(claims.tenant_id)
+        .bind(&cat_ids)
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|c| (c.id, c))
+        .collect()
+    };
+
     let mut warnings = Vec::new();
     let mut blocks = Vec::new();
 
     for item in &items {
-        if let Some(catalog_id) = item.catalog_item_id {
-            let cat = sqlx::query_as::<_, PharmacyCatalog>(
-                "SELECT * FROM pharmacy_catalog WHERE id = $1 AND tenant_id = $2",
-            )
-            .bind(catalog_id)
-            .bind(claims.tenant_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-
-            if let Some(drug) = cat {
-                // Schedule H/H1/X surface — block at validation if no prescription source
-                if let Some(sched) = drug.drug_schedule.as_deref()
-                    && matches!(sched, "H" | "H1" | "X")
-                {
-                    let order_meta: Option<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
-                        "SELECT prescription_id, encounter_id FROM pharmacy_orders \
-                             WHERE id = $1 AND tenant_id = $2",
-                    )
-                    .bind(id)
-                    .bind(claims.tenant_id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
-                    let has_rx = order_meta
-                        .as_ref()
-                        .map(|(p, e)| p.is_some() || e.is_some())
-                        .unwrap_or(false);
-                    if !has_rx {
-                        blocks.push(format!(
-                            "{}: Schedule {sched} drug — Rx / encounter required before dispense",
-                            drug.name
-                        ));
-                    } else if sched == "X" {
-                        warnings.push(format!(
-                            "{}: Schedule X — dual signature + duplicate Rx required at dispense",
-                            drug.name
-                        ));
-                    } else {
-                        warnings.push(format!(
-                            "{}: Schedule {sched} — pharmacist must retain Rx",
-                            drug.name
-                        ));
-                    }
-                }
-
-                // Non-formulary is a blocking finding from `rx_safety` below.
-                if drug.formulary_status == "restricted" {
-                    warnings.push(format!("{}: Restricted formulary drug", drug.name));
-                }
-
-                // LASA warning
-                if drug.is_lasa {
-                    warnings.push(format!(
-                        "{}: LASA drug{}",
-                        drug.name,
-                        drug.lasa_group
-                            .as_deref()
-                            .map_or_else(String::new, |g| format!(" (group: {g})"))
+        if let Some(catalog_id) = item.catalog_item_id
+            && let Some(drug) = catalog_map.get(&catalog_id)
+        {
+            // Schedule H/H1/X surface — block at validation if no prescription source
+            if let Some(sched) = drug.drug_schedule.as_deref()
+                && matches!(sched, "H" | "H1" | "X")
+            {
+                if !has_rx {
+                    blocks.push(format!(
+                        "{}: Schedule {sched} drug — Rx / encounter required before dispense",
+                        drug.name
                     ));
-                }
-
-                // Controlled substance
-                if drug.is_controlled {
+                } else if sched == "X" {
                     warnings.push(format!(
-                        "{}: Controlled substance — NDPS register entry required",
+                        "{}: Schedule X — dual signature + duplicate Rx required at dispense",
+                        drug.name
+                    ));
+                } else {
+                    warnings.push(format!(
+                        "{}: Schedule {sched} — pharmacist must retain Rx",
                         drug.name
                     ));
                 }
+            }
 
-                // Stock check
-                if drug.current_stock < item.quantity {
-                    blocks.push(format!(
-                        "{}: Insufficient stock (available: {}, requested: {})",
-                        drug.name, drug.current_stock, item.quantity
-                    ));
-                }
+            // Non-formulary is a blocking finding from `rx_safety` below.
+            if drug.formulary_status == "restricted" {
+                warnings.push(format!("{}: Restricted formulary drug", drug.name));
+            }
+
+            // LASA warning
+            if drug.is_lasa {
+                warnings.push(format!(
+                    "{}: LASA drug{}",
+                    drug.name,
+                    drug.lasa_group
+                        .as_deref()
+                        .map_or_else(String::new, |g| format!(" (group: {g})"))
+                ));
+            }
+
+            // Controlled substance
+            if drug.is_controlled {
+                warnings.push(format!(
+                    "{}: Controlled substance — NDPS register entry required",
+                    drug.name
+                ));
+            }
+
+            // Stock check
+            if drug.current_stock < item.quantity {
+                blocks.push(format!(
+                    "{}: Insufficient stock (available: {}, requested: {})",
+                    drug.name, drug.current_stock, item.quantity
+                ));
             }
         }
     }
