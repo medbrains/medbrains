@@ -10,19 +10,19 @@ MedBrains is built as **13 modular, permission-gated bricks**. Each brick handle
 
 | Brick ID | Name | What It Does | Dependencies | Plan Inclusion | Compute Footprint |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `registration` | **Patient Registration & UHID** | Patient onboarding, UHID numbering, consent capture, receipts, and walk-in TV queue. | **None (100% standalone)** | Clinic Foundation, Hospital Core, Enterprise | Shared Cloud or 1 Edge Box |
-| `opd` | **OPD / Outpatient & Queue** | Appointment slots, doctor queues, SOAP consultation notes, follow-up rules, and prescriptions. | `registration` | Clinic Foundation, Hospital Core, Enterprise | Shared Cloud or Single Server |
-| `billing` | **Billing, Cash & Insurance** | OPD/IPD invoices, cash/UPI/card/TPA billing, discount approval caps, and doctor payout splits. | `registration` | Clinic Foundation, Hospital Core, Enterprise | Shared Cloud or Single Server |
-| `pharmacy` | **Pharmacy & FEFO Dispensing** | High-speed POS, First-Expiry-First-Out (FEFO) batch picking, Schedule H1/NDPS register, DDI/LASA safety checks. | `registration` | Clinic Foundation, Hospital Core, Enterprise | Shared Cloud or Pharmacy Box |
-| `lab` | **Diagnostic Lab (LIS & Analyzers)** | Sample barcodes, HL7/ASTM analyzer bridges, two-step pathologist sign-off, critical value escalation. | `registration` | Clinic Foundation, Hospital Core, Enterprise | Shared Cloud or Lab Box |
-| `ipd` | **IPD, Wards, Nursing & Diet** | Admissions, bed transfers, nursing MAR, NEWS2/PEWS early warning scores, discharge, and diet orders. | `registration` | Hospital Core, Enterprise | Dedicated / On-Prem / K8s |
-| `radiology` | **Radiology (RIS) & PACS** | Modality worklists, DICOM routing, OHIF viewer, PCPNDT Form F lock, and expiring share links. | `registration` | Enterprise (metered add-on) | On-Prem RAID-Z2 or Cloud PACS |
-| `ot` | **Operation Theatre & CSSD** | OT scheduling, WHO Surgical Safety Checklist lock, anaesthesia charting, and CSSD sterile tray tracking. | `registration`, `ipd` | Enterprise | Dedicated / HA Cluster |
-| `blood_bank` | **Blood Bank & Transfusion** | Donor registry, component inventory (PRBC/FFP/Platelets), dual cross-match sign-off, reaction logs. | `registration`, `lab` | Enterprise | Dedicated / HA Cluster |
-| `emergency` | **Emergency & Trauma (ER)** | ESI 5-level triage, unknown-patient fast-track UHID, and Medico-Legal Case (MLC) statutory locks. | `registration` | Hospital Core, Enterprise | LAN Failover Recommended |
-| `inventory` | **Inventory, Stores & BME** | Multi-store indents, purchase orders, consumable stock control, and biomedical equipment calibration locks. | None | Enterprise | Included in Core Server |
-| `hr` | **HR, Rosters & Credentials** | Staff shift rosters, duty allocations, and doctor/nurse license expiry alerts. | None | Enterprise | Included in Core Server |
-| `reports` | **Reports & Command Center** | Daily census, revenue digests, operational dashboards, and NABH quality indicator tracking. | None | Enterprise | Included in Core Server |
+| `registration` | **Patient Registration & UHID** | Patient onboarding, UHID numbering, consent capture, receipts, and walk-in TV queue. | **None (100% standalone)** | Front-Desk Only, Clinic Foundation, Hospital Growth, Hospital Enterprise | Shared Cloud or 1 Edge Box |
+| `opd` | **OPD / Outpatient & Queue** | Appointment slots, doctor queues, SOAP consultation notes, follow-up rules, and prescriptions. | `registration` | Clinic Foundation, Hospital Growth, Hospital Enterprise | Shared Cloud or Single Server |
+| `billing` | **Billing, Cash & Insurance** | OPD/IPD invoices, cash/UPI/card/TPA billing, discount approval caps, and doctor payout splits. | `registration` | Clinic Foundation, Hospital Growth, Hospital Enterprise | Shared Cloud or Single Server |
+| `pharmacy` | **Pharmacy & FEFO Dispensing** | High-speed POS, First-Expiry-First-Out (FEFO) batch picking, Schedule H1/NDPS register, DDI/LASA safety checks. | `registration` | Clinic Foundation, Hospital Growth, Hospital Enterprise | Shared Cloud or Pharmacy Box |
+| `lab` | **Diagnostic Lab (LIS & Analyzers)** | Sample barcodes, HL7/ASTM analyzer bridges, two-step pathologist sign-off, critical value escalation. | `registration` | Clinic Foundation, Hospital Growth, Hospital Enterprise | Shared Cloud or Lab Box |
+| `ipd` | **IPD, Wards, Nursing & Diet** | Admissions, bed transfers, nursing MAR, NEWS2/PEWS early warning scores, discharge, and diet orders. | `registration` | Hospital Growth, Hospital Enterprise | Dedicated / On-Prem / K8s |
+| `radiology` | **Radiology (RIS) & PACS** | Modality worklists, DICOM routing, OHIF viewer, PCPNDT Form F lock, and expiring share links. | `registration` | Hospital Enterprise (RIS add-on available on other plans) | On-Prem RAID-Z2 or Cloud PACS |
+| `ot` | **Operation Theatre & CSSD** | OT scheduling, WHO Surgical Safety Checklist lock, anaesthesia charting, and CSSD sterile tray tracking. | `registration`, `ipd` | Hospital Enterprise | Dedicated / HA Cluster |
+| `blood_bank` | **Blood Bank & Transfusion** | Donor registry, component inventory (PRBC/FFP/Platelets), dual cross-match sign-off, reaction logs. | `registration`, `lab` | Hospital Enterprise | Dedicated / HA Cluster |
+| `emergency` | **Emergency & Trauma (ER)** | ESI 5-level triage, unknown-patient fast-track UHID, and Medico-Legal Case (MLC) statutory locks. | `registration` | Hospital Growth, Hospital Enterprise | LAN Failover Recommended |
+| `inventory` | **Inventory, Stores & BME** | Multi-store indents, purchase orders, consumable stock control, and biomedical equipment calibration locks. | None | Hospital Enterprise | Included in Core Server |
+| `hr` | **HR, Rosters & Credentials** | Staff shift rosters, duty allocations, and doctor/nurse license expiry alerts. | None | Hospital Enterprise | Included in Core Server |
+| `reports` | **Reports & Command Center** | Daily census, revenue digests, operational dashboards, and NABH quality indicator tracking. | None | Hospital Enterprise | Included in Core Server |
 
 > **Dependency enforcement:** When you select a brick in the Control Plane wizard (for example, `ot`), Control Plane automatically ensures its required base bricks (`registration` and `ipd`) are included so you never deploy a broken configuration.
 
