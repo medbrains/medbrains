@@ -118,6 +118,14 @@ pub async fn public_config_handler() -> axum::Json<serde_json::Value> {
     axum::Json(serde_json::json!({ "sitekey": sitekey() }))
 }
 
+/// Public router exposing `/api/public/turnstile-config` for HIS web forms.
+pub fn public_router<S: Clone + Send + Sync + 'static>() -> axum::Router<S> {
+    axum::Router::new().route(
+        "/api/public/turnstile-config",
+        axum::routing::get(public_config_handler),
+    )
+}
+
 /// Verifies `X-Turnstile-Token` against Cloudflare Siteverify with strict fail-closed checks.
 async fn verify_with_config(
     cfg: &TurnstileConfig,
