@@ -59,7 +59,9 @@ pub mod types;
 pub mod webhook;
 
 use axum::Router;
+use axum::middleware::from_fn;
 use axum::routing::{get, post, put};
+use medbrains_server_core::middleware::turnstile::require_turnstile;
 use medbrains_server_core::state::AppState;
 
 /// Unauthenticated marketing routes.
@@ -71,7 +73,8 @@ use medbrains_server_core::state::AppState;
 pub fn public_router() -> Router<AppState> {
     Router::new().route(
         "/api/public/marketing/enquiry",
-        post(intake::public_enquiry),
+        post(intake::public_enquiry)
+            .layer(from_fn(|req, next| require_turnstile("enquiry", req, next))),
     )
 }
 

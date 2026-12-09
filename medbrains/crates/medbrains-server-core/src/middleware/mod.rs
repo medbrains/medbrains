@@ -19,4 +19,5 @@ pub mod rate_limit;
 pub mod request_id;
 pub mod system_state;
 pub mod tenant;
+pub mod turnstile;
 pub mod vendor_access;
