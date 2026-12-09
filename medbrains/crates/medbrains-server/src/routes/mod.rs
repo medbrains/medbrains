@@ -602,20 +602,9 @@ pub fn build_router(state: AppState) -> Router {
         // tenant is in read_only/degraded mode. Innermost so claims + path
         // are populated and 503 response carries no audit weight.
         .layer(from_fn_with_state(state.clone(), system_state_layer))
-        // RFC-INFRA-2026-002 Phase 2 — audit + read-side PHI access logging.
-        // Layers run outer→inner, so order here is: ip_restrict → csrf →
-        // auth → client_ip → audit_layer → access_log_layer → handler.
-        // audit needs auth + client_ip already populated, so it sits inside.
+        // Outer→inner: ip_restrict → csrf → auth → access_log → admission → rate_limit → audit.
         .layer(from_fn_with_state(state.clone(), audit_layer))
-        // Tiered per-IP rate limiting: heavy read paths (reports,
-        // analytics, exports, print-data) 30/min; everything else a
-        // 600/min runaway-client safety net (audit P1 #170).
-        .layer(from_fn_with_state(
-            RateLimiter::new(),
-            tiered_rate_limit_middleware,
-        ))
-        // Per-tenant concurrency semaphore + Shopify Little's Law pressure shedding
-        // so one noisy clinic cannot saturate the DB pool for other tenants.
+        .layer(from_fn_with_state(RateLimiter::new(), tiered_rate_limit_middleware))
         .layer(from_fn_with_state(
             medbrains_server_core::middleware::admission::AdmissionController::from_env(),
             medbrains_server_core::middleware::admission::admission_control_middleware,

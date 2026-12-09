@@ -187,6 +187,7 @@ impl AdmissionController {
         })
     }
 
+    /// Returns or initializes the bounded per-tenant concurrency semaphore for `tenant_id`.
     fn tenant_semaphore(&self, tenant_id: Uuid) -> Arc<Semaphore> {
         let mut map = self
             .tenants
