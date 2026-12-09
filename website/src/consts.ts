@@ -26,7 +26,7 @@ export const SITE = {
 
 /** Public instant-access demo sandbox credentials (synthetic data, zero PHI). */
 export const DEMO_SANDBOX = {
-  url: SITE.app,
+  url: SITE.signIn,
   hospitalCode: "DEFAULT",
   hospitalName: "MedBrains Demo Hospital",
   username: "admin",
