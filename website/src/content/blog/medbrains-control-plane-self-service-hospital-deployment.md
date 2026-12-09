@@ -24,7 +24,7 @@ faq:
   - q: "How does pricing work for 1,000-bed hospitals or multi-hospital chains?"
     a: "Hospitals use transparent progressive per-bed tiers that drop automatically at 100, 500, 1,000, and 5,000+ beds, plus 10-20% chain discounts and 15% annual savings. A 1,000-bed tertiary hospital averages roughly INR 6.30 per bed per day, with 99.99% SLA options and AWS Marketplace, MedBrains OS, or turnkey hardware deployment."
   - q: "How do I test the live MedBrains HIS demo right now?"
-    a: "Open https://app.medbrains.in and sign in with Hospital Code DEFAULT, Username admin, and Password medbrains123 — or configure your own 14-day free trial directly at https://control.medbrains.in/."
+    a: "Open https://app.medbrains.in/login and sign in with Hospital Code DEFAULT, Username admin, and Password medbrains123 — or configure your own 14-day free trial directly at https://control.medbrains.in/."
 cover:
   src: ./images/medbrains-control-plane-self-service-hospital-deployment.png
   alt: "Miniature architectural diorama of a dark Control Plane console clicking glowing blue modular clinical bricks into place, linked to a neighborhood clinic, a sealed edge hardware server with a purple cryptographic shield, and a modern hospital campus"
@@ -45,7 +45,7 @@ It is a standalone public platform — completely separate from every hospital H
 You have two instant ways to explore MedBrains today:
 
 - **Self-Onboard & Price Your Setup:** Open **[control.medbrains.in](https://control.medbrains.in/)** — configure as a guest with zero login, see live monthly math, and finish creating your account only at the end.
-- **Try the Live HIS Sandbox Immediately:** Open **[app.medbrains.in](https://app.medbrains.in)** and sign in with:
+- **Try the Live HIS Sandbox Immediately:** Open **[app.medbrains.in/login](https://app.medbrains.in/login)** and sign in with:
   - **Hospital Code:** `DEFAULT`
   - **Username:** `admin`
   - **Password:** `medbrains123`
@@ -96,4 +96,4 @@ Every on-prem server and hardware appliance activates 100% offline using our dua
 
 If your hospital needs internal sign-off, Control Plane includes a **3-Stage Approval Workflow**: prepare your software and hardware cart, send a 1-click approval link to your CFO or Medical Director, and move straight into provisioning — with our **AI Setup Helper** and real MedBrains onboarding specialists available right beside every step.
 
-Ready to try it? Start at **[control.medbrains.in](https://control.medbrains.in/)** or jump straight into the live demo at **[app.medbrains.in](https://app.medbrains.in)** (`DEFAULT` / `admin` / `medbrains123`).
+Ready to try it? Start at **[control.medbrains.in](https://control.medbrains.in/)** or jump straight into the live demo at **[app.medbrains.in/login](https://app.medbrains.in/login)** (`DEFAULT` / `admin` / `medbrains123`).
