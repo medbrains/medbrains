@@ -152,15 +152,21 @@ async fn verify_with_config(
         .await
         .map_err(|err| {
             tracing::warn!(%err, "Turnstile siteverify network failure");
-            AppError::Forbidden
+            AppError::ServiceUnavailable(
+                "Bot verification service temporarily unavailable; please retry".to_owned(),
+            )
         })?;
     if !resp.status().is_success() {
         tracing::warn!(status = %resp.status(), "Turnstile siteverify non-2xx");
-        return Err(AppError::Forbidden);
+        return Err(AppError::ServiceUnavailable(
+            "Bot verification service temporarily unavailable; please retry".to_owned(),
+        ));
     }
     let parsed: SiteverifyResponse = resp.json().await.map_err(|err| {
         tracing::warn!(%err, "Turnstile siteverify malformed JSON");
-        AppError::Forbidden
+        AppError::ServiceUnavailable(
+            "Bot verification service temporarily unavailable; please retry".to_owned(),
+        )
     })?;
     check_outcome(&parsed, expected_action, &cfg.hostnames)
 }
