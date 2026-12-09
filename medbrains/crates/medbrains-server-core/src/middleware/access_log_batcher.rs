@@ -26,15 +26,28 @@ static BATCHER: OnceLock<mpsc::Sender<AccessRow>> = OnceLock::new();
 /// Enqueues an [`AccessRow`] without awaiting DB I/O (~100 ns, never blocks response bytes).
 ///
 /// Lazily spawns the background micro-batch writer bound to `pool` on first use.
+/// If the bounded queue is full or closed, falls back to a direct single-row insert
+/// so HIPAA/DPDP PHI access audit records are never silently dropped.
 pub fn enqueue_access_row(pool: &PgPool, row: AccessRow) {
     let tx = BATCHER.get_or_init(|| spawn_batch_worker(pool.clone()));
     if let Err(err) = tx.try_send(row) {
-        let dropped = err.into_inner();
-        tracing::error!(
-            tenant_id = %dropped.tenant_id,
-            module = %dropped.module,
-            "access_log_batcher: bounded queue full (4096) — dropping access_log row to protect clinical latency"
+        let overflow = err.into_inner();
+        let tenant_id = overflow.tenant_id;
+        tracing::warn!(
+            %tenant_id,
+            module = %overflow.module,
+            "access_log_batcher: queue saturated — falling back to direct insert"
         );
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            if let Err(db_err) = insert_tenant_batch(&pool, tenant_id, &[overflow]).await {
+                tracing::error!(
+                    error = %db_err,
+                    %tenant_id,
+                    "access_log_batcher: direct fallback insert failed"
+                );
+            }
+        });
     }
 }
 
@@ -66,13 +79,22 @@ fn spawn_batch_worker(pool: PgPool) -> mpsc::Sender<AccessRow> {
 async fn flush_grouped(pool: &PgPool, batch: &mut Vec<AccessRow>) {
     let grouped = group_by_tenant(std::mem::take(batch));
     for (tenant_id, rows) in grouped {
-        if let Err(err) = insert_tenant_batch(pool, tenant_id, &rows).await {
-            tracing::error!(
-                error = %err,
+        if let Err(first_err) = insert_tenant_batch(pool, tenant_id, &rows).await {
+            tracing::warn!(
+                error = %first_err,
                 %tenant_id,
                 count = rows.len(),
-                "access_log_batcher: batch insert failed"
+                "access_log_batcher: batch insert failed, retrying once after 100ms"
             );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if let Err(retry_err) = insert_tenant_batch(pool, tenant_id, &rows).await {
+                tracing::error!(
+                    error = %retry_err,
+                    %tenant_id,
+                    count = rows.len(),
+                    "access_log_batcher: retry batch insert failed"
+                );
+            }
         }
     }
 }
