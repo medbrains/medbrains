@@ -90,7 +90,6 @@ pub async fn access_log_layer(
         return response;
     }
 
-    let pool = state.db.clone();
     let tenant_id = claims.tenant_id;
     let module = entity_type.clone();
     let patient_id = (entity_type == "patients").then_some(entity_id).flatten();
@@ -110,15 +109,9 @@ pub async fn access_log_layer(
             .map(super::auth::ActingAgent::to_audit_json),
     };
 
-    tokio::spawn(async move {
-        if let Err(e) = insert_access_log(&pool, &row).await {
-            tracing::error!(
-                error = %e,
-                tenant_id = %tenant_id,
-                "access_log_layer: failed to insert access_log row"
-            );
-        }
-    });
+    // Enqueue onto the bounded micro-batch writer (zero per-request task storm,
+    // zero await before HTTP response bytes flush).
+    super::access_log_batcher::enqueue_access_row(&state.db, row);
 
     response
 }

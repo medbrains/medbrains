@@ -227,15 +227,15 @@ const DEFAULT_CONTENT_SECURITY_POLICY: &str = concat!(
     "base-uri 'self'; ",
     "object-src 'none'; ",
     "frame-ancestors 'self'; ",
-    "script-src 'self' 'wasm-unsafe-eval'; ",
-    "script-src-elem 'self'; ",
+    "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; ",
+    "script-src-elem 'self' https://challenges.cloudflare.com; ",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; ",
     "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; ",
     "img-src 'self' data: blob: https:; ",
     "font-src 'self' data: https://fonts.gstatic.com; ",
     "connect-src 'self' https: wss:; ",
     "worker-src 'self' blob:; ",
-    "frame-src 'self'; ",
+    "frame-src 'self' https://challenges.cloudflare.com; ",
     "form-action 'self'; ",
     "upgrade-insecure-requests"
 );

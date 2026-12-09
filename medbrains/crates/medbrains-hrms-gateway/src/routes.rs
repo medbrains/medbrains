@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::{HUMANEX, HumanexConfig, Tx, load_config, sync::EntityOutcome, sync_tenant};
 
 /// What a screen may see of the settings: never the key itself.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct ConfigView {
     base_url: Option<String>,
     enabled: bool,
@@ -59,6 +59,17 @@ pub struct ConfigIn {
     api_key: Option<String>,
     enabled: bool,
     system_user_id: Uuid,
+}
+
+impl std::fmt::Debug for ConfigIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigIn")
+            .field("base_url", &self.base_url)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .field("enabled", &self.enabled)
+            .field("system_user_id", &self.system_user_id)
+            .finish()
+    }
 }
 
 /// `PUT /api/hrms/humanex/config`.
@@ -128,7 +139,7 @@ pub async fn sync_now(
     Ok(Json(sync_tenant(&state.db, claims.tenant_id).await?))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct StateRow {
     entity: String,
     last_run_at: Option<DateTime<Utc>>,
@@ -138,7 +149,7 @@ pub struct StateRow {
     failed: i32,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct ExceptionRow {
     id: Uuid,
     entity: String,
@@ -147,7 +158,7 @@ pub struct ExceptionRow {
     created_at: DateTime<Utc>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct StatusView {
     entities: Vec<StateRow>,
     recent_exceptions: Vec<ExceptionRow>,

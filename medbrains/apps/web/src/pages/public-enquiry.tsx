@@ -20,10 +20,44 @@ import { Stack, Text, Textarea, TextInput, Title, VisuallyHidden } from "@mantin
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
+import { useTurnstile } from "@/components/TurnstileWidget";
 import { Alert, Button, Card } from "@/components/ui";
 import { marketingService } from "@/services/marketing.service";
 
 const MAX_MESSAGE = 2_000;
+
+/** Submits a public hospital enquiry gated by Turnstile single-use verification. */
+function useEnquirySubmit(
+  fields: {
+    tenantCode: string;
+    name: string;
+    phone: string;
+    email: string;
+    message: string;
+    website: string;
+    params: URLSearchParams;
+  },
+  captcha: ReturnType<typeof useTurnstile>,
+) {
+  return useMutation({
+    mutationFn: () =>
+      marketingService.submitPublicEnquiry(
+        {
+          tenant_code: fields.tenantCode,
+          name: fields.name.trim(),
+          phone: fields.phone.trim() || undefined,
+          email: fields.email.trim() || undefined,
+          message: fields.message.trim() || undefined,
+          campaign_ref: fields.params.get("campaign") ?? undefined,
+          external_ref: fields.params.get("gclid") ?? fields.params.get("utm_source") ?? undefined,
+          source: fields.params.get("utm_medium") ?? undefined,
+          website: fields.website || undefined,
+        },
+        captcha.token,
+      ),
+    onSettled: captcha.reset,
+  });
+}
 
 export function PublicEnquiryPage() {
   const { tenantCode = "" } = useParams<{ tenantCode: string }>();
@@ -33,29 +67,15 @@ export function PublicEnquiryPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  // Honeypot. Hidden from people, filled by the cheapest bots. Never shown,
-  // never focusable, and excluded from the tab order.
   const [website, setWebsite] = useState("");
-
-  const submit = useMutation({
-    mutationFn: () =>
-      marketingService.submitPublicEnquiry({
-        tenant_code: tenantCode,
-        name: name.trim(),
-        phone: phone.trim() || undefined,
-        email: email.trim() || undefined,
-        message: message.trim() || undefined,
-        // Whatever the landing page carried, so the campaign gets credit for
-        // the enquiry it produced.
-        campaign_ref: params.get("campaign") ?? undefined,
-        external_ref: params.get("gclid") ?? params.get("utm_source") ?? undefined,
-        source: params.get("utm_medium") ?? undefined,
-        website: website || undefined,
-      }),
-  });
+  const captcha = useTurnstile("enquiry");
+  const submit = useEnquirySubmit(
+    { tenantCode, name, phone, email, message, website, params },
+    captcha,
+  );
 
   const reachable = phone.trim().length > 0 || email.trim().length > 0;
-  const canSubmit = name.trim().length > 0 && reachable && !submit.isPending;
+  const canSubmit = name.trim().length > 0 && reachable && !submit.isPending && captcha.ready;
 
   if (submit.isSuccess) {
     return (
@@ -143,6 +163,8 @@ export function PublicEnquiryPage() {
             onChange={(event) => setWebsite(event.currentTarget.value)}
           />
         </VisuallyHidden>
+
+        {captcha.widget}
 
         <Button
           tone="primary"
