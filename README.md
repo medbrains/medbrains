@@ -271,7 +271,7 @@ They are counted the same way as the meters above. A grey "not assessed" badge m
 | Security updates signed, with rollback, and tampered updates refused (Annex I part I(2)(c)) | 3 | Done | #5279 |
 | Support period declared (Art. 13(8)) | 1 | Done | `medbrains/docs/COMPATIBILITY.md` |
 | Secure by default configuration (Annex I part I(2)(b)): default-deny firewall, integrations off without their keys | 2 | Done | #5217, #4970 |
-| Limit attack surface (Annex I part I(2)(j)): kernel, service sandboxes, AppArmor enforce profiles and CIS Level 2 scoring | 2 | Done | #5449, #5453, `medbrains/os/tests/cis-check.sh` |
+| Limit attack surface (Annex I part I(2)(j)): kernel, service sandboxes and AppArmor enforce profiles, with a CIS Level 2 style check and accepted limits | 2 | Done | #5449, #5453, `medbrains/os/tests/cis-check.sh` |
 | Confidentiality and integrity of stored data (Annex I part I(2)(e-f)) | 2 | Done | #5230, #4771 |
 | Cybersecurity risk assessment in the technical file (Art. 13(2-3)); partial: a threat model for the OS only | 2 | Partial | `medbrains/docs/architecture/OS-THREATS.md` |
 | Report actively exploited vulnerabilities and severe incidents within 24 hours (Art. 14) | 2 | Not started | - |

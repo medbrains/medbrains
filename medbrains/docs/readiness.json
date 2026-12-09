@@ -817,7 +817,7 @@
         },
         {
           "id": "attack-surface",
-          "title": "Limit attack surface (Annex I part I(2)(j)): kernel, service sandboxes, AppArmor enforce profiles and CIS Level 2 scoring",
+          "title": "Limit attack surface (Annex I part I(2)(j)): kernel, service sandboxes and AppArmor enforce profiles, with a CIS Level 2 style check and accepted limits",
           "weight": 2,
           "status": "done",
           "evidence": [
