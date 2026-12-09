@@ -8,9 +8,9 @@ export const CONTROL_PLANE_SUMMARY =
 
 /** High-signal facts rendered in the summary strip and llms-full.txt. */
 export const CONTROL_PLANE_FACTS = [
-  { label: "Canonical Portal URL", value: "control.medbrains.in", detail: "Canonical public portal at https://control.medbrains.in/ (also reachable at https://control.medbrains.in/ once DNS CNAME is active)." },
+  { label: "Canonical Portal URL", value: "control.medbrains.in", detail: "Canonical public portal at https://control.medbrains.in/." },
   { label: "Access & Privacy", value: "Zero login, zero PHI", detail: "Public sizing and checkout portal completely isolated from clinical hospital databases." },
-  { label: "Free Trial & Live Demo", value: "14-day trial + sandbox", detail: "Self-onboard in 60 seconds, or test the instant public sandbox at https://app.medbrains.in (Hospital Code: DEFAULT · User: admin · Pass: medbrains123)." },
+  { label: "Free Trial & Live Demo", value: "14-day trial + sandbox", detail: "Self-onboard in 60 seconds, or request a sandbox login at https://app.medbrains.in." },
   { label: "Clinic Track", value: "From INR 499/mo", detail: "Patient Registration Only at INR 499/mo or Clinic Foundation at INR 1,000/mo on Shared Rust Cloud." },
   { label: "Hospital & Chain Scale", value: "10–10,000+ beds", detail: "Up to 250 campuses with progressive per-bed pricing and 99.95%–99.99% clinical SLAs." },
   { label: "Offline Licensing", value: ".mblease v2", detail: "Hybrid Ed25519 + FIPS 204 ML-DSA-65 post-quantum signed leases and a 3-stage CFO approval cart." },
@@ -205,13 +205,13 @@ export const DEPLOYMENT_PATHS: DeploymentPath[] = [
 export const APPLIANCE_SPECS = [
   {
     tier: "Clinic Edge Appliance",
-    capacity: "Clinics & 10–30 bed nursing homes",
+    capacity: "Clinics & 10–50 bed nursing homes",
     hardware: "4–8 cores, 8–16 GB ECC/RAM, mirrored NVMe SSDs, discrete TPM 2.0",
     resilience: "Optional warm-standby node + offline .mblease v2 license",
   },
   {
     tier: "Hospital Core Appliance Pair",
-    capacity: "31–300 bed multi-specialty hospitals",
+    capacity: "51–300 bed multi-specialty hospitals",
     hardware: "8–16 cores, 32–64 GB ECC RAM, mirrored enterprise NVMe, dual PSU, discrete TPM 2.0",
     resilience: "Primary + hot-standby failover for 99.95%–99.99% clinical SLA",
   },
