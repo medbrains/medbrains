@@ -10,6 +10,57 @@ GitHub release notes, so write each section for a hospital IT team.
 
 ## [Unreleased]
 
+## [3.36.0] - 2026-12-09
+
+This release introduces **Control Plane Studio** (`/control-plane`), **opt-in Hardened Stalwart
+Mail**, **Standalone vs Scalable Cluster deploy kits**, and **hybrid post-quantum OS updates**.
+There are **no new database migrations** since 3.35.8.
+
+### Upgrading
+- **No database migrations.** Drop-in upgrade from 3.35.8.
+- **Hardened Stalwart Mail (`medbrains-mail-provisioning`) fails closed outside dev.** In
+  production, unset `STALWART_ADMIN_SECRET` or `STALWART_INSECURE_TLS=true` now stops mail
+  provisioning with an error instead of falling back to a default secret or skipping TLS
+  verification. `deploy/mail/docker-compose.yml` pins Stalwart `v0.15.5` and binds its admin
+  interface to loopback (`127.0.0.1:8086`) only (#6717, #6718).
+
+### Control Plane Studio (`/control-plane`)
+- **Hospital discovery & setup blueprints:** Guided hospital intake questionnaire, AI Hospital
+  Architect copilot, 1-click spin-up presets, horizontal provisioning stage, and a verifiable DAG
+  go-live SOP checklist with 1-click live hospital readiness checks (#6660, #6667, #6668, #6681,
+  #6684, #6686, #6687, #6690, #6698, #6701, #6725).
+- **Commercial pricing & post-quantum leases:** 4-axis minor-unit commercial pricing calculator,
+  instant UPI QR checkout card, and hybrid Ed25519 + ML-DSA-65 `.mblease` v2 signer and verifier
+  (#6675, #6678, #6679, #6691, #6692, #6707).
+- **Live Cloud & bare-metal comparison + 1-click deploy kit:** Live Azure Retail Prices, Vultr
+  Bare Metal, and optional credentialed GCP Cloud Billing / AWS Price List adapters, paired with a
+  **Standalone single server** vs **Scalable cluster (K8s / Docker)** toggle and 1-click zero-secret
+  `medbrains-standalone.env` / `medbrains-helm-values.yaml` download (#6699, #6703, #6706, #6713,
+  #6714, #6715, #6716, #6721, #6723, #6733).
+- **HIS setup & opt-in Hardened Stalwart Mail:** Inline hospital branding/logo setup, 1-click
+  clinical seeding, staff & role quick-add (12-char password policy), and an opt-in Hardened
+  Stalwart mail card enforcing TLS 1.3 submission, strict DMARC `p=reject`, SPF `-all`, MTA-STS,
+  TLS-RPT, and attachment filtering (#6704, #6710, #6717, #6718, #6722).
+
+### Post-quantum & MedBrains OS
+- **Hybrid Ed25519 + ML-DSA-65 OS update signing & verification** (`medbrains-os-bundle` /
+  `medbrains-os-update`), clinical-aware OT/ICU/Code-Blue reboot guardrails, HIPAA/NABH idle lock
+  policy, and Plan O13 IT severe-action gate (#6647, #6649, #6650, #6658, #6659, #6666).
+- **RAM-only FastDB stores:** TTL KV `TempStore` and non-invertible 192-bit CSPRNG
+  `EphemeralHandleStore` (#6644, #6652).
+
+### Security, reliability & maintenance
+- Hardened tenant scoping, consent savepoint, permissions, keygen, and `websocket-driver` `0.8.3`
+  override (#6614, #6621).
+- Modular brick packaging: 44 optional brick crates feature-gated in `medbrains-server` and
+  `read_only_archive` / `provisioning` brick lifecycle states (#6615, #6616, #6636).
+- Auto-close open OPD visits whose queue row expired or was deleted, and official terminology
+  displays across FHIR export mappers (#6594, #6595, #6599).
+- `chrono → time` migration batches 1, 1b, and 2: moved `medbrains-adapter-sdk`,
+  `medbrains-bridge`, `medbrains-abdm`, `medbrains-abdm-fake-gateway`, `medbrains-edge`,
+  `medbrains-loadtest`, and three unused crates off `chrono` while keeping wire formats byte-identical
+  (#6593, #6596, #6597, #6735).
+
 ## [3.35.8] - 2026-12-06
 
 This section lists what changed after 3.35.7. **Read "Upgrading" before you update:** the edge
