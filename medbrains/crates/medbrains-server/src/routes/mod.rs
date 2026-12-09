@@ -614,6 +614,12 @@ pub fn build_router(state: AppState) -> Router {
             RateLimiter::new(),
             tiered_rate_limit_middleware,
         ))
+        // Per-tenant concurrency semaphore + Shopify Little's Law pressure shedding
+        // so one noisy clinic cannot saturate the DB pool for other tenants.
+        .layer(from_fn_with_state(
+            medbrains_server_core::middleware::admission::AdmissionController::from_env(),
+            medbrains_server_core::middleware::admission::admission_control_middleware,
+        ))
         .layer(from_fn_with_state(state.clone(), access_log_layer))
         .layer(from_fn_with_state(state.clone(), ip_restrict_middleware))
         .layer(from_fn(csrf_middleware))
