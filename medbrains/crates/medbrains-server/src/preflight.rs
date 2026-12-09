@@ -37,8 +37,8 @@ const MIN_KEY_LEN: usize = 32;
 const MIN_PG_VERSION: i32 = 160_000;
 const DEFAULT_ADMIN_PASSWORD: &str = "admin123";
 
-/// The databases the checks look at: the request pool (row level security
-/// applies to it) and the owner, which can see every tenant.
+/// Request pool (RLS enforced) and owner pool (sees every tenant) used by preflight.
+#[derive(Debug)]
 pub struct Pools<'a> {
     pub request: &'a PgPool,
     pub owner: &'a PgPool,
