@@ -27,7 +27,7 @@ const HEADSCALE_API_KEY: &str = "MEDBRAINS_HEADSCALE_API_KEY";
 /// The Headscale user (namespace) devices join under; ACL tags scope per tenant.
 const HEADSCALE_USER: &str = "medbrains";
 
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 pub struct EnrollRequest {
     pub device_name: String,
 }
@@ -42,7 +42,18 @@ pub struct EnrollResponse {
     pub expires_at: String,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+impl std::fmt::Debug for EnrollResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrollResponse")
+            .field("device_id", &self.device_id)
+            .field("login_server", &self.login_server)
+            .field("auth_key", &"[REDACTED]")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
 pub struct VpnDevice {
     pub id: Uuid,
     pub name: String,
