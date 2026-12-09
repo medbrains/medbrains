@@ -43,7 +43,8 @@ static CONFIG: OnceLock<TurnstileConfig> = OnceLock::new();
 /// Loads the singleton Turnstile config from `TURNSTILE_*` environment variables.
 fn config() -> &'static TurnstileConfig {
     CONFIG.get_or_init(|| {
-        let sitekey = non_empty_env("TURNSTILE_SITEKEY");
+        let sitekey =
+            non_empty_env("TURNSTILE_SITEKEY").or_else(|| non_empty_env("TURNSTILE_SITE_KEY"));
         let secret = non_empty_env("TURNSTILE_SECRET");
         let hostnames = std::env::var("TURNSTILE_HOSTNAMES")
             .unwrap_or_default()
