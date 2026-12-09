@@ -30,6 +30,7 @@ pub fn dicom_sex(gender: &str) -> &'static str {
 }
 
 /// Who and what the worklist entry describes.
+#[derive(Debug)]
 pub struct WorklistEntry<'a> {
     pub accession: &'a str,
     pub uhid: &'a str,

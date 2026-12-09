@@ -6,6 +6,12 @@
 
 const env = import.meta.env;
 
+/** Standalone public deployment, modular pricing, hardware and offline licensing portal. */
+export const CONTROL_PLANE_URL = env.PUBLIC_CONTROL_PLANE_URL ?? "https://control.medbrains.in/";
+
+/** Future vanity alias once the DNS CNAME is pointed to Control Plane. */
+export const CONTROL_PLANE_ALIAS_URL = "https://control.medbrains.in/";
+
 export const SITE = {
   brand: env.PUBLIC_BRAND ?? "MedBrains",
   tagline: env.PUBLIC_TAGLINE ?? "The whole hospital, on one system.",
@@ -15,6 +21,16 @@ export const SITE = {
   app: env.PUBLIC_APP_URL ?? "https://app.medbrains.in",
   // The copy the app serves at its own root signs in on its own host (/login).
   signIn: env.PUBLIC_SIGN_IN_URL ?? `${env.PUBLIC_APP_URL ?? "https://app.medbrains.in"}/login`,
+  controlPlane: CONTROL_PLANE_URL,
+};
+
+/** Public instant-access demo sandbox credentials (synthetic data, zero PHI). */
+export const DEMO_SANDBOX = {
+  url: SITE.app,
+  hospitalCode: "DEFAULT",
+  hospitalName: "MedBrains Demo Hospital",
+  username: "admin",
+  password: "medbrains123",
 };
 
 // WhatsApp Business — international format, digits only, no + or spaces.
@@ -55,6 +71,9 @@ export const SAME_AS = [
 // hospital code (the server must also list the site in CORS_ORIGIN and have
 // "Accept enquiries from our website" switched on). Unset, it opens WhatsApp.
 export const ENQUIRY_TENANT = env.PUBLIC_ENQUIRY_TENANT ?? "";
+
+/** Public Cloudflare Turnstile sitekey for anti-bot protection on marketing forms. */
+export const TURNSTILE_SITEKEY = env.PUBLIC_TURNSTILE_SITEKEY ?? "0x4AAAAAAGnITMDHs17JRMU5";
 
 // Microsoft Clarity project id (clarity.microsoft.com → Settings → Setup).
 // Unset: no analytics and no consent banner.

@@ -23,6 +23,7 @@ pub const PHARMACY: &str = "PHARMACY";
 pub const BILLING: &str = "BILLING-DEPT";
 
 /// Which object the department reaches, and which department.
+#[derive(Debug)]
 pub struct HandOff {
     /// `encounter` for clinical work (reached through the visit); `patient`
     /// for financial work, whose gate checks the patient directly.
