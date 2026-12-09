@@ -21,7 +21,9 @@
 
 pub mod audit;
 mod audit_chain;
+pub mod metadata_cache;
 pub mod pool;
+pub mod query_budget;
 pub mod sequence;
 pub mod stock;
-mod tenant_timezone;
+pub mod tenant_timezone;
