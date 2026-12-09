@@ -81,8 +81,11 @@ const os = checkPage("os");
 assert.ok(os.types.includes("FAQPage"), "/os: FAQPage");
 const readiness = checkPage("readiness");
 const download = checkPage("download");
-results.push(pricing, terms, aiSafety, os, readiness, download, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
-for (const f of ["llms.txt", "robots.txt"]) assert.ok(existsSync(join(dist, f)), `/${f} built`);
+const controlPlane = checkPage("control-plane");
+assert.ok(controlPlane.types.includes("FAQPage"), "/control-plane: FAQPage");
+assert.ok(controlPlane.types.includes("SoftwareApplication"), "/control-plane: SoftwareApplication");
+results.push(pricing, terms, aiSafety, os, readiness, download, controlPlane, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
+for (const f of ["llms.txt", "llms-full.txt", "robots.txt"]) assert.ok(existsSync(join(dist, f)), `/${f} built`);
 assert.ok(existsSync(join(dist, "pagefind", "pagefind.js")), "Pagefind index built");
 assert.ok(existsSync(join(dist, "blog", "rss.xml")), "RSS feed built");
 

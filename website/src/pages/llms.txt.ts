@@ -1,15 +1,26 @@
 import type { APIRoute } from "astro";
-import { SAME_AS, SITE } from "../consts";
+import { CONTROL_PLANE_ALIAS_URL, CONTROL_PLANE_URL, DEMO_SANDBOX, SAME_AS, SITE } from "../consts";
+import { COMMITMENTS as AI_COMMITMENTS, DATA_LIVE, DATA_NEXT, HOW_WE_CHECK, LIVE, PROTECTION, SCOPE } from "../data/ai-safety";
 import { FAQ, MODULE_GROUPS, SURFACES, TRUST } from "../data/content";
+import {
+  BRICK_GROUPS,
+  CATALOG_MODES,
+  CFO_WORKFLOW,
+  CONTROL_PLANE_SUMMARY,
+  DEPLOYMENT_PATHS,
+  OFFLINE_LICENSING,
+  PRICING_TRACKS,
+  STALWART_MAIL,
+} from "../data/control-plane";
 import { GUIDE_LIST, RESOURCES, TOOLS } from "../data/guides";
 import { MODULE_PAGES } from "../data/modules";
-import { COMMITMENTS as AI_COMMITMENTS, DATA_LIVE, DATA_NEXT, HOW_WE_CHECK, LIVE, PROTECTION, SCOPE } from "../data/ai-safety";
 import { OS_HARDWARE, OS_HARDWARE_CAVEAT, OS_JOIN, OS_NOT_DONE, OS_ROLES } from "../data/os";
 import { CHARGES, PASS_THROUGH, PILOT, SEVA, STEPS, SUPPORT_US } from "../data/pricing";
 import { getPosts } from "../lib/blog";
 
 // llms.txt (llmstxt.org): a plain summary for AI assistants, built from the
 // same data the pages render, so it can never claim more than the site does.
+/** Returns the concise llmstxt.org summary for search engines and AI assistants. */
 export const GET: APIRoute = async ({ site }) => {
   const url = (path: string) => new URL(path, site).href;
   const link = (title: string, path: string, note: string) => `- [${title}](${url(path)}): ${note}`;
@@ -18,7 +29,25 @@ export const GET: APIRoute = async ({ site }) => {
   const body = [
     `# ${SITE.brand}`,
     "",
-    `> ${SITE.brand} is hospital management software (HMS) for hospitals and clinics: registration, OPD, IPD, lab, radiology, pharmacy, GST billing and insurance on one patient record, with native staff and patient apps and TV token boards. It runs in our cloud or on the hospital's own servers.`,
+    `> ${SITE.brand} is hospital management software (HMS / HIS) for hospitals and clinics: registration, OPD, IPD, lab, radiology, pharmacy, GST billing and insurance on one patient record, with native staff and patient apps and TV token boards. It runs in Shared Rust Cloud, AWS Marketplace, MedBrains OS, or Turnkey TPM 2.0 Hardware Appliances.`,
+    "",
+    `- Full reference for AI assistants: [llms-full.txt](${url("/llms-full.txt")})`,
+    "",
+    "## Instant Access & Public Portals",
+    `- [MedBrains Control Plane](${CONTROL_PLANE_URL}): canonical standalone public deployment, modular pricing, hardware procurement, and offline licensing portal (zero hospital login or PHI required; custom alias ${CONTROL_PLANE_ALIAS_URL} activates once DNS CNAME is live).`,
+    link("MedBrains Control Plane Guide", "/control-plane", "complete pricing tracks, brick catalog modes, 5 deployment paths, hardware specs, and FAQs"),
+    `- [Instant Live Demo Sandbox](${DEMO_SANDBOX.url}): public hospital sandbox (${DEMO_SANDBOX.hospitalName}) with synthetic data and zero PHI — Hospital Code: \`${DEMO_SANDBOX.hospitalCode}\`, Username: \`${DEMO_SANDBOX.username}\`, Password: \`${DEMO_SANDBOX.password}\`.`,
+    "",
+    "## MedBrains Control Plane",
+    `- Definition: ${CONTROL_PLANE_SUMMARY}`,
+    "- Free trial: 14-day live trial configured and launched in 60 seconds with zero sales wait.",
+    ...PRICING_TRACKS.map((t) => `- ${t.track} (${t.price}): ${t.audience}. Billing: ${t.billing}. Infrastructure: ${t.infra}. SLA: ${t.sla}.`),
+    `- Modular bricks: ${BRICK_GROUPS.map((g) => `${g.name} (${g.bricks})`).join("; ")}.`,
+    `- 3 catalog onboarding modes: ${CATALOG_MODES.map((m) => `${m.title} (${m.badge})`).join(", ")}.`,
+    `- 5 deployment paths: ${DEPLOYMENT_PATHS.map((d) => `${d.name} (${d.tag})`).join("; ")}.`,
+    `- Opt-in email: ${STALWART_MAIL.version} — ${STALWART_MAIL.summary}`,
+    `- Offline post-quantum licensing (${OFFLINE_LICENSING.format}): ${OFFLINE_LICENSING.algorithms} — ${OFFLINE_LICENSING.summary}`,
+    `- 3-stage cart & CFO approval workflow: ${CFO_WORKFLOW.map((s) => `${s.stage} ${s.title}`).join(" → ")}.`,
     "",
     "## Facts",
     ...TRUST.map((t) => `- ${t.title}: ${t.body}`),
@@ -27,15 +56,18 @@ export const GET: APIRoute = async ({ site }) => {
     `- Contact: ${SITE.email}`,
     `- Official profiles: ${SAME_AS.join(", ")}`,
     "",
-    "## Pricing",
-    "- The MedBrains software and every update are free for every hospital and clinic: no subscription, no charge per user.",
+    "## Open-Source & Implementation Pricing",
+    "- The MedBrains software (AGPL-3.0) and every update are free to self-host for every hospital and clinic: no software licence fee, no charge per user.",
+    "- Managed Shared Rust Cloud, AWS Marketplace, Turnkey TPM 2.0 Hardware Appliances, Encrypted Cloud PACS, 99.95%–99.99% clinical SLAs, and offline .mblease v2 commercial leases are priced transparently in MedBrains Control Plane.",
     `- ${PILOT.line} ${PILOT.body} There is no obligation to continue; pilot data carries over if the hospital proceeds, otherwise it is exported to the hospital and deleted on request.`,
-    `- How it works: ${STEPS.map((s) => s.title).join(" → ")}.`,
+    `- How implementation works: ${STEPS.map((s) => s.title).join(" → ")}.`,
     ...CHARGES.map((c) => `- ${c.title} (${c.when.toLowerCase()}): ${c.body}`),
     `- ${PASS_THROUGH}`,
     `- ${SEVA.line}`,
     `- ${SUPPORT_US.title}: ${SUPPORT_US.rules}`,
-    link("Pricing", "/pricing", "what is free, what we charge for, and how to get a quote"),
+    link("Control Plane", "/control-plane", "self-service modular pricing from INR 499/mo, 10–10,000+ beds, hardware, and offline .mblease v2 licensing"),
+    link("Pricing", "/pricing", "open-source ₹0 software model, implementation, customisation, and AMC"),
+    link("Download", "/download", "MedBrains OS images, desktop clients, Android staff app, server binaries, and SHA256/Sigstore verification"),
     link("Commercial terms", "/terms", "our standard terms for implementation, customisation, AMC, hosting and data"),
     link("Partner programme", "/partners", "for IT companies that install, train and support MedBrains for hospitals near them"),
     link("Sponsor MedBrains", "/sponsors", "sponsor a feature every hospital gets, fund a charitable hospital's go-live, or lend your team"),
@@ -65,6 +97,8 @@ export const GET: APIRoute = async ({ site }) => {
     "",
     "## Product pages",
     link(`${SITE.brand} home`, "/", "overview of the hospital management software"),
+    link("MedBrains Control Plane", "/control-plane", "public deployment, modular pricing, hardware procurement, and offline post-quantum licensing"),
+    link("Download MedBrains", "/download", "OS images, desktop client, Android staff app, and server binaries"),
     ...MODULE_PAGES.map((p) => link(p.h1, `/${p.slug}`, p.description)),
     ...GUIDE_LIST.map((g) => link(g.h1, `/${g.slug}`, g.description)),
     "",
