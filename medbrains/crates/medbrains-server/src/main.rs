@@ -607,9 +607,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let spa_fallback = tower_http::services::ServeDir::new(&static_dir)
         .precompressed_br()
         .precompressed_gzip()
-        .fallback(tower_http::services::ServeFile::new(format!(
-            "{static_dir}/index.html"
-        )));
+        .fallback(
+            tower_http::services::ServeFile::new(format!("{static_dir}/index.html"))
+                .precompressed_br()
+                .precompressed_gzip(),
+        );
     // Same directory, mounted separately so the immutable header lands on the
     // hashed bundles only. No not_found_service: a miss under /assets is a
     // genuine 404, not a route to hand to the SPA.
@@ -654,7 +656,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let home_page = format!("{static_dir}/home.html");
     let router = routes::build_router(state);
     let router = if std::path::Path::new(&home_page).is_file() {
-        router.route_service("/", tower_http::services::ServeFile::new(home_page))
+        router.route_service(
+            "/",
+            tower_http::services::ServeFile::new(home_page)
+                .precompressed_br()
+                .precompressed_gzip(),
+        )
     } else {
         router
     };

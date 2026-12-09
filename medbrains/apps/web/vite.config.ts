@@ -5,6 +5,7 @@ import { compression } from "vite-plugin-compression2";
 import wasm from "vite-plugin-wasm";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { execSync } from "child_process";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import pkg from "./package.json" with { type: "json" };
@@ -143,7 +144,12 @@ function websiteAtRoot(): PluginOption {
         force: false,
         filter: (src) => src !== home && src !== admin,
       });
-      fs.copyFileSync(home, path.join(outDir, "home.html"));
+      const homeDst = path.join(outDir, "home.html");
+      fs.copyFileSync(home, homeDst);
+      // Precompress home.html so ServeFile serves .br/.gz with zero per-request CPU.
+      const homeRaw = fs.readFileSync(homeDst);
+      fs.writeFileSync(`${homeDst}.gz`, zlib.gzipSync(homeRaw, { level: 9 }));
+      fs.writeFileSync(`${homeDst}.br`, zlib.brotliCompressSync(homeRaw));
     },
   };
 }
