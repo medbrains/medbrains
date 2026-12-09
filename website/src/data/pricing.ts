@@ -2,6 +2,110 @@
 // Approved model (founder, 2026-10-25): software and updates free; implementation,
 // customisation and AMC quoted per hospital. No price is published.
 
+export interface PlanTier {
+  id: string;
+  badge: string;
+  title: string;
+  price: string;
+  cadence: string;
+  summary: string;
+  sla: string;
+  items: string[];
+  ctaLabel: string;
+  ctaHref: string;
+  featured?: boolean;
+}
+
+/** Clear plan ladder: Self-Hosted ₹0 alongside Managed Cloud, Hospital & Chain tiers. */
+export const PLAN_TIERS: PlanTier[] = [
+  {
+    id: "self-hosted",
+    badge: "Open Source · Your Server",
+    title: "Self-Hosted Plan",
+    price: "₹0",
+    cadence: "forever · unlimited beds & users",
+    summary: "Run MedBrains HIS on your own Linux server, VM, or MedBrains OS image with every core module and update free.",
+    sla: "Community & self-managed (optional paid AMC / implementation)",
+    items: [
+      "Every clinical module & safety rule included",
+      "PostgreSQL 17 + Rust binary · zero per-user fees",
+      "100% hospital data ownership & full exports",
+      "Optional offline .mblease v2 & MedBrains OS image",
+    ],
+    ctaLabel: "Download & Self-Host",
+    ctaHref: "/download",
+  },
+  {
+    id: "front-desk",
+    badge: "Shared Rust Cloud",
+    title: "Front-Desk Only",
+    price: "₹499",
+    cadence: "/ month ($9 USD) · 14-day free trial",
+    summary: "Start with Patient Registration & UHID only — zero dependencies, up to 3 staff on managed shared Rust cloud.",
+    sla: "Standard Clinical SLA (99.5% · AI Helper + Ticket Support)",
+    items: [
+      "Patient Registration, UHID & walk-in queue",
+      "DPDP consent & 80mm thermal / A4 receipts",
+      "Zero server setup — live in 60 seconds",
+      "Upgrade to OPD, Pharmacy, or Lab anytime",
+    ],
+    ctaLabel: "Start 14-Day Free Trial",
+    ctaHref: "https://control.medbrains.in/",
+  },
+  {
+    id: "clinic-foundation",
+    badge: "Most Popular for Clinics",
+    title: "Clinic Foundation",
+    price: "₹1,000",
+    cadence: "/ month ($19 USD) · 14-day free trial",
+    summary: "Complete outpatient clinic & polyclinic suite on shared Rust cloud for up to 10 staff (extra 5-seat packs +₹300/mo).",
+    sla: "Standard Clinical SLA (99.5% · AI Helper + Ticket Support)",
+    items: [
+      "Registration + OPD + Billing + Pharmacy + Lab",
+      "WHO INN Pharmacy & LOINC Lab starter catalogs",
+      "Same hospital-grade Rust + Postgres 17 RLS engine",
+      "Set up catalogs now or choose 'Set up later'",
+    ],
+    ctaLabel: "Launch Clinic Foundation",
+    ctaHref: "https://control.medbrains.in/",
+    featured: true,
+  },
+  {
+    id: "hospital-growth",
+    badge: "10 – 100 Beds",
+    title: "Hospital Growth",
+    price: "₹8,000",
+    cadence: "/ month + ₹220/bed/mo · 14-day free trial",
+    summary: "Dedicated cloud, MedBrains OS single server, or Edge Box for nursing homes and growing hospitals (50 beds ≈ ₹19k/mo).",
+    sla: "Clinical Priority SLA (99.95% · 24×7 Hotline <15 min)",
+    items: [
+      "Full Core HIS + IPD, Nursing, Diet & Emergency",
+      "Named Clinical Onboarding Lead & NABH readiness",
+      "Offline Ed25519 + ML-DSA-65 .mblease v2 support",
+      "Add Cloud PACS (₹2,500/TB) or On-Prem PACS anytime",
+    ],
+    ctaLabel: "Configure & Price Hospital",
+    ctaHref: "https://control.medbrains.in/",
+  },
+  {
+    id: "hospital-enterprise",
+    badge: "100 – 10,000+ Beds & Chains",
+    title: "Hospital Enterprise & Chains",
+    price: "₹25,000",
+    cadence: "/ month + progressive beds (down to ₹75/bed)",
+    summary: "Multi-campus hospitals and chains up to 250 sites (1,000 beds ≈ ₹6.30/bed/day) via AWS Marketplace, K8s, or TPM 2.0 Core Servers.",
+    sla: "Mission-Critical SLA (99.99% · Dedicated Architect <5 min)",
+    items: [
+      "All bricks: OT, ICU, Blood Bank, Inventory, HR, Reports",
+      "10–20% multi-campus chain discount + 15% annual savings",
+      "AWS Marketplace (EDP / Private Offer) & 3-stage CFO approvals",
+      "Turnkey TPM 2.0 Core Servers, Edge Nodes & Handhelds",
+    ],
+    ctaLabel: "Open Enterprise Configurator",
+    ctaHref: "https://control.medbrains.in/",
+  },
+];
+
 /** What every hospital and clinic gets, at ₹0. */
 export const FREE = [
   { title: "Every module", body: "Registration, OPD, IPD, nursing, lab, radiology, pharmacy, OT, emergency, GST billing and cashless claims. Nothing held back." },
