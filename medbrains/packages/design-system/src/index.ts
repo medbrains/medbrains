@@ -22,6 +22,7 @@
  *   with `pnpm --filter @medbrains/design-system gen:colors`).
  */
 
+export * from "./components/TurnstileWidget";
 export * from "./theme/colors.generated";
 export * from "./theme/mantine";
 export * from "./theme/primitives";

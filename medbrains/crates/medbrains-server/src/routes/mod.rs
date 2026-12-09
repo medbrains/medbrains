@@ -72,9 +72,11 @@ pub fn build_router(state: AppState) -> Router {
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 
-    // Rate-limited login route
     let login_route = Router::new()
         .merge(medbrains_auth::router())
+        .layer(from_fn(
+            medbrains_server_core::middleware::turnstile::require_his_login,
+        ))
         .layer(from_fn_with_state(login_limiter, rate_limit_middleware));
 
     // Password reset — public, shares the login limiter shape (per-IP)
@@ -87,17 +89,13 @@ pub fn build_router(state: AppState) -> Router {
         .merge(login_route)
         .merge(password_reset_routes)
         .route("/api/health", get(health::health_check))
-        // Error tracking: the browser SDK's config and its envelope tunnel —
-        // errors on the sign-in page are reported too.
+        // Error tracking SDK config + envelope tunnel (pre-auth).
         .merge(medbrains_error_tracking::public_router())
-        // Caddy on-demand TLS asks before issuing a certificate.
+        // Caddy on-demand TLS check.
         .merge(medbrains_infra_settings::public_router())
-        // Enterprise SSO login flow — pre-auth (no JWT yet).
+        // Enterprise SSO login flow (pre-auth).
         .merge(medbrains_sso_login::router())
-        // Device pairing — gated by short-lived one-time token, not JWT; and
-        // device-code pairing — a display has no credentials yet, so asking for
-        // a code and polling for the result are public; approving is not. Both
-        // are rate-limited per IP, since anybody can reach them.
+        // Device pairing + device-code pairing (rate-limited per IP, pre-auth).
         .merge(
             Router::new()
                 .merge(medbrains_device_pairing::router())
@@ -111,14 +109,13 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_device_pairing::machine_agent::router())
         // FHIR CapabilityStatement — clients read it before they authenticate.
         .merge(medbrains_fhir_api::public_router())
-        // OAuth client credentials for connected apps (RFC-HOSPITAL-OS C1) —
-        // the app has no session yet; it presents its client id and secret.
+        // OAuth client credentials for connected apps (RFC-HOSPITAL-OS C1).
         .merge(medbrains_connected_apps::public_router())
         // Onboarding — public endpoints
         .merge(medbrains_onboarding::public_router())
-        // Geo — public read-only endpoints
-        // CMS Public API (no auth required)
+        // Public CMS & Turnstile config (no auth required)
         .route("/api/public/tenant-by-host", get(setup::tenant_by_host))
+        .merge(medbrains_server_core::middleware::turnstile::public_router())
         .merge(medbrains_onboarding::email_verification::router())
         // Accepting an invitation happens before the account exists.
         .merge(medbrains_invitations::public_router())
@@ -630,12 +627,13 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/api/public/appointments/book",
-            post(appointments::public_book_appointment),
+            post(appointments::public_book_appointment)
+                .layer(from_fn(medbrains_server_core::middleware::turnstile::require_public_booking)),
         )
-        // Each request may send an SMS: bounded per address.
         .route(
             "/api/public/appointments/otp",
             post(appointments::request_public_booking_otp)
+                .layer(from_fn(medbrains_server_core::middleware::turnstile::require_public_booking))
                 .layer(from_fn_with_state(RateLimiter::new(), rate_limit_middleware)),
         )
         .route(

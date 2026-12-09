@@ -113,6 +113,7 @@
     "components/ThemeToggle": "core",
     "components/TokenBoardLive": "registration",
     "components/TopProgressBar": "core",
+    "components/TurnstileWidget": "shared",
     "components/UpiQrCode": "core",
     "components/VendorSearchSelect": "core",
     "components/VerifyEmailBanner": "core",

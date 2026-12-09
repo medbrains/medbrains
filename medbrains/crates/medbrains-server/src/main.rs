@@ -519,6 +519,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             axum::http::header::AUTHORIZATION,
             HeaderName::from_static("x-csrf-token"),
             HeaderName::from_static("x-medbrains-client"),
+            HeaderName::from_static("x-turnstile-token"),
         ])
         .allow_credentials(true);
 
@@ -598,7 +599,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .static_dir
         .clone()
         .unwrap_or_else(|| "/var/www/medbrains".to_owned());
-    // Precompressed .br/.gz bundles emitted by Vite; fallback keeps deep links 200.
+    // Precompressed .br/.gz bundles from Vite; fallback keeps deep links 200.
     let spa_fallback = tower_http::services::ServeDir::new(&static_dir)
         .precompressed_br()
         .precompressed_gzip()
@@ -1204,17 +1205,17 @@ fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
         .unwrap_or_default();
     let policy = format!(
         "default-src 'self'; \
-             script-src 'self' 'wasm-unsafe-eval' https://*.razorpay.com https://sdk.cashfree.com; \
-             script-src-elem 'self' https://*.razorpay.com https://sdk.cashfree.com; \
+             script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://*.razorpay.com https://sdk.cashfree.com; \
+             script-src-elem 'self' https://challenges.cloudflare.com https://*.razorpay.com https://sdk.cashfree.com; \
              style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; \
              style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; \
              img-src 'self' data: blob: https:; \
              font-src 'self' data: https://fonts.gstatic.com; \
-             connect-src 'self' https://*.razorpay.com https://*.cashfree.com https://api.open-meteo.com wss:{anatomy}; \
+             connect-src 'self' https://challenges.cloudflare.com https://*.razorpay.com https://*.cashfree.com https://api.open-meteo.com wss:{anatomy}; \
              worker-src 'self' blob:; \
              manifest-src 'self'; \
              object-src 'none'; \
-             frame-src https://*.razorpay.com https://*.cashfree.com; \
+             frame-src https://challenges.cloudflare.com https://*.razorpay.com https://*.cashfree.com; \
              frame-ancestors 'none'; \
              base-uri 'self'; \
              form-action 'self' https://secure.payu.in https://test.payu.in; \
