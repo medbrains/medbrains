@@ -1,16 +1,13 @@
 //! External connector framework (MB-128): versioned metadata, capabilities,
 //! sandbox/live mode, signed outbox envelopes, and tri-state delivery outcomes.
-
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::assurance::level_enum;
-
 level_enum! { "Runtime mode selecting sandbox or live partner endpoints.", ConnectorMode { Sandbox, Live } }
 level_enum! { "Capabilities an external connector may advertise.", ConnectorCapability { Webhook, Polling, BatchExport, ClaimsExchange, LabResults, Payment, RegulatoryFeed } }
-
 /// Versioned static metadata describing a connector implementation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConnectorMetadata {
@@ -37,6 +34,17 @@ pub struct OutboxEnvelope {
     pub signature: PayloadSignature,
     pub created_at: DateTime<Utc>,
 }
+/// Proof token that an [`OutboxEnvelope`] passed [`Connector::validate_envelope`].
+#[derive(Debug, Clone, Copy)]
+pub struct ValidatedEnvelope<'a>(&'a OutboxEnvelope);
+impl<'a> ValidatedEnvelope<'a> {
+    /// Returns the underlying validated [`OutboxEnvelope`].
+    pub const fn as_inner(self) -> &'a OutboxEnvelope {
+        self.0
+    }
+}
+/// Result of validating an outbound [`OutboxEnvelope`].
+pub type CheckedEnvelope<'a> = Result<ValidatedEnvelope<'a>, ConnectorOutcome>;
 /// Tri-state delivery result: delivered, transient retryable, or permanent failure.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,20 +63,25 @@ pub trait Connector: Send + Sync {
         self.metadata().capabilities.contains(&capability)
     }
     /// Validates envelope invariants before network I/O is attempted.
-    fn validate_envelope(&self, env: &OutboxEnvelope) -> Result<(), ConnectorOutcome> {
-        let bad = if env.idempotency_key.trim().is_empty() {
-            Some("missing_idempotency_key")
-        } else if env.signature.digest_hex.trim().is_empty() {
-            Some("missing_signature")
-        } else if !self.supports(env.capability) {
-            Some("unsupported_capability")
+    fn validate_envelope<'a>(&self, e: &'a OutboxEnvelope) -> CheckedEnvelope<'a> {
+        let err = |c: &str| Err(ConnectorOutcome::PermanentFailure(c.into(), c.into()));
+        if e.idempotency_key.trim().is_empty() {
+            err("missing_idempotency_key")
+        } else if e.signature.digest_hex.trim().is_empty() {
+            err("missing_signature")
+        } else if !self.supports(e.capability) {
+            err("unsupported_capability")
         } else {
-            None
-        };
-        bad.map_or(Ok(()), |c| {
-            Err(ConnectorOutcome::PermanentFailure(c.into(), c.into()))
-        })
+            Ok(ValidatedEnvelope(e))
+        }
     }
-    /// Dispatches a validated, idempotent outbox envelope to the external system.
-    async fn dispatch(&self, envelope: &OutboxEnvelope) -> ConnectorOutcome;
+    /// Validates `envelope` and dispatches it; callers cannot bypass validation.
+    async fn send_checked(&self, envelope: &OutboxEnvelope) -> ConnectorOutcome {
+        match self.validate_envelope(envelope) {
+            Ok(valid) => self.dispatch(&valid).await,
+            Err(err) => err,
+        }
+    }
+    /// Dispatches a pre-validated, idempotent outbox envelope to the external system.
+    async fn dispatch(&self, envelope: &ValidatedEnvelope<'_>) -> ConnectorOutcome;
 }

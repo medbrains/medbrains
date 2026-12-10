@@ -1,16 +1,12 @@
 //! Partner-type assurance packs (MB-148): required assurance floors, allowed
 //! data tiers, credential rotation windows, and consent/audit mandates.
-
-use serde::{Deserialize, Serialize};
-
 use super::{
     AppLevel as A, AssuranceFloor, AuthStrength as U, DataTier as T, DeviceLevel as D,
     EnforcementMode as M, PersonProofing as P, PolicyDecision, SessionAssurance,
     evaluate_against_floor, fl, level_enum,
 };
-
+use serde::{Deserialize, Serialize};
 level_enum! { "External partner categories.", PartnerType { InsurerTpa, OutsideLab, PaymentGateway, Government, Vendor, PharmaDistributor } }
-
 /// Security and compliance baseline pack for a [`PartnerType`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PartnerPack {
@@ -23,7 +19,6 @@ pub struct PartnerPack {
 }
 const CLIN: &[T] = &[T::Public, T::Internal, T::ClinicalPhi];
 const OPS: &[T] = &[T::Public, T::Internal];
-
 /// Constructs a static [`PartnerPack`] with audit trail unconditionally enabled.
 const fn pk(p: PartnerType, floor: AssuranceFloor, clinical: bool, days: u16) -> PartnerPack {
     PartnerPack {

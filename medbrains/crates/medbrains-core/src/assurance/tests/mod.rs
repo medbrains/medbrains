@@ -1,6 +1,5 @@
 #![cfg(test)]
 //! Unit tests for `connectors`, `assurance`, and `partner_packs`.
-
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::json;
@@ -14,9 +13,8 @@ use super::{
 };
 use crate::connectors::{
     Connector, ConnectorCapability as Cap, ConnectorMetadata, ConnectorMode as Mode,
-    ConnectorOutcome as Out, OutboxEnvelope, PayloadSignature,
+    ConnectorOutcome as Out, OutboxEnvelope, PayloadSignature, ValidatedEnvelope,
 };
-
 struct Stub;
 #[async_trait]
 impl Connector for Stub {
@@ -27,11 +25,8 @@ impl Connector for Stub {
             capabilities: &[Cap::LabResults],
         }
     }
-    async fn dispatch(&self, env: &OutboxEnvelope) -> Out {
-        if let Err(err) = self.validate_envelope(env) {
-            return err;
-        }
-        match env.mode {
+    async fn dispatch(&self, env: &ValidatedEnvelope<'_>) -> Out {
+        match env.as_inner().mode {
             Mode::Sandbox => Out::Delivered("s1".into()),
             Mode::Live => Out::Retryable("busy".into(), 5),
         }
@@ -40,72 +35,60 @@ impl Connector for Stub {
 /// Builds a signed outbox envelope for connector contract tests.
 fn env(mode: Mode, capability: Cap, key: &str, digest: &str) -> OutboxEnvelope {
     let now = Utc::now();
+    let signature = PayloadSignature {
+        algorithm: "ed25519".into(),
+        key_id: "k1".into(),
+        digest_hex: digest.into(),
+        signed_at: now,
+    };
     OutboxEnvelope {
         idempotency_key: key.into(),
         tenant_id: Uuid::nil(),
         mode,
         capability,
         payload: json!({"ok": true}),
-        signature: PayloadSignature {
-            algorithm: "ed25519".into(),
-            key_id: "k1".into(),
-            digest_hex: digest.into(),
-            signed_at: now,
-        },
+        signature,
         created_at: now,
     }
 }
-/// Builds a full session assurance fixture.
-const fn sa(a: U, p: P, d: D, app: A) -> SA {
-    SA {
-        auth: Some(a),
-        proofing: Some(p),
-        device: Some(d),
-        app: Some(app),
-    }
-}
 #[tokio::test]
-async fn connector_validates_envelope_and_dispatches() {
+async fn connector_enforces_validation_and_dispatches() {
     assert_eq!(Stub.metadata().version, "1.0.0");
     assert!(Stub.supports(Cap::LabResults) && !Stub.supports(Cap::Payment));
-    let sbx = Stub
-        .dispatch(&env(Mode::Sandbox, Cap::LabResults, "k", "ab"))
-        .await;
-    assert_eq!(sbx, Out::Delivered("s1".into()));
-    let live = Stub
-        .dispatch(&env(Mode::Live, Cap::LabResults, "k", "ab"))
-        .await;
-    assert!(matches!(live, Out::Retryable(_, 5)));
+    let sbx = env(Mode::Sandbox, Cap::LabResults, "k", "ab");
+    assert_eq!(Stub.send_checked(&sbx).await, Out::Delivered("s1".into()));
+    let live = env(Mode::Live, Cap::LabResults, "k", "ab");
+    assert!(matches!(
+        Stub.send_checked(&live).await,
+        Out::Retryable(_, 5)
+    ));
     for (k, d, c) in [
         ("", "ab", Cap::LabResults),
         ("k", "", Cap::LabResults),
         ("k", "ab", Cap::Payment),
     ] {
-        assert!(matches!(
-            Stub.dispatch(&env(Mode::Sandbox, c, k, d)).await,
-            Out::PermanentFailure(_, _)
-        ));
+        let out = Stub.send_checked(&env(Mode::Sandbox, c, k, d)).await;
+        assert!(matches!(out, Out::PermanentFailure(_, _)));
     }
 }
 #[test]
 fn assurance_tristate_and_partner_packs() {
-    let full = sa(U::Aal3, P::Ial3, D::D3, A::A2);
-    let weak = SA {
-        auth: Some(U::Aal1),
-        ..full
+    let mut s = SA {
+        auth: Some(U::Aal3),
+        proofing: Some(P::Ial3),
+        device: Some(D::D3),
+        app: Some(A::A2),
     };
-    let unk = SA {
-        device: None,
-        ..full
-    };
-    assert_eq!(eval(&full, T::BreakGlass, M::Enforce).outcome, O::Allow);
-    let den = eval(&weak, T::ClinicalPhi, M::Enforce);
+    assert_eq!(eval(&s, T::BreakGlass, M::Enforce).outcome, O::Allow);
+    s.auth = Some(U::Aal1);
+    let den = eval(&s, T::ClinicalPhi, M::Enforce);
+    let obs = eval(&s, T::ClinicalPhi, M::Observe);
     assert_eq!((den.outcome, den.would_deny), (O::Deny, true));
-    let obs = eval(&weak, T::ClinicalPhi, M::Observe);
     assert_eq!((obs.outcome, obs.would_deny), (O::Allow, true));
-    assert_eq!(eval(&unk, T::ClinicalPhi, M::Enforce).outcome, O::Unknown);
+    s.auth = Some(U::Aal3);
+    s.device = None;
+    assert_eq!(eval(&s, T::ClinicalPhi, M::Enforce).outcome, O::Unknown);
     assert!(floor_for_tier(T::BreakGlass).device >= floor_for_tier(T::ClinicalPhi).device);
-
     for kind in [
         PT::InsurerTpa,
         PT::OutsideLab,
@@ -115,14 +98,13 @@ fn assurance_tristate_and_partner_packs() {
         PT::PharmaDistributor,
     ] {
         let p = partner_pack(kind);
-        assert!(p.requires_audit_trail && (1..=90).contains(&p.credential_rotation_days));
+        assert!(p.requires_audit_trail && (30..=90).contains(&p.credential_rotation_days));
         assert!(!p.allows_tier(T::RestrictedMhca) && !p.allows_tier(T::BreakGlass));
     }
     let gov = partner_pack(PT::Government);
-    let mid = sa(U::Aal2, P::Ial2, D::D2, A::A2);
-    assert_eq!(
-        gov.evaluate(&mid, T::ClinicalPhi, M::Enforce).outcome,
-        O::Deny
-    );
-    assert!(gov.evaluate(&mid, T::RestrictedMhca, M::Observe).would_deny);
+    s.auth = Some(U::Aal2);
+    s.device = Some(D::D2);
+    let g_den = gov.evaluate(&s, T::ClinicalPhi, M::Enforce);
+    assert_eq!(g_den.outcome, O::Deny);
+    assert!(gov.evaluate(&s, T::RestrictedMhca, M::Observe).would_deny);
 }
