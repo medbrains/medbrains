@@ -24,12 +24,14 @@ pub struct StockoutForecast {
 
 /// Computes the next-step Holt linear trend forecast, clamped to finite non-negative values.
 fn holt_next(series: &[f64], alpha: f64, beta: f64) -> f64 {
-    let vals: Vec<f64> = series
+    let mut vals: Vec<f64> = series
         .iter()
+        .rev()
         .copied()
         .filter(|v| v.is_finite() && *v >= 0.0)
         .take(168)
         .collect();
+    vals.reverse();
     let [first, rest @ ..] = vals.as_slice() else {
         return 0.0;
     };
@@ -59,20 +61,18 @@ pub fn forecast_opd_wait_mins(hourly_wait_mins: &[f64]) -> OpdQueueForecast {
 /// Predicts 24h IPD bed occupancy percentage and flags a surge warning at >= 85%.
 pub fn forecast_bed_occupancy(occupied: &[u32], total_beds: u32) -> BedOccupancyForecast {
     let xs: Vec<f64> = occupied.iter().copied().map(f64::from).collect();
-    let pred = if total_beds == 0 {
-        0
+    let raw = holt_next(&xs, 0.45, 0.25).round() as u32;
+    let (pred, pct, surge) = if total_beds == 0 {
+        (raw, if raw > 0 { 100 } else { 0 }, true)
     } else {
-        (holt_next(&xs, 0.45, 0.25).round() as u32).min(total_beds)
-    };
-    let pct = if total_beds == 0 {
-        0
-    } else {
-        ((u64::from(pred) * 100) / u64::from(total_beds)).min(100) as u8
+        let p = raw.min(total_beds);
+        let pct = ((u64::from(p) * 100) / u64::from(total_beds)).min(100) as u8;
+        (p, pct, pct >= 85)
     };
     BedOccupancyForecast {
         predicted_occupied: pred,
         occupancy_pct: pct,
-        surge_warning: pct >= 85,
+        surge_warning: surge,
     }
 }
 
@@ -83,10 +83,16 @@ pub fn forecast_stockout(
     as_of: NaiveDate,
     lead: u32,
 ) -> StockoutForecast {
-    let (ws, wt) = usage
+    let mut recent: Vec<f64> = usage
         .iter()
-        .filter(|v| v.is_finite() && **v >= 0.0)
+        .rev()
+        .copied()
+        .filter(|v| v.is_finite() && *v >= 0.0)
         .take(90)
+        .collect();
+    recent.reverse();
+    let (ws, wt) = recent
+        .iter()
         .enumerate()
         .fold((0.0, 0.0), |(s, t), (i, &v)| {
             (((i + 1) as f64).mul_add(v, s), t + (i + 1) as f64)
@@ -100,7 +106,7 @@ pub fn forecast_stockout(
         Some((f64::from(on_hand) / avg).floor().min(3650.0) as u32)
     };
     let stockout_date = days.map(|d| as_of + Duration::days(i64::from(d)));
-    let reorder_urgent = days.is_some_and(|d| d <= lead);
+    let reorder_urgent = days.is_none_or(|d| d <= lead);
     StockoutForecast {
         avg_daily_usage: avg,
         days_of_cover: days,

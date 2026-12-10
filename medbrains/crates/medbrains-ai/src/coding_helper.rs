@@ -28,7 +28,7 @@ icd10|J18.9|Pneumonia|pneumonia cap lrti;snomed|80146002|Appendectomy|appendecto
 snomed|11466000|Cesarean section|cesarean caesarean lscs;loinc|718-7|Hemoglobin|hemoglobin hb hgb cbc;\
 loinc|4548-4|HbA1c|hba1c a1c glycated diabetes;loinc|2160-0|Creatinine|creatinine creat kft rft;\
 loinc|1558-6|Fasting glucose|glucose fbs sugar;loinc|75377-2|Dengue NS1 Ag|dengue ns1 antigen;\
-loinc|777-3|Platelets|platelet platelets plt cbc";
+loinc|777-3|Platelets|platelet platelets plt cbc;icd10|N39.0|Urinary tract infection|uti urinary";
 
 /// Suggests draft ICD-10, SNOMED-CT, and LOINC candidates; `clinician_confirmed` is always `false`.
 pub fn suggest_codes(query: &str, want: Option<CodeSystem>, max: usize) -> Vec<CodeCandidate> {
@@ -59,7 +59,10 @@ pub fn suggest_codes(query: &str, want: Option<CodeSystem>, max: usize) -> Vec<C
         }
         let m = toks
             .iter()
-            .filter(|t| kws.split(' ').any(|k| k == **t || k.contains(*t)))
+            .filter(|t| {
+                kws.split(' ')
+                    .any(|k| k == **t || (t.len() >= 4 && k.starts_with(**t)))
+            })
             .count();
         if m == 0 {
             continue;

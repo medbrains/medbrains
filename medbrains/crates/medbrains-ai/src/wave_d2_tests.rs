@@ -17,8 +17,7 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 fn coding_helper_returns_unconfirmed_icd10_snomed_and_loinc() {
     let all = suggest_codes("dengue", None, 10);
     let has = |sys, code| all.iter().any(|c| c.system == sys && c.code == code);
-    assert!(has(CodeSystem::Icd10, "A90"));
-    assert!(has(CodeSystem::SnomedCt, "38362002"));
+    assert!(has(CodeSystem::Icd10, "A90") && has(CodeSystem::SnomedCt, "38362002"));
     assert!(has(CodeSystem::Loinc, "75377-2"));
     assert!(
         all.iter()
@@ -26,10 +25,14 @@ fn coding_helper_returns_unconfirmed_icd10_snomed_and_loinc() {
     );
 
     let loinc = suggest_codes("hba1c", Some(CodeSystem::Loinc), 5);
-    assert_eq!(loinc.len(), 1);
-    assert_eq!((loinc[0].code, loinc[0].confidence_pct), ("4548-4", 95));
-    assert!(suggest_codes("   ", None, 5).is_empty());
-    assert!(suggest_codes("dengue", None, 0).is_empty());
+    assert!(loinc.len() == 1 && loinc[0].code == "4548-4" && loinc[0].confidence_pct == 95);
+    assert!(
+        suggest_codes("   ", None, 5).is_empty() && suggest_codes("dengue", None, 0).is_empty()
+    );
+    assert!(suggest_codes("routine follow up", None, 5).is_empty());
+    assert!(suggest_codes("a t", None, 5).is_empty());
+    let hb = suggest_codes("hb", Some(CodeSystem::Loinc), 5);
+    assert!(hb.len() == 1 && hb[0].code == "718-7");
 }
 
 #[test]
@@ -40,20 +43,27 @@ fn forecasting_covers_opd_bed_surge_and_pharmacy_stockout() {
 
     let beds = forecast_bed_occupancy(&[70, 78, 86, 92], 100);
     assert!(beds.occupancy_pct >= 85 && beds.surge_warning && beds.predicted_occupied <= 100);
-    assert_eq!(forecast_bed_occupancy(&[10], 0).occupancy_pct, 0);
+    let zb = forecast_bed_occupancy(&[10], 0);
+    assert!(zb.surge_warning && zb.predicted_occupied == 10 && zb.occupancy_pct == 100);
+
+    let mut long_opd = vec![5.0; 170];
+    long_opd.extend([60.0, 70.0, 80.0, 90.0]);
+    assert!(forecast_opd_wait_mins(&long_opd).congestion_alert);
+
+    let mut long_use = vec![1.0; 95];
+    long_use.extend([40.0; 5]);
+    assert!(forecast_stockout(10, &long_use, d(2026, 5, 10), 2).reorder_urgent);
 
     let s = forecast_stockout(30, &[5.0, 10.0, 15.0], d(2026, 5, 10), 5);
-    assert_eq!(s.days_of_cover, Some(2));
-    assert_eq!(s.stockout_date, Some(d(2026, 5, 12)));
-    assert!(s.reorder_urgent);
+    assert!(
+        s.days_of_cover == Some(2) && s.stockout_date == Some(d(2026, 5, 12)) && s.reorder_urgent
+    );
     assert_eq!(
         forecast_stockout(0, &[4.0], d(2026, 5, 10), 3).days_of_cover,
         Some(0)
     );
-    assert_eq!(
-        forecast_stockout(50, &[0.0, 0.0], d(2026, 5, 10), 3).days_of_cover,
-        None
-    );
+    let no_use = forecast_stockout(50, &[0.0, 0.0], d(2026, 5, 10), 3);
+    assert!(no_use.days_of_cover.is_none() && no_use.reorder_urgent);
 }
 
 #[test]
