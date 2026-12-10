@@ -18,12 +18,13 @@
 //! middleware already handles state-changing requests, so we just
 //! need to log the relation_type / relation_expires_at fields.
 
+pub mod ehr_transfer;
+
 use axum::routing::{get, post};
 use axum::{Extension, Json, extract::State};
 use chrono::{DateTime, Utc};
 use medbrains_authz::{Relation, Subject};
 use medbrains_core::{
-    access::ROLE_POLICIES,
     clinical_events::{ClinicalEventEnvelope, ClinicalEventName},
     permissions,
 };
@@ -436,9 +437,6 @@ pub async fn list_granted_to_me(
             });
         }
     }
-
-    // Suppress unused-import warning if ROLE_POLICIES is dropped later.
-    let _ = ROLE_POLICIES;
 
     Ok(Json(out))
 }
