@@ -44,88 +44,125 @@ function VarianceSummary({ report }: { report: VarianceResult }) {
   );
 }
 
-/** Inner form for IPD surgical/maternity package variance evaluation (MB-280). */
-function PackageVarianceBody() {
-  const [pkg, setPkg] = useState({
-    price: 45000,
-    cap: 8000,
-    incLos: 3,
-    actLos: 4,
-    ot: 31000,
-    cons: 10500,
-    imp: 12000,
-    excl: "implants, blood_bank",
-  });
-  const setNum =
-    (k: "price" | "cap" | "incLos" | "actLos" | "ot" | "cons" | "imp") => (v: string | number) =>
-      setPkg((prev) => ({ ...prev, [k]: Number(v) || 0 }));
+interface PackageFormState {
+  price: number;
+  cap: number;
+  incLos: number;
+  actLos: number;
+  ot: number;
+  cons: number;
+  imp: number;
+  excl: string;
+}
 
-  const mutation = useMutation({
-    mutationFn: () =>
-      billingApi.evaluatePackageVariance({
-        spec: {
-          package_price: String(pkg.price),
-          included_room_category: "semi_private",
-          included_los_days: pkg.incLos,
-          included_consumables_cap: String(pkg.cap),
-          excluded_groups: pkg.excl
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-        },
-        posted_lines: [
-          {
-            code: "OT-SURG",
-            charge_group: "surgery",
-            amount: String(pkg.ot),
-            is_consumable: false,
-          },
-          {
-            code: "CONS-OT",
-            charge_group: "consumables",
-            amount: String(pkg.cons),
-            is_consumable: true,
-          },
-          {
-            code: "IMP-01",
-            charge_group: "implants",
-            amount: String(pkg.imp),
-            is_consumable: false,
-          },
-        ],
-        actual_los_days: pkg.actLos,
-      }),
-  });
+const DEFAULT_PKG: PackageFormState = {
+  price: 45000,
+  cap: 8000,
+  incLos: 3,
+  actLos: 4,
+  ot: 31000,
+  cons: 10500,
+  imp: 12000,
+  excl: "implants, blood_bank",
+};
 
+/** Builds the IPD package variance API payload from the form state. */
+function buildVariancePayload(pkg: PackageFormState) {
+  return {
+    spec: {
+      package_price: String(pkg.price),
+      included_room_category: "semi_private",
+      included_los_days: pkg.incLos,
+      included_consumables_cap: String(pkg.cap),
+      excluded_groups: pkg.excl
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    },
+    posted_lines: [
+      { code: "OT-SURG", charge_group: "surgery", amount: String(pkg.ot), is_consumable: false },
+      {
+        code: "CONS-OT",
+        charge_group: "consumables",
+        amount: String(pkg.cons),
+        is_consumable: true,
+      },
+      { code: "IMP-01", charge_group: "implants", amount: String(pkg.imp), is_consumable: false },
+    ],
+    actual_los_days: pkg.actLos,
+  };
+}
+
+/** Numeric inputs grid for package price, caps, LOS, and posted costs. */
+function PackageVarianceFields({
+  pkg,
+  onChangeNum,
+  onChangeExcl,
+}: {
+  pkg: PackageFormState;
+  onChangeNum: (k: Exclude<keyof PackageFormState, "excl">) => (v: string | number) => void;
+  onChangeExcl: (v: string) => void;
+}) {
   return (
-    <Stack gap="sm">
+    <>
       <Group grow>
-        <NumberInput label="Package price" min={0} value={pkg.price} onChange={setNum("price")} />
-        <NumberInput label="Consumables cap" min={0} value={pkg.cap} onChange={setNum("cap")} />
+        <NumberInput
+          label="Package price"
+          min={0}
+          value={pkg.price}
+          onChange={onChangeNum("price")}
+        />
+        <NumberInput
+          label="Consumables cap"
+          min={0}
+          value={pkg.cap}
+          onChange={onChangeNum("cap")}
+        />
       </Group>
       <Group grow>
         <NumberInput
           label="Included LOS (d)"
           min={1}
           value={pkg.incLos}
-          onChange={setNum("incLos")}
+          onChange={onChangeNum("incLos")}
         />
         <NumberInput
           label="Actual LOS (d)"
           min={1}
           value={pkg.actLos}
-          onChange={setNum("actLos")}
+          onChange={onChangeNum("actLos")}
         />
       </Group>
       <Group grow>
-        <NumberInput label="OT & bed cost" min={0} value={pkg.ot} onChange={setNum("ot")} />
-        <NumberInput label="Consumables" min={0} value={pkg.cons} onChange={setNum("cons")} />
-        <NumberInput label="Implant cost" min={0} value={pkg.imp} onChange={setNum("imp")} />
+        <NumberInput label="OT & bed cost" min={0} value={pkg.ot} onChange={onChangeNum("ot")} />
+        <NumberInput label="Consumables" min={0} value={pkg.cons} onChange={onChangeNum("cons")} />
+        <NumberInput label="Implant cost" min={0} value={pkg.imp} onChange={onChangeNum("imp")} />
       </Group>
       <TextInput
         label="Excluded charge groups"
         value={pkg.excl}
-        onChange={(e) => setPkg((p) => ({ ...p, excl: e.currentTarget.value }))}
+        onChange={(e) => onChangeExcl(e.currentTarget.value)}
+      />
+    </>
+  );
+}
+
+/** Inner form for IPD surgical/maternity package variance evaluation (MB-280). */
+function PackageVarianceBody() {
+  const [pkg, setPkg] = useState<PackageFormState>(DEFAULT_PKG);
+  /** Returns an input change handler that updates one numeric field in `pkg`. */
+  const setNum = (k: Exclude<keyof PackageFormState, "excl">) => (v: string | number) =>
+    setPkg((prev) => ({ ...prev, [k]: Number(v) || 0 }));
+  const mutation = useMutation({
+    mutationFn: () => billingApi.evaluatePackageVariance(buildVariancePayload(pkg)),
+  });
+
+  return (
+    <Stack gap="sm">
+      <PackageVarianceFields
+        pkg={pkg}
+        onChangeNum={setNum}
+        onChangeExcl={(excl) => setPkg((p) => ({ ...p, excl }))}
       />
       <Group justify="flex-end">
         <Button
