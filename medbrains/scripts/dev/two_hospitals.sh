@@ -39,11 +39,17 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 STATE="${TWO_HOSP_HOME:-/tmp/mb-two-hosp/state}"
 PG_BIN="${PG_BIN:-/opt/homebrew/opt/postgresql@17/bin}"
 SERVER_BIN="${SERVER_BIN:-${CARGO_TARGET_DIR:-/tmp/mb-target-two-hosp}/debug/medbrains-server}"
+if [[ -z "${OPENSSL:-}" ]]; then
+  if [[ -x /opt/homebrew/opt/openssl@3/bin/openssl ]]; then OPENSSL=/opt/homebrew/opt/openssl@3/bin/openssl
+  elif [[ -x /usr/local/opt/openssl@3/bin/openssl ]]; then OPENSSL=/usr/local/opt/openssl@3/bin/openssl
+  else OPENSSL=openssl; fi
+fi
 PG_PASSWORD=medbrains_dev
 HOSPITALS=(a b)
 
 # Print an error and stop; every failure names the fix.
 die() { echo "two_hospitals: $*" >&2; exit 1; }
+[[ -n "$STATE" && "$STATE" != "/" ]] || die "refusing unsafe TWO_HOSP_HOME='$STATE'"
 
 # Set the per-hospital variables for hospital $1 (a or b).
 hospital() {
@@ -89,8 +95,10 @@ start_postgres() {
   if [[ ! -f "$DIR/pg/PG_VERSION" ]]; then
     local pwfile; pwfile="$(mktemp)"
     printf '%s\n' "$PG_PASSWORD" >"$pwfile"
-    "$PG_BIN/initdb" -D "$DIR/pg" -U medbrains --pwfile="$pwfile" \
-      --auth=scram-sha-256 --encoding=UTF8 --locale=C >"$DIR/initdb.log"
+    if ! "$PG_BIN/initdb" -D "$DIR/pg" -U medbrains --pwfile="$pwfile" \
+      --auth=scram-sha-256 --encoding=UTF8 --locale=C >"$DIR/initdb.log"; then
+      rm -f "$pwfile"; die "$NAME initdb failed; see $DIR/initdb.log"
+    fi
     rm -f "$pwfile"
   fi
   if ! "$PG_BIN/pg_isready" -q -h 127.0.0.1 -p "$PG_PORT"; then
@@ -108,8 +116,12 @@ start_postgres() {
 # A JWT pair of the hospital's own, kept across restarts so sessions survive.
 ensure_jwt_pair() {
   [[ -f "$DIR/jwt-private.pem" ]] && return 0
-  openssl genpkey -algorithm ed25519 -out "$DIR/jwt-private.pem" 2>/dev/null
-  openssl pkey -in "$DIR/jwt-private.pem" -pubout -out "$DIR/jwt-public.pem"
+  command -v "$OPENSSL" >/dev/null 2>&1 || die "OpenSSL 3 missing: brew install openssl@3 (or set OPENSSL)"
+  if ! "$OPENSSL" genpkey -algorithm ed25519 -out "$DIR/jwt-private.pem"; then
+    rm -f "$DIR/jwt-private.pem"
+    die "Ed25519 key generation failed (brew install openssl@3 or set OPENSSL)"
+  fi
+  "$OPENSSL" pkey -in "$DIR/jwt-private.pem" -pubout -out "$DIR/jwt-public.pem"
   chmod 600 "$DIR/jwt-private.pem"
 }
 
@@ -134,9 +146,14 @@ start_server() {
       RUST_LOG="${RUST_LOG:-medbrains_server=info,tower_http=info}" \
       nohup "$SERVER_BIN" >>"$DIR/server.log" 2>&1 & echo $! >"$DIR/server.pid")
   fi
-  # A fresh database runs every migration on first boot: allow a few minutes.
-  wait_until 600 curl -sf "http://127.0.0.1:$API_PORT/api/health" \
-    || die "$NAME server not healthy; see $DIR/server.log"
+  # A fresh database runs every migration on first boot: allow a few minutes, but fail immediately if the process exits.
+  local i
+  for ((i = 0; i < 1200; i++)); do
+    curl -sf "http://127.0.0.1:$API_PORT/api/health" >/dev/null 2>&1 && break
+    is_running "$DIR/server.pid" || die "$NAME server exited; see $DIR/server.log"
+    sleep 0.5
+  done
+  (( i < 1200 )) || die "$NAME server not healthy; see $DIR/server.log"
   echo "$NAME api: http://127.0.0.1:$API_PORT"
 }
 
@@ -176,7 +193,7 @@ stop_pid() {
 stop_hospital() {
   stop_pid "$DIR/web.pid"
   stop_pid "$DIR/server.pid"
-  if [[ -f "$DIR/pg/postmaster.pid" ]]; then
+  if [[ -d "$DIR/pg" ]] && "$PG_BIN/pg_ctl" -D "$DIR/pg" status >/dev/null 2>&1; then
     "$PG_BIN/pg_ctl" -D "$DIR/pg" -m fast -w stop >/dev/null
   fi
   echo "$NAME stopped"

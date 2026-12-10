@@ -11,3 +11,8 @@ coverage:
 comment:
   layout: "diff, flags, files"
   require_changes: true
+# Carry forward each language flag when a run does not rebuild it (Rust runs nightly, not on PRs),
+# so PR and push comparisons never treat unbuilt Rust files as dropped coverage.
+flag_management:
+  default_rules:
+    carryforward: true
