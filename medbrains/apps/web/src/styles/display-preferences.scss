@@ -3,6 +3,7 @@
   --mb-density-gap: 0.75rem;
   --mb-density-pad: 1rem;
   --mb-font-scale: 1;
+  font-size: calc(100% * var(--mb-font-scale));
 }
 :root[data-density="compact"] {
   --mb-density-gap: 0.5rem;
@@ -13,18 +14,14 @@
   --mb-density-pad: 1.25rem;
 }
 :root[data-font-scale="112"] {
-  --mb-font-scale: 1.125;
-  font-size: 112.5%;
+  --mb-font-scale: 1.12;
 }
 :root[data-font-scale="125"] {
   --mb-font-scale: 1.25;
-  font-size: 125%;
 }
 :root[data-reduced-motion="true"] {
   scroll-behavior: auto;
-  *,
-  *::before,
-  *::after {
+  * {
     animation-duration: 0.01ms;
     transition-duration: 0.01ms;
   }

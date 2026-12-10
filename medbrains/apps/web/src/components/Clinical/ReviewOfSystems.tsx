@@ -76,15 +76,15 @@ export function ReviewOfSystems({ data, canUpdate, onUpdate }: ReviewOfSystemsPr
   };
 
   const abnormalCount = ROS_SYSTEMS.filter((s) => data[s.key]?.abnormal).length;
-  const hasAny = undoSnapshot !== null || ROS_SYSTEMS.some((s) => Boolean(data[s.key]));
-  /** Fill every untouched system as normal and save a snapshot for one-click undo. */
+  /** Fill untouched systems as normal, keeping the earliest pre-fill snapshot for undo. */
   const markNormal = () => {
-    setUndoSnapshot(data);
+    setUndoSnapshot((prev) => prev ?? data);
     onUpdate(markUntouchedRosNormal(data, ROS_SYSTEMS));
   };
-  /** Undo the last "Mark all normal" fill, or clear all entries if none was snapshotted. */
-  const clearAll = () => {
-    onUpdate(undoSnapshot ?? {});
+  /** Restore the pre-fill snapshot without ever wiping clinician-entered findings. */
+  const undoFill = () => {
+    if (!undoSnapshot) return;
+    onUpdate(undoSnapshot);
     setUndoSnapshot(null);
   };
 
@@ -99,9 +99,9 @@ export function ReviewOfSystems({ data, canUpdate, onUpdate }: ReviewOfSystemsPr
             <Button tone="secondary" size="xs" onClick={markNormal}>
               Mark all normal
             </Button>
-            {hasAny && (
-              <Button tone="ghost" size="xs" onClick={clearAll}>
-                Clear all
+            {undoSnapshot !== null && (
+              <Button tone="ghost" size="xs" onClick={undoFill}>
+                Undo fill
               </Button>
             )}
           </Group>

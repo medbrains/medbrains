@@ -1,31 +1,28 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { IconRestore } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button, Card, SegmentedControl, Switch } from "@/components/ui";
 import * as dp from "@/lib/display-preferences";
 
-const DENSITY = ["compact", "comfortable", "spacious"];
+const DENSITIES = ["Compact", "Comfortable", "Spacious"].map((label) => ({
+  value: label.toLowerCase(),
+  label,
+}));
 const SCALES = ["100", "112", "125"].map((v) => ({ value: v, label: `${v}%` }));
 
 /** Per-device display density and accessibility settings panel (MB-18, MB-20). */
 export function DisplayPreferencesPanel() {
-  const [prefs, setPrefs] = useState<dp.DisplayPreferences>(dp.loadDisplayPreferences);
+  const [p, setP] = useState<dp.DisplayPreferences>(dp.loadDisplayPreferences);
   /** Persist a partial preference update and apply DOM tokens immediately. */
   const set = (patch: Partial<dp.DisplayPreferences>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
+    const next = { ...p, ...patch };
+    setP(next);
     dp.saveDisplayPreferences(next);
   };
   return (
     <Card withBorder padding="lg" data-testid="display-preferences-panel">
       <Group justify="space-between" mb="sm">
         <Text fw={600}>Display &amp; accessibility</Text>
-        <Button
-          tone="ghost"
-          size="xs"
-          leftSection={<IconRestore size={16} />}
-          onClick={() => set(dp.DEFAULT_DISPLAY_PREFERENCES)}
-        >
+        <Button tone="ghost" size="xs" onClick={() => set(dp.DEFAULT_DISPLAY_PREFERENCES)}>
           Reset defaults
         </Button>
       </Group>
@@ -36,8 +33,8 @@ export function DisplayPreferencesPanel() {
           </Text>
           <SegmentedControl
             aria-labelledby="density-lbl"
-            data={DENSITY.map((v) => ({ value: v, label: v.charAt(0).toUpperCase() + v.slice(1) }))}
-            value={prefs.density}
+            data={DENSITIES}
+            value={p.density}
             onChange={(v) => set({ density: v as dp.DensityMode })}
           />
         </Group>
@@ -48,18 +45,18 @@ export function DisplayPreferencesPanel() {
           <SegmentedControl
             aria-labelledby="scale-lbl"
             data={SCALES}
-            value={prefs.fontScale}
+            value={p.fontScale}
             onChange={(v) => set({ fontScale: v as dp.FontScale })}
           />
         </Group>
         <Switch
-          label="Reduce motion (disable animations)"
-          checked={prefs.reducedMotion}
+          label="Reduce motion"
+          checked={p.reducedMotion}
           onChange={(e) => set({ reducedMotion: e.currentTarget.checked })}
         />
         <Switch
-          label="High contrast (stronger borders and focus)"
-          checked={prefs.highContrast}
+          label="High contrast"
+          checked={p.highContrast}
           onChange={(e) => set({ highContrast: e.currentTarget.checked })}
         />
       </Stack>

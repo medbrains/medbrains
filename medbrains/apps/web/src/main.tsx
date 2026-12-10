@@ -15,7 +15,7 @@ import { toast } from "./components/ui/toast";
 import i18n, { RTL_LANGUAGES } from "./i18n";
 import { installChunkLoadRecovery } from "./lib/chunk-reload";
 import { isDesktopSetup } from "./lib/desktop-runtime";
-import { hydrateDisplayPreferences } from "./lib/display-preferences";
+import { applyDisplayPreferences, loadDisplayPreferences } from "./lib/display-preferences";
 import { startErrorTracking } from "./lib/error-tracking";
 import { sessionService } from "./services/session.service";
 
@@ -134,7 +134,7 @@ function installConsoleErrorReporter() {
 
 installConsoleErrorReporter();
 installChunkLoadRecovery();
-hydrateDisplayPreferences();
+applyDisplayPreferences(loadDisplayPreferences());
 void startErrorTracking();
 
 const queryClient = createQueryClient({

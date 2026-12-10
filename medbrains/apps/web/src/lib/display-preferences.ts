@@ -14,7 +14,6 @@ export const DEFAULT_DISPLAY_PREFERENCES: DisplayPreferences = {
   highContrast: false,
   fontScale: "100",
 };
-
 /** Load persisted display preferences from localStorage with safe defaults. */
 export function loadDisplayPreferences(): DisplayPreferences {
   try {
@@ -30,21 +29,15 @@ export function loadDisplayPreferences(): DisplayPreferences {
     return DEFAULT_DISPLAY_PREFERENCES;
   }
 }
-
-/** Apply display preferences to documentElement data attributes and return them. */
-export function applyDisplayPreferences(p: DisplayPreferences): DisplayPreferences {
-  if (typeof document !== "undefined") {
-    const d = document.documentElement.dataset;
-    [d.density, d.reducedMotion, d.highContrast, d.fontScale] = [
-      p.density,
-      String(p.reducedMotion),
-      String(p.highContrast),
-      p.fontScale,
-    ];
-  }
-  return p;
+/** Apply display preferences to documentElement data attributes. */
+export function applyDisplayPreferences(p: DisplayPreferences): void {
+  if (typeof document === "undefined") return;
+  const d = document.documentElement.dataset;
+  d.density = p.density;
+  d.reducedMotion = String(p.reducedMotion);
+  d.highContrast = String(p.highContrast);
+  d.fontScale = p.fontScale;
 }
-
 /** Persist display preferences to localStorage and apply DOM attributes immediately. */
 export function saveDisplayPreferences(p: DisplayPreferences): void {
   try {
@@ -52,7 +45,3 @@ export function saveDisplayPreferences(p: DisplayPreferences): void {
   } catch {}
   applyDisplayPreferences(p);
 }
-
-/** Hydrate and apply saved display preferences once at application startup. */
-export const hydrateDisplayPreferences = (): DisplayPreferences =>
-  applyDisplayPreferences(loadDisplayPreferences());

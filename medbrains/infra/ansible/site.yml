@@ -49,11 +49,12 @@
           delay: 2
           until: health.status == 200
       rescue:
-        - name: Roll back to previous binary
-          ansible.builtin.shell: "test -f {{ medbrains_prev }} && mv -Tf {{ medbrains_prev }} {{ medbrains_bin }}"
+        - name: Check whether a previous binary backup exists
+          ansible.builtin.stat: { path: "{{ medbrains_prev }}" }
+          register: rollback_stat
+        - name: Restore previous binary or stop and remove failed first install
+          ansible.builtin.shell: "{% if rollback_stat.stat.exists %}mv -Tf {{ medbrains_prev }} {{ medbrains_bin }} && systemctl restart medbrains-server.service{% else %}systemctl stop medbrains-server.service || true; rm -f {{ medbrains_bin }}{% endif %}"
           args: { executable: /bin/sh }
-        - name: Restart previous medbrains-server.service
-          ansible.builtin.systemd: { name: medbrains-server.service, state: restarted }
         - name: Fail play after rollback
           ansible.builtin.fail: { msg: "Health check failed for {{ medbrains_version }}; rolled back." }
     - name: Validate and reload Caddy TLS proxy when configured

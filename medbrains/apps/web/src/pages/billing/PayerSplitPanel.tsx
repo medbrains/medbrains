@@ -52,12 +52,8 @@ function PayerPriorityRules({ activeKind }: { activeKind: string | null }) {
                 </Badge>
                 <Text size="xs" fw={active ? 600 : 500}>
                   {label}
+                  {active ? " (Active)" : ""}
                 </Text>
-                {active && (
-                  <Badge tone="success" size="xs">
-                    Active
-                  </Badge>
-                )}
               </Group>
               <Badge tone={kind === "patient" ? "warning" : "info"} size="xs">
                 {reason}
