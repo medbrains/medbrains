@@ -81,6 +81,7 @@ import {
 import { OpdNumberRow, opdNumberFields } from "./OpdNumberRow";
 import { RegistrationMoreDetails } from "./RegistrationMoreDetails";
 import { RegistrationRequiredFields } from "./RegistrationRequiredFields";
+import { resolveUnknownPatientIdentity, unknownPatientDisplayName } from "./unknown-patient-name";
 import { useOpdVisitGates } from "./useOpdVisitGates";
 import { useRegistrationDepartments } from "./useRegistrationDepartments";
 
@@ -574,11 +575,17 @@ export function PatientRegisterForm({
       attributes.attendant_passes_count = Number(values.attendant_passes_count);
     }
 
+    const identity = resolveUnknownPatientIdentity(
+      Boolean(values.is_unknown_patient),
+      values.gender,
+      values.first_name,
+      values.last_name,
+      toGenderFormValue,
+    );
     const req: CreatePatientRequest = {
-      first_name: values.is_unknown_patient ? "Unknown" : values.first_name,
-      last_name: values.is_unknown_patient ? "Patient" : values.last_name,
-      // The rules refused anything but a chosen sex, unless the patient is unknown.
-      gender: values.is_unknown_patient ? "unknown" : toGenderFormValue(values.gender),
+      first_name: identity.first_name,
+      last_name: identity.last_name,
+      gender: identity.gender,
       phone: values.has_no_phone
         ? ""
         : (formatPhoneWithCountryCode(values.phone, phoneCountryCode) ?? ""),
@@ -1733,7 +1740,7 @@ function ReviewSummary({
 }: ReviewSummaryProps) {
   const { t } = useTranslation("patients");
   const name = values.is_unknown_patient
-    ? t("registrationForm.summary.unknownPatient")
+    ? unknownPatientDisplayName(values.gender)
     : [values.prefix, values.first_name, values.middle_name, values.last_name, values.suffix]
         .filter(Boolean)
         .join(" ") || t("common.dash");

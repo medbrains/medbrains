@@ -835,3 +835,15 @@ ecosystem = "cargo"
 name = "serde_json"
 version = "1.0.157"
 reason = "RUSTSEC-2026-0649, RUSTSEC-2026-0650: fixes RawValue Map validation bypass and untrusted Value stack-overflow DoS in serde_json 1.0.154"
+
+[[cooldown-exception]]
+ecosystem = "cargo"
+name = "lettre"
+version = "0.11.26"
+reason = "RUSTSEC-2026-0665, RUSTSEC-2026-0666, RUSTSEC-2026-0667, RUSTSEC-2026-0668, RUSTSEC-2026-0669: patched release fixing 5 SMTP/header/path-traversal advisories"
+
+[[cooldown-exception]]
+ecosystem = "cargo"
+name = "email-encoding"
+version = "0.4.4"
+reason = "RUSTSEC-2026-0666: patched transitive encoding dependency required by lettre 0.11.26"

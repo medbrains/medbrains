@@ -331,14 +331,12 @@ pub async fn sign_record(
     Extension(claims): Extension<Claims>,
     proof: medbrains_server_core::step_up::StepUpProof,
     Json(body): Json<SignRequest>,
-) -> Result<Json<SignResponse>, AppError> {
+) -> Result<([(axum::http::HeaderName, String); 1], Json<SignResponse>), AppError> {
     let spec = signable::find(&body.record_type)?;
     let signer_role = validate_signer_role(body.signer_role.as_deref())?;
     signable::require_sign_permission(&claims, spec, signer_role)?;
     medbrains_server_core::step_up::require_step_up(&state, &proof, &claims)?;
-
     let legal_class = validate_legal_class(body.legal_class.as_deref().or(Some(spec.legal_class)))?;
-
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -367,15 +365,14 @@ pub async fn sign_record(
     )
     .await?;
     tx.commit().await?;
-
-    let payload_hash_hex = to_hex(&signed.hash);
-    let signature_hex = to_hex(&signed.signature);
-
-    Ok(Json(SignResponse {
-        signed_record: row,
-        payload_hash_hex,
-        signature_hex,
-    }))
+    Ok((
+        medbrains_server_core::step_up::clear_step_up_header(&state.cookie_config),
+        Json(SignResponse {
+            signed_record: row,
+            payload_hash_hex: to_hex(&signed.hash),
+            signature_hex: to_hex(&signed.signature),
+        }),
+    ))
 }
 
 /// What the PDF stamps on top of the signature image.

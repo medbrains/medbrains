@@ -78,6 +78,7 @@ export const BILLING_TAB_VALUES = [
   "refunds",
   "insurance",
   "advances",
+  "installments",
   "corporate",
   "reports",
   "day-close",
@@ -94,15 +95,13 @@ export const BILLING_TAB_VALUES = [
   "payment-exceptions",
   "settings",
 ] as const;
-
 export function isBillingTab(value: string | null): value is (typeof BILLING_TAB_VALUES)[number] {
   return Boolean(value && (BILLING_TAB_VALUES as readonly string[]).includes(value));
 }
-
 export function isInvoiceStatus(
   value: string | null,
 ): value is (typeof BILLING_INVOICE_STATUS_OPTIONS)[number]["value"] {
-  return Boolean(value && BILLING_INVOICE_STATUS_OPTIONS.some((option) => option.value === value));
+  return Boolean(value && BILLING_INVOICE_STATUS_OPTIONS.some((o) => o.value === value));
 }
 
 export type BillingTranslate = ReturnType<typeof useTranslation>["t"];

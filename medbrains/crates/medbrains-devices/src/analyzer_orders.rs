@@ -16,6 +16,11 @@ use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::state::AppState;
 
+#[path = "astm_hl7.rs"]
+pub mod astm_hl7;
+#[path = "icu_telemetry.rs"]
+pub mod icu_telemetry;
+
 /// A failed order is retried on later polls, but not forever.
 const MAX_FAILED_SENDS: i64 = 5;
 /// Orders handed to the bridge per poll.

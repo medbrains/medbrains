@@ -3,7 +3,7 @@
 pub mod abha_link;
 pub mod acquisition;
 pub mod actions;
-mod age;
+pub mod age;
 pub mod contact_consent;
 mod context_parts;
 pub mod dpdp_consent;

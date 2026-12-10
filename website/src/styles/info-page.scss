@@ -11,7 +11,12 @@
   h1 { font: 900 clamp(2.2rem, 5.6vw, 4rem) var(--display); letter-spacing: -.035em; line-height: 1.04; margin: 0 0 20px; max-width: 18ch; }
   h1 span { color: var(--sky); }
   .ip-lede { color: var(--night-text); font-size: 1.15rem; max-width: 60ch; margin: 0 0 32px; }
-  .btn-ghost { color: #fff; }
+  .btn-ghost {
+    color: #f5f7fa;
+    border-color: rgb(255 255 255 / 34%);
+    background: rgb(255 255 255 / 4%);
+    &:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
+  }
 }
 .ip-crumbs { margin-bottom: 24px; font-size: .88rem; color: var(--night-text); a { color: #fff; } }
 .ip-actions { display: flex; flex-wrap: wrap; gap: 12px; }

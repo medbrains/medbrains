@@ -53,9 +53,9 @@ const P: [[u8; 10]; 8] = [
     [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
     [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
     [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
-    [4, 3, 2, 7, 6, 5, 8, 1, 0, 9],
+    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
     [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
-    [7, 0, 4, 6, 9, 1, 5, 8, 3, 2],
+    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
 ];
 
 /// Whether `digits` (ASCII digits only, check digit last) passes Verhoeff —
@@ -226,6 +226,7 @@ mod tests {
     #[test]
     fn an_aadhaar_number_is_twelve_digits_that_pass_verhoeff() {
         assert_eq!(aadhaar("9999 4105 7058").as_deref(), Some("999941057058"));
+        assert_eq!(aadhaar("4991 1866 5246").as_deref(), Some("499118665246"));
         assert_eq!(aadhaar("999941057059"), None, "checksum");
         assert_eq!(
             aadhaar("123456789012"),

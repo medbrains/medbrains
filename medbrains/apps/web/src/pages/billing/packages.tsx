@@ -1,5 +1,3 @@
-// Billing PackagesTab — split from billing.tsx (pure move).
-
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, NumberInput, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import type { BillingPackageFormInput, BillingPackageItemFormInput } from "@medbrains/schemas";
@@ -19,6 +17,7 @@ import {
 } from "@/forms/billing.form";
 import { confirmDestructive } from "@/lib/confirm-destructive";
 import { billingService } from "@/services/billing.service";
+import { PackageVarianceButton } from "./PackageVarianceModal";
 
 export function PackagesTab({ canCreate }: { canCreate: boolean }) {
   const queryClient = useQueryClient();
@@ -192,6 +191,7 @@ export function PackagesTab({ canCreate }: { canCreate: boolean }) {
           >
             Add Package
           </Button>
+          <PackageVarianceButton />
         </Group>
       )}
       {showForm && (
@@ -339,5 +339,3 @@ export function PackagesTab({ canCreate }: { canCreate: boolean }) {
     </Stack>
   );
 }
-
-// ── Rate Plans Tab ──────────────────────────────────────

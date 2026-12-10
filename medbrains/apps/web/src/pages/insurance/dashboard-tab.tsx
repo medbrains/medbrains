@@ -7,17 +7,20 @@ import { P } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components";
 import { NhcxSlaBreaches } from "@/components/Nhcx/NhcxSlaBreaches";
+import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui";
 import { insuranceService } from "@/services/insurance.service";
+import { TpaPreauthAiScrubTrigger } from "./TpaPreauthAiScrubModal";
 
 export function DashboardTab() {
   const canView = useHasPermission(P.INSURANCE.DASHBOARD_VIEW);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["insurance-dashboard"],
     queryFn: () => insuranceService.getInsuranceDashboard(),
     enabled: canView,
   });
 
+  if (isError) return <QueryError error={error} onRetry={() => void refetch()} />;
   if (isLoading || !data) return <Text>Loading dashboard...</Text>;
 
   const d: InsuranceDashboard = data;
@@ -26,7 +29,11 @@ export function DashboardTab() {
 
   return (
     <Stack gap="md">
-      <PageHeader title="Insurance Dashboard" subtitle="Key metrics and trends" />
+      <PageHeader
+        title="Insurance Dashboard"
+        subtitle="Key metrics and trends"
+        actions={<TpaPreauthAiScrubTrigger />}
+      />
 
       <Grid>
         <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>

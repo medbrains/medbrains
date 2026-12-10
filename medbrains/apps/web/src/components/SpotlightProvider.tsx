@@ -24,6 +24,7 @@ import { useAiAssistantStore } from "@/components/ai/assistant-store";
 import { useAddProductStore } from "@/components/Materials/add-product-store";
 import { AiOrb } from "@/components/ui";
 import { NAV_GROUPS, type NavItemConfig, resolveIcon } from "@/config/navigation";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import styles from "./SpotlightProvider.module.scss";
 
 export interface SpotlightEntry {
@@ -160,9 +161,11 @@ export function visibleEntries(
   entries: readonly SpotlightEntry[],
   hasPermission: (code: string) => boolean,
   disabledModules: ReadonlySet<string>,
+  aiEnabled = true,
 ): SpotlightEntry[] {
   return entries.filter(
     (e) =>
+      (aiEnabled || e.path !== ASK_AI_PATH) &&
       (!e.requiredPermission || hasPermission(e.requiredPermission)) &&
       (!e.requiredPermissions || e.requiredPermissions.some(hasPermission)) &&
       !(e.moduleCode && disabledModules.has(e.moduleCode)),
@@ -172,18 +175,19 @@ export function visibleEntries(
 function filterActions(query: string, entries: SpotlightEntry[]): SpotlightEntry[] {
   const q = query.toLowerCase().trim();
   if (!q) return entries;
-  return entries.filter((e) => {
-    if (e.label.toLowerCase().includes(q)) return true;
-    if (e.description.toLowerCase().includes(q)) return true;
-    if (e.keywords?.some((k) => k.toLowerCase().includes(q))) return true;
-    return false;
-  });
+  return entries.filter(
+    (e) =>
+      e.label.toLowerCase().includes(q) ||
+      e.description.toLowerCase().includes(q) ||
+      Boolean(e.keywords?.some((k) => k.toLowerCase().includes(q))),
+  );
 }
 
 export function SpotlightProvider() {
   const navigate = useNavigate();
   const openAssistant = useAiAssistantStore((s) => s.open);
   const openAddProduct = useAddProductStore((s) => s.open);
+  const { enabled: aiEnabled } = useAiEnabled();
   const hasPermission = usePermissionStore((s) => s.hasPermission);
   const disabledModules = useModuleStore((s) => s.disabledModules);
   const [query, setQuery] = useState("");
@@ -192,8 +196,8 @@ export function SpotlightProvider() {
   const allEntries = useMemo(() => [...buildNavEntries(t), ...QUICK_ACTIONS], [t]);
 
   const permittedEntries = useMemo(
-    () => visibleEntries(allEntries, hasPermission, disabledModules),
-    [allEntries, hasPermission, disabledModules],
+    () => visibleEntries(allEntries, hasPermission, disabledModules, aiEnabled),
+    [allEntries, hasPermission, disabledModules, aiEnabled],
   );
 
   const filtered = useMemo(() => filterActions(query, permittedEntries), [query, permittedEntries]);
@@ -210,14 +214,8 @@ export function SpotlightProvider() {
   }, [filtered]);
 
   const handleAction = (path: string) => {
-    if (path === ASK_AI_PATH) {
-      openAssistant();
-      return;
-    }
-    if (path === ADD_PRODUCT_PATH) {
-      openAddProduct();
-      return;
-    }
+    if (path === ASK_AI_PATH) return openAssistant();
+    if (path === ADD_PRODUCT_PATH) return openAddProduct();
     void navigate(path);
   };
 
@@ -270,31 +268,30 @@ export function SpotlightProvider() {
         )}
       </SpotlightActionsList>
 
-      <SpotlightFooter className={styles.footer}>
-        <Group gap="lg">
-          <span className={styles.footerHint}>
-            <span className={styles.footerKbd}>
-              <IconCornerDownLeft size={10} />
-            </span>
-            <Text size="xs" c="dimmed">
-              select
-            </Text>
-          </span>
-          <span className={styles.footerHint}>
-            <span className={styles.footerKbd}>↑</span>
-            <span className={styles.footerKbd}>↓</span>
-            <Text size="xs" c="dimmed">
-              navigate
-            </Text>
-          </span>
-          <span className={styles.footerHint}>
-            <span className={styles.footerKbd}>esc</span>
-            <Text size="xs" c="dimmed">
-              close
-            </Text>
-          </span>
-        </Group>
-      </SpotlightFooter>
+      <SpotlightKeyHints />
     </SpotlightRoot>
+  );
+}
+
+/** Keyboard shortcut legend rendered at the bottom of the command spotlight. */
+function SpotlightKeyHints() {
+  const hints = [
+    [<IconCornerDownLeft key="r" size={10} />, "select"],
+    ["↑↓", "navigate"],
+    ["esc", "close"],
+  ] as const;
+  return (
+    <SpotlightFooter className={styles.footer}>
+      <Group gap="lg">
+        {hints.map(([key, label]) => (
+          <span key={label} className={styles.footerHint}>
+            <span className={styles.footerKbd}>{key}</span>
+            <Text size="xs" c="dimmed">
+              {label}
+            </Text>
+          </span>
+        ))}
+      </Group>
+    </SpotlightFooter>
   );
 }

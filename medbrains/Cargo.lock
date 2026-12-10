@@ -2243,7 +2243,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -2856,9 +2856,9 @@ dependencies = [
 
 [[package]]
 name = "email-encoding"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f690ae2169f2ceb3f45b28b6fcd8fa16839f2f5c8818546774b9425f5f71004"
+checksum = "3a39e1f97267413d1585683852a5abb1dd99046e53ad175512f193565a1edc2b"
 dependencies = [
  "base64 0.23.1",
  "memchr",
@@ -5091,9 +5091,9 @@ checksum = "c83bff1d572d6b9aeef67ddfc8448e4a3737909cb28e81f97c791b9018703e52"
 
 [[package]]
 name = "lettre"
-version = "0.11.24"
+version = "0.11.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f294f3d7cdb313e578acef7d7727d4e8d897e0fcd0d6d58c19959cec95073f19"
+checksum = "35263186e88019728d6587ceb8f70b0ce8fd1b9eb53de5b0707fbf9aecff237e"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -5623,6 +5623,7 @@ dependencies = [
  "rig-agent",
  "rig-core",
  "rust_decimal",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "sqlparser",
@@ -7279,6 +7280,7 @@ dependencies = [
  "chrono",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-kernel",
  "medbrains-outbox",
  "medbrains-patients",
  "medbrains-server-core",
@@ -7316,18 +7318,25 @@ name = "medbrains-mfa"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "axum-extra",
  "base64 0.22.1",
+ "chrono",
+ "ed25519-dalek",
  "getrandom 0.4.3",
  "hex",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-kernel",
  "medbrains-server-core",
+ "rand 0.10.3",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
  "totp-rs",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -8119,6 +8128,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-kernel",
  "medbrains-notifications",
  "medbrains-outbox",
  "medbrains-server-core",
@@ -8520,13 +8530,20 @@ dependencies = [
 name = "medbrains-server-services"
 version = "0.1.0"
 dependencies = [
+ "aws-config",
+ "aws-credential-types",
+ "base64 0.22.1",
  "bytes",
  "chrono",
+ "crc32fast",
+ "futures",
+ "hmac 0.13.0",
  "medbrains-core",
  "medbrains-crypto",
  "medbrains-db",
  "medbrains-db-migrations",
  "medbrains-server-core",
+ "reqwest",
  "rig-agent",
  "rig-core",
  "rig-reqwest",
@@ -8538,6 +8555,7 @@ dependencies = [
  "sqlx",
  "strsim",
  "tokio",
+ "tokio-tungstenite 0.24.0",
  "tracing",
  "uuid",
 ]

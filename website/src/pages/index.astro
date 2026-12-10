@@ -38,12 +38,12 @@ const schema = [
   { "@type": "WebSite", "@id": `${home}#site`, name: SITE.brand, url: home, inLanguage: "en-IN", publisher: org },
   {
     "@type": "SoftwareApplication",
-    name: `${SITE.brand} hospital management system`,
+    name: `${SITE.brand} AI-Native Hospital OS (HMS)`,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "Hospital management software",
-    operatingSystem: "Web, iOS, Android",
+    operatingSystem: "Linux, Web, iOS, Android",
     url: home,
-    description: "OPD, IPD, lab, pharmacy, billing and native staff and patient apps for hospitals and clinics.",
+    description: "AI-native, open-source Hospital OS built in Rust and PostgreSQL 17: OPD, IPD, lab, pharmacy, GST billing, biomedical devices and native staff & patient apps.",
     featureList: MODULE_GROUPS.flatMap((g) => g.items),
     provider: org,
   },
@@ -55,8 +55,8 @@ const schema = [
 ---
 
 <Base
-  title={`Free Hospital Management Software: HMS & HIMS | ${SITE.brand}`}
-  description="Free, open-source hospital management software: OPD, IPD, lab, pharmacy, GST billing and patient apps on one record. An NABH-aligned HMS built for ABDM."
+  title={`${SITE.brand}: AI-Native Hospital OS built in Rust (HMS)`}
+  description="AI-native, open-source Hospital OS in Rust & PostgreSQL 17: OPD, IPD, lab, pharmacy, GST billing, devices and patient apps on one record."
   schema={schema}
 >
   <Header />
@@ -75,8 +75,54 @@ const schema = [
     <Readiness />
     <LatestBlog />
     <Faq />
+    <section class="plans-strip" aria-labelledby="plans-strip-title">
+      <div class="wrap plans-strip-inner">
+        <div>
+          <p class="eyebrow">Deployment &amp; Plans</p>
+          <h2 id="plans-strip-title">Predictable Per-Bed Plans — Cloud or Self-Hosted</h2>
+          <p class="plans-strip-copy">Every clinical module included. Unlimited staff logins. Choose Managed Cloud in AWS Mumbai or Self-Hosted on your own hospital server.</p>
+        </div>
+        <div class="plans-strip-actions">
+          <a class="btn btn-primary" href="/pricing">View Per-Bed Pricing <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="/compare">Compare vs Marg &amp; CrelioHealth</a>
+        </div>
+      </div>
+    </section>
     <Demo />
   </main>
   <Footer />
   <WhatsAppFloat />
 </Base>
+
+<style lang="scss">
+  .plans-strip {
+    background: var(--bg-raised);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 56px 0;
+  }
+  .plans-strip-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .plans-strip h2 {
+    font-family: var(--display);
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+    margin: 0 0 8px;
+    color: var(--text);
+  }
+  .plans-strip-copy {
+    margin: 0;
+    max-width: 56ch;
+    color: var(--text-2);
+  }
+  .plans-strip-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    .btn { border-radius: 6px; }
+  }
+</style>

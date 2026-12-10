@@ -27,6 +27,7 @@ import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useSearchParams } from "react-router";
 import { DataTable } from "@/components";
 import { NhcxPayerDirectory } from "@/components/Nhcx/NhcxPayerDirectory";
 import { NhcxPaymentsPanel } from "@/components/Nhcx/NhcxPaymentsPanel";
@@ -35,7 +36,7 @@ import { SubmitToNhcxModal } from "@/components/Nhcx/SubmitToNhcxModal";
 import { PatientSearchSelect } from "@/components/PatientSearchSelect";
 import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
 import type { BadgeTone } from "@/components/ui";
-import { Badge, Button, IconButton } from "@/components/ui";
+import { Badge, Button, IconButton, toast } from "@/components/ui";
 import {
   billingInsuranceClaimTypeOptions,
   billingInsuranceSchemeTypeOptions,
@@ -44,6 +45,7 @@ import {
 } from "@/forms/billing.form";
 import { confirmDestructive } from "@/lib/confirm-destructive";
 import { billingService } from "@/services/billing.service";
+import { INSURANCE_CLAIM_DEFAULTS, TPA_RATE_CARD_DEFAULTS } from "./billing-tab-helpers";
 import { ClaimDetailDrawer } from "./claim-detail-drawer";
 
 export function InsuranceClaimsTab({
@@ -56,30 +58,6 @@ export function InsuranceClaimsTab({
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [showTpa, setShowTpa] = useState(false);
-  const insuranceClaimDefaults: BillingInsuranceClaimFormInput = {
-    invoice_id: "",
-    patient_id: "",
-    insurance_provider: "",
-    policy_number: "",
-    claim_type: "cashless",
-    pre_auth_amount: "",
-    scheme_type: "",
-    tpa_name: "",
-    co_pay_percent: "",
-    deductible_amount: "",
-    member_id: "",
-    scheme_card_number: "",
-    notes: "",
-  };
-  const tpaRateCardDefaults: BillingTpaRateCardFormInput = {
-    tpa_name: "",
-    insurance_provider: "",
-    scheme_type: "",
-    rate_plan_id: "",
-    valid_from: "",
-    valid_to: "",
-    is_active: true,
-  };
   const {
     control: claimControl,
     register: registerClaim,
@@ -88,7 +66,7 @@ export function InsuranceClaimsTab({
     formState: { errors: claimErrors },
   } = useForm<BillingInsuranceClaimFormInput>({
     resolver: zodResolver(billingInsuranceClaimFormSchema),
-    defaultValues: insuranceClaimDefaults,
+    defaultValues: INSURANCE_CLAIM_DEFAULTS,
   });
   const {
     control: tpaControl,
@@ -98,51 +76,64 @@ export function InsuranceClaimsTab({
     formState: { errors: tpaErrors },
   } = useForm<BillingTpaRateCardFormInput>({
     resolver: zodResolver(billingTpaRateCardFormSchema),
-    defaultValues: tpaRateCardDefaults,
+    defaultValues: TPA_RATE_CARD_DEFAULTS,
   });
+  const [searchParams, setSearchParams] = useSearchParams();
   const [detailClaim, setDetailClaim] = useState<InsuranceClaim | null>(null);
   const [nhcxSend, setNhcxSend] = useState<{
     claimId: string;
     use: "preauthorization" | "claim";
   } | null>(null);
-
   const { data: claims = [], isLoading } = useQuery({
     queryKey: ["insurance-claims"],
     queryFn: () => billingService.listInsuranceClaims(),
   });
-
+  const urlClaimId = searchParams.get("claim_id");
+  const activeClaim =
+    detailClaim ?? (urlClaimId ? (claims.find((c) => c.id === urlClaimId) ?? null) : null);
+  /** Closes the claim detail modal and clears any deep-linked claim_id query param. */
+  const closeClaimDetail = () => {
+    setDetailClaim(null);
+    if (urlClaimId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("claim_id");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const createMutation = useMutation({
     mutationFn: (data: CreateInsuranceClaimRequest) => billingService.createInsuranceClaim(data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["insurance-claims"] });
       setShowForm(false);
-      resetClaim(insuranceClaimDefaults);
+      resetClaim(INSURANCE_CLAIM_DEFAULTS);
+      toast.success("Insurance claim created");
     },
+    onError: (e: Error) => toast.error(e.message, { title: "Claim not created" }),
   });
-
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       billingService.updateInsuranceClaim(id, { status }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["insurance-claims"] }),
+    onError: (e: Error) => toast.error(e.message, { title: "Claim not updated" }),
   });
-
   const { data: tpaCards = [] } = useQuery({
     queryKey: ["tpa-rate-cards"],
     queryFn: () => billingService.listTpaRateCards(),
   });
-
   const tpaMutation = useMutation({
     mutationFn: (data: CreateTpaRateCardRequest) => billingService.createTpaRateCard(data),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["tpa-rate-cards"] });
       setShowTpa(false);
-      resetTpa(tpaRateCardDefaults);
+      resetTpa(TPA_RATE_CARD_DEFAULTS);
+      toast.success("TPA rate card added");
     },
+    onError: (e: Error) => toast.error(e.message, { title: "Rate card not added" }),
   });
-
   const deleteTpaMutation = useMutation({
     mutationFn: (id: string) => billingService.deleteTpaRateCard(id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["tpa-rate-cards"] }),
+    onError: (e: Error) => toast.error(e.message, { title: "Rate card not deleted" }),
   });
 
   const tpaColumns = [
@@ -358,7 +349,7 @@ export function InsuranceClaimsTab({
             leftSection={<IconPlus size={14} />}
             onClick={() => {
               setShowForm(!showForm);
-              if (showForm) resetClaim(insuranceClaimDefaults);
+              if (showForm) resetClaim(INSURANCE_CLAIM_DEFAULTS);
             }}
           >
             New Claim
@@ -516,10 +507,10 @@ export function InsuranceClaimsTab({
       />
 
       <ClaimDetailDrawer
-        claim={detailClaim}
-        onClose={() => setDetailClaim(null)}
+        claim={activeClaim}
+        onClose={closeClaimDetail}
         onSubmitToNhcx={(c, use) => {
-          setDetailClaim(null);
+          closeClaimDetail();
           setNhcxSend({ claimId: c.id, use });
         }}
       />
@@ -549,7 +540,7 @@ export function InsuranceClaimsTab({
             leftSection={<IconPlus size={14} />}
             onClick={() => {
               setShowTpa(!showTpa);
-              if (showTpa) resetTpa(tpaRateCardDefaults);
+              if (showTpa) resetTpa(TPA_RATE_CARD_DEFAULTS);
             }}
           >
             Add TPA Rate Card
