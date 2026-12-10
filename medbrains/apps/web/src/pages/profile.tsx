@@ -11,6 +11,7 @@ import { MySignatureCard } from "@/components/Signatures/MySignatureCard";
 import { PasskeysCard } from "@/components/Signatures/PasskeysCard";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import { AlertSoundsCard } from "./profile/alert-sounds-card";
+import { DisplayPreferencesPanel } from "./profile/DisplayPreferencesPanel";
 import { MyLeaveCard } from "./profile/my-leave-card";
 import { TeamLeaveCard } from "./profile/team-leave-card";
 
@@ -105,6 +106,18 @@ function EmploymentCard({ employee }: { employee: Employee }) {
   );
 }
 
+/** Per-device display, alert sound, signature, and passkey cards shown to every user. */
+function PersonalPreferenceCards() {
+  return (
+    <>
+      <DisplayPreferencesPanel />
+      <AlertSoundsCard />
+      <MySignatureCard />
+      <PasskeysCard />
+    </>
+  );
+}
+
 export function ProfilePage() {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
@@ -173,9 +186,7 @@ export function ProfilePage() {
         </Alert>
       )}
 
-      <AlertSoundsCard />
-      <MySignatureCard />
-      <PasskeysCard />
+      <PersonalPreferenceCards />
 
       {employee && (
         <>

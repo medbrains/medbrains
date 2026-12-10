@@ -1,0 +1,15 @@
+---
+# Example Ansible inventory for kit-based hospitals and managed servers (MB-164).
+all:
+  vars:
+    ansible_user: ubuntu
+    medbrains_version: "2026.12.0"
+    medbrains_binary_url: "https://releases.medbrains.in/server/medbrains-server-linux-x86_64-{{ medbrains_version }}"
+    medbrains_binary_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+    medbrains_db_name: "medbrains"
+    medbrains_port: 8080
+  children:
+    medbrains_servers:
+      children:
+        hospital_kits: { hosts: { kit-hospital-01: { ansible_host: 192.0.2.10 } } }
+        managed_fleet: { hosts: { app-prod-01: { ansible_host: 198.51.100.10 } } }
