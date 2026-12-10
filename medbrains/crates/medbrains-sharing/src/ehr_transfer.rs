@@ -43,26 +43,21 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// TTL-bounded tracker rejecting replayed `(sender_hospital_id, nonce)` pairs (`MB-118`).
-///
-/// Entries are pruned only once their retention window expires (`recorded_at < now - ttl`).
-/// When at memory capacity with only fresh entries, `record` fails closed instead of evicting.
+/// TTL-bounded per-partner tracker rejecting replayed `(sender_hospital_id, nonce)` pairs (`MB-118`).
 #[derive(Debug)]
 pub struct NonceReplayCache {
     cap: usize,
-    seen: HashMap<(Uuid, String), DateTime<Utc>>,
-    order: VecDeque<((Uuid, String), DateTime<Utc>)>,
+    seen: HashMap<Uuid, HashMap<String, DateTime<Utc>>>,
+    order: VecDeque<(Uuid, String, DateTime<Utc>)>,
 }
-
 impl Default for NonceReplayCache {
-    /// Creates a replay cache with `DEFAULT_REPLAY_CACHE_CAP` so replay checks stay active.
+    /// Creates a replay cache with `DEFAULT_REPLAY_CACHE_CAP` active nonces per partner.
     fn default() -> Self {
         Self::new(DEFAULT_REPLAY_CACHE_CAP)
     }
 }
-
 impl NonceReplayCache {
-    /// Creates a replay cache holding at most `cap` active nonces.
+    /// Creates a replay cache holding at most `cap` active nonces per partner.
     pub fn new(cap: usize) -> Self {
         Self {
             cap,
@@ -74,11 +69,12 @@ impl NonceReplayCache {
     /// Prunes entries whose retention window (`ttl`) has elapsed at `now`.
     pub fn prune(&mut self, now: DateTime<Utc>, ttl: Duration) {
         let cutoff = now - ttl;
-        while self.order.front().is_some_and(|(_, ts)| *ts < cutoff) {
-            if let Some((key, ts)) = self.order.pop_front()
-                && self.seen.get(&key) == Some(&ts)
+        while self.order.front().is_some_and(|(_, _, ts)| *ts < cutoff) {
+            if let Some((p, n, ts)) = self.order.pop_front()
+                && let Some(m) = self.seen.get_mut(&p)
+                && m.get(&n) == Some(&ts)
             {
-                self.seen.remove(&key);
+                m.remove(&n);
             }
         }
     }
@@ -92,10 +88,12 @@ impl NonceReplayCache {
         ttl: Duration,
     ) -> bool {
         self.prune(now, ttl);
-        self.seen.contains_key(&(sender, nonce.to_owned()))
+        self.seen
+            .get(&sender)
+            .is_some_and(|m| m.contains_key(nonce))
     }
 
-    /// Records a verified `(sender, nonce)` at `now`, failing closed when fresh entries fill `cap`.
+    /// Records a verified `(sender, nonce)` at `now`, failing closed per partner at `cap`.
     pub fn record(
         &mut self,
         sender: Uuid,
@@ -104,15 +102,15 @@ impl NonceReplayCache {
         ttl: Duration,
     ) -> Result<(), &'static str> {
         self.prune(now, ttl);
-        let key = (sender, nonce);
-        if self.seen.contains_key(&key) {
+        let bucket = self.seen.entry(sender).or_default();
+        if bucket.contains_key(&nonce) {
             return Err("replayed nonce");
         }
-        if self.cap == 0 || self.seen.len() >= self.cap {
-            return Err("replay cache full; refusing to evict fresh nonces");
+        if self.cap == 0 || bucket.len() >= self.cap {
+            return Err("partner replay cache full; refusing to evict fresh nonces");
         }
-        self.seen.insert(key.clone(), now);
-        self.order.push_back((key, now));
+        bucket.insert(nonce.clone(), now);
+        self.order.push_back((sender, nonce, now));
         Ok(())
     }
 }
