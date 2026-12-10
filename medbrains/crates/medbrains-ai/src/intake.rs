@@ -126,8 +126,8 @@ async fn ai_status(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<AiStatusResponse>, AppError> {
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let stored = sqlx::query_scalar::<_, serde_json::Value>(
         "SELECT value FROM tenant_settings \
          WHERE tenant_id = $1 AND category = 'ai' AND key = 'config' AND deleted_at IS NULL",
@@ -181,13 +181,15 @@ async fn intake_draft(
 
     let (kind, draft) = match body.kind {
         IntakeKind::Registration => {
-            let raw = run_extract::<RegistrationDraft>(&cfg, REG_PREAMBLE, &redacted).await?;
+            let pre = Redacted::fixed(REG_PREAMBLE);
+            let raw = run_extract::<RegistrationDraft>(&cfg, &pre, &redacted).await?;
             let clean = clean_registration(raw, |s| redactor.rehydrate(s));
             let val = serde_json::to_value(clean).map_err(|e| AppError::Internal(e.to_string()))?;
             ("registration", val)
         }
         IntakeKind::Vitals => {
-            let raw = run_extract::<VitalsDraft>(&cfg, VITALS_PREAMBLE, &redacted).await?;
+            let pre = Redacted::fixed(VITALS_PREAMBLE);
+            let raw = run_extract::<VitalsDraft>(&cfg, &pre, &redacted).await?;
             let clean = clean_vitals(raw, |s| redactor.rehydrate(s));
             let val = serde_json::to_value(clean).map_err(|e| AppError::Internal(e.to_string()))?;
             ("vitals", val)
@@ -199,16 +201,18 @@ async fn intake_draft(
 /// Runs a bounded structured extraction call via the shared `rig` LLM gateway.
 async fn run_extract<T>(
     cfg: &llm::AiConfig,
-    preamble: &'static str,
+    preamble: &Redacted,
     prompt: &Redacted,
 ) -> Result<T, AppError>
 where
     T: JsonSchema + serde::de::DeserializeOwned + Serialize + Send + Sync + 'static,
 {
-    let pre = Redacted::fixed(preamble);
-    tokio::time::timeout(INTAKE_TIMEOUT, llm::extract_with::<T>(cfg, &pre, prompt))
-        .await
-        .map_err(|_| AppError::ServiceUnavailable("AI draft timed out; try again.".to_owned()))?
+    tokio::time::timeout(
+        INTAKE_TIMEOUT,
+        llm::extract_with::<T>(cfg, preamble, prompt),
+    )
+    .await
+    .map_err(|_| AppError::ServiceUnavailable("AI draft timed out; try again.".to_owned()))?
 }
 
 /// Rehydrates and normalizes extracted registration fields within safe bounds.

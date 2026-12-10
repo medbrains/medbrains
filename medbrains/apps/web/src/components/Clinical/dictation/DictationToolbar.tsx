@@ -8,14 +8,14 @@ const DURATION_READ_MS = 3000;
 
 /** Indian multilingual speech presets supported by AWS Transcribe Streaming (`ap-south-1`). */
 export const LANGUAGE_OPTIONS = [
-  { value: "ta-IN,en-IN", label: "Tamil + English (Auto)" },
-  { value: "hi-IN,en-IN", label: "Hindi + English (Auto)" },
-  { value: "te-IN,en-IN", label: "Telugu + English (Auto)" },
-  { value: "kn-IN,en-IN", label: "Kannada + English (Auto)" },
-  { value: "ml-IN,en-IN", label: "Malayalam + English (Auto)" },
-  { value: "mr-IN,en-IN", label: "Marathi + English (Auto)" },
-  { value: "bn-IN,en-IN", label: "Bengali + English (Auto)" },
-  { value: "en-IN", label: "English (India)" },
+  { value: "ta-IN,en-IN", label: "Tamil + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "hi-IN,en-IN", label: "Hindi + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "te-IN,en-IN", label: "Telugu + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "kn-IN,en-IN", label: "Kannada + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "ml-IN,en-IN", label: "Malayalam + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "mr-IN,en-IN", label: "Marathi + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "bn-IN,en-IN", label: "Bengali + English (Auto)" }, // world-ok: AWS Transcribe BCP-47 speech code
+  { value: "en-IN", label: "English (India)" }, // world-ok: AWS Transcribe BCP-47 speech code
 ];
 
 const WORKFLOW_STEPS = [
@@ -30,6 +30,7 @@ export function audioDuration(file: File): Promise<number> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const audio = new Audio();
+    /** Resolves audio duration and cleans up the object URL. */
     const done = (ms: number) => {
       clearTimeout(giveUp);
       audio.onloadedmetadata = null;

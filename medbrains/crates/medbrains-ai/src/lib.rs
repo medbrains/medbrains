@@ -29,6 +29,7 @@ mod aggregate;
 mod aggregate_tool;
 mod agui;
 mod catalog;
+mod clinical_drafts;
 mod contact_access;
 mod conversations;
 mod dates;
@@ -43,6 +44,12 @@ pub mod research_tool;
 mod revenue;
 mod show;
 mod turn;
+mod wave2_drafts;
+#[cfg(test)]
+mod wave2_drafts_tests;
+mod wave2_heuristics;
+mod wave2_pcpndt;
+mod wave2_types;
 pub use action_tools::{ACTION_RUNNER, ActionFuture, ActionRunner};
 pub use conversations::{
     ConversationMessage, ConversationSummary, conversation_messages, list_conversations,
@@ -141,18 +148,18 @@ struct HistoryRow {
 /// UHID / identifiers. Sent as JSON, so redaction withholds a restricted entry
 /// (an HIV result) on its own instead of the whole overview.
 #[derive(Default, Serialize)]
-struct Grounding {
+pub(crate) struct Grounding {
     #[serde(serialize_with = "none_recorded")]
-    allergies: Vec<String>,
+    pub(crate) allergies: Vec<String>,
     #[serde(serialize_with = "none_recorded")]
-    active_medications: Vec<String>,
+    pub(crate) active_medications: Vec<String>,
     #[serde(serialize_with = "none_recorded")]
-    active_problems: Vec<String>,
+    pub(crate) active_problems: Vec<String>,
     /// Entries withheld from this viewer (mental-health content). Only the
     /// count reaches the model — the tombstone, never the content.
-    restricted_entries_not_shown: usize,
+    pub(crate) restricted_entries_not_shown: usize,
     #[serde(serialize_with = "none_recorded")]
-    recent_lab_results: Vec<LabEntry>,
+    pub(crate) recent_lab_results: Vec<LabEntry>,
 }
 
 /// An empty list says so in words: the model reports "none recorded" rather
@@ -167,19 +174,30 @@ fn none_recorded<S: serde::Serializer, T: Serialize>(items: &[T], s: S) -> Resul
 
 /// One lab result in the overview.
 #[derive(sqlx::FromRow, Serialize)]
-struct LabEntry {
-    parameter: String,
-    value: String,
+pub(crate) struct LabEntry {
+    pub(crate) parameter: String,
+    pub(crate) value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    unit: Option<String>,
+    pub(crate) unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    flag: Option<String>,
+    pub(crate) flag: Option<String>,
+}
+
+/// Fetch a patient's allergies, active medications, and active problems, under
+/// the caller's RLS. Caller must have already passed the patient-viewer `ReBAC`.
+pub(crate) async fn fetch_patient_grounding_for(
+    conn: &mut sqlx::PgConnection,
+    claims: &Claims,
+    patient_id: Uuid,
+) -> Result<Grounding, AppError> {
+    let viewer = medbrains_authz_gate::mental_health::MentalHealthViewer::of(claims);
+    fetch_patient_grounding(conn, claims.tenant_id, patient_id, viewer).await
 }
 
 /// Fetch a patient's allergies, active medications, and active problems, under
 /// the caller's RLS. Caller must have already passed the patient-viewer `ReBAC`.
 async fn fetch_patient_grounding(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tx: &mut sqlx::PgConnection,
     tenant_id: Uuid,
     patient_id: Uuid,
     viewer: medbrains_authz_gate::mental_health::MentalHealthViewer,
@@ -190,7 +208,7 @@ async fn fetch_patient_grounding(
     )
     .bind(patient_id)
     .bind(tenant_id)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
 
     let active_medications = sqlx::query_scalar::<_, String>(
@@ -207,7 +225,7 @@ async fn fetch_patient_grounding(
     )
     .bind(patient_id)
     .bind(tenant_id)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
 
     // Mental-health problems this viewer may not see are counted, not named.
@@ -225,7 +243,7 @@ async fn fetch_patient_grounding(
     .bind(tenant_id)
     .bind(viewer.user_id)
     .bind(viewer.can_all)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
     let restricted_entries_not_shown = problems.iter().filter(|(_, hidden)| *hidden).count();
     let active_problems = problems
@@ -241,7 +259,7 @@ async fn fetch_patient_grounding(
     )
     .bind(patient_id)
     .bind(tenant_id)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
 
     Ok(Grounding {
@@ -674,7 +692,7 @@ impl PatientOverviewTool {
         )
         .await?;
         let grounding = fetch_patient_grounding(
-            &mut tx,
+            &mut *tx,
             self.claims.tenant_id,
             patient_id,
             medbrains_authz_gate::mental_health::MentalHealthViewer::of(&self.claims),
@@ -1638,6 +1656,8 @@ pub async fn whispers(
 /// ai routes.
 pub fn router() -> axum::Router<AppState> {
     intake::router()
+        .merge(clinical_drafts::router())
+        .merge(wave2_drafts::router())
         .route("/api/ai/chat", post(chat))
         .route("/api/ai/whispers", get(whispers))
         .route("/api/ai/conversations", get(list_conversations))

@@ -14,13 +14,24 @@
   --blue-tint: #e5edff;
   --pulse: #42be65;
   --pulse-soft: #a7f0ba;
-  /* Deep navy, not black: the page is dark but never flat. */
-  --night: #0a1630;
-  --night-2: #0f1f42;
-  --night-3: #142a57;
-  --night-line: #26395f;
-  --night-text: #d5deec;
+  /* Neutral Carbon dark greys — never navy. */
+  --night: #111315;
+  --night-2: #17191c;
+  --night-3: #1c1f23;
+  --night-4: #24272c;
+  --night-line: #30343a;
+  --night-text: #a9afb7;
+  --night-ink: #e6e8eb;
   --sky: #78a9ff;
+  /* Semantic page surfaces: Light by default, flipped cleanly under html[data-theme="dark"]. */
+  --bg: var(--paper);
+  --bg-raised: var(--paper-2);
+  --bg-card: var(--paper);
+  --border: var(--line);
+  --text: var(--ink);
+  --text-2: var(--ink-2);
+  --text-muted: var(--muted);
+  --link: var(--blue-deep);
   /* Brand purple: the secondary accent beside MedBrains blue, always the exact
      #851B7F. On navy it is a fill under white text (8.5:1), never purple text. */
   --purple: #851b7f;
@@ -41,23 +52,42 @@
   --sans: "MedBrains Sans", "MedBrains Sans Fallback", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #111315;
+  --paper-2: #17191c;
+  --line: #30343a;
+  --ink: #e6e8eb;
+  --ink-2: #c6cbd2;
+  --muted: #a9afb7;
+  --blue-deep: #78a9ff;
+  --blue-tint: rgb(15 98 254 / 18%);
+  --bg: #111315;
+  --bg-raised: #17191c;
+  --bg-card: #1c1f23;
+  --border: #30343a;
+  --text: #e6e8eb;
+  --text-2: #c6cbd2;
+  --text-muted: #a9afb7;
+  --link: #78a9ff;
+}
 * { box-sizing: border-box; }
 // Selects Archivo's expanded width wherever --display is used; MedBrains Sans has no
 // width axis, so body text is unaffected.
-html { scroll-behavior: smooth; scroll-padding-top: 80px; font-stretch: 125%; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; font-stretch: 125%; color-scheme: light; }
 body {
-  margin: 0; background: var(--night); color: #fff;
+  margin: 0; background: var(--bg); color: var(--text);
   font-family: var(--sans); font-size: 17px; line-height: 1.55; font-weight: 440;
   -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
-body.light { background: var(--paper); color: var(--ink); }
+body.light { background: var(--bg); color: var(--text); }
 a { color: inherit; }
 img { max-width: 100%; display: block; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
 .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
 .eyebrow {
   font-family: var(--mono); font-weight: 600; font-size: .74rem;
-  letter-spacing: .14em; text-transform: uppercase; color: var(--sky); margin: 0 0 14px;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--link); margin: 0 0 14px;
 }
 .eyebrow.accent { display: inline-block; color: #fff; background: var(--purple); padding: .35em .75em; border-radius: 999px; }
 body.light .eyebrow.accent { color: var(--purple); background: none; padding: 0; }
@@ -97,10 +127,10 @@ body.light .eyebrow.accent { color: var(--purple); background: none; padding: 0;
   text-decoration: none; border: 1.5px solid transparent; cursor: pointer;
   transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
 }
-.btn-primary { background: var(--blue); color: #fff; box-shadow: 0 8px 24px rgb(15 98 254 / 35%); }
-.btn-primary:hover { background: var(--blue-deep); transform: translateY(-1px); }
-.btn-ghost { border-color: currentColor; background: transparent; }
-.btn-ghost:hover { background: rgb(255 255 255 / 8%); }
+.btn-primary { background: var(--blue); color: #fff; box-shadow: 0 8px 24px rgb(15 98 254 / 24%); }
+.btn-primary:hover { background: #0043ce; transform: translateY(-1px); }
+.btn-ghost { border-color: var(--border); color: var(--text); background: transparent; }
+.btn-ghost:hover { background: var(--bg-raised); border-color: var(--text-muted); }
 .live-dot {
   width: 8px; height: 8px; border-radius: 50%; background: var(--pulse);
   box-shadow: 0 0 0 0 rgb(66 190 101 / 60%); animation: ping 1.8s infinite; display: inline-block;

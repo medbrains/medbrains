@@ -1,9 +1,8 @@
 /** Explicit-render Cloudflare Turnstile widget + server config query for public HIS forms. */
-import { Box, useMantineColorScheme } from "@mantine/core";
+import { Box, Text, useMantineColorScheme } from "@mantine/core";
 import { publicApi } from "@medbrains/api/modules/public";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text } from "@/components/ui";
 
 interface TurnstileApi {
   render: (
@@ -131,7 +130,7 @@ export function TurnstileWidget({
   if (!sitekey) return null;
   if (loadFailed) {
     return (
-      <Text size="xs" tone="danger" role="alert">
+      <Text size="xs" c="red" role="alert">
         Human verification could not load. Disable ad-blockers or reload to continue.
       </Text>
     );
@@ -148,7 +147,7 @@ export function useTurnstile(action: string) {
   const reset = useCallback(() => setResetKey((k) => k + 1), []);
   const ready = !isPending && !isError && (!sitekey || Boolean(token));
   const widget = isError ? (
-    <Text size="xs" tone="danger" role="alert">
+    <Text size="xs" c="red" role="alert">
       Human verification check could not be reached. Reload the page to continue.
     </Text>
   ) : (

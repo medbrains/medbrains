@@ -112,7 +112,10 @@ export function BedCensusCard({
             </Badge>
             <Text size="xs" c="dimmed" lineClamp={1}>
               {t("bedDashboard.hold.untilLabel", {
-                until: new Date(held.reserved_until).toLocaleString(),
+                until: new Date(held.reserved_until).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                }),
               })}
             </Text>
           </Group>

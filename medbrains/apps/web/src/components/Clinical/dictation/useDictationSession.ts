@@ -67,6 +67,7 @@ function useDictationMutations(opts: {
 }) {
   const queryClient = useQueryClient();
   const offerRx = useDictatedRxStore((s) => s.offer);
+  /** Invalidates the latest saved dictation session query for this encounter. */
   const invalidateLatest = () =>
     void queryClient.invalidateQueries({ queryKey: ["dictation-latest", opts.encounterId] });
 
@@ -145,6 +146,7 @@ export function useDictationSession(encounterId: string, notes: Note[], enabled:
   const queuedRxCount = useDictatedRxStore((s) => s.byEncounter[encounterId]?.length ?? 0);
   const [session, setSession] = useState<SessionView | null>(null);
   const [dismissedLatest, setDismissedLatest] = useState(false);
+  // world-ok: default AWS Transcribe BCP-47 speech language pair
   const [lang, setLang] = useState("ta-IN,en-IN");
   const [handsFree, setHandsFree] = useState(false);
   const [noteTypeCode, setNoteTypeCode] = useState("consultation");
@@ -171,6 +173,7 @@ export function useDictationSession(encounterId: string, notes: Note[], enabled:
   });
 
   const recorder = useRecorder((r) => send.mutate({ ...r, source: "recorded" }), { handsFree });
+  /** Clears the active dictation session and dismisses any restored draft. */
   const clear = () => {
     setSession(null);
     setDismissedLatest(true);

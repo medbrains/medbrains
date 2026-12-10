@@ -4,7 +4,7 @@ import { aiApi } from "@medbrains/api/modules/ai";
 import { IconCheck, IconSparkles, IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { AiLabel, AiOrb, Button, Card, Input } from "@/components/ui";
+import { AiLabel, AiOrb, AiThinkingLoader, Button, Card, Input } from "@/components/ui";
 import { useAiEnabled } from "@/hooks/useAiEnabled";
 
 export interface AiIntakeBarProps {
@@ -65,6 +65,7 @@ export function AiIntakeBar({ kind, placeholder, onDraft }: AiIntakeBarProps) {
     );
   }
 
+  /** Sends non-empty free text to the AI intake draft endpoint. */
   const submit = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -76,7 +77,7 @@ export function AiIntakeBar({ kind, placeholder, onDraft }: AiIntakeBarProps) {
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs">
-            <AiOrb variant="halo" size={16} />
+            <AiOrb variant="halo" size={16} state={extract.isPending ? "thinking" : "idle"} />
             <AiLabel />
             <Text size="xs" fw={600}>
               Hindi / Indic quick fill (draft only — review before saving)
@@ -116,6 +117,9 @@ export function AiIntakeBar({ kind, placeholder, onDraft }: AiIntakeBarProps) {
             Fill draft
           </Button>
         </Group>
+        {extract.isPending && (
+          <AiThinkingLoader variant="halo" size={18} label="Reading text & drafting fields…" />
+        )}
       </Stack>
     </Card>
   );

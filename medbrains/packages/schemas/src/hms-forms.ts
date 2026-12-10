@@ -410,18 +410,11 @@ export const billingAdvancePurposeValues = [
 export const billingInsuranceClaimTypeValues = ["cashless", "reimbursement"] as const;
 export const billingInsuranceSchemeTypeValues = [
   "private",
-  "tpa",
   "cghs",
   "echs",
   "pmjay",
   "esis",
-  "esic",
-  "ayushman_bharat",
   "state_scheme",
-  "corporate",
-  "cashless",
-  "reimbursement",
-  "other",
 ] as const;
 export const billingCreditPatientStatusValues = [
   "active",
@@ -4267,16 +4260,14 @@ const BRAND_MARK_IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/
  * data URL within the size cap. SVG and any other data URL are refused, since
  * an SVG can carry script into every print and the header.
  */
-const brandMarkField = z
-  .string()
-  .refine((value) => {
-    const mark = value.trim();
-    if (mark === "") return true;
-    if (mark.startsWith("data:")) {
-      return mark.length <= MAX_BRAND_MARK_CHARS && BRAND_MARK_IMAGE.test(mark);
-    }
-    return /^https:\/\/[^\s/]+\.[^\s]+$/.test(mark);
-  }, "Use an https address, or choose a PNG, JPEG or WebP image under 200 KB");
+const brandMarkField = z.string().refine((value) => {
+  const mark = value.trim();
+  if (mark === "") return true;
+  if (mark.startsWith("data:")) {
+    return mark.length <= MAX_BRAND_MARK_CHARS && BRAND_MARK_IMAGE.test(mark);
+  }
+  return /^https:\/\/[^\s/]+\.[^\s]+$/.test(mark);
+}, "Use an https address, or choose a PNG, JPEG or WebP image under 200 KB");
 
 export const brandingSettingsFormSchema = z.object({
   display_name: z.string().max(120),

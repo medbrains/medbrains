@@ -137,7 +137,7 @@ function LabSplitBody({
   onPageChange: (page: number) => void;
   onOpenEntry: (id: string) => void;
 }) {
-  if (error) return <QueryError error={error} onRetry={onRetry} title="Lab orders didn't load" />;
+  if (error) return <QueryError error={error} onRetry={onRetry} />;
   if (loading)
     return (
       <Text size="sm" c="dimmed" py="lg">
@@ -227,7 +227,7 @@ function LabQueueItem({
           {order.priority.toUpperCase()}
         </Badge>
         <Text size="xs" c="dimmed" ff="monospace">
-          {new Date(order.created_at).toLocaleDateString()}
+          {new Date(order.created_at).toLocaleDateString(undefined, { dateStyle: "short" })}
         </Text>
       </Group>
       <PatientNameCell patientId={order.patient_id} identity={patient} showUhid={false} />

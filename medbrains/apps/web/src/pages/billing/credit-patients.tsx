@@ -43,6 +43,7 @@ import {
   billingOptionalText,
 } from "@/forms/billing.form";
 import { billingService } from "@/services/billing.service";
+import { CREDIT_PATIENT_DEFAULTS, paginateSlice } from "./billing-tab-helpers";
 
 export function CreditPatientsTab() {
   const canManage = useHasPermission(P.BILLING.CREDIT_MANAGE);
@@ -52,12 +53,6 @@ export function CreditPatientsTab() {
   const [editId, setEditId] = useState<string | null>(null);
   const [showAging, setShowAging] = useState(false);
   const queryClient = useQueryClient();
-  const creditPatientDefaults: BillingCreditPatientFormInput = {
-    patient_id: "",
-    credit_limit: 0,
-    notes: "",
-    status: "",
-  };
   const {
     control,
     register,
@@ -66,7 +61,7 @@ export function CreditPatientsTab() {
     formState: { errors },
   } = useForm<BillingCreditPatientFormInput>({
     resolver: zodResolver(billingCreditPatientFormSchema),
-    defaultValues: creditPatientDefaults,
+    defaultValues: CREDIT_PATIENT_DEFAULTS,
   });
 
   const params: Record<string, string> = {};
@@ -91,7 +86,7 @@ export function CreditPatientsTab() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["credit-patients"] });
       close();
-      reset(creditPatientDefaults);
+      reset(CREDIT_PATIENT_DEFAULTS);
       toast.success("Credit patient added", { title: "Created" });
     },
     onError: () => toast.error("Failed to create", { title: "Error" }),
@@ -104,7 +99,7 @@ export function CreditPatientsTab() {
       void queryClient.invalidateQueries({ queryKey: ["credit-patients"] });
       close();
       setEditId(null);
-      reset(creditPatientDefaults);
+      reset(CREDIT_PATIENT_DEFAULTS);
       toast.success("Credit patient updated", { title: "Updated" });
     },
     onError: () => toast.error("Update failed", { title: "Error" }),
@@ -279,7 +274,10 @@ export function CreditPatientsTab() {
             placeholder="Status"
             data={["active", "overdue", "suspended", "closed"].map((s) => ({ value: s, label: s }))}
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
             clearable
             w={160}
           />
@@ -293,7 +291,7 @@ export function CreditPatientsTab() {
             leftSection={<IconPlus size={16} />}
             onClick={() => {
               setEditId(null);
-              reset(creditPatientDefaults);
+              reset(CREDIT_PATIENT_DEFAULTS);
               open();
             }}
           >
@@ -304,7 +302,7 @@ export function CreditPatientsTab() {
 
       <DataTable
         columns={columns}
-        data={creditPatients}
+        data={paginateSlice(creditPatients, page)}
         loading={isLoading}
         page={page}
         totalPages={Math.ceil(creditPatients.length / 20) || 1}
@@ -334,7 +332,7 @@ export function CreditPatientsTab() {
         onClose={() => {
           close();
           setEditId(null);
-          reset(creditPatientDefaults);
+          reset(CREDIT_PATIENT_DEFAULTS);
         }}
         title={editId ? "Edit Credit Patient" : "Add Credit Patient"}
         fullScreen

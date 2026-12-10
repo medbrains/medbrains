@@ -169,6 +169,7 @@ async function toMonoWav16k(blob: Blob): Promise<Blob> {
 function encodePcmWav(samples: Float32Array, sampleRate: number): Blob {
   const buf = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buf);
+  /** Writes an ASCII RIFF/WAVE header tag into the PCM buffer. */
   const write = (off: number, s: string) => {
     for (let i = 0; i < s.length; i += 1) view.setUint8(off + i, s.charCodeAt(i));
   };

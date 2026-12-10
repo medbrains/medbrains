@@ -899,4 +899,80 @@ export const billingApi = {
       method: "PUT",
       body: JSON.stringify(data),
     }),
+  /** Resolve room-category differential tariff rate with MRP exemption (MB-276). */
+  quoteRoomTierPrice: (data: {
+    base_rate: string | number;
+    charge_group: string;
+    active_room_category: string;
+    rules: Array<{
+      room_category: string;
+      default_multiplier: string | number;
+      group_overrides?: Record<string, string | number>;
+    }>;
+  }) =>
+    request<{
+      base_rate: string;
+      effective_rate: string;
+      applied_multiplier: string;
+      applied_room_category: string;
+      exempt_reason: string | null;
+    }>("/billing/room-tier-quote", { method: "POST", body: JSON.stringify(data) }),
+  /** Evaluate IPD package inclusions, exclusions, consumable cap & overrun alert (MB-280). */
+  evaluatePackageVariance: (data: {
+    spec: {
+      package_price: string | number;
+      included_room_category: string;
+      included_los_days: number;
+      included_consumables_cap: string | number;
+      excluded_groups: string[];
+    };
+    posted_lines: Array<{
+      code: string;
+      charge_group: string;
+      amount: string | number;
+      is_consumable: boolean;
+    }>;
+    actual_los_days: number;
+  }) =>
+    request<{
+      package_price: string;
+      actual_internal_cost: string;
+      billable_exclusions_total: string;
+      patient_billable_total: string;
+      package_margin: string;
+      extra_los_days: number;
+      cost_overrun_alert: boolean;
+      lines: Array<{
+        code: string;
+        disposition: "within_package" | "package_exclusion" | "consumable_overage";
+        actual_cost: string;
+        billable_extra: string;
+      }>;
+    }>("/billing/packages/variance", { method: "POST", body: JSON.stringify(data) }),
+  /** Parse PM-JAY / CGHS / ECHS / state scheme CSV with NABH accreditation toggle (MB-281). */
+  parseSchemeTariffCsv: (data: {
+    scheme: "pmjay" | "cghs" | "echs" | "state_scheme";
+    is_nabh_accredited: boolean;
+    csv_input: string;
+  }) =>
+    request<{
+      parsed_count: number;
+      entries: Array<{
+        scheme: string;
+        code: string;
+        specialty: string;
+        procedure_name: string;
+        effective_rate: string;
+        stratification_pct: string;
+      }>;
+    }>("/billing/schemes/parse-csv", { method: "POST", body: JSON.stringify(data) }),
+  /** Compute cascading multi-procedure payable (100% / 50% / 25%) for govt schemes (MB-281). */
+  computeMultiProcedurePayable: (data: {
+    procedure_rates: Array<string | number>;
+    policy?: { rank_percentages: number[] };
+  }) =>
+    request<{ total_payable: string; procedure_count: number }>(
+      "/billing/schemes/multi-procedure",
+      { method: "POST", body: JSON.stringify(data) },
+    ),
 };

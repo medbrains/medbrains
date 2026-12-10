@@ -38,6 +38,7 @@ export function RadiologyPage() {
   // Staff doses are personal health data: the RSO's registers only.
   const canKeepSafety = useHasPermission(P.RADIOLOGY.RADIATION_SAFETY_MANAGE);
 
+  /** Persists the active radiology tab to the URL and clears stale order selection. */
   const handleTabChange = (value: string | null) => {
     const next = new URLSearchParams(searchParams);
     if (value) {

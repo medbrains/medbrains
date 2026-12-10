@@ -6,6 +6,11 @@ import type { MarListRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import {
+  NursingShiftBrainPanel,
+  type ShiftBrainTask,
+} from "@/components/Clinical/NursingShiftBrainPanel";
 import { QueryError } from "@/components/QueryError";
 import { SignRecordButton } from "@/components/Signatures/SignRecordButton";
 import type { BadgeTone } from "@/components/ui";
@@ -118,9 +123,32 @@ export function MarTab({ admissionId }: { admissionId: string }) {
   }
 
   const rows: MarListRow[] = data ?? [];
+  const marTasks: ShiftBrainTask[] = useMemo(
+    () =>
+      rows.map((m) => {
+        const dt = new Date(m.scheduled_at);
+        const status: ShiftBrainTask["status"] =
+          m.status === "given" || m.status === "self_administered"
+            ? "done"
+            : m.status === "missed" || (m.status === "scheduled" && dt.getTime() < Date.now())
+              ? "overdue"
+              : "due";
+        return {
+          id: m.id,
+          hour: Number.isNaN(dt.getHours()) ? 8 : dt.getHours(),
+          kind: "mar",
+          label: m.drug_name,
+          detail: `${m.dose} · ${m.route}`,
+          status,
+          isHighAlert: m.is_high_alert,
+        };
+      }),
+    [rows],
+  );
 
   return (
     <Stack>
+      <NursingShiftBrainPanel marTasks={marTasks} />
       {canViewMar && isError && (
         <QueryError
           error={error}

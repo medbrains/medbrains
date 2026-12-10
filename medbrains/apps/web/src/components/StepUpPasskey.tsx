@@ -40,6 +40,7 @@ export function PasskeyStepUpAction({
     ) : null;
   }
 
+  /** Triggers browser WebAuthn biometric verification to mint a fresh step-up proof. */
   const verify = async () => {
     setPending(true);
     try {

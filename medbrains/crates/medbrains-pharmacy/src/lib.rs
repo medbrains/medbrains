@@ -46,6 +46,7 @@ pub mod discharge_rx;
 pub mod dispense_context;
 mod expired;
 pub mod h1_register;
+pub mod marg_parity;
 pub mod nppa;
 pub mod pos_counter;
 mod pos_gst;

@@ -49,11 +49,13 @@ export function DictationReview(props: DictationReviewProps) {
   const undecided = [...sectionCalls, ...medicineCalls].filter((d) => d === null).length;
   const noteTypeName = noteTypes.find((t) => t.code === noteTypeCode)?.name ?? "Consultation note";
 
+  /** Accepts every undecided draft section and medicine suggestion in one click. */
   const acceptAll = () => {
     setSectionCalls((all) => all.map((c) => c ?? "accepted"));
     setMedicineCalls((all) => all.map((c) => c ?? "accepted"));
   };
 
+  /** Submits section and medicine review decisions (accepting or rejecting all). */
   const save = (rejectAll: boolean) =>
     props.onSave(
       draft.sections.map((s, i) => ({

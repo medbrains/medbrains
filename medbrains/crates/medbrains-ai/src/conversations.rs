@@ -40,8 +40,8 @@ pub async fn list_conversations(
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<ConversationSummary>>, AppError> {
     require_permission(&claims, permissions::ai::assistant::USE)?;
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let rows = sqlx::query_as::<
         _,
         (
@@ -79,8 +79,8 @@ pub async fn conversation_messages(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<ConversationMessage>>, AppError> {
     require_permission(&claims, permissions::ai::assistant::USE)?;
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
 
     let owner = sqlx::query_as::<_, (Uuid, serde_json::Value)>(
         "SELECT owner_user_id, pseudonym_map FROM ai_conversations \

@@ -16,29 +16,25 @@ import { DataTable } from "@/components";
 import { Badge, Button, IconButton, Modal, toast } from "@/components/ui";
 import type { BadgeTone } from "@/components/ui/Badge";
 import { billingService } from "@/services/billing.service";
+import { normalizeInstallment } from "./billing-tab-helpers";
 import { InstallmentPayModal } from "./installment-pay-modal";
+import { money } from "./shared";
+
+const INSTALLMENT_DEFAULTS: CreateInstallmentRequest = {
+  invoice_id: "",
+  installment_count: 3,
+  frequency: "monthly",
+  interest_rate: 0,
+  penalty_rate: 0,
+  notes: "",
+};
 
 const statusTone = (s: string): BadgeTone => {
-  switch (s) {
-    case "active":
-      return "info";
-    case "completed":
-      return "success";
-    case "defaulted":
-      return "danger";
-    case "cancelled":
-      return "neutral";
-    case "pending":
-      return "warning";
-    case "paid":
-      return "success";
-    case "overdue":
-      return "danger";
-    case "waived":
-      return "neutral";
-    default:
-      return "neutral";
-  }
+  if (s === "active") return "info";
+  if (s === "completed" || s === "paid") return "success";
+  if (s === "defaulted" || s === "overdue") return "danger";
+  if (s === "pending") return "warning";
+  return "neutral";
 };
 
 export function InstallmentsTab() {
@@ -59,21 +55,13 @@ export function InstallmentsTab() {
     enabled: !!viewId,
   });
 
-  const createForm = useForm<CreateInstallmentRequest>({
-    defaultValues: {
-      invoice_id: "",
-      installment_count: 3,
-      frequency: "monthly",
-      interest_rate: 0,
-      penalty_rate: 0,
-      notes: "",
-    },
-  });
+  const createForm = useForm<CreateInstallmentRequest>({ defaultValues: INSTALLMENT_DEFAULTS });
 
   const createMutation = useMutation({
-    mutationFn: (data: CreateInstallmentRequest) => billingService.createInstallment(data),
+    mutationFn: (d: CreateInstallmentRequest) =>
+      billingService.createInstallment(normalizeInstallment(d)),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["billing", "installments"] });
+      refreshPlans();
       setShowCreate(false);
       createForm.reset();
       toast.success("Installment plan created");
@@ -86,9 +74,8 @@ export function InstallmentsTab() {
     itemId: string;
     amount: number;
   } | null>(null);
-  const refreshPlans = () => {
+  const refreshPlans = () =>
     void queryClient.invalidateQueries({ queryKey: ["billing", "installments"] });
-  };
 
   const waiveMutation = useMutation({
     mutationFn: ({ installmentId, itemId }: { installmentId: string; itemId: string }) =>
@@ -115,13 +102,13 @@ export function InstallmentsTab() {
     {
       key: "total_amount",
       label: "Total",
-      render: (row: PaymentInstallment) => `₹${row.total_amount.toLocaleString()}`,
+      render: (row: PaymentInstallment) => money(row.total_amount),
     },
     {
       key: "installment_count",
       label: "EMIs",
       render: (row: PaymentInstallment) =>
-        `${row.installment_count} × ₹${row.installment_amount.toLocaleString()}`,
+        `${row.installment_count} × ${money(row.installment_amount)}`,
     },
     { key: "frequency", label: "Freq", render: (row: PaymentInstallment) => row.frequency },
     {
@@ -159,13 +146,13 @@ export function InstallmentsTab() {
     {
       key: "amount",
       label: "Amount",
-      render: (row: PaymentInstallmentItem) => `₹${row.amount.toLocaleString()}`,
+      render: (row: PaymentInstallmentItem) => money(row.amount),
     },
     {
       key: "penalty_amount",
       label: "Penalty",
       render: (row: PaymentInstallmentItem) =>
-        row.penalty_amount > 0 ? `₹${row.penalty_amount.toLocaleString()}` : "—",
+        Number(row.penalty_amount) > 0 ? money(row.penalty_amount) : "—",
     },
     {
       key: "status",
@@ -178,7 +165,7 @@ export function InstallmentsTab() {
       key: "_actions",
       label: "",
       render: (row: PaymentInstallmentItem) =>
-        row.status === "pending" && viewId ? (
+        (row.status === "pending" || row.status === "overdue") && viewId ? (
           <Group gap={4}>
             {canPay && (
               <Tooltip label="Take payment">
@@ -190,7 +177,7 @@ export function InstallmentsTab() {
                     setPayTarget({
                       installmentId: viewId,
                       itemId: row.id,
-                      amount: row.amount + row.penalty_amount,
+                      amount: Number(row.amount) + Number(row.penalty_amount),
                     })
                   }
                 >
@@ -292,7 +279,7 @@ export function InstallmentsTab() {
                 <Text size="xs" c="dimmed">
                   Total
                 </Text>
-                <Text fw={600}>₹{viewPlan.total_amount.toLocaleString()}</Text>
+                <Text fw={600}>{money(viewPlan.total_amount)}</Text>
               </div>
               <div>
                 <Text size="xs" c="dimmed">
@@ -304,7 +291,7 @@ export function InstallmentsTab() {
                 <Text size="xs" c="dimmed">
                   Per EMI
                 </Text>
-                <Text fw={600}>₹{viewPlan.installment_amount.toLocaleString()}</Text>
+                <Text fw={600}>{money(viewPlan.installment_amount)}</Text>
               </div>
               <div>
                 <Text size="xs" c="dimmed">

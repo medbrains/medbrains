@@ -110,19 +110,21 @@ pub(super) async fn step_up_options(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let origin_hdr = headers.get("origin").and_then(|v| v.to_str().ok());
     let (origin, rp_id) = origin_and_rp_id(origin_hdr)?;
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let creds: Vec<String> = sqlx::query_scalar(
         "SELECT credential_id FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL",
     )
     .bind(claims.tenant_id)
     .bind(claims.sub)
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *tx)
     .await?;
     if creds.is_empty() {
         return Err(AppError::NotFound);
     }
-    let challenge = store_challenge(&mut conn, &claims, "step_up", &origin, &rp_id).await?;
+    let challenge = store_challenge(&mut tx, &claims, "step_up", &origin, &rp_id).await?;
+    tx.commit().await?;
     let allow: Vec<_> = creds
         .into_iter()
         .map(|id| serde_json::json!({ "id": id, "type": "public-key" }))
@@ -145,8 +147,9 @@ pub(super) async fn step_up_verify(
     jar: CookieJar,
     Json(body): Json<StepUpVerifyRequest>,
 ) -> Result<(CookieJar, Json<serde_json::Value>), AppError> {
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
-    let (challenge, origin, rp_id) = consume_challenge(&mut conn, &claims, "step_up").await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
+    let (challenge, origin, rp_id) = consume_challenge(&mut tx, &claims, "step_up").await?;
     let key = sqlx::query_as::<_, StoredPasskey>(
         "SELECT id, cose_alg, public_key_bytes, sign_count FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND credential_id = $3 AND revoked_at IS NULL",
@@ -154,7 +157,7 @@ pub(super) async fn step_up_verify(
     .bind(claims.tenant_id)
     .bind(claims.sub)
     .bind(body.credential_id.trim())
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::ForbiddenReason("Unknown or revoked passkey.".to_owned()))?;
 
@@ -184,8 +187,9 @@ pub(super) async fn step_up_verify(
     .bind(new_count.max(key.sign_count))
     .bind(key.id)
     .bind(claims.tenant_id)
-    .execute(&mut *conn)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     step_up::issue_step_up_response(&state, &claims, method, proof, jar)
 }

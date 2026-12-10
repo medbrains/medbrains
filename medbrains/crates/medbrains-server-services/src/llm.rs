@@ -365,6 +365,11 @@ where
     T: schemars::JsonSchema + DeserializeOwned + Serialize + Send + Sync + 'static,
 {
     let cfg = resolve_config(state, tenant_id).await?;
+    if !cfg.enabled {
+        return Err(AppError::ForbiddenReason(
+            "AI is switched off for this hospital.".to_owned(),
+        ));
+    }
     extract_with(&cfg, preamble, prompt).await
 }
 

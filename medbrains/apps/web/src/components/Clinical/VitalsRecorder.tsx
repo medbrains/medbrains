@@ -112,6 +112,7 @@ export function VitalsRecorder({
   const news2 = useMemo(() => computeNews2(values, tempUnit), [values, tempUnit]);
   const bmiInfo = bmi !== null ? bmiMeta(bmi) : null;
 
+  /** Builds the metric API payload from current local values and notes. */
   const toRequest = (nextValues: VitalValues, nextNotes: string): CreateVitalRequest =>
     buildVitalRequest(nextValues, nextNotes, localeConfig.weight_unit, localeConfig.height_unit);
 
@@ -133,6 +134,7 @@ export function VitalsRecorder({
     onChange?.(toRequest(values, value));
   };
 
+  /** Toggles supplemental oxygen status and keeps the clinical note in sync. */
   const toggleOxygen = () => {
     const next = !onOxygen;
     setOnOxygen(next);

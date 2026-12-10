@@ -1,5 +1,5 @@
 ---
-import CategoryArt from "../../components/blog/CategoryArt.astro";
+import BlogCta from "../../components/blog/BlogCta.astro";
 import Icon from "../../components/blog/Icon.astro";
 import PostCard from "../../components/blog/PostCard.astro";
 import PostGrid from "../../components/blog/PostGrid.astro";
@@ -14,8 +14,8 @@ const authorNames = await getAuthorNames();
 const featured = posts.find((p) => p.data.featured) ?? posts[0];
 const rest = posts.filter((p) => p !== featured);
 const latest = rest.slice(0, PAGE_SIZE);
+const totalPages = Math.max(1, Math.ceil(rest.length / PAGE_SIZE));
 const counts = new Map(BLOG_CATEGORIES.map((c) => [c.slug, posts.filter((p) => p.data.category === c.slug).length]));
-// Most-read data does not exist yet, so "popular" means the topics with the most articles.
 const topics = [...BLOG_CATEGORIES].sort((a, b) => (counts.get(b.slug) ?? 0) - (counts.get(a.slug) ?? 0));
 
 // Leads with the brand so a search for "MedBrains blog" finds this page.
@@ -39,37 +39,100 @@ const schema = [
 ---
 
 <BlogLayout title={title} description={description} schema={schema}>
-  <section class="hero">
-    <div class="wrap hero-in">
-      <div class="copy">
-        <p class="eyebrow">The {SITE.brand} blog</p>
-        <h1>Health, in plain <em>words</em>.</h1>
-        <p class="lede">
-          Practical advice for families through the seasons, and clear writing for the people who run
-          hospitals and clinics.
-        </p>
-        <SearchForm id="hero-search" size="lg" />
+  <header class="masthead blog-grid-surface">
+    <div class="wrap">
+      <div class="blog-kicker-row">
+        <span class="blog-kicker">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span>Journal · AI-Native Rust Hospital OS</span>
+        </span>
+        <span class="blog-ai-pill">AI &amp; Systems</span>
       </div>
-      <div class="mosaic" aria-hidden="true">
-        {BLOG_CATEGORIES.map((c) => (
-          <span style={`--tint:${c.tint};--tone:${c.ink}`}><Icon name={c.icon} size={30} /></span>
-        ))}
+
+      <h1>Clinical &amp; systems engineering, in plain words.</h1>
+      <p class="lede">
+        Architectural deep dives on Rust hospital infrastructure, NABH/ABDM regulatory compliance,
+        and evidence-sourced clinical guides for Indian healthcare teams and families.
+      </p>
+
+      <div class="controls">
+        <ul class="blog-filter-strip" aria-label="Filter by topic">
+          <li>
+            <a class="blog-filter-pill active" href="/blog" aria-current="page">
+              <span>All</span>
+              <span class="pill-count">{posts.length}</span>
+            </a>
+          </li>
+          {topics.map((c) => {
+            const n = counts.get(c.slug) ?? 0;
+            return (
+              <li>
+                <a class="blog-filter-pill" href={`/blog/category/${c.slug}`}>
+                  <span>{c.name.split(" & ")[0]}</span>
+                  <span class="pill-count">{n}</span>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        <div class="filter-search">
+          <SearchForm id="hero-search" placeholder="Filter by keyword..." />
+        </div>
       </div>
     </div>
-  </section>
+  </header>
 
-  <section class="topics" aria-labelledby="topics-title">
+  {featured && (
+    <section class="sec featured" aria-labelledby="featured-title">
+      <div class="wrap">
+        <h2 id="featured-title" class="sr-only">Featured article</h2>
+        <PostCard post={featured} authorName={authorNames.get(featured.data.author.id) ?? ""} featured eager headingLevel={2} />
+      </div>
+    </section>
+  )}
+
+  {latest.length > 0 && (
+    <section class="sec latest" aria-labelledby="latest-title">
+      <div class="wrap">
+        <div class="blog-section-head">
+          <h2 id="latest-title">Latest Articles</h2>
+          <span class="section-meta">Showing {latest.length} of {posts.length}</span>
+        </div>
+        <PostGrid posts={latest} authorNames={authorNames} />
+        <nav class="blog-pager" aria-label="Pagination">
+          <span class="pager-info">Page 1 of {totalPages}</span>
+          {rest.length > PAGE_SIZE && (
+            <div class="pager-actions">
+              <a class="pager-btn" href="/blog/page/2" rel="next">
+                <span>Older articles</span>
+                <Icon name="arrow-right" size={16} />
+              </a>
+            </div>
+          )}
+        </nav>
+      </div>
+    </section>
+  )}
+
+  <section class="sec topics-band" aria-labelledby="topics-title">
     <div class="wrap">
-      <h2 id="topics-title" class="h2">Most popular topics</h2>
-      <ul class="tiles">
+      <div class="blog-section-head">
+        <h2 id="topics-title">Browse by topic</h2>
+        <span class="section-meta">{BLOG_CATEGORIES.length} editorial desks</span>
+      </div>
+      <ul class="topic-grid">
         {topics.map((c) => {
           const n = counts.get(c.slug) ?? 0;
+          const accent = c.ink === "#851b7f" ? "purple" : "blue";
           return (
             <li>
-              <a class="tile" href={`/blog/category/${c.slug}`} style={`--tint:${c.tint};--tone:${c.ink}`}>
-                <span class="pic"><CategoryArt slug={c.slug} /></span>
-                <span class="name">{c.name}</span>
-                <span class="count">{n === 0 ? "Coming soon" : `${n} ${n === 1 ? "article" : "articles"}`}</span>
+              <a class="topic-card" href={`/blog/category/${c.slug}`} data-accent={accent}>
+                <div class="topic-top">
+                  <span class="topic-ico"><Icon name={c.icon} size={18} /></span>
+                  <span class="topic-count">{n === 0 ? "Coming soon" : `${n} ${n === 1 ? "article" : "articles"}`}</span>
+                </div>
+                <strong class="topic-name">{c.name}</strong>
+                <span class="topic-desc">{c.description}</span>
               </a>
             </li>
           );
@@ -78,75 +141,183 @@ const schema = [
     </div>
   </section>
 
-  {featured && (
-    <section class="featured" aria-labelledby="featured-title">
-      <div class="wrap">
-        <h2 id="featured-title" class="h2">Featured</h2>
-        <PostCard post={featured} authorName={authorNames.get(featured.data.author.id) ?? ""} featured eager />
-      </div>
-    </section>
-  )}
-
-  {latest.length > 0 && (
-    <section class="latest" aria-labelledby="latest-title">
-      <div class="wrap">
-        <h2 id="latest-title" class="h2">Latest articles</h2>
-        <PostGrid posts={latest} authorNames={authorNames} />
-        {rest.length > PAGE_SIZE && (
-          <a class="older" href="/blog/page/2">Older articles <Icon name="arrow-right" size={18} /></a>
-        )}
-      </div>
-    </section>
-  )}
+  <section class="sec cta-sec">
+    <div class="wrap">
+      <BlogCta variant="band" />
+    </div>
+  </section>
 </BlogLayout>
 
 <style lang="scss">
   @use "../../styles/mixins" as *;
 
-  .hero {
-    padding: 64px 0 56px;
-    background:
-      radial-gradient(700px 360px at 85% 10%, var(--blue-tint), transparent 70%),
-      radial-gradient(520px 300px at 0% 100%, rgb(133 27 127 / 8%), transparent 70%),
-      var(--paper);
+  .masthead {
+    padding: 52px 0 40px;
   }
-  .hero-in { display: grid; grid-template-columns: 1.3fr 1fr; gap: 56px; align-items: center; }
-  .eyebrow { color: var(--purple); }
+
   h1 {
-    font: 800 clamp(2.4rem, 6vw, 4.4rem)/1.02 var(--display); letter-spacing: -.035em; margin: 0 0 20px;
-    em { font-style: normal; color: var(--blue); }
+    font: 800 clamp(2.15rem, 5vw, 3.6rem) / 1.04 var(--display);
+    letter-spacing: -.032em;
+    color: var(--text);
+    max-width: 19ch;
+    margin: 0 0 18px;
   }
-  .lede { font-size: 1.18rem; color: var(--ink-2); max-width: 54ch; margin: 0 0 28px; }
-  .copy { min-width: 0; }
-  .copy :global(form) { max-width: 560px; }
-  .mosaic {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; width: 360px; justify-self: end;
-    span {
-      display: grid; place-items: center; aspect-ratio: 1; border-radius: 24px;
-      background: var(--tint); color: var(--tone); box-shadow: var(--shadow-soft);
+
+  .lede {
+    font-size: 1.12rem;
+    line-height: 1.55;
+    color: var(--text-2);
+    max-width: 60ch;
+    margin: 0 0 28px;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px 24px;
+    padding-top: 22px;
+    border-top: 1px solid var(--border);
+  }
+
+  .filter-search {
+    width: min(280px, 100%);
+    flex-shrink: 0;
+  }
+
+  .sec {
+    padding: 40px 0;
+  }
+
+  .featured {
+    padding-top: 44px;
+    padding-bottom: 16px;
+  }
+
+  .latest {
+    padding-top: 32px;
+    padding-bottom: 56px;
+  }
+
+  .topics-band {
+    padding: 48px 0;
+    background: var(--bg-raised);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .topic-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .topic-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    padding: 20px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    text-decoration: none;
+    transition: border-color .18s ease, transform .18s ease;
+
+    &:hover {
+      border-color: var(--blue);
+      transform: translateY(-2px);
     }
-    span:nth-child(2n) { transform: translateY(18px); }
   }
-  .h2 { font: 800 clamp(1.5rem, 3vw, 2rem)/1.15 var(--display); letter-spacing: -.025em; margin: 0 0 24px; }
-  .topics, .featured { padding: 40px 0; }
-  .latest { padding: 40px 0 96px; }
-  .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .tile {
-    display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 20px; border-radius: var(--radius-lg);
-    background: var(--tint); color: var(--ink); text-decoration: none; border: 1px solid var(--line);
-    transition: transform .2s ease, box-shadow .2s ease;
+
+  .topic-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
-  .tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-soft); border-color: var(--tone); }
-  .pic { display: block; margin: -20px -20px 4px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; overflow: hidden; }
-  .pic :global(.art) { aspect-ratio: 4 / 3; }
-  .name { font-weight: 700; line-height: 1.3; }
-  .count { margin-top: auto; font: 600 .74rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
-  .older {
-    display: inline-flex; align-items: center; gap: 8px; margin-top: 32px; font-weight: 600; color: var(--blue-deep);
+
+  .topic-ico {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    color: var(--blue);
   }
-  @include below(xl) { .tiles { grid-template-columns: repeat(3, 1fr); } }
-  @include below(lg) { .hero-in { grid-template-columns: minmax(0, 1fr); } .mosaic { display: none; } }
-  @include below(sm) { .tiles { grid-template-columns: repeat(2, 1fr); } }
-  @include below(md) { .hero { padding: 40px 0; } }
-  @media (prefers-reduced-motion: reduce) { .tile:hover { transform: none; } }
+
+  .topic-card[data-accent="purple"] .topic-ico {
+    color: var(--purple);
+  }
+
+  :global(html[data-theme="dark"]) .topic-card[data-accent="blue"] .topic-ico {
+    color: var(--sky);
+  }
+
+  :global(html[data-theme="dark"]) .topic-card[data-accent="purple"] .topic-ico {
+    background: var(--purple);
+    border-color: var(--purple);
+    color: var(--night-ink);
+  }
+
+  .topic-count {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .topic-name {
+    font: 700 1.02rem / 1.3 var(--display);
+    color: var(--text);
+  }
+
+  .topic-desc {
+    font-size: .88rem;
+    line-height: 1.5;
+    color: var(--text-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .cta-sec {
+    padding: 56px 0 84px;
+  }
+
+  @include below(xl) {
+    .topic-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @include below(md) {
+    .masthead {
+      padding: 36px 0 32px;
+    }
+
+    .filter-search {
+      width: 100%;
+    }
+
+    .topic-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .topic-card:hover {
+      transform: none;
+    }
+  }
 </style>

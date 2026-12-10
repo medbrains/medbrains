@@ -1,7 +1,7 @@
 import { Box, Group, Menu, Tabs } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import styles from "./OverflowTabBar.module.scss";
@@ -89,6 +89,7 @@ export function OverflowTabBar({
       setMaxVisible(items.length);
       return;
     }
+    /** Recomputes how many tabs fit without horizontal scrolling on resize. */
     const sync = () =>
       setMaxVisible(computeVisibleCount(el.clientWidth, items.length, slotWidthPx, minVisible));
     sync();
@@ -145,9 +146,9 @@ export function OverflowTabBar({
                 {activeOverflow ? activeOverflow.label : `More (${overflow.length})`}
               </Button>
             </Menu.Target>
-            <Menu.Dropdown>
+            <Menu.Dropdown className={styles.moreDropdown}>
               {groupedOverflow.map(([group, groupItems], idx) => (
-                <Box key={group || `g-${idx}`}>
+                <Fragment key={group || `g-${idx}`}>
                   {idx > 0 && <Menu.Divider />}
                   {group && <Menu.Label>{group}</Menu.Label>}
                   {groupItems.map((item) => (
@@ -160,7 +161,7 @@ export function OverflowTabBar({
                       {item.label}
                     </Menu.Item>
                   ))}
-                </Box>
+                </Fragment>
               ))}
             </Menu.Dropdown>
           </Menu>

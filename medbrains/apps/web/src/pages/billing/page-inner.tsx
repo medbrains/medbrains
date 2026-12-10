@@ -76,10 +76,18 @@ export function BillingPageInner() {
   const [searchParams, setSearchParams] = useSearchParams();
   const canCreate = useHasPermission(P.BILLING.INVOICES_CREATE);
   const canPay = useHasPermission(P.BILLING.PAYMENTS_CREATE);
-  const canDayClose = useHasPermission(P.BILLING.DAY_CLOSE_CREATE);
+  const canManageCatalog = useHasPermission(P.BILLING.CATALOG_MANAGE);
+  const canCorporate = useHasPermission(P.BILLING.CORPORATE_LIST);
+  const canCorporateManage = useHasPermission(P.BILLING.CORPORATE_CREATE);
+  const canAdvances = useHasAnyPermission([
+    P.BILLING.ADVANCES_LIST,
+    P.BILLING.ADVANCES_ADJUST,
+    P.BILLING.ADVANCES_REFUND,
+  ]);
+  const canReports = useHasPermission(P.BILLING.REPORTS_VIEW);
+  const canDayClose = useHasAnyPermission([P.BILLING.DAY_CLOSE_CREATE, P.BILLING.DAY_CLOSE_VERIFY]);
   const canWriteOff = useHasPermission(P.BILLING.WRITE_OFF_CREATE);
   const canAudit = useHasPermission(P.BILLING.AUDIT_VIEW);
-  // Phase 3 permissions
   const canCredit = useHasPermission(P.BILLING.CREDIT_LIST);
   const canJournal = useHasPermission(P.BILLING.JOURNAL_LIST);
   const canBankRecon = useHasPermission(P.BILLING.BANK_RECON_LIST);
@@ -97,7 +105,6 @@ export function BillingPageInner() {
     P.BILLING.CLAIMS.SETTLEMENT.RECORD,
     P.BILLING.CLAIMS.SETTLEMENT.APPROVE,
   ]);
-
   const [page, setPage] = useState(1);
   const [invoiceSort, setInvoiceSort] = useState<SortState | null>(null);
   const [createOpened, { open: openCreate, close: closeCreate }] = useDisclosure(false);
@@ -113,6 +120,9 @@ export function BillingPageInner() {
     canChargeAttention,
     canSettlements,
     canReconcile,
+    canAdvances,
+    canCorporate,
+    canReports,
   });
   const requestedTab = searchParams.get("tab");
   const selectedTab =
@@ -354,13 +364,15 @@ export function BillingPageInner() {
             >
               Worklist
             </Button>
-            <Button
-              tone="ghost"
-              leftSection={<IconShieldHalf size={16} />}
-              onClick={() => navigate("/billing/tpa-pipeline")}
-            >
-              TPA pipeline
-            </Button>
+            {canCorporate && (
+              <Button
+                tone="ghost"
+                leftSection={<IconShieldHalf size={16} />}
+                onClick={() => navigate("/billing/tpa-pipeline")}
+              >
+                TPA pipeline
+              </Button>
+            )}
             {canPay && (
               <Button
                 tone="secondary"
@@ -502,40 +514,40 @@ export function BillingPageInner() {
         </Tabs.Panel>
 
         <Tabs.Panel value="charge-master">
-          <ChargeMasterTab canCreate={canCreate} />
+          <ChargeMasterTab canCreate={canManageCatalog} />
         </Tabs.Panel>
-
         <Tabs.Panel value="packages">
-          <PackagesTab canCreate={canCreate} />
+          <PackagesTab canCreate={canManageCatalog} />
         </Tabs.Panel>
-
         <Tabs.Panel value="rate-plans">
-          <RatePlansTab canCreate={canCreate} />
+          <RatePlansTab canCreate={canManageCatalog} />
         </Tabs.Panel>
-
         <Tabs.Panel value="refunds">
           <RefundsCreditsTab canCreate={canCreate} canWriteOff={canWriteOff} />
         </Tabs.Panel>
-
-        <Tabs.Panel value="insurance">
-          <InsuranceClaimsTab canCreate={canCreate} canWriteOff={canWriteOff} />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="advances">
-          <AdvancesTab />
-        </Tabs.Panel>
-
+        {canCorporate && (
+          <Tabs.Panel value="insurance">
+            <InsuranceClaimsTab canCreate={canCorporateManage} canWriteOff={canWriteOff} />
+          </Tabs.Panel>
+        )}
+        {canAdvances && (
+          <Tabs.Panel value="advances">
+            <AdvancesTab />
+          </Tabs.Panel>
+        )}
         <Tabs.Panel value="installments">
           <InstallmentsTab />
         </Tabs.Panel>
-
-        <Tabs.Panel value="corporate">
-          <CorporateTab />
-        </Tabs.Panel>
-
-        <Tabs.Panel value="reports">
-          <ReportsTab />
-        </Tabs.Panel>
+        {canCorporate && (
+          <Tabs.Panel value="corporate">
+            <CorporateTab />
+          </Tabs.Panel>
+        )}
+        {canReports && (
+          <Tabs.Panel value="reports">
+            <ReportsTab />
+          </Tabs.Panel>
+        )}
 
         {canDayClose && (
           <Tabs.Panel value="day-close">

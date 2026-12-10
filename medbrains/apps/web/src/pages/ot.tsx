@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router";
 import { PageHeader } from "@/components";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { BookingsTab } from "./ot/bookings-tab";
+import { ImplantUdiScannerButton } from "./ot/ImplantUdiScannerButton";
 import { OtWorkflowRail } from "./ot/OtWorkflowRail";
 import { PreferencesTab } from "./ot/preferences-tab";
 import { OtReportsTab } from "./ot/reports-tab";
@@ -74,6 +75,7 @@ export function OtPage() {
         subtitle="OT booking & surgical management"
         icon={<IconScissors size={20} stroke={1.5} />}
         color="violet"
+        actions={<ImplantUdiScannerButton />}
       />
 
       <Tabs value={selectedTab} onChange={setSelectedTab}>

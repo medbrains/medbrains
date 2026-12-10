@@ -26,7 +26,7 @@ function applyDraftToForm(
     setValue("age_years", Math.round(draft.age_years), opts);
   }
   if (typeof draft.phone === "string" && draft.phone) {
-    setValue("phone", draft.phone.replace(/^\+91/, ""), opts);
+    setValue("phone", draft.phone.replace(/^\+\d{1,3}/, ""), opts);
   }
   if (typeof draft.address_city === "string" && draft.address_city) {
     setValue("city", draft.address_city, opts);

@@ -18,12 +18,14 @@ use super::transcribe_wire::{
     decode_event_payload, encode_audio_event, extract_wav_pcm, presign_transcribe_url,
 };
 
+// world-ok: AWS Transcribe BCP-47 speech language option
 const DEFAULT_LANGUAGE_OPTIONS: &str = "ta-IN,en-IN";
 const MAX_AUDIO_BYTES: usize = 24 * 1024 * 1024;
 const PCM_CHUNK_BYTES: usize = 8_192;
 const STREAM_TIMEOUT: Duration = Duration::from_secs(120);
 
 const ALLOWED_LANGUAGES: [&str; 10] = [
+    // world-ok: AWS Transcribe BCP-47 speech language allow-list for Indic consultations
     "ta-IN", "en-IN", "hi-IN", "te-IN", "kn-IN", "ml-IN", "mr-IN", "bn-IN", "gu-IN", "pa-IN",
 ];
 
@@ -77,6 +79,7 @@ pub fn normalize_language_options(raw: Option<&str>) -> Vec<&'static str> {
         }
     }
     if out.is_empty() {
+        // world-ok: AWS Transcribe fallback BCP-47 pair
         out.extend(["ta-IN", "en-IN"]);
     }
     out

@@ -76,6 +76,7 @@ export function VitalsAiDraftBar({
   const tempUnit = locale.temperature_unit === "celsius" ? "C" : "F";
   const news2 = values ? computeNews2(values, tempUnit) : null;
 
+  /** Parses quick-entry text into numeric vitals and patches the form. */
   const applyQuick = () => {
     const parsed = parseQuickVitals(quick, tempUnit);
     if (Object.keys(parsed).length > 0) {

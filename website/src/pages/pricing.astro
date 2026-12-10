@@ -13,8 +13,8 @@ import {
 } from "../data/pricing";
 import Base from "../layouts/Base.astro";
 
-const title = "MedBrains Pricing: ₹0 Self-Hosted & Managed Cloud Plans";
-const description = "Self-host MedBrains HIS free at ₹0, or pick transparent managed plans from ₹499/mo Front-Desk and ₹1,000/mo Clinic Foundation up to 10,000-bed chains.";
+const title = "MedBrains Pricing: Per-Bed Hospital Plans (Cloud & On-Prem)";
+const description = "Simple per-bed hospital software pricing with zero seat fees: Clinic Cloud from ₹499/mo, Self-Hosted Support ₹99/bed/mo, Managed Cloud ₹8,000 + ₹220/bed.";
 const home = new URL("/", Astro.site).href;
 const url = new URL("/pricing", Astro.site).href;
 const schema = [
@@ -24,6 +24,20 @@ const schema = [
       { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
       { "@type": "ListItem", position: 2, name: "Pricing", item: url },
     ],
+  },
+  {
+    "@type": "SoftwareApplication",
+    name: `${SITE.brand} AI-Native Hospital OS`,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Linux, Web, iOS, Android",
+    url,
+    offers: {
+      "@type": "AggregateOffer",
+      priceCurrency: "INR",
+      lowPrice: "499",
+      highPrice: "25000",
+      offerCount: String(PLAN_TIERS.length),
+    },
   },
   { "@type": "WebPage", name: "MedBrains pricing", url, description, inLanguage: "en-IN" },
   {
@@ -87,12 +101,12 @@ const schema = [
     <section class="hero">
       <div class="wrap">
         <nav class="crumbs-dark" aria-label="Breadcrumb"><a href="/">{SITE.brand}</a> / <span>Pricing</span></nav>
-        <p class="eyebrow">Pricing</p>
-        <h1>Self-host at ₹0. <span>Or launch managed in 60 seconds.</span></h1>
-        <p class="lede">Run MedBrains open-source software on your own server for ₹0 forever — or choose transparent managed cloud, hospital SLA, AWS Marketplace, or turnkey hardware plans in MedBrains Control Plane.</p>
+        <p class="eyebrow">Transparent Per-Bed Pricing</p>
+        <h1>Simple per-bed pricing. <span>Open-source code you own.</span></h1>
+        <p class="lede">No per-user seat taxes, no module paywalls, and zero vendor lock-in. Run Self-Hosted on your own hospital server from ₹99/bed/mo or launch Managed Cloud in AWS Mumbai in 60 seconds.</p>
         <div class="zero">
           <p class="figure" data-zero>
-            <span class="sr-only">Zero, in any currency.</span>
+            <span class="sr-only">Zero hidden seat or module fees.</span>
             <span class="slot" aria-hidden="true"><span class="cur" data-cur>₹</span></span><span aria-hidden="true">0</span>
           </p>
           <ul class="zero-list">
@@ -101,11 +115,11 @@ const schema = [
           <button type="button" class="cur-toggle" aria-pressed="false" data-cur-toggle hidden>Pause currencies</button>
         </div>
         <div class="actions">
-          <a class="btn btn-primary" href="https://control.medbrains.in/">Configure &amp; Start 14-Day Trial <span aria-hidden="true">→</span></a>
+          <a class="btn btn-primary" href="https://control.medbrains.in/">Configure Your Bed Count <span aria-hidden="true">→</span></a>
           <a class="btn btn-ghost" href="#plans">Compare All Plans</a>
-          <a class="btn btn-ghost" href="#demo">Try Demo / Book Call</a>
+          <a class="btn btn-ghost" href="#demo">Try Sandbox / Book Walkthrough</a>
         </div>
-        <p class="terms-link">Read our <a href="/terms">commercial terms</a>.</p>
+        <p class="terms-link">Read our <a href="/terms">commercial terms</a> · Inspect our <a href="https://github.com/medbrains/medbrains" target="_blank" rel="noopener">AGPL-3.0 open-source code on GitHub</a>.</p>
       </div>
     </section>
 
@@ -114,9 +128,9 @@ const schema = [
     <div class="paper">
       <section id="plans" class="section tinted" aria-labelledby="plans-title">
         <div class="wrap">
-          <p class="eyebrow tag">Transparent plans · Self-hosted ₹0 to 10,000+ beds</p>
-          <h2 id="plans-title" class="title">Choose Self-Hosted (₹0) or Managed Plans</h2>
-          <p class="lead-p">Clinic and Hospital Growth plans start with a <strong>14-day free trial (₹0 due today)</strong>; Hospital Enterprise plans support guided pilots and AWS Marketplace Private Offers. Heavy metered add-ons — Encrypted Cloud PACS (₹2,500/TB/mo), Opt-in Hardened Stalwart Mail (₹1,500/mo hosted, ₹0 self-hosted), and SMS/WhatsApp/AI — stay separate so your base software bill stays fair.</p>
+          <p class="eyebrow tag">Per-bed plans · Clinics to 10,000+ bed chains</p>
+          <h2 id="plans-title" class="title">Choose Self-Hosted Support or Managed Cloud</h2>
+          <p class="lead-p">Every hospital plan includes all 67+ clinical modules and unlimited staff logins. Metered add-ons — Encrypted Cloud PACS (₹2,500/TB/mo), Opt-in Hardened Mail (₹1,500/mo hosted), and SMS/WhatsApp/hosted AI — stay separate so your base hospital bill stays predictable.</p>
           <div class="plan-grid">
             {PLAN_TIERS.map((plan) => (
               <article class:list={["plan-card", { featured: plan.featured }]}>

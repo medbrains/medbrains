@@ -57,6 +57,7 @@ pub mod screen_pop;
 pub mod telephony;
 pub mod types;
 pub mod webhook;
+pub mod whatsapp_bot;
 
 use axum::Router;
 use axum::middleware::from_fn;
@@ -242,6 +243,12 @@ pub fn router() -> Router<AppState> {
             get(distribution::list_distributions).post(distribution::create_distribution),
         )
         .route("/api/marketing/stages", get(pipeline::list_stages))
+        .merge(telephony_and_bot_routes())
+}
+
+/// Telephony and WhatsApp bot sub-router.
+fn telephony_and_bot_routes() -> Router<AppState> {
+    Router::new()
         .route(
             "/api/marketing/telephony/calls",
             post(webhook::ingest_call_webhook),
@@ -250,6 +257,7 @@ pub fn router() -> Router<AppState> {
             "/api/marketing/reports/missed-calls",
             get(interactions::missed_call_summary),
         )
+        .merge(whatsapp_bot::routes())
 }
 
 #[cfg(test)]

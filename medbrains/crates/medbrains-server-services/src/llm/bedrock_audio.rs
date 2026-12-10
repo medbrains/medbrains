@@ -176,15 +176,12 @@ mod tests {
         assert_eq!(bedrock_audio_format("audio/webm"), None);
     }
 
-    /// Confirms Converse URL derives cleanly from the India-validated OpenAI base URL.
+    /// Confirms Converse URL derives cleanly from an OpenAI-compatible base URL.
     #[test]
     fn builds_converse_url_from_india_base() {
         assert_eq!(
-            converse_url(
-                "https://bedrock-runtime.ap-south-1.amazonaws.com/openai/v1",
-                "mistral.voxtral-small-24b-2507"
-            ),
-            "https://bedrock-runtime.ap-south-1.amazonaws.com/model/mistral.voxtral-small-24b-2507/converse"
+            converse_url("https://stt.example.in/openai/v1", "voxtral-small"),
+            "https://stt.example.in/model/voxtral-small/converse"
         );
     }
 }

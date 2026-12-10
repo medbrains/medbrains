@@ -36,6 +36,7 @@ export function computeQueueStats(items: PendingSignoffEntry[]): QueueStats {
 
 /** 4-column Stitch Carbon KPI summary strip above the sign-off queue. */
 export function SignoffSummaryStrip({ stats, error }: { stats: QueueStats; error: boolean }) {
+  /** Formats a KPI counter or em-dash when the queue read failed. */
   const show = (n: number) => (error ? "—" : String(n));
   return (
     <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">

@@ -17,6 +17,15 @@ use medbrains_core::permissions;
 use medbrains_kernel::{Actor, require_permission};
 use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 
+#[path = "package_variance.rs"]
+pub mod package_variance;
+#[path = "rcm_handlers.rs"]
+pub mod rcm_handlers;
+#[path = "room_tier_pricing.rs"]
+pub mod room_tier_pricing;
+#[path = "scheme_tariffs.rs"]
+pub mod scheme_tariffs;
+
 #[derive(Debug, Deserialize)]
 pub struct RoomRentLimitBody {
     /// Rupees a day; wins over the percentage when both are given.

@@ -37,25 +37,33 @@ export interface BillingTabPermissions {
   canChargeAttention: boolean;
   canSettlements: boolean;
   canReconcile: boolean;
+  canAdvances: boolean;
+  canCorporate: boolean;
+  canReports: boolean;
 }
 
 /** Core Billing & Collections tabs shown first in the Billing tab bar. */
-function coreBillingTabs(t: TFunction): OverflowTabItem[] {
-  return [
+function coreBillingTabs(t: TFunction, p: BillingTabPermissions): OverflowTabItem[] {
+  const items: Array<OverflowTabItem | false> = [
     {
       value: "invoices",
       label: t("invoices"),
       icon: <IconFileInvoice size={14} />,
       group: "Billing",
     },
-    { value: "advances", label: t("advances"), icon: <IconWallet size={14} />, group: "Billing" },
+    p.canAdvances && {
+      value: "advances",
+      label: t("advances"),
+      icon: <IconWallet size={14} />,
+      group: "Billing",
+    },
     {
       value: "refunds",
       label: t("refunds&Credits"),
       icon: <IconRefresh size={14} />,
       group: "Billing",
     },
-    {
+    p.canCorporate && {
       value: "insurance",
       label: t("insuranceClaims"),
       icon: <IconShieldCheck size={14} />,
@@ -67,7 +75,7 @@ function coreBillingTabs(t: TFunction): OverflowTabItem[] {
       icon: <IconCreditCard size={14} />,
       group: "Collections & Claims",
     },
-    {
+    p.canCorporate && {
       value: "corporate",
       label: t("corporate"),
       icon: <IconBuildingBank size={14} />,
@@ -86,19 +94,20 @@ function coreBillingTabs(t: TFunction): OverflowTabItem[] {
       icon: <IconCreditCard size={14} />,
       group: "Catalog",
     },
-    {
+    p.canReports && {
       value: "reports",
       label: t("reports"),
       icon: <IconChartBar size={14} />,
       group: "Reports & Accounting",
     },
-    {
+    p.canReports && {
       value: "financial-mis",
       label: t("financialMis"),
       icon: <IconCoin size={14} />,
       group: "Reports & Accounting",
     },
   ];
+  return items.filter((x): x is OverflowTabItem => Boolean(x));
 }
 
 /** Builds all permission-gated Billing tabs for the single-line OverflowTabBar. */
@@ -173,7 +182,7 @@ export function buildBillingTabs(t: TFunction, p: BillingTabPermissions): Overfl
     },
     { value: "settings", label: t("settings"), icon: <IconSettings size={14} />, group: "Setup" },
   ];
-  return [...coreBillingTabs(t), ...gated.filter((x): x is OverflowTabItem => Boolean(x))];
+  return [...coreBillingTabs(t, p), ...gated.filter((x): x is OverflowTabItem => Boolean(x))];
 }
 
 /** Memoized Billing tabs + visible tab value set for URL tab validation. */
@@ -194,6 +203,9 @@ export function useBillingTabs(t: TFunction, p: BillingTabPermissions) {
       p.canChargeAttention,
       p.canSettlements,
       p.canReconcile,
+      p.canAdvances,
+      p.canCorporate,
+      p.canReports,
     ],
   );
   const visible = useMemo(() => new Set(tabs.map((item) => item.value)), [tabs]);

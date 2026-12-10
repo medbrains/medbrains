@@ -68,7 +68,8 @@ async fn list_passkeys(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<PasskeySummary>>, AppError> {
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let rows = sqlx::query_as::<_, PasskeySummary>(
         "SELECT id, label, created_at, last_used_at FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL \
@@ -76,8 +77,9 @@ async fn list_passkeys(
     )
     .bind(claims.tenant_id)
     .bind(claims.sub)
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(Json(rows))
 }
 
@@ -89,14 +91,15 @@ async fn register_options(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let origin_hdr = headers.get("origin").and_then(|v| v.to_str().ok());
     let (origin, rp_id) = origin_and_rp_id(origin_hdr)?;
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let existing: Vec<String> = sqlx::query_scalar(
         "SELECT credential_id FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL",
     )
     .bind(claims.tenant_id)
     .bind(claims.sub)
-    .fetch_all(&mut *conn)
+    .fetch_all(&mut *tx)
     .await?;
     if i64::try_from(existing.len()).unwrap_or(MAX_PASSKEYS_PER_USER) >= MAX_PASSKEYS_PER_USER {
         return Err(AppError::BadRequest(
@@ -109,10 +112,11 @@ async fn register_options(
     )
     .bind(claims.sub)
     .bind(claims.tenant_id)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut *tx)
     .await?
     .unwrap_or_else(|| (claims.sub.to_string(), "MedBrains Clinician".to_owned()));
-    let challenge = store_challenge(&mut conn, &claims, "register", &origin, &rp_id).await?;
+    let challenge = store_challenge(&mut tx, &claims, "register", &origin, &rp_id).await?;
+    tx.commit().await?;
     let user_id_b64 = URL_SAFE_NO_PAD.encode(claims.sub.as_bytes());
     let exclude: Vec<_> = existing
         .into_iter()
@@ -141,8 +145,9 @@ async fn register_verify(
     Json(body): Json<RegisterVerifyRequest>,
 ) -> Result<([(axum::http::HeaderName, String); 1], Json<PasskeySummary>), AppError> {
     require_step_up(&state, &proof, &claims)?;
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
-    let (challenge, origin, rp_id) = consume_challenge(&mut conn, &claims, "register").await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
+    let (challenge, origin, rp_id) = consume_challenge(&mut tx, &claims, "register").await?;
     let client_data = decode_b64url("client_data_json", &body.client_data_json)?;
     let auth_data = decode_b64url("authenticator_data", &body.authenticator_data)?;
     let spki = decode_b64url("public_key_spki", &body.public_key_spki)?;
@@ -172,8 +177,9 @@ async fn register_verify(
     .bind(body.public_key_algorithm)
     .bind(&pub_key)
     .bind(i64::from(sign_count))
-    .fetch_one(&mut *conn)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     let clear = medbrains_server_core::step_up::clear_step_up_header(&state.cookie_config);
     Ok((clear, Json(saved)))
 }
@@ -186,7 +192,8 @@ async fn delete_passkey(
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_step_up(&state, &proof, &claims)?;
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let res = sqlx::query(
         "UPDATE user_passkeys SET revoked_at = NOW() \
          WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND revoked_at IS NULL",
@@ -194,8 +201,9 @@ async fn delete_passkey(
     .bind(id)
     .bind(claims.tenant_id)
     .bind(claims.sub)
-    .execute(&mut *conn)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound);
     }
