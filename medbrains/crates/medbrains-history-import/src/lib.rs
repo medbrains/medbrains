@@ -23,6 +23,7 @@
 //!   re-sent record is skipped. `history_import_records` ties every row to
 //!   its batch, and the audit log names who committed it.
 
+pub mod ai_gateway_ops;
 mod clinical;
 mod ctx;
 mod engine;
@@ -32,11 +33,8 @@ mod patients;
 mod rows;
 mod settings;
 
-use axum::{
-    Extension, Json,
-    extract::{DefaultBodyLimit, Path, State},
-    routing::get,
-};
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::{Extension, Json, routing::get};
 use chrono::{DateTime, Utc};
 use medbrains_core::permissions;
 use medbrains_server_core::{
