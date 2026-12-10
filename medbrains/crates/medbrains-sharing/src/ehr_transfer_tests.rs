@@ -35,12 +35,17 @@ fn fixture() -> Result<(Ed25519Signer, PartnerHospitalKey), Box<dyn std::error::
 fn transfer_verification_enforces_sig_replay_freshness_and_fail_closed()
 -> Result<(), Box<dyn std::error::Error>> {
     let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let two_blk = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
     assert_eq!(sha256_hex(b"abc"), abc);
+    assert_eq!(
+        sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        two_blk
+    );
     let (signer, key) = fixture()?;
     let (id, rcpt) = (Uuid::new_v4(), Uuid::new_v4());
     let (now, body) = (Utc::now(), b"{\"t\":\"doc\"}");
     let (skew, hid) = (Duration::seconds(DEFAULT_MAX_SKEW_SECS), key.hospital_id);
-    let mut nonces = NonceReplayCache::new(8);
+    let mut nonces = NonceReplayCache::default();
     let env = sign_transfer_envelope(id, hid, rcpt, body, now, "n1".into(), &signer)?;
     let mut chk = |e, b, r, p| verify_transfer_envelope(e, b, r, p, now, skew, &mut nonces);
     let verdict = chk(&env, body, rcpt, Ok(Some(&key)));
@@ -78,5 +83,16 @@ fn transfer_verification_enforces_sig_replay_freshness_and_fail_closed()
         chk(&bad_env, body, rcpt, ok),
         Td::Reject(Trr::InvalidSignature)
     );
+    drop(chk);
+    let mut small = NonceReplayCache::new(1);
+    let ea = sign_transfer_envelope(id, hid, rcpt, body, now, "a".into(), &signer)?;
+    let eb = sign_transfer_envelope(id, hid, rcpt, body, now, "b".into(), &signer)?;
+    let v = |e: &_, t, c: &mut _| verify_transfer_envelope(e, body, rcpt, ok, t, skew, c);
+    assert!(matches!(v(&ea, now, &mut small), Td::Accept(_)));
+    assert!(matches!(v(&eb, now, &mut small), Td::Unknown(_)));
+    assert_eq!(v(&ea, now, &mut small), Td::Reject(Trr::ReplayedNonce));
+    let later = now + skew + skew + Duration::seconds(1);
+    let ec = sign_transfer_envelope(id, hid, rcpt, body, later, "c".into(), &signer)?;
+    assert!(matches!(v(&ec, later, &mut small), Td::Accept(_)));
     Ok(())
 }
