@@ -1,13 +1,17 @@
 //! Signed partner hospital EHR transfer protocol (`MB-116..MB-119`).
 
+use std::collections::{HashSet, VecDeque};
 use std::fmt::Write;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use medbrains_core::signature::{
     Ed25519Signer, Signature, SignatureAlg, SignatureError, Signer, verify,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+/// Default maximum allowed clock skew for signed transfer envelopes (±5 minutes).
+pub const DEFAULT_MAX_SKEW_SECS: i64 = 300;
 
 #[rustfmt::skip]
 const SHA256_K: [u32; 64] = [
@@ -23,40 +27,31 @@ const SHA256_K: [u32; 64] = [
 
 /// Compresses one 64-byte SHA-256 block into `state`.
 fn compress_block(state: &mut [u32; 8], block: &[u8; 64]) {
-    let mut sched = [0u32; 64];
-    for (slot, word) in sched.iter_mut().take(16).zip(block.as_chunks::<4>().0) {
-        *slot = u32::from_be_bytes(*word);
+    let mut s = [0u32; 64];
+    for (dst, w) in s.iter_mut().take(16).zip(block.as_chunks::<4>().0) {
+        *dst = u32::from_be_bytes(*w);
     }
     for i in 16..64 {
-        let s0 =
-            sched[i - 15].rotate_right(7) ^ sched[i - 15].rotate_right(18) ^ (sched[i - 15] >> 3);
-        let s1 =
-            sched[i - 2].rotate_right(17) ^ sched[i - 2].rotate_right(19) ^ (sched[i - 2] >> 10);
-        sched[i] = sched[i - 16]
+        let s0 = s[i - 15].rotate_right(7) ^ s[i - 15].rotate_right(18) ^ (s[i - 15] >> 3);
+        let s1 = s[i - 2].rotate_right(17) ^ s[i - 2].rotate_right(19) ^ (s[i - 2] >> 10);
+        s[i] = s[i - 16]
             .wrapping_add(s0)
-            .wrapping_add(sched[i - 7])
-            .wrapping_add(s1);
+            .wrapping_add(s[i - 7].wrapping_add(s1));
     }
-    let [
-        mut v0,
-        mut v1,
-        mut v2,
-        mut v3,
-        mut v4,
-        mut v5,
-        mut v6,
-        mut v7,
-    ] = *state;
+    let mut v = *state;
     for i in 0..64 {
-        let s1 = v4.rotate_right(6) ^ v4.rotate_right(11) ^ v4.rotate_right(25);
-        let t1 = v7.wrapping_add(s1).wrapping_add((v4 & v5) ^ ((!v4) & v6));
-        let t1 = t1.wrapping_add(SHA256_K[i]).wrapping_add(sched[i]);
-        let s0 = v0.rotate_right(2) ^ v0.rotate_right(13) ^ v0.rotate_right(22);
-        let t2 = s0.wrapping_add((v0 & v1) ^ (v0 & v2) ^ (v1 & v2));
-        (v7, v6, v5, v4) = (v6, v5, v4, v3.wrapping_add(t1));
-        (v3, v2, v1, v0) = (v2, v1, v0, t1.wrapping_add(t2));
+        let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+        let t1 = v[7]
+            .wrapping_add(s1)
+            .wrapping_add((v[4] & v[5]) ^ ((!v[4]) & v[6]));
+        let t1 = t1.wrapping_add(SHA256_K[i]).wrapping_add(s[i]);
+        let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+        let t2 = s0.wrapping_add((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+        v.rotate_right(1);
+        v[4] = v[4].wrapping_add(t1);
+        v[0] = t1.wrapping_add(t2);
     }
-    for (dst, add) in state.iter_mut().zip([v0, v1, v2, v3, v4, v5, v6, v7]) {
+    for (dst, add) in state.iter_mut().zip(v) {
         *dst = dst.wrapping_add(add);
     }
 }
@@ -70,20 +65,17 @@ pub fn sha256_hex(data: &[u8]) -> String {
     ];
     let mut msg = data.to_vec();
     msg.push(0x80);
-    while msg.len() % 64 != 56 {
-        msg.push(0);
-    }
+    msg.resize(msg.len() + (56usize.wrapping_sub(msg.len()) % 64), 0);
     let bits = u64::try_from(data.len()).unwrap_or(0).wrapping_mul(8);
     msg.extend_from_slice(&bits.to_be_bytes());
     for block in msg.as_chunks::<64>().0 {
         compress_block(&mut state, block);
     }
-    state
-        .into_iter()
-        .fold(String::with_capacity(64), |mut acc, w| {
-            let _ = write!(acc, "{w:08x}");
-            acc
-        })
+    let mut out = String::with_capacity(64);
+    for w in state {
+        let _ = write!(out, "{w:08x}");
+    }
+    out
 }
 
 /// Decodes a 64-character hex string into a 32-byte Ed25519 public key.
@@ -101,6 +93,43 @@ fn decode_hex_32(hex: &str) -> Option<[u8; 32]> {
 /// Constant-time byte slice equality for digest checks.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Bounded FIFO tracker rejecting replayed `(sender_hospital_id, nonce)` pairs (`MB-118`).
+#[derive(Debug, Default)]
+pub struct NonceReplayCache {
+    cap: usize,
+    seen: HashSet<(Uuid, String)>,
+    order: VecDeque<(Uuid, String)>,
+}
+
+impl NonceReplayCache {
+    /// Creates a replay cache holding at most `cap` verified nonces.
+    pub fn new(cap: usize) -> Self {
+        Self {
+            cap,
+            ..Self::default()
+        }
+    }
+
+    /// Returns true when `(sender, nonce)` was already accepted.
+    pub fn contains(&self, sender: Uuid, nonce: &str) -> bool {
+        self.seen.contains(&(sender, nonce.to_owned()))
+    }
+
+    /// Records a verified `(sender, nonce)`, evicting the oldest entry at capacity.
+    pub fn record(&mut self, sender: Uuid, nonce: String) {
+        let key = (sender, nonce);
+        if self.cap == 0 || !self.seen.insert(key.clone()) {
+            return;
+        }
+        if self.order.len() >= self.cap
+            && let Some(old) = self.order.pop_front()
+        {
+            self.seen.remove(&old);
+        }
+        self.order.push_back(key);
+    }
 }
 
 /// Registered partner hospital identity and Ed25519 transport key (`MB-116`).
@@ -136,20 +165,20 @@ pub struct SignedTransferEnvelope {
 impl SignedTransferEnvelope {
     /// Builds the canonical domain-separated payload covered by the Ed25519 signature.
     pub fn signing_payload(&self) -> Vec<u8> {
-        let digest = self.bundle_sha256.to_ascii_lowercase();
-        let (secs, nanos) = (
+        let d = self.bundle_sha256.to_ascii_lowercase();
+        let (s, ns) = (
             self.timestamp.timestamp(),
             self.timestamp.timestamp_subsec_nanos(),
         );
         format!(
-            "medbrains.ehr-transfer.v1\n{}\n{}\n{}\n{digest}\n{secs}.{nanos}\n{}",
+            "medbrains.ehr-transfer.v1\n{}\n{}\n{}\n{d}\n{s}.{ns}\n{}",
             self.transfer_id, self.sender_hospital_id, self.recipient_hospital_id, self.nonce
         )
         .into_bytes()
     }
 }
 
-/// Verified provenance metadata carried by receiving inbox actions (`MB-119`).
+/// Verified provenance metadata minted solely by `verify_transfer_envelope` (`MB-119`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferProvenance {
     pub source_hospital_id: Uuid,
@@ -165,6 +194,8 @@ pub enum TransferRejectReason {
     PartnerRevoked,
     RecipientMismatch,
     EmptyNonce,
+    StaleTimestamp,
+    ReplayedNonce,
     DigestMismatch,
     InvalidSignature,
 }
@@ -177,35 +208,29 @@ pub enum TransferDecision {
     Unknown(String),
 }
 
-/// Receiving-hospital inbox action with provenance metadata (`MB-119`).
+/// Receiving-hospital inbox action; verified provenance exists only on accept (`MB-119`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TransferInboxAction {
     AcceptAndImport(TransferProvenance),
-    RejectWithReason {
-        reason: TransferRejectReason,
-        provenance: TransferProvenance,
-    },
-    Quarantine {
-        reason: String,
-        provenance: TransferProvenance,
-    },
+    RejectWithReason(TransferRejectReason, Uuid),
+    Quarantine(String, Uuid),
 }
 
 /// Signs a FHIR bundle transfer envelope with the sending hospital's Ed25519 key.
 pub fn sign_transfer_envelope(
-    transfer_id: Uuid,
-    sender_hospital_id: Uuid,
-    recipient_hospital_id: Uuid,
-    fhir_bundle_bytes: &[u8],
+    id: Uuid,
+    sender: Uuid,
+    rcpt: Uuid,
+    bundle: &[u8],
     timestamp: DateTime<Utc>,
     nonce: String,
     signer: &Ed25519Signer,
 ) -> Result<SignedTransferEnvelope, SignatureError> {
     let mut env = SignedTransferEnvelope {
-        transfer_id,
-        sender_hospital_id,
-        recipient_hospital_id,
-        bundle_sha256: sha256_hex(fhir_bundle_bytes),
+        transfer_id: id,
+        sender_hospital_id: sender,
+        recipient_hospital_id: rcpt,
+        bundle_sha256: sha256_hex(bundle),
         timestamp,
         nonce,
         signature: Vec::new(),
@@ -214,33 +239,39 @@ pub fn sign_transfer_envelope(
     Ok(env)
 }
 
-/// Verifies partner registration, active status, SHA-256 digest, and Ed25519 signature.
+/// Checks partner registration, freshness, replay cache, SHA-256 digest, and Ed25519 signature.
 pub fn verify_transfer_envelope(
-    envelope: &SignedTransferEnvelope,
-    fhir_bundle_bytes: &[u8],
-    expected_recipient_id: Uuid,
+    env: &SignedTransferEnvelope,
+    bundle: &[u8],
+    rcpt: Uuid,
     partner: Result<Option<&PartnerHospitalKey>, &str>,
     now: DateTime<Utc>,
+    max_skew: Duration,
+    nonces: &mut NonceReplayCache,
 ) -> TransferDecision {
+    use TransferRejectReason as R;
     let key = match partner {
         Err(err) => return TransferDecision::Unknown(err.to_owned()),
-        Ok(None) => return TransferDecision::Reject(TransferRejectReason::UnknownPartner),
+        Ok(None) => return TransferDecision::Reject(R::UnknownPartner),
         Ok(Some(k)) => k,
     };
-    if key.hospital_id != envelope.sender_hospital_id {
-        return TransferDecision::Reject(TransferRejectReason::UnknownPartner);
+    let stale = max_skew < Duration::zero() || (now - env.timestamp).abs() > max_skew;
+    let checks = [
+        (key.hospital_id != env.sender_hospital_id, R::UnknownPartner),
+        (!key.is_active_at(now), R::PartnerRevoked),
+        (env.recipient_hospital_id != rcpt, R::RecipientMismatch),
+        (env.nonce.trim().is_empty(), R::EmptyNonce),
+        (stale, R::StaleTimestamp),
+        (
+            nonces.contains(key.hospital_id, &env.nonce),
+            R::ReplayedNonce,
+        ),
+    ];
+    if let Some((_, reason)) = checks.into_iter().find(|(failed, _)| *failed) {
+        return TransferDecision::Reject(reason);
     }
-    if !key.is_active_at(now) {
-        return TransferDecision::Reject(TransferRejectReason::PartnerRevoked);
-    }
-    if envelope.recipient_hospital_id != expected_recipient_id {
-        return TransferDecision::Reject(TransferRejectReason::RecipientMismatch);
-    }
-    if envelope.nonce.trim().is_empty() {
-        return TransferDecision::Reject(TransferRejectReason::EmptyNonce);
-    }
-    let computed = sha256_hex(fhir_bundle_bytes);
-    let expected = envelope.bundle_sha256.to_ascii_lowercase();
+    let computed = sha256_hex(bundle);
+    let expected = env.bundle_sha256.to_ascii_lowercase();
     if !constant_time_eq(computed.as_bytes(), expected.as_bytes()) {
         return TransferDecision::Reject(TransferRejectReason::DigestMismatch);
     }
@@ -249,11 +280,12 @@ pub fn verify_transfer_envelope(
     };
     let sig = Signature {
         alg: SignatureAlg::Ed25519,
-        bytes: envelope.signature.clone(),
+        bytes: env.signature.clone(),
     };
-    if verify(&sig, &pubkey, &envelope.signing_payload()).is_err() {
+    if verify(&sig, &pubkey, &env.signing_payload()).is_err() {
         return TransferDecision::Reject(TransferRejectReason::InvalidSignature);
     }
+    nonces.record(key.hospital_id, env.nonce.clone());
     TransferDecision::Accept(TransferProvenance {
         source_hospital_id: key.hospital_id,
         verified_at: now,
@@ -261,24 +293,12 @@ pub fn verify_transfer_envelope(
     })
 }
 
-/// Maps a fail-closed transfer decision into a receiving hospital inbox action.
-pub fn to_inbox_action(
-    decision: TransferDecision,
-    source_hospital_id: Uuid,
-    bundle_sha256: String,
-    verified_at: DateTime<Utc>,
-) -> TransferInboxAction {
-    let provenance = TransferProvenance {
-        source_hospital_id,
-        verified_at,
-        bundle_sha256,
-    };
+/// Maps a fail-closed transfer verdict into a receiving hospital inbox action.
+pub fn to_inbox_action(decision: TransferDecision, claimed_sender_id: Uuid) -> TransferInboxAction {
     match decision {
-        TransferDecision::Accept(provenance) => TransferInboxAction::AcceptAndImport(provenance),
-        TransferDecision::Reject(reason) => {
-            TransferInboxAction::RejectWithReason { reason, provenance }
-        }
-        TransferDecision::Unknown(reason) => TransferInboxAction::Quarantine { reason, provenance },
+        TransferDecision::Accept(prov) => TransferInboxAction::AcceptAndImport(prov),
+        TransferDecision::Reject(r) => TransferInboxAction::RejectWithReason(r, claimed_sender_id),
+        TransferDecision::Unknown(r) => TransferInboxAction::Quarantine(r, claimed_sender_id),
     }
 }
 
