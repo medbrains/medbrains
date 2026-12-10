@@ -15,6 +15,7 @@ import { toast } from "./components/ui/toast";
 import i18n, { RTL_LANGUAGES } from "./i18n";
 import { installChunkLoadRecovery } from "./lib/chunk-reload";
 import { isDesktopSetup } from "./lib/desktop-runtime";
+import { applyDisplayPreferences, loadDisplayPreferences } from "./lib/display-preferences";
 import { startErrorTracking } from "./lib/error-tracking";
 import { sessionService } from "./services/session.service";
 
@@ -33,6 +34,7 @@ import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import "@mantine/dates/styles.css";
 import "@medbrains/design-system/styles/global.scss";
+import "./styles/display-preferences.scss";
 import "./styles/signature-spectrum.css";
 
 const theme = createMedBrainsTheme({ loaders: { ecg: EcgLoader } });
@@ -132,6 +134,7 @@ function installConsoleErrorReporter() {
 
 installConsoleErrorReporter();
 installChunkLoadRecovery();
+applyDisplayPreferences(loadDisplayPreferences());
 void startErrorTracking();
 
 const queryClient = createQueryClient({

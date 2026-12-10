@@ -1,0 +1,36 @@
+// Display density & accessibility tokens (MB-18, MB-20).
+:root {
+  --mb-density-gap: 0.75rem;
+  --mb-density-pad: 1rem;
+  --mb-font-scale: 1;
+  font-size: calc(100% * var(--mb-font-scale));
+}
+:root[data-density="compact"] {
+  --mb-density-gap: 0.5rem;
+  --mb-density-pad: 0.625rem;
+}
+:root[data-density="spacious"] {
+  --mb-density-gap: 1rem;
+  --mb-density-pad: 1.25rem;
+}
+:root[data-font-scale="112"] {
+  --mb-font-scale: 1.12;
+}
+:root[data-font-scale="125"] {
+  --mb-font-scale: 1.25;
+}
+:root[data-reduced-motion="true"] {
+  scroll-behavior: auto;
+  * {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+}
+:root[data-high-contrast="true"] {
+  --mb-border-subtle: var(--mb-text-secondary);
+  --mb-border: var(--mb-text-primary);
+  :focus-visible {
+    outline: 3px solid var(--mb-focus-ring);
+    outline-offset: 2px;
+  }
+}
