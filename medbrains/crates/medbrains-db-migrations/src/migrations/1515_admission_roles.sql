@@ -14,7 +14,10 @@
 
 SET lock_timeout = '1s';
 
--- squawk-ignore require-enum-value-ordering: appending new role names at the end of user_role is intentional and never compared by enum order.
+-- Appending new role names at the end of user_role is intentional; enum values are never compared by sort order.
+-- squawk-ignore require-enum-value-ordering
 ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'ward_secretary';
--- squawk-ignore require-enum-value-ordering: appending new role names at the end of user_role is intentional and never compared by enum order.
+
+-- Appending new role names at the end of user_role is intentional; enum values are never compared by sort order.
+-- squawk-ignore require-enum-value-ordering
 ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'admission_team';
