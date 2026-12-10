@@ -1,5 +1,5 @@
 -- ====================================================================
--- Migration: 1514_admission_roles.sql
+-- Migration: 1515_admission_roles.sql
 -- RLS-Posture: not-applicable
 -- Tenant-Column: N/A
 -- New-Tables: none
@@ -12,5 +12,9 @@
 -- Alone in this file: new enum values cannot be used in the same transaction
 -- that adds them (see 0972).
 
+SET lock_timeout = '1s';
+
+-- squawk-ignore require-enum-value-ordering: appending new role names at the end of user_role is intentional and never compared by enum order.
 ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'ward_secretary';
+-- squawk-ignore require-enum-value-ordering: appending new role names at the end of user_role is intentional and never compared by enum order.
 ALTER TYPE public.user_role ADD VALUE IF NOT EXISTS 'admission_team';
