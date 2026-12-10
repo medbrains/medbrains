@@ -190,14 +190,16 @@ export function LabAnalyticsCharts({
   /** Optional persisted specimen rejection reasons for live Pareto breakdown. */
   rejectionReasons?: ReadonlyArray<string>;
 }) {
-  const { data: tatRows = [] } = useQuery({
+  const tatQuery = useQuery({
     queryKey: ["lab-tat-analytics"],
     queryFn: () => labService.getLabTatAnalytics(),
   });
-  const { data: qcResults = [] } = useQuery({
+  const qcQuery = useQuery({
     queryKey: ["lab-qc-results"],
     queryFn: () => labService.listQcResults(),
   });
+  const tatRows = Array.isArray(tatQuery.data) ? tatQuery.data : [];
+  const qcResults = Array.isArray(qcQuery.data) ? qcQuery.data : [];
 
   const tatSummary = useMemo(() => computeTatSummary(tatRows), [tatRows]);
   const ljSeries = useMemo(() => buildLeveyJenningsZSeries(qcResults), [qcResults]);

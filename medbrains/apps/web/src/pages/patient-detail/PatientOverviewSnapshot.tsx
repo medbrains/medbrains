@@ -25,17 +25,20 @@ function visitHref(patientId: string, v: { id: string; encounter_type: string })
 export function PatientOverviewSnapshot({ patient }: { patient: Patient }) {
   const canReadVitals = useHasAllPermissions([P.OPD.VITALS_LIST, P.PATIENTS.VIEW]);
 
-  const { data: visits = [] } = useQuery({
+  const visitsQuery = useQuery({
     queryKey: ["patient-visits", patient.id],
     queryFn: () => patientDetailService.listPatientVisits(patient.id),
     enabled: patient.id.length > 0,
   });
 
-  const { data: vitals = [] } = useQuery({
+  const vitalsQuery = useQuery({
     queryKey: ["patient-vitals-history", patient.id, "timeline"],
     queryFn: () => opdService.listPatientVitalsHistory(patient.id),
     enabled: canReadVitals && patient.id.length > 0,
   });
+
+  const visits = Array.isArray(visitsQuery.data) ? visitsQuery.data : [];
+  const vitals = Array.isArray(vitalsQuery.data) ? vitalsQuery.data : [];
 
   const recentVisits = visits.slice(0, 4);
   const latestVital: VitalHistoryPoint | undefined = vitals[0];

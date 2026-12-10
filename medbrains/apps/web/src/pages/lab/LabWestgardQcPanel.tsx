@@ -134,17 +134,27 @@ function SixSigmaEvaluatorCard() {
  * a patient release lock banner when any rejecting rule fires, and a Six Sigma score card.
  */
 export function LabWestgardQcPanel() {
-  const { data: qcResults = [] } = useQuery({
+  const qcQuery = useQuery({
     queryKey: ["lab-qc-results"],
     queryFn: () => labService.listQcResults(),
   });
-  const { data: lots = [] } = useQuery({
+  const lotsQuery = useQuery({
     queryKey: ["lab-reagent-lots"],
     queryFn: () => labService.listReagentLots(),
   });
+  const qcResults = Array.isArray(qcQuery.data) ? qcQuery.data : [];
+  const lots = Array.isArray(lotsQuery.data) ? lotsQuery.data : [];
 
   const summaries = useMemo(() => summarizeLots(qcResults, lots), [qcResults, lots]);
   const lockedLots = summaries.filter((s) => s.evaluation.lockPatientRelease);
+
+  if (qcQuery.isError || lotsQuery.isError) {
+    return (
+      <Alert tone="danger" title="Could not load Westgard QC status">
+        Do not assume reagent lots are in control; retry or verify directly on the analyzer.
+      </Alert>
+    );
+  }
 
   return (
     <Stack gap="sm">

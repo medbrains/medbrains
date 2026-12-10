@@ -151,18 +151,21 @@ function SlowMoverAndMarginRow({
  * ABC-VED stacked matrix, slow-movers / dead-stock capital lockup, and margin bands.
  */
 export function PharmacyAnalyticsCharts() {
-  const { data: nearExpiry = [] } = useQuery({
+  const nearExpiryQuery = useQuery({
     queryKey: ["pharmacy-near-expiry"],
     queryFn: () => pharmacyService.getNearExpiryReport({ days: "90" }),
   });
-  const { data: abcVed = [] } = useQuery({
+  const abcVedQuery = useQuery({
     queryKey: ["pharmacy-abc-ved"],
     queryFn: () => pharmacyService.getPharmacyAbcVed(),
   });
-  const { data: deadStock = [] } = useQuery({
+  const deadStockQuery = useQuery({
     queryKey: ["pharmacy-dead-stock"],
     queryFn: () => pharmacyService.getPharmacyDeadStock({ idle_days: "90" }),
   });
+  const nearExpiry = Array.isArray(nearExpiryQuery.data) ? nearExpiryQuery.data : [];
+  const abcVed = Array.isArray(abcVedQuery.data) ? abcVedQuery.data : [];
+  const deadStock = Array.isArray(deadStockQuery.data) ? deadStockQuery.data : [];
 
   const expiryBuckets = useMemo(() => buildExpiryRiskBuckets(nearExpiry), [nearExpiry]);
   const abcVedRows = useMemo(() => buildAbcVedChartRows(abcVed), [abcVed]);

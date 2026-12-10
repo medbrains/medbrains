@@ -93,14 +93,14 @@ export function SignReadinessRail({
 }: SignReadinessRailProps) {
   const canManageSig = useHasPermission(P.SIGNATURES.OWN.MANAGE);
   const docBadge = doctorBadge(doctorReady, needsDoctorProfile);
-  const { data: passkeys = [] } = useQuery({
+  const passkeysQuery = useQuery({
     queryKey: ["my-passkeys"],
     queryFn: () => authApi.listPasskeys(),
     enabled: isPasskeySupported() && typeof authApi.listPasskeys === "function",
     staleTime: 30_000,
     retry: false,
   });
-  const hasPasskey = passkeys.length > 0;
+  const hasPasskey = Array.isArray(passkeysQuery.data) && passkeysQuery.data.length > 0;
 
   return (
     <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">

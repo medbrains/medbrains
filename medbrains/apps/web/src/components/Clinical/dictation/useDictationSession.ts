@@ -124,20 +124,20 @@ function useDictationMutations(opts: {
 
 /** Queries the encounter's note types and latest dictation session. */
 function useDictationQueries(encounterId: string, enabled: boolean) {
-  const noteTypes =
-    useQuery({
-      queryKey: ["note-types", encounterId],
-      queryFn: () => clinicalNotesService.listNoteTypes(encounterId),
-      enabled,
-      staleTime: 300_000,
-    }).data ?? [];
-  const latestSaved =
-    useQuery({
-      queryKey: ["dictation-latest", encounterId],
-      queryFn: () => dictationService.getLatestDictation(encounterId),
-      enabled,
-      staleTime: 30_000,
-    }).data ?? null;
+  const noteTypesQuery = useQuery({
+    queryKey: ["note-types", encounterId],
+    queryFn: () => clinicalNotesService.listNoteTypes(encounterId),
+    enabled,
+    staleTime: 300_000,
+  });
+  const latestQuery = useQuery({
+    queryKey: ["dictation-latest", encounterId],
+    queryFn: () => dictationService.getLatestDictation(encounterId),
+    enabled,
+    staleTime: 30_000,
+  });
+  const noteTypes = Array.isArray(noteTypesQuery.data) ? noteTypesQuery.data : [];
+  const latestSaved = latestQuery.data ?? null;
   return { noteTypes, latestSaved };
 }
 

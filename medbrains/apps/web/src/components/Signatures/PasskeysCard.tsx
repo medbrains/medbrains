@@ -18,11 +18,12 @@ export function PasskeysCard() {
   const supported = isPasskeySupported();
   const [label, setLabel] = useState("");
 
-  const { data: passkeys = [] } = useQuery({
+  const passkeysQuery = useQuery({
     queryKey: PASSKEYS_KEY,
     queryFn: () => authApi.listPasskeys(),
     enabled: supported,
   });
+  const passkeys = Array.isArray(passkeysQuery.data) ? passkeysQuery.data : [];
 
   const addPasskey = useMutation({
     mutationFn: () => enrollPasskey(label),

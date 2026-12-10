@@ -25,20 +25,21 @@ export function IcuBedPickerStrip({
   const canViewBeds = useHasPermission(P.IPD.BED_DASHBOARD_VIEW);
   const nameAccess = useProtectedFieldAccess(undefined, PATIENT_NAME_FIELD_ACCESS_KEYS);
 
-  const { data: bedsRaw = [] } = useQuery({
+  const bedsQuery = useQuery({
     queryKey: ["ipd-bed-dashboard-beds", { status: "occupied" }],
     queryFn: () => ipdService.bedDashboardBeds({ status: "occupied" }),
     enabled: canViewBeds,
   });
 
   const occupiedBeds = useMemo(() => {
-    const rows = (bedsRaw as BedDashboardRow[]).filter((b) => Boolean(b.admission_id));
+    const raw = Array.isArray(bedsQuery.data) ? (bedsQuery.data as BedDashboardRow[]) : [];
+    const rows = raw.filter((b) => Boolean(b.admission_id));
     return [...rows].sort((a, b) => {
       const aIcu = /icu|nicu|picu|hdu/i.test(`${a.ward_name ?? ""} ${a.bed_name}`) ? 1 : 0;
       const bIcu = /icu|nicu|picu|hdu/i.test(`${b.ward_name ?? ""} ${b.bed_name}`) ? 1 : 0;
       return bIcu - aIcu;
     });
-  }, [bedsRaw]);
+  }, [bedsQuery.data]);
 
   return (
     <Box className={styles.rail} aria-label="ICU bed and admission selector">
