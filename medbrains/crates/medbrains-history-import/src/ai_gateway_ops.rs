@@ -164,7 +164,8 @@ impl AiBudgetTracker {
         let Some(b) = self.budgets.get_mut(&id) else {
             return BudgetDecision::CapExceeded;
         };
-        if on > chrono::Utc::now().date_naive() + chrono::Duration::days(1) {
+        // utc-date: +2d UTC ceiling covers every hospital timezone (UTC-12..UTC+14) against bad clocks
+        if on > chrono::Utc::now().date_naive() + chrono::Duration::days(2) {
             return BudgetDecision::CapExceeded;
         }
         let on = b.active_day.map_or(on, |p| on.max(p));
