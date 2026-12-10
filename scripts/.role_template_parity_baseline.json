@@ -1,4 +1,8 @@
 {
+  "admission_team": {
+    "missing_from_template": 0,
+    "template_only": []
+  },
   "ambulance_driver": {
     "missing_from_template": 0,
     "template_only": []
@@ -152,6 +156,10 @@
     "template_only": []
   },
   "it_security_officer": {
+    "missing_from_template": 0,
+    "template_only": []
+  },
+  "ward_secretary": {
     "missing_from_template": 0,
     "template_only": []
   }

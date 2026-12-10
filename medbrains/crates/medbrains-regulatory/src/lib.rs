@@ -1758,7 +1758,7 @@ pub async fn list_submissions(
     Extension(claims): Extension<Claims>,
     Query(params): Query<ListSubmissionsQuery>,
 ) -> Result<Json<Vec<ComplianceCalendarEvent>>, AppError> {
-    require_permission(&claims, permissions::regulatory::calendar::MANAGE)?;
+    require_permission(&claims, permissions::regulatory::submissions::LIST)?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)

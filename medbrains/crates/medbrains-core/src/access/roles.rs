@@ -1313,6 +1313,7 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
             permissions::regulatory::checklists::CREATE,
             permissions::regulatory::checklists::UPDATE,
             permissions::regulatory::calendar::MANAGE,
+            permissions::regulatory::submissions::LIST,
             // LMS (full admin — manages training)
             permissions::lms::my_learning::VIEW,
             permissions::lms::quizzes::ATTEMPT,
@@ -1430,7 +1431,7 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
             permissions::regulatory::adr::LIST,
             permissions::regulatory::materiovigilance::LIST,
             permissions::regulatory::pcpndt::LIST,
-            permissions::regulatory::calendar::MANAGE,
+            permissions::regulatory::submissions::LIST,
             // LMS
             permissions::lms::my_learning::VIEW,
             permissions::lms::quizzes::ATTEMPT,
@@ -1516,7 +1517,7 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
             permissions::order_sets::templates::LIST,
             permissions::order_sets::templates::VIEW,
             permissions::order_sets::analytics::VIEW,
-            // Regulatory — all 12 permissions
+            // Regulatory — all 13 permissions
             permissions::regulatory::dashboard::VIEW,
             permissions::regulatory::checklists::LIST,
             permissions::regulatory::checklists::CREATE,
@@ -1529,6 +1530,7 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
             permissions::regulatory::pcpndt::LIST,
             permissions::regulatory::pcpndt::CREATE,
             permissions::regulatory::calendar::MANAGE,
+            permissions::regulatory::submissions::LIST,
             // LMS
             permissions::lms::my_learning::VIEW,
             permissions::lms::quizzes::ATTEMPT,
@@ -2399,6 +2401,109 @@ pub const BUILT_IN_ROLES: &[BuiltInRole] = &[
         ],
     },
     BuiltInRole {
+        code: "ward_secretary",
+        name: "Ward Secretary",
+        description: "Ward clerical staff — bed status, transfers, attenders, wristbands, and discharge coordination",
+        permissions: &[
+            permissions::branding::VIEW,
+            permissions::admin::settings::READ,
+            permissions::dashboard::VIEW,
+            permissions::notes::USE,
+            permissions::flows::VIEW,
+            // Patient identity lookup (desk-scoped, non-clinical)
+            permissions::patients::LIST,
+            permissions::patients::FIND,
+            permissions::patients::VIEW,
+            // Ward clerical & bed logistics (no admitting, bed reservation, or clinical care)
+            permissions::ipd::admissions::LIST,
+            permissions::ipd::admissions::VIEW,
+            permissions::ipd::admissions::PRINT,
+            permissions::ipd::admissions::REPRINT,
+            permissions::ipd::wristband::PRINT,
+            permissions::ipd::wristband::REPRINT,
+            permissions::ipd::attenders::MANAGE,
+            permissions::ipd::bed_dashboard::VIEW,
+            permissions::ipd::beds::MANAGE,
+            permissions::ipd::transfers::CREATE,
+            permissions::ipd::tariffs::LIST,
+            permissions::ipd::discharge_checklist::LIST,
+            permissions::ipd::discharge_checklist::UPDATE,
+            permissions::ipd::discharge_tat::VIEW,
+            permissions::ipd::discharge_tat::UPDATE,
+            // Ward visitor passes, documents, and MRD file requests
+            permissions::front_office::passes::LIST,
+            permissions::front_office::passes::VERIFY,
+            permissions::documents::templates::LIST,
+            permissions::documents::GENERATE,
+            permissions::documents::REPRINT,
+            permissions::mrd::file_request::CREATE,
+            // LMS
+            permissions::lms::my_learning::VIEW,
+            permissions::lms::quizzes::ATTEMPT,
+            permissions::lms::courses::LIST,
+            permissions::lms::certificates::LIST,
+        ],
+    },
+    BuiltInRole {
+        code: "admission_team",
+        name: "Admission Team",
+        description: "Central IPD admission desk — intake, bed allocation, reservations, deposits, and room eligibility",
+        permissions: &[
+            permissions::branding::VIEW,
+            permissions::admin::settings::READ,
+            permissions::dashboard::VIEW,
+            permissions::notes::USE,
+            permissions::flows::VIEW,
+            // Patient intake & identity verification
+            permissions::patients::LIST,
+            permissions::patients::FIND,
+            permissions::patients::VIEW,
+            permissions::patients::CREATE,
+            permissions::patients::UPDATE,
+            permissions::patients::card::REPRINT,
+            permissions::patients::group_identity::VIEW,
+            // IPD admissions, bed allocation, reservations, and transfers
+            permissions::ipd::admissions::LIST,
+            permissions::ipd::admissions::VIEW,
+            permissions::ipd::admissions::CREATE,
+            permissions::ipd::admissions::UPDATE,
+            permissions::ipd::admissions::PRINT,
+            permissions::ipd::admissions::REPRINT,
+            permissions::ipd::wristband::PRINT,
+            permissions::ipd::wristband::REPRINT,
+            permissions::ipd::attenders::MANAGE,
+            permissions::ipd::bed_dashboard::VIEW,
+            permissions::ipd::beds::MANAGE,
+            permissions::ipd::reservations::MANAGE,
+            permissions::ipd::transfers::CREATE,
+            permissions::ipd::tariffs::LIST,
+            permissions::ipd::reports::VIEW,
+            permissions::ipd::discharge_tat::VIEW,
+            // Admission deposit collection & insurance room-eligibility checks
+            permissions::billing::collect::IPD,
+            permissions::billing::advances::LIST,
+            permissions::billing::advances::CREATE,
+            permissions::billing::receipts::PRINT,
+            permissions::insurance::verification::LIST,
+            permissions::insurance::verification::CREATE,
+            permissions::insurance::prior_auth::LIST,
+            permissions::insurance::room_eligibility::RESOLVE,
+            // Visitor passes, documents, and MRD file requests
+            permissions::front_office::passes::LIST,
+            permissions::front_office::passes::MANAGE,
+            permissions::front_office::passes::VERIFY,
+            permissions::documents::templates::LIST,
+            permissions::documents::GENERATE,
+            permissions::documents::REPRINT,
+            permissions::mrd::file_request::CREATE,
+            // LMS
+            permissions::lms::my_learning::VIEW,
+            permissions::lms::quizzes::ATTEMPT,
+            permissions::lms::courses::LIST,
+            permissions::lms::certificates::LIST,
+        ],
+    },
+    BuiltInRole {
         code: "staff",
         name: "Staff (awaiting role)",
         description: "A new sign-in whose role an administrator has not yet assigned: dashboard only",
@@ -2447,5 +2552,56 @@ mod tests {
             "it_security_officer lacks {}",
             permissions::admin::BACKUP
         );
+    }
+
+    /// Return the permission slice for a built-in role by code, or empty if missing.
+    fn role_permissions(code: &str) -> &'static [&'static str] {
+        BUILT_IN_ROLES
+            .iter()
+            .find(|r| r.code == code)
+            .map_or(&[], |r| r.permissions)
+    }
+
+    /// MB-235: read-only audit and compliance roles can view regulatory
+    /// submissions via `regulatory.submissions.list` without needing
+    /// `regulatory.calendar.manage` write authority.
+    #[test]
+    fn regulatory_submissions_list_separates_read_from_calendar_manage() {
+        let audit = role_permissions("audit_officer");
+        assert!(audit.contains(&permissions::regulatory::submissions::LIST));
+        assert!(!audit.contains(&permissions::regulatory::calendar::MANAGE));
+        assert!(
+            role_permissions("quality_officer")
+                .contains(&permissions::regulatory::submissions::LIST)
+        );
+        assert!(
+            role_permissions("facilities_manager")
+                .contains(&permissions::regulatory::submissions::LIST)
+        );
+    }
+
+    /// MB-36..MB-39: `ward_secretary` and `admission_team` carry scoped IPD
+    /// logistics/intake permissions without clinical care authority.
+    #[test]
+    fn admission_roles_hold_scoped_permissions_without_clinical_writes() {
+        let ward = role_permissions("ward_secretary");
+        assert!(ward.contains(&permissions::ipd::admissions::LIST));
+        assert!(ward.contains(&permissions::ipd::beds::MANAGE));
+        assert!(ward.contains(&permissions::ipd::transfers::CREATE));
+        assert!(ward.contains(&permissions::ipd::discharge_checklist::UPDATE));
+        assert!(!ward.contains(&permissions::ipd::admissions::CREATE));
+        assert!(!ward.contains(&permissions::ipd::reservations::MANAGE));
+        assert!(!ward.contains(&permissions::ipd::discharge::CREATE));
+        assert!(!ward.contains(&permissions::ipd::mar::CREATE));
+
+        let adm = role_permissions("admission_team");
+        assert!(adm.contains(&permissions::ipd::admissions::CREATE));
+        assert!(adm.contains(&permissions::ipd::reservations::MANAGE));
+        assert!(adm.contains(&permissions::billing::collect::IPD));
+        assert!(adm.contains(&permissions::insurance::room_eligibility::RESOLVE));
+        assert!(!adm.contains(&permissions::ipd::discharge::CREATE));
+        assert!(!adm.contains(&permissions::ipd::discharge_summary::CREATE));
+        assert!(!adm.contains(&permissions::ipd::mar::CREATE));
+        assert!(!adm.contains(&permissions::ipd::wards::MANAGE));
     }
 }

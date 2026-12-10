@@ -3365,6 +3365,14 @@ pub mod regulatory {
     pub mod calendar {
         pub const MANAGE: &str = "regulatory.calendar.manage";
     }
+
+    pub mod submissions {
+        /// View regulatory submissions list.
+        ///
+        /// List regulatory filings and submissions tracked in the compliance
+        /// calendar without granting authority to create or edit submissions.
+        pub const LIST: &str = "regulatory.submissions.list";
+    }
 }
 
 pub mod care_view {
