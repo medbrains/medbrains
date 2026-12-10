@@ -1,0 +1,201 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `Rust HMS vs Legacy Java, PHP & .NET HMS | ${SITE.brand}`;
+const description = "Compare a compiled Rust and PostgreSQL 17 Hospital OS against legacy Java, PHP, and .NET HMS stacks: 133 MB idle RAM, 1.2 s restarts, and zero GC pauses.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/rust-hms-vs-legacy-hms", Astro.site).href;
+
+const ROWS = [
+  {
+    factor: "Runtime & memory footprint",
+    rust: "Single compiled Rust binary (~133 MB idle, 201 MB peak under 10,000 authenticated requests @ 50 concurrency, 0 errors).",
+    legacy: "JVM, IIS/.NET, PHP-FPM, or Node clusters reserving 2–8 GB RAM plus separate Redis, Elasticsearch, and message brokers.",
+  },
+  {
+    factor: "Tail latency & GC pauses",
+    rust: "Deterministic memory ownership with zero garbage-collection pauses; measured 7 ms p50 / 54 ms p95 / 97 ms p99 across 16,779 smoke requests.",
+    legacy: "Stop-the-world GC spikes and ORM N+1 query storms slow down morning OPD queues and pharmacy checkout.",
+  },
+  {
+    factor: "Power-cut & reboot recovery",
+    rust: "1.2 s warm restart to /api/health 200 OK; 8.0 s cold first-boot migration across all 932 tables.",
+    legacy: "30–120+ second application-server warmups leave registration desks queuing after generator switchover.",
+  },
+  {
+    factor: "SQL & crash safety",
+    rust: "Zero unsafe code repo-wide; unwrap/expect/panic denied by Clippy; SQLx checks queries against PostgreSQL 17 at compile time.",
+    legacy: "Runtime null-pointer crashes and schema-drift SQL errors discovered by nurses during a live shift.",
+  },
+  {
+    factor: "Multi-tenant database isolation",
+    rust: "881 of 932 PostgreSQL 17 tables enforced by Row-Level Security on a restricted app role, set per transaction.",
+    legacy: "Application-layer WHERE hospital_id clauses that risk cross-branch leaks on any missed filter.",
+  },
+  {
+    factor: "Offline LAN & appliance footprint",
+    rust: "Full MedBrains OS appliance (v3.35.6 arm64) is a 526 MB download running in 595–613 MB idle RAM with Pingora front proxy and Kanidm auth.",
+    legacy: "Cloud-only SaaS halts when broadband drops; on-prem VMs require heavy server hardware and Windows licences.",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Why does Rust matter to a hospital administrator, not just software engineers?",
+    a: "Lower hardware cost, faster desks, and fewer crashes. A single Rust binary plus PostgreSQL 17 runs smoothly on modest hospital servers or an arm64/x86 appliance without expensive Windows Server CALs, JVM tuning, or multi-node infrastructure sprawl.",
+  },
+  {
+    q: "Are the 133 MB RAM and 1.2 s restart benchmarks reproducible?",
+    a: "Yes. Every number on /benchmarks lists its exact test condition and links to our open-source Goose load harness (medbrains-loadtest) on GitHub so your IT team can benchmark on your own hardware.",
+  },
+  {
+    q: "How hard is it to migrate data away from a legacy SQL Server, MySQL, or Oracle HMS?",
+    a: "MedBrains stores every record in clean, documented PostgreSQL 17 tables with open schemas, CSV/FHIR R4 import/export pathways, and dedicated onboarding support. You never get locked into a proprietary database again.",
+  },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "Rust HMS vs Legacy HMS", item: url },
+    ],
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main" class="seo-page">
+    <section class="seo-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">MedBrains</a> / <span>Rust HMS vs Legacy HMS</span>
+        </nav>
+        <p class="eyebrow">Systems Engineering for Healthcare · 168 Rust Crates</p>
+        <h1>Why a compiled Rust Hospital OS outlasts legacy Java, PHP, and .NET HMS stacks.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> Legacy hospital software stacks accumulate JVM memory bloat,
+            runtime null crashes, Windows licensing costs, and fragile sync bridges. <strong>MedBrains</strong> compiles
+            168 modular Rust crates (edition 2024, zero <code>unsafe</code>) against <strong>PostgreSQL 17</strong>:
+            measured at <strong>133 MB idle / 201 MB peak RAM</strong>, <strong>1.2 s warm restart</strong>, and
+            <strong>881 Row-Level Security tables</strong>.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="/benchmarks">Inspect Full Benchmarks</a>
+          <a class="btn btn-ghost" href="/pricing">View Per-Bed Pricing</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Engineering Breakdown</p>
+        <h2>MedBrains (Rust + PostgreSQL 17) vs Typical Legacy HMS</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>MedBrains (Rust + PostgreSQL 17)</th>
+                <th>Legacy HMS (Java / .NET / PHP / Node)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ROWS.map((r) => (
+                <tr>
+                  <td><strong>{r.factor}</strong></td>
+                  <td class="win">{r.rust}</td>
+                  <td>{r.legacy}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div class="link-strip">
+          <a href="/compare">Compare MedBrains vs Marg, CrelioHealth &amp; OpenEMR →</a>
+          <a href="/os">See MedBrains OS hardware sizing &amp; appliance architecture →</a>
+          <a href="/patient-app-and-devices">Explore native SwiftUI, Jetpack Compose &amp; TV apps →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Frequently Asked Questions</p>
+        <h2>Questions IT teams ask before switching to Rust</h2>
+        <div class="faq-grid">
+          {FAQS.map((f) => (
+            <article class="faq-card">
+              <h3>{f.q}</h3>
+              <p>{f.a}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <Demo source="rust-vs-legacy-hms" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .seo-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 22px; color: var(--text);
+  }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+    code { font-family: var(--mono); font-size: .88rem; color: var(--link); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.win { font-weight: 600; color: var(--text); background: var(--blue-tint); }
+  .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .faq-card {
+    padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+    h3 { margin: 0 0 10px; font-size: 1.08rem; color: var(--text); }
+    p { margin: 0; color: var(--text-2); font-size: .95rem; line-height: 1.55; }
+  }
+  .link-strip {
+    display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 28px;
+    a { color: var(--link); font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  }
+</style>

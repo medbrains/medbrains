@@ -1,0 +1,163 @@
+---
+// High-signal clinical CTA for the blog index, archives, and article footers.
+// Never promotes "Free" or "₹0" software; always routes to the live hospital
+// sandbox (Code: DEFAULT) and per-bed pricing (/pricing).
+import { DEMO_SANDBOX } from "../../consts";
+import Icon from "./Icon.astro";
+
+interface Props {
+  /** Compact variant sits cleanly inside the 68ch article reading column. */
+  variant?: "band" | "inline";
+  heading?: string;
+  body?: string;
+  extraLink?: { href: string; label: string };
+}
+
+const {
+  variant = "band",
+  heading = variant === "inline"
+    ? "Evaluate MedBrains on real hospital workflows."
+    : "See the hospital OS in action.",
+  body = variant === "inline"
+    ? "Run OPD, IPD, lab, pharmacy, GST billing, and clinician-safe local AI on one compiled Rust binary and PostgreSQL 17 database."
+    : "Explore 67+ integrated hospital modules running on one PostgreSQL 17 database with local-first AI, ABDM compliance, and deterministic Rust performance.",
+  extraLink,
+} = Astro.props;
+---
+
+<aside class:list={["blog-cta", variant]} aria-label="MedBrains Hospital OS">
+  <p class="cta-kicker">
+    <span class="live-dot" aria-hidden="true"></span>
+    <span>Built in Rust for Indian Hospitals</span>
+  </p>
+  <h2 class="cta-title">{heading}</h2>
+  <p class="cta-body">
+    {body}
+    {extraLink && (
+      <>
+        {" "}
+        Explore our <a class="inline-link" href={extraLink.href}>{extraLink.label}</a>.
+      </>
+    )}
+  </p>
+  <div class="cta-actions">
+    <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">
+      <span>Try Live Hospital Sandbox</span>
+      <Icon name="arrow-right" size={16} />
+    </a>
+    <span class="code-chip">
+      <code>app.medbrains.in</code>
+      <span aria-hidden="true">·</span>
+      <span>Code: <code>{DEMO_SANDBOX.hospitalCode}</code></span>
+    </span>
+    <a class="btn btn-secondary" href="/pricing">See Per-Bed Hospital Pricing</a>
+  </div>
+</aside>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .blog-cta {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-raised);
+    color: var(--text);
+  }
+
+  .band {
+    padding: 40px 44px;
+  }
+
+  .inline {
+    margin-top: 40px;
+    padding: 28px 30px;
+  }
+
+  .cta-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
+    font-family: var(--mono);
+    font-size: .74rem;
+    font-weight: 600;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--link);
+  }
+
+  .cta-title {
+    margin: 0 0 10px;
+    font-family: var(--display);
+    font-weight: 800;
+    letter-spacing: -.025em;
+    color: var(--text);
+  }
+
+  .band .cta-title {
+    font-size: clamp(1.5rem, 3vw, 2.05rem);
+    line-height: 1.1;
+  }
+
+  .inline .cta-title {
+    font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+    line-height: 1.18;
+  }
+
+  .cta-body {
+    margin: 0 0 24px;
+    color: var(--text-2);
+    font-size: 1rem;
+    line-height: 1.6;
+    max-width: 62ch;
+  }
+
+  .inline-link {
+    color: var(--link);
+    font-weight: 600;
+    text-underline-offset: 3px;
+  }
+
+  .cta-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .code-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: .8rem;
+
+    code {
+      color: var(--text);
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+  }
+
+  @include below(md) {
+    .band,
+    .inline {
+      padding: 24px 20px;
+    }
+
+    .cta-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .code-chip {
+      justify-content: center;
+    }
+  }
+</style>

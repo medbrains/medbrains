@@ -65,16 +65,7 @@ import { useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { DataTable } from "@/components";
 import { PatientSearchSelect } from "@/components/PatientSearchSelect";
-import {
-  Alert,
-  Badge,
-  type BadgeTone,
-  Button,
-  IconButton,
-  Modal,
-  Table,
-  toast,
-} from "@/components/ui";
+import { Alert, Badge, type BadgeTone, Button, IconButton, Modal, toast } from "@/components/ui";
 import {
   billingErpExportTypeOptions,
   billingErpTargetSystemOptions,
@@ -87,34 +78,10 @@ import {
 import { todayDateString } from "@/lib/date-utils";
 import { statusColor } from "@/lib/status-colors";
 import { billingService } from "@/services/billing.service";
-
-function colorToBadgeTone(color: string | null | undefined): BadgeTone {
-  switch (color) {
-    case "primary":
-      return "primary";
-    case "info":
-    case "blue":
-      return "info";
-    case "warning":
-    case "orange":
-    case "yellow":
-      return "warning";
-    case "teal":
-    case "green":
-    case "success":
-      return "success";
-    case "danger":
-    case "red":
-      return "danger";
-    case "violet":
-    case "grape":
-    case "rose":
-    case "cinnabar":
-      return "accent";
-    default:
-      return "neutral";
-  }
-}
+import { colorToBadgeTone, paginateSlice } from "./billing-tab-helpers";
+import { ErpExportActionCell } from "./ErpExportActionCell";
+import { InsuranceReceivablesAgingCard } from "./InsuranceReceivablesAgingCard";
+import { money } from "./shared";
 
 /* ─── GST & TDS Tab ──────────────────────────────────────────────── */
 
@@ -220,22 +187,22 @@ function GstrSubView({ canManage }: { canManage: boolean }) {
     {
       key: "total_taxable",
       label: "Taxable",
-      render: (r: GstReturnSummary) => <Text size="sm">₹{r.total_taxable.toLocaleString()}</Text>,
+      render: (r: GstReturnSummary) => <Text size="sm">{money(r.total_taxable)}</Text>,
     },
     {
       key: "cgst",
       label: "CGST",
-      render: (r: GstReturnSummary) => <Text size="sm">₹{r.total_cgst.toLocaleString()}</Text>,
+      render: (r: GstReturnSummary) => <Text size="sm">{money(r.total_cgst)}</Text>,
     },
     {
       key: "sgst",
       label: "SGST",
-      render: (r: GstReturnSummary) => <Text size="sm">₹{r.total_sgst.toLocaleString()}</Text>,
+      render: (r: GstReturnSummary) => <Text size="sm">{money(r.total_sgst)}</Text>,
     },
     {
       key: "igst",
       label: "IGST",
-      render: (r: GstReturnSummary) => <Text size="sm">₹{r.total_igst.toLocaleString()}</Text>,
+      render: (r: GstReturnSummary) => <Text size="sm">{money(r.total_igst)}</Text>,
     },
     ...(canManage
       ? [
@@ -436,14 +403,14 @@ function TdsSubView({ canManage }: { canManage: boolean }) {
     {
       key: "base_amount",
       label: "Base",
-      render: (r: TdsDeduction) => <Text size="sm">₹{r.base_amount.toLocaleString()}</Text>,
+      render: (r: TdsDeduction) => <Text size="sm">{money(r.base_amount)}</Text>,
     },
     {
       key: "tds_amount",
       label: "TDS",
       render: (r: TdsDeduction) => (
         <Text size="sm" fw={600}>
-          ₹{r.tds_amount.toLocaleString()}
+          {money(r.tds_amount)}
         </Text>
       ),
     },
@@ -535,7 +502,7 @@ function TdsSubView({ canManage }: { canManage: boolean }) {
       </Group>
       <DataTable
         columns={columns}
-        data={tdsItems ?? []}
+        data={paginateSlice(tdsItems ?? [], page)}
         loading={isLoading}
         page={page}
         totalPages={Math.ceil((tdsItems?.length ?? 0) / 20) || 1}
@@ -718,6 +685,14 @@ function HsnSubView() {
 
 /* ─── Journal Entries Tab ────────────────────────────────────────── */
 
+const JOURNAL_LINE_DEFAULTS: BillingJournalLineFormInput = {
+  account_id: "",
+  department_id: "",
+  debit_amount: 0,
+  credit_amount: 0,
+  narration: "",
+};
+
 export function JournalEntriesTab() {
   const canCreate = useHasPermission(P.BILLING.JOURNAL_CREATE);
   const canPost = useHasPermission(P.BILLING.JOURNAL_POST);
@@ -725,13 +700,7 @@ export function JournalEntriesTab() {
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [opened, { open, close }] = useDisclosure(false);
   const queryClient = useQueryClient();
-  const journalLineDefaults: BillingJournalLineFormInput = {
-    account_id: "",
-    department_id: "",
-    debit_amount: 0,
-    credit_amount: 0,
-    narration: "",
-  };
+  const journalLineDefaults = JOURNAL_LINE_DEFAULTS;
   const journalDefaults: BillingJournalEntryFormInput = {
     entry_date: new Date().toISOString().slice(0, 10),
     description: "",
@@ -932,7 +901,10 @@ export function JournalEntriesTab() {
           placeholder="Status"
           data={["draft", "posted", "reversed"].map((s) => ({ value: s, label: s }))}
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={(v) => {
+            setStatusFilter(v);
+            setPage(1);
+          }}
           clearable
           w={160}
         />
@@ -951,7 +923,7 @@ export function JournalEntriesTab() {
       </Group>
       <DataTable
         columns={columns}
-        data={jeItems ?? []}
+        data={paginateSlice(jeItems ?? [], page)}
         loading={isLoading}
         page={page}
         totalPages={Math.ceil((jeItems?.length ?? 0) / 20) || 1}
@@ -1109,6 +1081,9 @@ export function BankReconTab() {
     mutationFn: () => billingService.importBankTransactions({ transactions: importTxns }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["bank-transactions"] });
+      setImportTxns([]);
+      setBankName("");
+      setAccountNumber("");
       closeImport();
       toast.success("Bank transactions imported", { title: "Imported" });
     },
@@ -1170,14 +1145,14 @@ export function BankReconTab() {
       key: "debit_amount",
       label: "Debit",
       render: (r: BankTransaction) => (
-        <Text size="sm">{r.debit_amount ? `₹${r.debit_amount.toLocaleString()}` : "—"}</Text>
+        <Text size="sm">{Number(r.debit_amount) > 0 ? money(r.debit_amount) : "—"}</Text>
       ),
     },
     {
       key: "credit_amount",
       label: "Credit",
       render: (r: BankTransaction) => (
-        <Text size="sm">{r.credit_amount ? `₹${r.credit_amount.toLocaleString()}` : "—"}</Text>
+        <Text size="sm">{Number(r.credit_amount) > 0 ? money(r.credit_amount) : "—"}</Text>
       ),
     },
     {
@@ -1234,7 +1209,10 @@ export function BankReconTab() {
               label: s,
             }))}
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
             clearable
             w={160}
           />
@@ -1266,47 +1244,11 @@ export function BankReconTab() {
         </Group>
       </Group>
 
-      {insAging.length > 0 && (
-        <Card withBorder>
-          <Text fw={600} mb="xs">
-            Insurance Receivables Aging (per payer)
-          </Text>
-          <Table>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>TPA</Table.Th>
-                <Table.Th ta="right">Claims</Table.Th>
-                <Table.Th ta="right">0-30 days</Table.Th>
-                <Table.Th ta="right">30-60</Table.Th>
-                <Table.Th ta="right">60-90</Table.Th>
-                <Table.Th ta="right">90+</Table.Th>
-                <Table.Th ta="right">Total Outstanding</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {insAging.map((b) => (
-                <Table.Tr key={b.tpa_name ?? "—"}>
-                  <Table.Td>{b.tpa_name ?? "—"}</Table.Td>
-                  <Table.Td ta="right">{b.claim_count}</Table.Td>
-                  <Table.Td ta="right">₹{Number(b.bucket_0_30).toLocaleString()}</Table.Td>
-                  <Table.Td ta="right">₹{Number(b.bucket_30_60).toLocaleString()}</Table.Td>
-                  <Table.Td ta="right">₹{Number(b.bucket_60_90).toLocaleString()}</Table.Td>
-                  <Table.Td ta="right" c="red">
-                    ₹{Number(b.bucket_90_plus).toLocaleString()}
-                  </Table.Td>
-                  <Table.Td ta="right" fw={600}>
-                    ₹{Number(b.total_outstanding).toLocaleString()}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Card>
-      )}
+      <InsuranceReceivablesAgingCard rows={insAging} />
 
       <DataTable
         columns={columns}
-        data={bankTxns ?? []}
+        data={paginateSlice(bankTxns ?? [], page)}
         loading={isLoading}
         page={page}
         totalPages={Math.ceil((bankTxns?.length ?? 0) / 20) || 1}
@@ -1662,12 +1604,8 @@ export function ErpExportTab() {
     },
     {
       key: "error_message",
-      label: "Error",
-      render: (r: ErpExportLog) => (
-        <Text size="sm" c="danger" lineClamp={1}>
-          {r.error_message ?? "—"}
-        </Text>
-      ),
+      label: "File / Status",
+      render: (r: ErpExportLog) => <ErpExportActionCell row={r} />,
     },
   ];
 
@@ -1749,6 +1687,45 @@ export function ErpExportTab() {
 //  Concessions Tab
 // ══════════════════════════════════════════════════════════
 
+/** Renders the JSON editor card for automatic concession rules. */
+function AutoConcessionRulesCard({
+  value,
+  onChange,
+  canApprove,
+  pending,
+  onSave,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  canApprove: boolean;
+  pending: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <Card withBorder>
+      <Text fw={600} mb="sm">
+        Auto-Concession Rules
+      </Text>
+      <Text size="sm" c="dimmed" mb="md">
+        Define rules as JSON array. Each rule: name, concession_type, percent, reason, is_active,
+        applicable_modules[], patient_categories[].
+      </Text>
+      <Textarea
+        minRows={10}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        mb="md"
+        styles={{ input: { fontFamily: "JetBrains Mono, monospace", fontSize: 13 } }}
+      />
+      {canApprove && (
+        <Button tone="primary" onClick={onSave} loading={pending}>
+          Save Rules
+        </Button>
+      )}
+    </Card>
+  );
+}
+
 export function ConcessionsTab({ canApprove }: { canApprove: boolean }) {
   const queryClient = useQueryClient();
   const canCreate = useHasPermission(P.BILLING.CONCESSIONS_CREATE);
@@ -1788,14 +1765,16 @@ export function ConcessionsTab({ canApprove }: { canApprove: boolean }) {
     },
   });
 
-  const [rulesDraft, setRulesDraft] = useState("");
+  const [rulesDraft, setRulesDraft] = useState<string | null>(null);
+  const effectiveRulesText = rulesDraft ?? JSON.stringify(rulesData?.rules ?? [], null, 2);
   const saveRulesMut = useMutation({
     mutationFn: () => {
-      const parsed = JSON.parse(rulesDraft) as AutoConcessionRule[];
+      const parsed = JSON.parse(effectiveRulesText) as AutoConcessionRule[];
       return billingService.updateAutoConcessionRules({ rules: parsed });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["billing", "concessions", "auto-rules"] });
+      setRulesDraft(null);
       toast.success("Auto-concession rules updated", { title: "Saved" });
     },
     onError: () => toast.error("Invalid JSON or save failed", { title: "Error" }),
@@ -1948,29 +1927,13 @@ export function ConcessionsTab({ canApprove }: { canApprove: boolean }) {
       )}
 
       {view === "rules" && (
-        <Card withBorder>
-          <Text fw={600} mb="sm">
-            Auto-Concession Rules
-          </Text>
-          <Text size="sm" c="dimmed" mb="md">
-            Define rules as JSON array. Each rule: name, concession_type, percent, reason,
-            is_active, applicable_modules[], patient_categories[].
-          </Text>
-          <Textarea
-            minRows={10}
-            value={rulesDraft || JSON.stringify(rulesData?.rules ?? [], null, 2)}
-            onChange={(e) => setRulesDraft(e.currentTarget.value)}
-            mb="md"
-            styles={{ input: { fontFamily: "JetBrains Mono, monospace", fontSize: 13 } }}
-          />
-          <Button
-            tone="primary"
-            onClick={() => saveRulesMut.mutate()}
-            loading={saveRulesMut.isPending}
-          >
-            Save Rules
-          </Button>
-        </Card>
+        <AutoConcessionRulesCard
+          value={effectiveRulesText}
+          onChange={setRulesDraft}
+          canApprove={canApprove}
+          pending={saveRulesMut.isPending}
+          onSave={() => saveRulesMut.mutate()}
+        />
       )}
 
       <ConcessionCreateDrawer

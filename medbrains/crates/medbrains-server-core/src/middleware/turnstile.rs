@@ -79,6 +79,11 @@ pub fn sitekey() -> Option<String> {
     }
 }
 
+/// `GET /api/public/turnstile-config` — exposes public Turnstile sitekey (or `null` when off).
+pub async fn config_handler() -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({ "sitekey": sitekey() }))
+}
+
 /// Axum middleware that enforces a verified Turnstile token for one exact action.
 pub async fn require_turnstile(
     expected_action: &'static str,

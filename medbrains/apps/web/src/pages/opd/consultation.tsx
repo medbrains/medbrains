@@ -1,6 +1,6 @@
 // OPD ConsultationTab — the visit's case sheet (RFCs/RFC-MODULE-clinical-notes.md).
 
-import { Select, Stack } from "@mantine/core";
+import { Box, Select, Stack } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
 import { type ConsultationTemplate, type Note, P } from "@medbrains/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,9 +18,11 @@ import { opdService } from "@/services/opd.service";
 export function ConsultationTab({
   encounterId,
   patientId,
+  onOpenTab,
 }: {
   encounterId: string;
   patientId: string;
+  onOpenTab?: (tab: string) => void;
 }) {
   const emit = useClinicalEmit();
   const queryClient = useQueryClient();
@@ -89,8 +91,10 @@ export function ConsultationTab({
         />
       )}
       {/* Dictation drafts into the doctor's note; they review before it is saved. */}
-      <DictationPanel encounterId={encounterId} notes={notes} />
-      <CaseSheet encounterId={encounterId} />
+      <DictationPanel encounterId={encounterId} notes={notes} onOpenTab={onOpenTab} />
+      <Box id="visit-case-sheet">
+        <CaseSheet encounterId={encounterId} />
+      </Box>
       <SoapTimeline patientId={patientId} encounterId={encounterId} />
     </Stack>
   );

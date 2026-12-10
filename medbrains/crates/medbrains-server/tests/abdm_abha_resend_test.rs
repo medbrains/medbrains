@@ -153,7 +153,7 @@ async fn creating_an_abha_resends_twice_at_most_and_reaches_by_aadhaar() {
         &app,
         &csrf,
         "/api/abdm/abha/enrolments",
-        json!({ "aadhaar": "2345 6789 0127", "consent": true }),
+        json!({ "aadhaar": "2345 6789 0124", "consent": true }),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{step}");
@@ -161,7 +161,7 @@ async fn creating_an_abha_resends_twice_at_most_and_reaches_by_aadhaar() {
     let id = step["id"].as_str().expect("id").to_owned();
     let resend = format!("/api/abdm/abha/enrolments/{id}/resend");
 
-    let (s, _) = post_json(&app, &csrf, &resend, json!({ "aadhaar": "234567890127" })).await;
+    let (s, _) = post_json(&app, &csrf, &resend, json!({ "aadhaar": "234567890124" })).await;
     assert_eq!(
         s,
         StatusCode::TOO_MANY_REQUESTS,
@@ -179,7 +179,7 @@ async fn creating_an_abha_resends_twice_at_most_and_reaches_by_aadhaar() {
         &csrf,
         &id,
         &resend,
-        &json!({ "aadhaar": "234567890127" }),
+        &json!({ "aadhaar": "234567890124" }),
     )
     .await;
 

@@ -32,7 +32,12 @@ import { OS_ROLES } from "../data/os";
   p { margin: 0; color: var(--night-text); font-size: .96rem; }
   .status { margin-top: 12px; font: 600 .74rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--sky); }
   .more { margin-top: 32px; }
-  .btn-ghost { color: #fff; }
+  .btn-ghost {
+    color: #f5f7fa;
+    border-color: rgb(255 255 255 / 34%);
+    background: rgb(255 255 255 / 4%);
+    &:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
+  }
   @include below(lg) { .grid { grid-template-columns: 1fr 1fr; } }
   @include below(sm) { .grid { grid-template-columns: 1fr; } }
 </style>

@@ -1,8 +1,15 @@
 ---
-import { DEPARTMENTS, STATS } from "../data/content";
+import { DEPARTMENTS } from "../data/content";
+
+const TELEMETRY = [
+  { value: "133 MB", label: "Idle Rust server RAM (201 MB peak under 10k auth reqs, 0 errors)" },
+  { value: "1.2 s", label: "Warm restart with zero garbage-collection pauses" },
+  { value: "67+", label: "Hospital modules on one unified PostgreSQL 17 database" },
+  { value: "881", label: "Tables isolated by database-level Row-Level Security" },
+];
 ---
 
-<section class="proof" aria-label="At a glance">
+<section class="proof" aria-label="Verified architecture telemetry">
   <div class="ticker" aria-hidden="true">
     <div class="track">
       {[...DEPARTMENTS, ...DEPARTMENTS].map((d) => <span>{d}</span>)}
@@ -10,34 +17,47 @@ import { DEPARTMENTS, STATS } from "../data/content";
   </div>
   <p class="sr-only">Departments covered: {DEPARTMENTS.join(", ")}.</p>
   <div class="wrap stats">
-    {STATS.map((s) => (
+    {TELEMETRY.map((s) => (
       <div class="stat reveal">
-        <strong data-count={s.count} data-suffix={s.suffix}>{s.value}</strong>
+        <strong>{s.value}</strong>
         <span>{s.label}</span>
       </div>
     ))}
+  </div>
+  <div class="wrap proof-foot">
+    <a href="/benchmarks">Inspect measured Rust benchmarks &amp; reproducible load tests →</a>
   </div>
 </section>
 
 <style lang="scss">
   @use "../styles/mixins" as *;
 
-  .proof { background: var(--night); color: #fff; padding: 56px 0 80px; border-top: 1px solid var(--night-line); }
+  .proof {
+    background: var(--bg-raised); color: var(--text); padding: 48px 0 64px;
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  }
   .ticker { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
-  .track { display: flex; gap: 12px; width: max-content; animation: slide 70s linear infinite; }
+  .track { display: flex; gap: 10px; width: max-content; animation: slide 70s linear infinite; }
   .ticker:hover .track { animation-play-state: paused; }
   .track span {
-    padding: 10px 18px; border: 1px solid var(--night-line); border-radius: 999px;
-    font: 500 .9rem var(--sans); color: var(--night-text); white-space: nowrap; background: var(--night-2);
+    padding: 8px 16px; border: 1px solid var(--border); border-radius: 6px;
+    font: 500 .88rem var(--sans); color: var(--text-2); white-space: nowrap; background: var(--bg-card);
   }
   @keyframes slide { to { transform: translateX(-50%); } }
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 64px; }
-  .stat { border-top: 1px solid var(--night-line); padding-top: 20px; }
-  .stat strong {
-    display: block; font: 900 clamp(2.4rem, 5vw, 3.8rem) var(--display); letter-spacing: -.04em;
-    background: linear-gradient(180deg, #fff, #9fb7e0); -webkit-background-clip: text; background-clip: text; color: transparent;
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 48px; }
+  .stat {
+    border: 1px solid var(--border); border-radius: 6px; padding: 20px; background: var(--bg-card);
   }
-  .stat:nth-child(even) strong { width: fit-content; box-shadow: inset 0 -.08em 0 var(--purple); }
-  .stat span { color: var(--night-text); }
+  .stat strong {
+    display: block; font: 800 clamp(1.9rem, 3.6vw, 2.8rem) var(--mono); letter-spacing: -.03em;
+    color: var(--text); margin-bottom: 8px;
+  }
+  .stat:nth-child(even) strong { color: var(--blue); }
+  .stat span { color: var(--text-muted); font-size: .92rem; line-height: 1.45; display: block; }
+  .proof-foot {
+    margin-top: 24px; text-align: right;
+    a { font: 600 .9rem var(--mono); color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  }
   @include below(md) { .stats { grid-template-columns: 1fr 1fr; } }
 </style>

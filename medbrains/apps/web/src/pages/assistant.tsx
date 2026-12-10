@@ -24,7 +24,8 @@ import {
 } from "@/components/ai";
 import { fromStored } from "@/components/ai/transport/stored";
 import { widgetText } from "@/components/ai/widgets/format";
-import { Button, IconButton } from "@/components/ui";
+import { Alert, Button, IconButton } from "@/components/ui";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import classes from "./assistant.module.scss";
 
@@ -50,9 +51,30 @@ function downloadTranscript(lines: string): void {
 }
 
 export function AssistantPage() {
-  // The page had no gate and neither did its endpoints. Both check the same
-  // permission now, so the screen never offers what the server will refuse.
   useRequirePermission(P.AI.ASSISTANT_USE);
+  const { enabled: aiEnabled, isLoading: aiLoading } = useAiEnabled();
+  const navigate = useNavigate();
+
+  if (!aiLoading && !aiEnabled) {
+    return (
+      <Stack p="lg" maw={560} gap="md">
+        <Alert tone="info" title="AI Assistant is switched off">
+          Your hospital administrator has disabled AI features. Turn AI on in Infrastructure
+          Settings to use the assistant.
+        </Alert>
+        <Group>
+          <Button tone="secondary" size="sm" onClick={() => navigate("/home")}>
+            Back to Home
+          </Button>
+        </Group>
+      </Stack>
+    );
+  }
+  return <AssistantWorkspace aiEnabled={aiEnabled} />;
+}
+
+/** Renders the full-page assistant workspace once AI is enabled for the tenant. */
+function AssistantWorkspace({ aiEnabled }: { aiEnabled: boolean }) {
   const navigate = useNavigate();
   const transport = useMemo(() => new SseTransport(), []);
   const controller = useAiChat({ transport });
@@ -64,6 +86,7 @@ export function AssistantPage() {
   const { data: conversations = [] } = useQuery({
     queryKey: ["ai-conversations"],
     queryFn: () => aiApi.listAiConversations(),
+    enabled: aiEnabled,
   });
 
   const openConversation = async (id: string) => {

@@ -39,7 +39,7 @@ async function recordPulse() {
   render(<OpdVitalsCounter />);
   await userEvent.click(await screen.findByRole("button", { name: "vitalsCounter.record" }));
   await userEvent.type(await screen.findByTestId("vital-pulse"), "72");
-  await userEvent.click(screen.getByRole("button", { name: "vitals.recordVitals" }));
+  await userEvent.click(screen.getByRole("button", { name: /vitals\.recordVitals|Save Vitals/i }));
 }
 
 beforeEach(() => {

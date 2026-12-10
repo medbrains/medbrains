@@ -16,7 +16,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 pub(crate) use medbrains_authz_gate::require_patient_billing_access;
-pub(crate) use medbrains_server_core::middleware::authorization::require_permission;
+pub(crate) use medbrains_server_core::middleware::authorization::{
+    require_any_permission, require_permission,
+};
 use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 
 // ══════════════════════════════════════════════════════════
@@ -1029,11 +1031,18 @@ pub async fn update_appeal(
 //  Handlers — PA Rules
 // ══════════════════════════════════════════════════════════
 
+/// Lists active pre-authorization requirement rules for the current tenant.
 pub async fn list_rules(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<PaRequirementRule>>, AppError> {
-    require_permission(&claims, permissions::insurance::rules::LIST)?;
+    require_any_permission(
+        &claims,
+        &[
+            permissions::insurance::rules::LIST,
+            permissions::insurance::rules::MANAGE,
+        ],
+    )?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;

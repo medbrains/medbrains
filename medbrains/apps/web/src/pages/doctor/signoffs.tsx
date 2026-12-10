@@ -1,139 +1,129 @@
 /**
- * Doctor sign-off queue — list of pending signable records grouped by
- * record type, with quick-sign action.
- *
- * Per RFCs/sprints/SPRINT-doctor-activities.md §5.2.
+ * Doctor sign-off queue — Stitch Enterprise Carbon workbench with KPI summary
+ * strip, compact clinical-notes side-by-side strip, single-line OverflowTabBar,
+ * live search & overdue filter, and quick-sign workflow.
  */
-import { Stack, Tabs, Text } from "@mantine/core";
+import { Group, SimpleGrid, Stack } from "@mantine/core";
+import { authApi } from "@medbrains/api/modules/auth";
 import { useAuthStore, useHasPermission } from "@medbrains/stores";
 import { P, type PendingSignoffEntry } from "@medbrains/types";
-import { IconAlertTriangle, IconClipboardCheck, IconVolume } from "@tabler/icons-react";
+import { IconClipboardCheck, IconKey, IconRefresh } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { CountersignCard } from "@/components/Clinical/case-sheet/CountersignCard";
 import { UnsignedNotesCard } from "@/components/Clinical/case-sheet/UnsignedNotesCard";
-import { CriticalValueInbox } from "@/components/Doctor/CriticalValueInbox";
 import { SignWorkspace } from "@/components/Doctor/SignWorkspace";
-import { VerbalOrderRegister } from "@/components/Doctor/VerbalOrderRegister";
 import { PageHeader } from "@/components/PageHeader";
-import { QueryError } from "@/components/QueryError";
-import { Alert, Badge } from "@/components/ui";
+import { Alert, Button } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
-import { type SignableTypes, useSignableTypes } from "@/hooks/useSignableTypes";
+import { useSignableTypes } from "@/hooks/useSignableTypes";
 import { signoffService } from "@/services/signoff.service";
-import { SignoffCard, verbalCountersign } from "./SignoffCard";
-import { signoffLabel } from "./signoff-action";
+import { buildSignoffTabs, SignoffTabsWorkspace } from "./SignoffQueuePanel";
+import { computeQueueStats, SignoffSummaryStrip } from "./SignoffSummaryStrip";
 
-/** The doctor's sign-off queue: notes and orders waiting for their signature or countersignature. */
-export default function SignoffsPage() {
+/** Loads sign-off queue state, permissions, passkey status, and tab descriptors. */
+function useSignoffsWorkbench() {
   useRequirePermission(P.DOCTOR.SIGNOFFS.VIEW_OWN);
   const canViewRegister = useHasPermission(P.DOCTOR.SIGNOFFS.VERBAL_REGISTER);
-  // The endpoint refuses any id but the caller's own, so this is the only id
-  // that can be asked for. A doctor with no session id sees no tab rather than
-  // a tab that cannot load.
   const currentUserId = useAuthStore((state) => state.user?.id) ?? "";
   const canSeeCriticalValues = useHasPermission(P.LAB.ORDERS_LIST) && currentUserId.length > 0;
-
-  const [signTarget, setSignTarget] = useState<PendingSignoffEntry | null>(null);
-  // The server's list of signable types: the inbox offers a signature only
-  // for these, so it cannot offer one the server refuses.
   const { types, isError: typesFailed } = useSignableTypes();
-
-  const {
-    data: items = [],
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
+  const queue = useQuery({
     queryKey: ["my-pending-signoffs"],
     queryFn: () => signoffService.getMyPendingSignoffs(),
     refetchInterval: 30_000,
   });
+  const passkeys = useQuery({
+    queryKey: ["auth-passkeys"],
+    queryFn: () => authApi.listPasskeys(),
+    enabled: currentUserId.length > 0,
+    retry: false,
+  });
+  const items = queue.data ?? [];
+  const stats = useMemo(() => computeQueueStats(queue.error ? [] : items), [items, queue.error]);
+  const grouped = useMemo(() => (queue.error ? {} : groupByType(items)), [items, queue.error]);
+  const tabs = useMemo(
+    () =>
+      buildSignoffTabs(
+        grouped,
+        items.length,
+        Boolean(queue.error),
+        types,
+        canSeeCriticalValues,
+        canViewRegister,
+      ),
+    [grouped, items.length, queue.error, types, canSeeCriticalValues, canViewRegister],
+  );
+  return {
+    canViewRegister,
+    canSeeCriticalValues,
+    currentUserId,
+    types,
+    typesFailed,
+    queue,
+    items,
+    stats,
+    grouped,
+    tabs,
+    hasPasskey: (passkeys.data?.length ?? 0) > 0,
+  };
+}
 
-  // A failed load shows no per-type counts, which would be stale or zero.
-  const grouped = useMemo(() => (error ? {} : groupByType(items)), [items, error]);
+/** The doctor's sign-off queue: notes and orders waiting for signature or countersignature. */
+export default function SignoffsPage() {
+  const wb = useSignoffsWorkbench();
+  const [signTarget, setSignTarget] = useState<PendingSignoffEntry | null>(null);
+  const [activeTab, setActiveTab] = useState("all");
+  const [search, setSearch] = useState("");
+  const [overdueOnly, setOverdueOnly] = useState(false);
 
   return (
-    <div>
+    <Stack gap="md">
       <PageHeader
         title="Sign-off queue"
-        subtitle={error ? "The sign-off list didn't load" : queueSubtitle(items)}
+        subtitle={wb.queue.error ? "The sign-off list didn't load" : queueSubtitle(wb.stats)}
         icon={<IconClipboardCheck size={20} stroke={1.5} />}
         color="warning"
+        actions={
+          <SignoffHeaderActions
+            showPasskey={wb.currentUserId.length > 0}
+            hasPasskey={wb.hasPasskey}
+            refreshing={wb.queue.isFetching && !wb.queue.isLoading}
+            onRefresh={() => void wb.queue.refetch()}
+          />
+        }
       />
-      {/* Clinical notes waiting for this doctor's signature sit with the rest
-          of what they must sign (RFC-MODULE-clinical-notes, phase 3a). */}
-      {typesFailed && (
-        <Alert tone="warning" mb="sm" title="Signing is unavailable">
+      {wb.typesFailed && (
+        <Alert tone="warning" title="Signing is unavailable">
           The list of signable records could not be loaded, so no Sign button is shown. Reload the
           page to try again.
         </Alert>
       )}
-      <UnsignedNotesCard />
-      <CountersignCard />
-
-      <Tabs defaultValue="all">
-        <Tabs.List>
-          <Tabs.Tab value="all">
-            All{" "}
-            <Badge ml="xs" size="xs">
-              {error ? "—" : items.length}
-            </Badge>
-          </Tabs.Tab>
-          {Object.entries(grouped).map(([type, list]) => (
-            <Tabs.Tab key={type} value={type}>
-              {signoffLabel(type, types)}{" "}
-              <Badge ml="xs" size="xs">
-                {list.length}
-              </Badge>
-            </Tabs.Tab>
-          ))}
-          {canSeeCriticalValues && (
-            <Tabs.Tab
-              value="critical-values"
-              leftSection={<IconAlertTriangle size={14} stroke={1.5} />}
-            >
-              Critical values
-            </Tabs.Tab>
-          )}
-          {canViewRegister && (
-            <Tabs.Tab
-              value="verbal-register"
-              ml="auto"
-              leftSection={<IconVolume size={14} stroke={1.5} />}
-            >
-              Verbal Order Register
-            </Tabs.Tab>
-          )}
-        </Tabs.List>
-
-        <Tabs.Panel value="all" pt="md">
-          <SignoffList
-            items={items}
-            types={types}
-            onSign={setSignTarget}
-            loading={isLoading}
-            error={error}
-            onRetry={() => void refetch()}
-          />
-        </Tabs.Panel>
-        {Object.entries(grouped).map(([type, list]) => (
-          <Tabs.Panel key={type} value={type} pt="md">
-            <SignoffList items={list} types={types} onSign={setSignTarget} loading={isLoading} />
-          </Tabs.Panel>
-        ))}
-        {canSeeCriticalValues && (
-          <Tabs.Panel value="critical-values" pt="md">
-            <CriticalValueInbox doctorId={currentUserId} />
-          </Tabs.Panel>
-        )}
-        {canViewRegister && (
-          <Tabs.Panel value="verbal-register" pt="md">
-            <VerbalOrderRegister />
-          </Tabs.Panel>
-        )}
-      </Tabs>
-
+      <SignoffSummaryStrip stats={wb.stats} error={Boolean(wb.queue.error)} />
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+        <UnsignedNotesCard />
+        <CountersignCard />
+      </SimpleGrid>
+      <SignoffTabsWorkspace
+        items={wb.items}
+        grouped={wb.grouped}
+        tabs={wb.tabs}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        search={search}
+        overdueOnly={overdueOnly}
+        onSearch={setSearch}
+        onToggleOverdue={() => setOverdueOnly((v) => !v)}
+        types={wb.types}
+        onSign={setSignTarget}
+        loading={wb.queue.isLoading}
+        error={wb.queue.error}
+        onRetry={() => void wb.queue.refetch()}
+        canSeeCriticalValues={wb.canSeeCriticalValues}
+        canViewRegister={wb.canViewRegister}
+        currentUserId={wb.currentUserId}
+      />
       {signTarget && (
         <SignWorkspace
           opened={!!signTarget}
@@ -141,15 +131,53 @@ export default function SignoffsPage() {
           onClose={() => setSignTarget(null)}
           onSigned={() => {
             setSignTarget(null);
-            void refetch();
+            void wb.queue.refetch();
           }}
         />
       )}
-    </div>
+    </Stack>
   );
 }
 
-/** The pending records by record type, one tab each. */
+/** Right-aligned header actions: passkey readiness link + queue refresh button. */
+function SignoffHeaderActions({
+  showPasskey,
+  hasPasskey,
+  refreshing,
+  onRefresh,
+}: {
+  showPasskey: boolean;
+  hasPasskey: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Group gap="xs" wrap="nowrap">
+      {showPasskey && (
+        <Button
+          size="xs"
+          tone={hasPasskey ? "secondary" : "ghost"}
+          leftSection={<IconKey size={14} />}
+          onClick={() => navigate("/doctor/profile")}
+        >
+          {hasPasskey ? "Passkey ready" : "Set up passkey"}
+        </Button>
+      )}
+      <Button
+        size="xs"
+        tone="secondary"
+        loading={refreshing}
+        leftSection={<IconRefresh size={14} />}
+        onClick={onRefresh}
+      >
+        Refresh
+      </Button>
+    </Group>
+  );
+}
+
+/** Groups pending records by record type, one tab each. */
 function groupByType(items: PendingSignoffEntry[]): Record<string, PendingSignoffEntry[]> {
   const g: Record<string, PendingSignoffEntry[]> = {};
   for (const it of items) {
@@ -160,54 +188,7 @@ function groupByType(items: PendingSignoffEntry[]): Record<string, PendingSignof
   return g;
 }
 
-/** The header line: how many are pending, and how many are overdue. */
-function queueSubtitle(items: PendingSignoffEntry[]): string {
-  const overdue = items.filter((it) => {
-    const ageHours = (Date.now() - new Date(it.created_at).getTime()) / 3_600_000;
-    return ageHours > 24 && it.legal_class === "medico_legal";
-  }).length;
-  const countersign = items.filter((it) => verbalCountersign(it)?.overdue).length;
-  return `${items.length} pending • ${overdue} overdue medico-legal • ${countersign} countersign overdue`;
-}
-
-/**
- * The pending records as cards. A list that failed to load says so, and is
- * never shown as "nothing pending" (#6009).
- */
-function SignoffList({
-  items,
-  types,
-  onSign,
-  loading,
-  error,
-  onRetry,
-}: {
-  items: PendingSignoffEntry[];
-  types: SignableTypes | undefined;
-  onSign: (item: PendingSignoffEntry) => void;
-  loading: boolean;
-  error?: unknown;
-  onRetry?: () => void;
-}) {
-  if (loading)
-    return (
-      <Text size="sm" c="dimmed">
-        Loading…
-      </Text>
-    );
-  if (error)
-    return <QueryError error={error} onRetry={onRetry} title="The sign-off list didn't load" />;
-  if (items.length === 0)
-    return (
-      <Text size="sm" c="dimmed" ta="center" py="xl">
-        Nothing pending. All caught up.
-      </Text>
-    );
-  return (
-    <Stack gap="xs">
-      {items.map((item) => (
-        <SignoffCard key={item.record_id} item={item} types={types} onSign={onSign} />
-      ))}
-    </Stack>
-  );
+/** Formats the header subtitle: pending, overdue medico-legal, and overdue countersign counts. */
+function queueSubtitle(stats: ReturnType<typeof computeQueueStats>): string {
+  return `${stats.pending} pending • ${stats.overdueMedicoLegal} overdue medico-legal • ${stats.countersignOverdue} countersign overdue`;
 }

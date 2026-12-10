@@ -201,7 +201,11 @@ async fn restraint_follows_section_97() {
         StatusCode::CONFLICT
     );
 
-    let month = chrono::Utc::now().format("%Y-%m-01").to_string();
+    let month = medbrains_server_core::hospital_time::tenant_local_today(&app.db, tenant)
+        .await
+        .expect("hospital today")
+        .format("%Y-%m-01")
+        .to_string();
     let resp = app
         .client
         .get(app.url(&format!(

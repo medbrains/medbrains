@@ -1,25 +1,55 @@
 ---
-// Every blog page: white canvas, light header, the blog bar, the site footer.
+// Every blog page: Light-default + Carbon Dark canvas, site header, blog sub-bar,
+// optional reading progress bar on article pages, and site footer.
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
 import BlogNav from "../components/blog/BlogNav.astro";
+import "../styles/blog.scss";
 import Base from "./Base.astro";
 
-type Props = Omit<import("astro/types").ComponentProps<typeof Base>, "light">;
-const props = Astro.props;
+type Props = Omit<import("astro/types").ComponentProps<typeof Base>, "light"> & {
+  /** Show the top viewport reading progress bar (used on article reader pages). */
+  readingProgress?: boolean;
+};
+const { readingProgress = false, ...props } = Astro.props;
 ---
 
 <Base {...props} light>
   <Header light />
+  {readingProgress && (
+    <div class="reading-progress" aria-hidden="true">
+      <span data-reading-bar></span>
+    </div>
+  )}
   <BlogNav />
-  <main id="main" class="blog">
+  <main id="main" class="blog-main">
     <slot />
   </main>
   <Footer />
   <WhatsAppFloat />
 </Base>
 
-<style>
-  .blog { background: var(--paper); color: var(--ink); }
-</style>
+{readingProgress && (
+  <script>
+    const bar = document.querySelector<HTMLElement>("[data-reading-bar]");
+    if (bar) {
+      let ticking = false;
+      const update = () => {
+        ticking = false;
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+        bar.style.transform = `scaleX(${ratio})`;
+      };
+      const onScroll = () => {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(update);
+        }
+      };
+      update();
+      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("resize", onScroll, { passive: true });
+    }
+  </script>
+)}

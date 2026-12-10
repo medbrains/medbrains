@@ -428,6 +428,7 @@ async fn test_co_signer_creates_separate_row() {
 
     // Co-signer (same admin in this test — verifies multi-row handling
     // even if same user; in real flow it'd be a different user)
+    app.step_up(&app.client, &csrf, "admin123").await;
     let c_resp = app
         .client
         .post(app.url("/api/signatures/sign"))

@@ -6,6 +6,9 @@
 //! is why they share an approval and audit posture the invoice path does not
 //! need: each one is somebody deciding to take less money than the bill says.
 
+#[path = "discount_totals.rs"]
+mod discount_totals;
+
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -75,6 +78,7 @@ pub async fn list_discounts(
     Ok(Json(rows))
 }
 
+/// Adds a flat or percentage discount to an invoice and updates invoice totals.
 pub async fn add_discount(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -111,23 +115,14 @@ pub async fn add_discount(
     .fetch_one(&mut *tx)
     .await?;
 
-    // Recalculate discount_amount on the invoice
-    sqlx::query(
-        "UPDATE invoices SET \
-         discount_amount = COALESCE((SELECT SUM(discount_value) \
-           FROM invoice_discounts WHERE invoice_id = $1 AND tenant_id = $2), 0), \
-         updated_at = now() \
-         WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(invoice_id)
-    .bind(claims.tenant_id)
-    .execute(&mut *tx)
-    .await?;
+    discount_totals::recalculate_invoice_discounts_in_tx(&mut tx, invoice_id, claims.tenant_id)
+        .await?;
 
     tx.commit().await?;
     Ok(Json(discount))
 }
 
+/// Soft-deletes a discount from an invoice and recalculates invoice totals.
 pub async fn remove_discount(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -162,17 +157,8 @@ pub async fn remove_discount(
         return Err(AppError::NotFound);
     }
 
-    sqlx::query(
-        "UPDATE invoices SET \
-         discount_amount = COALESCE((SELECT SUM(discount_value) \
-           FROM invoice_discounts WHERE invoice_id = $1 AND tenant_id = $2), 0), \
-         updated_at = now() \
-         WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(invoice_id)
-    .bind(claims.tenant_id)
-    .execute(&mut *tx)
-    .await?;
+    discount_totals::recalculate_invoice_discounts_in_tx(&mut tx, invoice_id, claims.tenant_id)
+        .await?;
 
     tx.commit().await?;
     Ok(Json(serde_json::json!({ "deleted": true })))

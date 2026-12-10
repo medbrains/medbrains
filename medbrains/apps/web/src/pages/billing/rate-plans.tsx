@@ -14,6 +14,7 @@ import { Badge, Button, IconButton } from "@/components/ui";
 import { billingNumberOrFallback, billingOptionalText } from "@/forms/billing.form";
 import { confirmDestructive } from "@/lib/confirm-destructive";
 import { billingService } from "@/services/billing.service";
+import { RcmPricingToolsButton } from "./RcmPricingToolsModal";
 
 export function RatePlansTab({ canCreate }: { canCreate: boolean }) {
   const queryClient = useQueryClient();
@@ -166,6 +167,7 @@ export function RatePlansTab({ canCreate }: { canCreate: boolean }) {
           >
             Add Rate Plan
           </Button>
+          <RcmPricingToolsButton />
         </Group>
       )}
       {showForm && (

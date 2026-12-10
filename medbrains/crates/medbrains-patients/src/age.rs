@@ -4,6 +4,11 @@
 
 use chrono::NaiveDate;
 
+#[path = "b2c_health_engine.rs"]
+pub mod b2c_health_engine;
+#[path = "group_empi.rs"]
+pub mod group_empi;
+
 /// Whole years from `dob` to `today` (the hospital's date); 0 before birth.
 pub(crate) fn years_on(dob: NaiveDate, today: NaiveDate) -> i32 {
     today

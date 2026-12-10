@@ -1,6 +1,6 @@
 // OPD GroupAppointmentModal — split from opd.tsx (pure move).
 
-import { Card, Group, Menu, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Card, Group, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import type { BookAppointmentGroupRequest, DepartmentRow } from "@medbrains/types";
@@ -41,12 +41,16 @@ function createGroupSlotRow(): GroupSlotRow {
 
 export function GroupAppointmentModal({
   patientId,
-  asMenuItem = false,
+  hideTrigger = false,
+  control,
 }: {
   patientId: string;
-  asMenuItem?: boolean;
+  /** Mounts only the controlled modal (trigger lives in a separate Menu). */
+  hideTrigger?: boolean;
+  control?: ReturnType<typeof useDisclosure>;
 }) {
-  const [opened, { open, close }] = useDisclosure(false);
+  const internalDisclosure = useDisclosure(false);
+  const [opened, { open, close }] = control ?? internalDisclosure;
   const queryClient = useQueryClient();
   // The component renders its own trigger, so the gate belongs here rather
   // than at each caller. Without it the menu entry opens a form whose submit
@@ -140,11 +144,7 @@ export function GroupAppointmentModal({
 
   return (
     <>
-      {asMenuItem ? (
-        <Menu.Item leftSection={<IconUsers size={14} />} onClick={open}>
-          Group Appointment
-        </Menu.Item>
-      ) : (
+      {!hideTrigger && (
         <Button tone="secondary" size="xs" leftSection={<IconUsers size={14} />} onClick={open}>
           Group Appointment
         </Button>

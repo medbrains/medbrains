@@ -30,6 +30,7 @@ pub mod groups;
 pub mod policies;
 pub mod resources;
 pub mod roles;
+mod roles_insurance;
 pub mod screens;
 
 pub use groups::{DEFAULT_GROUPS, DefaultGroup};

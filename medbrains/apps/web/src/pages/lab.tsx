@@ -2,6 +2,7 @@ import { AnalyserReviewTab } from "./lab/AnalyserReviewTab";
 import { B2bTab } from "./lab/b2b";
 import { LabCatalogTab } from "./lab/catalog";
 import { LabDispatchSection } from "./lab/dispatch";
+import { LabSplitWorkbench } from "./lab/LabSplitWorkbench";
 import { LabOrderDetail } from "./lab/order-detail";
 import { OrderStatusPipeline } from "./lab/order-status-pipeline";
 import { OutsourcedTab } from "./lab/outsourced";
@@ -23,7 +24,6 @@ import {
   IconArrowLeft,
   IconEye,
   IconFlask,
-  IconPlus,
   IconPrinter,
   IconSearch,
 } from "@tabler/icons-react";
@@ -31,15 +31,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { ClinicalEventProvider, DataTable, PageHeader, StatusDot } from "@/components";
+import { ClinicalEventProvider, PageHeader, StatusDot } from "@/components";
 import { PatientNameCell } from "@/components/PatientNameCell";
-import { Alert, Badge, Button, IconButton } from "@/components/ui";
+import { Alert, Badge, Button, IconButton, OverflowTabBar } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { statusColor } from "@/lib/status-colors";
 import { AnionGapTab } from "@/pages/lab/AnionGapTab";
 import { OsmolarGapTab } from "@/pages/lab/OsmolarGapTab";
 import { labService } from "@/services/lab.service";
 import { lookupsService } from "@/services/lookups.service";
+import { useLabTabs } from "./lab/lab-tabs";
 
 export function LabPage() {
   useRequirePermission(P.LAB.ORDERS_LIST);
@@ -53,6 +54,7 @@ export function LabPage() {
 
 function LabPageInner() {
   const { t } = useTranslation("lab");
+  const [activeLabTab, setActiveLabTab] = useState("orders");
   const navigate = useNavigate();
   const canCreateOrder = useHasPermission(P.LAB.ORDERS_CREATE);
   // Editing the catalogue is not the same authority as ordering from it.
@@ -61,20 +63,12 @@ function LabPageInner() {
   // rename a test, change a reference range or delete a panel. The control's
   // gate must match the permission its call requires.
   const canManageCatalog = useHasPermission(P.LAB.CATALOG.MANAGE);
-  const canQc = useHasPermission(P.LAB.QC_LIST);
-  const canPhlebotomy = useHasPermission(P.LAB.PHLEBOTOMY_LIST);
-  const canOutsourced = useHasPermission(P.LAB.OUTSOURCED_LIST);
-  const canAnalyserReview = useHasPermission(P.LAB.RESULTS_ANALYSER_REVIEW);
-  const canSamples = useHasPermission(P.LAB.SAMPLES_LIST);
-  const canSpecialized = useHasPermission(P.LAB.SPECIALIZED_LIST);
-  const canB2b = useHasPermission(P.LAB.B2B_LIST);
+  const tabs = useLabTabs(t);
   // The report print-data endpoint requires `lab.orders.view`, not
   // `lab.reports.view` -- that code gates the cumulative and TAT reports,
   // none of which are wired to a screen. Gating on it hid the print button
   // from everyone entitled to press it.
   const canPrintReports = useHasPermission(P.LAB.ORDERS_VIEW);
-  const canDispatchList = useHasPermission(P.LAB.DISPATCH_LIST);
-  const canManageDelivery = useHasPermission(P.LAB.REPORT_DELIVERY_MANAGE);
   const canDispatchManage = useHasPermission(P.LAB.DISPATCH_MANAGE);
 
   // The worklist showed `test_id.slice(0, 8)` — eight characters of a UUID
@@ -306,21 +300,13 @@ function LabPageInner() {
         </Alert>
       )}
 
-      <Tabs defaultValue="orders">
-        <Tabs.List mb="md">
-          <Tabs.Tab value="orders">{t("orders")}</Tabs.Tab>
-          <Tabs.Tab value="catalog">{t("testCatalog")}</Tabs.Tab>
-          <Tabs.Tab value="panels">{t("panelsProfiles")}</Tabs.Tab>
-          {canPhlebotomy && <Tabs.Tab value="phlebotomy">{t("phlebotomy")}</Tabs.Tab>}
-          {canSamples && <Tabs.Tab value="samples">{t("sampleMgmt")}</Tabs.Tab>}
-          {(canDispatchList || canManageDelivery) && <Tabs.Tab value="dispatch">Dispatch</Tabs.Tab>}
-          {canQc && <Tabs.Tab value="qc">{t("qc&Compliance")}</Tabs.Tab>}
-          {canSpecialized && <Tabs.Tab value="specialized">{t("specialized")}</Tabs.Tab>}
-          {canB2b && <Tabs.Tab value="b2b">{t("b2b")}</Tabs.Tab>}
-          {canOutsourced && <Tabs.Tab value="outsourced">{t("outsourced")}</Tabs.Tab>}
-          {canAnalyserReview && <Tabs.Tab value="analyser-review">Analyser review</Tabs.Tab>}
-          <Tabs.Tab value="calculators">{t("calculators")}</Tabs.Tab>
-        </Tabs.List>
+      <Tabs value={activeLabTab} onChange={(v) => v && setActiveLabTab(v)}>
+        <OverflowTabBar
+          mb="md"
+          activeTab={activeLabTab}
+          onSelectTab={setActiveLabTab}
+          items={tabs.items}
+        />
 
         <Tabs.Panel value="orders">
           {/* Per-status counts of a list that did not load would all read 0;
@@ -374,27 +360,19 @@ function LabPageInner() {
               w={140}
             />
           </Group>
-          <DataTable
+          <LabSplitWorkbench
+            orders={data?.orders ?? []}
             columns={columns}
-            data={data?.orders ?? []}
+            patientsById={patientsById}
+            testsById={testsById}
             loading={isLoading}
             error={ordersError}
             onRetry={() => void refetchOrders()}
+            canPrintReports={canPrintReports}
+            canCreateOrder={canCreateOrder}
             page={page}
             totalPages={data ? Math.ceil(data.total / data.per_page) : 1}
             onPageChange={setPage}
-            rowKey={(row) => row.id}
-            tableActions={
-              canCreateOrder ? (
-                <Button
-                  tone="primary"
-                  leftSection={<IconPlus size={16} />}
-                  onClick={() => navigate("/lab/orders/new")}
-                >
-                  New Order
-                </Button>
-              ) : undefined
-            }
           />
         </Tabs.Panel>
 
@@ -406,51 +384,51 @@ function LabPageInner() {
           <LabPanelsTab canCreate={canManageCatalog} />
         </Tabs.Panel>
 
-        {canPhlebotomy && (
+        {tabs.canPhlebotomy && (
           <Tabs.Panel value="phlebotomy">
             <PhlebotomyTab />
           </Tabs.Panel>
         )}
 
-        {canSamples && (
+        {tabs.canSamples && (
           <Tabs.Panel value="samples">
             <SampleManagementTab />
           </Tabs.Panel>
         )}
-        {(canDispatchList || canManageDelivery) && (
+        {(tabs.canDispatchList || tabs.canManageDelivery) && (
           <Tabs.Panel value="dispatch">
             <Stack gap="lg">
-              {canManageDelivery && <ReportDeliverySettings />}
-              {canDispatchList && <LabDispatchSection canManage={canDispatchManage} />}
+              {tabs.canManageDelivery && <ReportDeliverySettings />}
+              {tabs.canDispatchList && <LabDispatchSection canManage={canDispatchManage} />}
             </Stack>
           </Tabs.Panel>
         )}
 
-        {canQc && (
+        {tabs.canQc && (
           <Tabs.Panel value="qc">
             <QcComplianceTab />
           </Tabs.Panel>
         )}
 
-        {canSpecialized && (
+        {tabs.canSpecialized && (
           <Tabs.Panel value="specialized">
             <SpecializedReportsTab />
           </Tabs.Panel>
         )}
 
-        {canB2b && (
+        {tabs.canB2b && (
           <Tabs.Panel value="b2b">
             <B2bTab />
           </Tabs.Panel>
         )}
 
-        {canOutsourced && (
+        {tabs.canOutsourced && (
           <Tabs.Panel value="outsourced">
             <OutsourcedTab />
           </Tabs.Panel>
         )}
 
-        {canAnalyserReview && (
+        {tabs.canAnalyserReview && (
           <Tabs.Panel value="analyser-review">
             <AnalyserReviewTab />
           </Tabs.Panel>

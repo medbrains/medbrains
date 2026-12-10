@@ -37,6 +37,44 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify({ password }),
     }),
+  listPasskeys: () =>
+    request<Array<{ id: string; label: string; created_at: string; last_used_at: string | null }>>(
+      "/auth/passkeys",
+    ),
+  deletePasskey: (id: string) =>
+    request<{ status: string }>(`/auth/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  passkeyRegisterOptions: () =>
+    request<Record<string, unknown>>("/auth/passkeys/register/options", {
+      method: "POST",
+      body: "{}",
+    }),
+  passkeyRegisterVerify: (data: {
+    label?: string;
+    credential_id: string;
+    client_data_json: string;
+    authenticator_data: string;
+    public_key_spki: string;
+    public_key_algorithm: number;
+  }) =>
+    request<{ id: string; label: string; created_at: string; last_used_at: string | null }>(
+      "/auth/passkeys/register/verify",
+      { method: "POST", body: JSON.stringify(data) },
+    ),
+  passkeyStepUpOptions: () =>
+    request<Record<string, unknown>>("/auth/passkeys/step-up/options", {
+      method: "POST",
+      body: "{}",
+    }),
+  passkeyStepUpVerify: (data: {
+    credential_id: string;
+    client_data_json: string;
+    authenticator_data: string;
+    signature: string;
+  }) =>
+    request<{ status: string }>("/auth/passkeys/step-up/verify", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   resendVerification: () =>
     request<{ verified: boolean }>("/auth/resend-verification", { method: "POST" }),
   refreshToken: async (): Promise<RefreshResponse> => {

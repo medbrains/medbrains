@@ -136,4 +136,5 @@ pub mod topology;
 pub mod user;
 pub mod utilization_review;
 pub mod vendor;
+pub mod verhoeff;
 pub mod workflow;

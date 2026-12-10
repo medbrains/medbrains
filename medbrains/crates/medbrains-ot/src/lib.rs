@@ -16,7 +16,7 @@
 //!
 //! **What retires this:** a relation saying which lists an OT scheduler runs.
 
-mod billing;
+pub mod billing;
 pub mod blood_gate;
 mod clash;
 #[cfg(test)]

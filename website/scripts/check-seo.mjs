@@ -81,7 +81,20 @@ const os = checkPage("os");
 assert.ok(os.types.includes("FAQPage"), "/os: FAQPage");
 const readiness = checkPage("readiness");
 const download = checkPage("download");
-results.push(pricing, terms, aiSafety, os, readiness, download, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
+const benchmarks = checkPage("benchmarks");
+assert.ok(benchmarks.types.includes("Dataset"), "/benchmarks: Dataset");
+const compareHub = checkPage("compare");
+assert.ok(compareHub.types.includes("FAQPage"), "/compare: FAQPage");
+const seoCluster = [
+  "ai-hospital-management-software-india",
+  "rust-hms-vs-legacy-hms",
+  "marg-pharmacy-alternative-for-hospitals",
+  "creliohealth-alternative",
+  "abdm-nabh-hospital-software-india",
+  "patient-app-and-devices",
+].map(checkPage);
+for (const p of seoCluster) assert.ok(p.types.includes("FAQPage"), `${p.path}: FAQPage`);
+results.push(pricing, terms, aiSafety, os, readiness, download, benchmarks, compareHub, ...seoCluster, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
 for (const f of ["llms.txt", "robots.txt"]) assert.ok(existsSync(join(dist, f)), `/${f} built`);
 assert.ok(existsSync(join(dist, "pagefind", "pagefind.js")), "Pagefind index built");
 assert.ok(existsSync(join(dist, "blog", "rss.xml")), "RSS feed built");

@@ -2,21 +2,16 @@ import type { MantineLoaderComponent } from "@mantine/core";
 import { forwardRef } from "react";
 import styles from "./EcgLoader.module.scss";
 
+/** Clinical P-QRS-T path normalized with smooth P/T waves and R-wave apex at (64, 2.5). */
+const ECG_PATH =
+  "M0,13 L26,13 C30,13 33,9.2 38,9.2 C43,9.2 46,13 50,13 L55,13 L58.5,16.5 L64,2.5 L68.5,21 L72.5,10.5 L75.5,13 L83,13 C88,13 91.5,8.2 97,8.2 C102.5,8.2 106,13 111,13 L120,13";
+
 /**
- * ECG Loader — Signature Spectrum design system.
+ * Enhanced ECG Loader — MedBrains clinical monitor heartbeat animation.
  *
- * One indigo stroke travels the P-QRS-T trace; one coral beacon
- * pulses at the R-wave apex. No gradient, no mask sweep, no glow.
- *
- * Geometry note: the polyline is normalised so the apex of the
- * R-wave sits exactly at x=64 (the beacon's cx). The dash length in the
- * SCSS (260) is the measured path length + slack, so the travel reads as
- * one continuous sweep with no stutter at the loop seam.
- *
- * Size: drive with `--loader-size` (width). Height = width * 0.20.
- *   sm 56px · md 96px (default) · lg 160px
- * On a Mantine Button: stroke flips to white, beacon + baseline hidden.
- * On dark scheme: stroke shifts to --primary-2; coral beacon stays.
+ * Renders a faint bedside-monitor ghost trace beneath a smooth phosphor-style
+ * P-QRS-T sweep with a synchronized pulse ripple at the R-wave apex (64, 2.5).
+ * Respects `prefers-reduced-motion` and inherits `currentColor` inside Buttons.
  */
 export const EcgLoader: MantineLoaderComponent = forwardRef(({ style, ...others }, ref) => {
   return (
@@ -24,23 +19,22 @@ export const EcgLoader: MantineLoaderComponent = forwardRef(({ style, ...others 
       ref={ref}
       className={styles.ecgLoader}
       viewBox="0 0 120 24"
-      preserveAspectRatio="none"
+      preserveAspectRatio="xMidYMid meet"
       fill="none"
       role="img"
       aria-label="Loading"
       style={{
-        width: "var(--loader-size, 96px)",
-        height: "calc(var(--loader-size, 96px) * 0.20)",
+        width: "var(--loader-size, 108px)",
+        height: "calc(var(--loader-size, 108px) * 0.22)",
         ...style,
       }}
       {...others}
     >
-      <line className={styles.baseline} x1="0" y1="12" x2="120" y2="12" />
-      <polyline
-        className={styles.trace}
-        points="0,12 22,12 34,12 39,10.5 44,7 49,10.5 53,12 58,13 61,16 64,2 67,20 70,9 74,12 84,12 90,10 95,7.5 100,10 105,12 120,12"
-      />
-      <circle className={styles.beacon} cx="64" cy="12" r="2.4" />
+      <line className={styles.baseline} x1="0" y1="13" x2="120" y2="13" />
+      <path className={styles.ghostTrace} d={ECG_PATH} />
+      <path className={styles.trace} d={ECG_PATH} />
+      <circle className={styles.beaconRipple} cx="64" cy="2.5" r="2.2" />
+      <circle className={styles.beacon} cx="64" cy="2.5" r="2.1" />
     </svg>
   );
 });

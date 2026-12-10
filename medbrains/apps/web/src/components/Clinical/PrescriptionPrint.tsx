@@ -1,8 +1,8 @@
-import { Alert, Badge, Button, Group, Modal, Stack } from "@mantine/core";
+import { Alert, Badge, Button, Group, Modal, Select, Stack } from "@mantine/core";
 import { useHasAnyPermission, useHasPermission } from "@medbrains/stores";
 import { P, type PrescriptionWithItems } from "@medbrains/types";
 import { IconLock, IconPrinter } from "@tabler/icons-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { formatDate } from "@/lib/date-utils";
 import {
   buildCopyPrintHtml,
@@ -11,6 +11,12 @@ import {
   printCopyRouteLabel,
 } from "@/utils/printCopies";
 import styles from "./prescription-print.module.scss";
+import {
+  formatFrequencyLocalized,
+  formatInstructionLocalized,
+  RX_PRINT_LANGUAGE_OPTIONS,
+  type RxPrintLanguage,
+} from "./rx-instructions-i18n";
 
 interface PrescriptionPrintProps {
   opened: boolean;
@@ -61,6 +67,7 @@ export function PrescriptionPrint({
   hospitalPhone,
 }: PrescriptionPrintProps) {
   const printRef = useRef<HTMLDivElement>(null);
+  const [printLang, setPrintLang] = useState<RxPrintLanguage>("en");
   const canViewPatient = useHasPermission(P.PATIENTS.VIEW);
   const canPrintPrescription = useHasAnyPermission([
     P.OPD.VISIT_UPDATE,
@@ -168,6 +175,7 @@ export function PrescriptionPrint({
                     <th>Frequency</th>
                     <th>Duration</th>
                     <th>Route</th>
+                    <th>Instructions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -176,9 +184,10 @@ export function PrescriptionPrint({
                       <td>{idx + 1}</td>
                       <td className={styles.drugName}>{item.drug_name}</td>
                       <td>{item.dosage}</td>
-                      <td>{item.frequency}</td>
+                      <td>{formatFrequencyLocalized(item.frequency, printLang)}</td>
                       <td>{item.duration}</td>
                       <td>{item.route ?? "—"}</td>
+                      <td>{formatInstructionLocalized(item.instructions, printLang)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -216,17 +225,28 @@ export function PrescriptionPrint({
           </Group>
         )}
 
-        <Group justify="flex-end" className={styles.noPrint}>
-          <Button variant="subtle" onClick={onClose}>
-            Close
-          </Button>
-          <Button
-            leftSection={<IconPrinter size={16} />}
-            onClick={handlePrint}
+        <Group justify="space-between" className={styles.noPrint}>
+          <Select
+            aria-label="Prescription print language"
+            size="xs"
+            w={190}
+            data={[...RX_PRINT_LANGUAGE_OPTIONS]}
+            value={printLang}
+            onChange={(v) => setPrintLang((v as RxPrintLanguage) ?? "en")}
             disabled={!canPrint}
-          >
-            Print
-          </Button>
+          />
+          <Group gap="xs">
+            <Button variant="subtle" onClick={onClose}>
+              Close
+            </Button>
+            <Button
+              leftSection={<IconPrinter size={16} />}
+              onClick={handlePrint}
+              disabled={!canPrint}
+            >
+              Print
+            </Button>
+          </Group>
         </Group>
       </Stack>
     </Modal>

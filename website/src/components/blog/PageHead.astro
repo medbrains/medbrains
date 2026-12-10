@@ -1,16 +1,15 @@
 ---
-// The header of a blog list page: breadcrumb, eyebrow, title, intro.
+// Editorial header for blog archive pages (topics, tags, pagination, search).
 interface Props {
   crumbs: { name: string; href?: string }[];
   eyebrow: string;
   title: string;
   intro?: string;
-  tint?: string;
 }
-const { crumbs, eyebrow, title, intro, tint = "var(--paper-2)" } = Astro.props;
+const { crumbs, eyebrow, title, intro } = Astro.props;
 ---
 
-<header class="head" style={`--tint:${tint}`}>
+<header class="head blog-grid-surface">
   <div class="wrap inner">
     <div class="text">
       <nav aria-label="Breadcrumb">
@@ -23,6 +22,7 @@ const { crumbs, eyebrow, title, intro, tint = "var(--paper-2)" } = Astro.props;
       <p class="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       {intro && <p class="intro">{intro}</p>}
+      <slot name="below" />
     </div>
     <slot />
   </div>
@@ -31,11 +31,51 @@ const { crumbs, eyebrow, title, intro, tint = "var(--paper-2)" } = Astro.props;
 <style lang="scss">
   @use "../../styles/mixins" as *;
 
-  .head { background: linear-gradient(180deg, var(--tint), var(--paper)); padding: 40px 0 48px; }
-  .inner { display: flex; align-items: center; justify-content: space-between; gap: 32px; }
-  .text { max-width: 720px; }
-  .eyebrow { color: var(--blue-deep); margin-top: 24px; }
-  h1 { font: 800 clamp(2rem, 4.4vw, 3rem)/1.08 var(--display); letter-spacing: -.03em; margin: 0 0 14px; }
-  .intro { margin: 0; font-size: 1.12rem; color: var(--ink-2); max-width: 60ch; }
-  @include below(md) { .inner { flex-direction: column-reverse; align-items: flex-start; } }
+  .head {
+    padding: 40px 0 44px;
+  }
+
+  .inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 36px;
+  }
+
+  .text {
+    max-width: 720px;
+    min-width: 0;
+  }
+
+  .eyebrow {
+    color: var(--link);
+    margin: 20px 0 10px;
+  }
+
+  h1 {
+    font: 800 clamp(2rem, 4.2vw, 3rem) / 1.06 var(--display);
+    letter-spacing: -.03em;
+    color: var(--text);
+    margin: 0 0 14px;
+  }
+
+  .intro {
+    margin: 0;
+    font-size: 1.08rem;
+    line-height: 1.55;
+    color: var(--text-2);
+    max-width: 60ch;
+  }
+
+  @include below(md) {
+    .head {
+      padding: 32px 0 36px;
+    }
+
+    .inner {
+      flex-direction: column-reverse;
+      align-items: flex-start;
+      gap: 24px;
+    }
+  }
 </style>

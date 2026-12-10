@@ -104,19 +104,12 @@ const insuranceClaimTypeLabels: Record<BillingInsuranceClaimTypeFormValue, strin
 };
 
 const insuranceSchemeTypeLabels: Record<BillingInsuranceSchemeTypeFormValue, string> = {
-  private: "Private Insurance",
-  tpa: "TPA (Third Party Administrator)",
+  private: "Private Insurance / TPA",
   cghs: "CGHS (Central Government Health Scheme)",
   echs: "ECHS (Ex-Servicemen Health Scheme)",
   pmjay: "PM-JAY (Ayushman Bharat)",
-  esis: "ESIS",
-  esic: "ESIC (Employee State Insurance)",
-  ayushman_bharat: "Ayushman Bharat (PMJAY)",
+  esis: "ESIS / ESIC (Employee State Insurance)",
   state_scheme: "State Government Scheme",
-  corporate: "Corporate Insurance",
-  cashless: "Cashless",
-  reimbursement: "Reimbursement",
-  other: "Other",
 };
 
 const creditPatientStatusLabels: Record<BillingCreditPatientStatusFormValue, string> = {

@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { PageHeader } from "@/components";
 import { MySignatureCard } from "@/components/Signatures/MySignatureCard";
+import { PasskeysCard } from "@/components/Signatures/PasskeysCard";
 import { Alert, Badge, Button, Input, Select } from "@/components/ui";
 import { AlertSoundsCard } from "./profile/alert-sounds-card";
 import { MyLeaveCard } from "./profile/my-leave-card";
@@ -174,6 +175,7 @@ export function ProfilePage() {
 
       <AlertSoundsCard />
       <MySignatureCard />
+      <PasskeysCard />
 
       {employee && (
         <>

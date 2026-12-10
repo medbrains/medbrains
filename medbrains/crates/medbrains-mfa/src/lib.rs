@@ -11,6 +11,8 @@
 //! array of role names). /auth/me reports `mfa_enrollment_required`
 //! and the frontend blocks the app until enrollment completes.
 
+pub mod passkeys;
+
 use axum::routing::post;
 use axum::{Extension, Json, extract::State};
 use serde::Deserialize;
@@ -339,4 +341,5 @@ pub fn router() -> axum::Router<AppState> {
         .route("/api/auth/mfa/enroll", post(enroll))
         .route("/api/auth/mfa/activate", post(activate))
         .route("/api/auth/mfa/disable", post(disable))
+        .merge(passkeys::router())
 }

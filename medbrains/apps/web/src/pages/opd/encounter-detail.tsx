@@ -1,6 +1,6 @@
 // OPD EncounterDetail — split from opd.tsx; each tab's content lives in visit-tab-panels.
 
-import { Card, Group, Menu, Modal, Stack, Tabs, Text } from "@mantine/core";
+import { Box, Group, Modal, Stack, Tabs, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useHasAnyPermission, useHasPermission, usePermissionStore } from "@medbrains/stores";
 import type {
@@ -12,22 +12,13 @@ import type {
   Vital,
 } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import {
-  IconAlertTriangle,
-  IconArrowRight,
-  IconChevronDown,
-  IconClipboardList,
-  IconDotsVertical,
-  IconEye,
-  IconFlask,
-  IconHeartbeat,
-  IconPrinter,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconEye, IconFlask, IconHeartbeat } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useClinicalEmit, VisitSummaryPrint } from "@/components";
 import { CampRegistrationModal } from "@/components/Camp/CampRegistrationModal";
+import { useDictatedRxStore } from "@/components/Clinical/dictation/dictated-rx-store";
 import { OrderBasketChip } from "@/components/OrderBasket/OrderBasketChip";
 import type { OrderBasketTab } from "@/components/OrderBasket/OrderBasketWorkspace";
 import { OrderBasketWorkspace } from "@/components/OrderBasket/OrderBasketWorkspace";
@@ -53,9 +44,8 @@ import {
   opdEncounterWorkspaceTabRoute,
   opdOrderBasketTabFromSearchParams,
 } from "../opd-workspace";
-import { AdmitToIpdButton } from "./admit-to-ipd-button";
+import { EncounterActionsMenu } from "./EncounterActionsMenu";
 import { EncounterNav } from "./encounter-nav";
-import { GroupAppointmentModal } from "./group-appointment-modal";
 import { useLabReadGates } from "./lab-read-gates";
 import { VisitSummaryStrip } from "./visit-summary-strip";
 import { isVisitTabAllowed, VisitTabPanel } from "./visit-tab-panels";
@@ -115,6 +105,7 @@ export function EncounterDetail({
     "consultation",
     OPD_ENCOUNTER_TAB_VALUES,
   );
+  const queuedRxCount = useDictatedRxStore((s) => s.byEncounter[encounterId]?.length ?? 0);
   const activeWorkspaceTab = isOpdEncounterTabValue(activeEncounterTab)
     ? activeEncounterTab
     : "consultation";
@@ -314,49 +305,21 @@ export function EncounterDetail({
                 Imaging
               </Button>
             )}
-            <Menu shadow="md" width={224} position="bottom-start" keepMounted>
-              <Menu.Target>
-                <Button
-                  tone="secondary"
-                  size="xs"
-                  rightSection={<IconChevronDown size={14} />}
-                  leftSection={<IconDotsVertical size={14} />}
-                >
-                  Actions
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <AdmitToIpdButton
-                  encounterId={encounterId}
-                  patientName={patientName}
-                  asMenuItem
-                  control={admitControl}
-                />
-                <GroupAppointmentModal patientId={patientId} asMenuItem />
-                <Menu.Item leftSection={<IconPrinter size={14} />} onClick={openSummary}>
-                  Print
-                </Menu.Item>
-                {canGenerateMrdCaseSheet && (
-                  <Menu.Item
-                    leftSection={<IconClipboardList size={14} />}
-                    onClick={() => generateMrdCaseSheetMutation.mutate()}
-                    disabled={generateMrdCaseSheetMutation.isPending}
-                  >
-                    {latestMrdCaseSheet ? "Update MRD" : "Send to MRD"}
-                  </Menu.Item>
-                )}
-                {canViewMrdCaseSheets && latestMrdCaseSheet && (
-                  <Menu.Item
-                    leftSection={<IconArrowRight size={14} />}
-                    onClick={() =>
-                      navigate(`/mrd?packet_type=opd&encounter_id=${encounterId}#case-sheets`)
-                    }
-                  >
-                    MRD Packet
-                  </Menu.Item>
-                )}
-              </Menu.Dropdown>
-            </Menu>
+            <EncounterActionsMenu
+              encounterId={encounterId}
+              patientId={patientId}
+              patientName={patientName}
+              admitControl={admitControl}
+              onOpenSummary={openSummary}
+              canGenerateMrdCaseSheet={canGenerateMrdCaseSheet}
+              canViewMrdCaseSheets={canViewMrdCaseSheets}
+              hasLatestMrdCaseSheet={Boolean(latestMrdCaseSheet)}
+              mrdPending={generateMrdCaseSheetMutation.isPending}
+              onSendToMrd={() => generateMrdCaseSheetMutation.mutate()}
+              onOpenMrdPacket={() =>
+                navigate(`/mrd?packet_type=opd&encounter_id=${encounterId}#case-sheets`)
+              }
+            />
           </>
         }
       />
@@ -392,74 +355,63 @@ export function EncounterDetail({
         value={activeEncounterTab}
         onChange={setActiveEncounterTab}
         keepMounted={false}
-        orientation="vertical"
+        orientation="horizontal"
         classNames={{
           tab: railStyles.railTab,
           tabSection: railStyles.railTabSection,
           tabLabel: railStyles.railTabLabel,
         }}
-        style={{ display: "flex", height: "100%", width: "100%", minWidth: 0, minHeight: 0 }}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          height: "100%",
+          width: "100%",
+          minWidth: 0,
+          minHeight: 0,
+        }}
       >
-        {/* ── Left Sidebar: Patient + Nav ── */}
-        <div
-          style={{
-            width: 240,
-            flexShrink: 0,
-            minHeight: 0,
-            overflowY: "auto",
-            borderRight: "1px solid var(--mb-border-subtle)",
-            padding: "10px 10px 28px",
-            background: "var(--mb-bg-subtle)",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          {/* Allergies */}
-          {activeAllergies.length > 0 && (
-            <Card padding="xs" mb="xs" radius="sm" style={{ background: "var(--mb-danger-bg)" }}>
-              <Group gap={4} mb={4}>
-                <IconAlertTriangle size={14} color="var(--mb-danger-fg)" />
-                <Text size="xs" fw={700} c="danger">
-                  Allergies
-                </Text>
-              </Group>
-              <Group gap={4} wrap="wrap">
-                {activeAllergies.map((a) => (
-                  <Badge key={a.id} tone="danger" variant="filled" size="xs">
-                    {a.allergen_name}
-                  </Badge>
-                ))}
-              </Group>
-            </Card>
-          )}
-
-          {/* Chronic Conditions */}
-          {chronicConditions.length > 0 && (
-            <Card padding="xs" mb="xs" radius="sm" style={{ background: "var(--mb-card-bg)" }}>
-              <Group gap={4} mb={4}>
-                <IconHeartbeat size={14} />
-                <Text size="xs" fw={700} c="orange">
-                  Conditions
-                </Text>
-              </Group>
-              <Stack gap={2}>
-                {chronicConditions.slice(0, 5).map((d) => (
-                  <Text key={d.id} size="xs" c="dimmed">
-                    {d.description}
+        {/* ── Top Clinical Strip (Allergies/Conditions) + Horizontal Submenus ── */}
+        <Box className={railStyles.topChrome}>
+          {(activeAllergies.length > 0 || chronicConditions.length > 0) && (
+            <Box className={railStyles.clinicalStrip}>
+              {activeAllergies.length > 0 && (
+                <Group gap={6} wrap="wrap">
+                  <IconAlertTriangle size={14} color="var(--mb-danger-fg)" />
+                  <Text size="xs" fw={700} c="danger">
+                    Allergies:
                   </Text>
-                ))}
-              </Stack>
-            </Card>
+                  {activeAllergies.map((a) => (
+                    <Badge key={a.id} tone="danger" variant="filled" size="xs">
+                      {a.allergen_name}
+                    </Badge>
+                  ))}
+                </Group>
+              )}
+              {chronicConditions.length > 0 && (
+                <Group gap={6} wrap="wrap">
+                  <IconHeartbeat size={14} />
+                  <Text size="xs" fw={700} c="dimmed">
+                    Conditions:
+                  </Text>
+                  {chronicConditions.slice(0, 4).map((d) => (
+                    <Badge key={d.id} tone="neutral" size="xs">
+                      {d.description}
+                    </Badge>
+                  ))}
+                </Group>
+              )}
+            </Box>
           )}
-
           <EncounterNav
             activeTab={activeEncounterTab}
             isTabAllowed={(value) => isVisitTabAllowed(value, hasAnyPermission)}
+            onSelectTab={setActiveEncounterTab}
+            queuedRxCount={queuedRxCount}
           />
-        </div>
+        </Box>
 
-        {/* ── Right: Content panels ── */}
-        <div
+        {/* ── Full-width Tab Content ── */}
+        <Box
           style={{
             flex: 1,
             minWidth: 0,
@@ -481,11 +433,12 @@ export function EncounterDetail({
                   departmentId,
                   canUpdate,
                   allergies: activeAllergies.map((a) => a.allergen_name),
+                  onOpenTab: setActiveEncounterTab,
                 }}
               />
             </Tabs.Panel>
           ))}
-        </div>
+        </Box>
       </Tabs>
       <OrderBasketWorkspace
         opened={basketOpened}
