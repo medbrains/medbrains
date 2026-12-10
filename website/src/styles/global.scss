@@ -131,6 +131,12 @@ body.light .eyebrow.accent { color: var(--purple); background: none; padding: 0;
 .btn-primary:hover { background: #0043ce; transform: translateY(-1px); }
 .btn-ghost { border-color: var(--border); color: var(--text); background: transparent; }
 .btn-ghost:hover { background: var(--bg-raised); border-color: var(--text-muted); }
+.glow .btn-ghost {
+  color: #f5f7fa;
+  border-color: rgb(255 255 255 / 34%);
+  background: rgb(255 255 255 / 4%);
+}
+.glow .btn-ghost:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
 .live-dot {
   width: 8px; height: 8px; border-radius: 50%; background: var(--pulse);
   box-shadow: 0 0 0 0 rgb(66 190 101 / 60%); animation: ping 1.8s infinite; display: inline-block;
