@@ -1,7 +1,7 @@
-//! WebAuthn / FIDO2 passkey enrollment, management, and biometric/hardware-key
-//! step-up verification (`/api/auth/passkeys/*`). Mints the exact same 5-minute
-//! Ed25519 `step_up` cookie/token as password step-up so all clinical signing
-//! routes accept passkeys automatically.
+//! WebAuthn / FIDO2 passkey enrollment and step-up verification (`/api/auth/passkeys/*`).
+//!
+//! Mints the exact same 5-minute Ed25519 `step_up` cookie/token as password step-up so all
+//! clinical signing routes accept passkeys automatically.
 
 mod crypto;
 mod step_up;
@@ -47,6 +47,14 @@ struct RegisterVerifyRequest {
     authenticator_data: String,
     public_key_spki: String,
     public_key_algorithm: i32,
+}
+
+/// Public authentication pre-flight routes (Turnstile site-key config).
+pub fn public_router() -> Router<AppState> {
+    Router::new().route(
+        "/api/public/turnstile-config",
+        get(medbrains_server_core::middleware::turnstile::config_handler),
+    )
 }
 
 /// Passkey routes mounted alongside `/api/auth/step-up`.

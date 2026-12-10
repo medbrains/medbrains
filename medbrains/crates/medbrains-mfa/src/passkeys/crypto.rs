@@ -1,5 +1,5 @@
 //! Pure WebAuthn Level 2 cryptographic verification for passkey enrollment and
-//! biometric / hardware-key clinical signing step-up (ES256 P-256 and EdDSA Ed25519).
+//! biometric / hardware-key clinical signing step-up (ES256 P-256 and `EdDSA` Ed25519).
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -11,19 +11,19 @@ use sha2::{Digest, Sha256};
 
 /// COSE algorithm identifier for ECDSA w/ SHA-256 over P-256.
 pub(super) const COSE_ALG_ES256: i32 = -7;
-/// COSE algorithm identifier for EdDSA over Ed25519.
+/// COSE algorithm identifier for `EdDSA` over Ed25519.
 pub(super) const COSE_ALG_EDDSA: i32 = -8;
 
 const FLAG_UP: u8 = 0x01;
 const FLAG_UV: u8 = 0x04;
 
-/// Fixed ASN.1 DER SubjectPublicKeyInfo header for an uncompressed P-256 key (26 bytes + 65-byte point).
+/// Fixed ASN.1 DER `SubjectPublicKeyInfo` header for an uncompressed P-256 key (26 bytes + 65-byte point).
 const P256_SPKI_PREFIX: [u8; 26] = [
     0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
     0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
 ];
 
-/// Fixed ASN.1 DER SubjectPublicKeyInfo header for an Ed25519 key (12 bytes + 32-byte key).
+/// Fixed ASN.1 DER `SubjectPublicKeyInfo` header for an Ed25519 key (12 bytes + 32-byte key).
 const ED25519_SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
 ];
@@ -200,15 +200,16 @@ mod tests {
     };
 
     #[test]
-    fn es256_end_to_end_assertion_verifies_and_rejects_tamper() {
+    fn es256_end_to_end_assertion_verifies_and_rejects_tamper() -> Result<(), String> {
         let rng = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
-            .expect("generate p256");
+            .map_err(|e| format!("generate p256: {e:?}"))?;
         let kp = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
-            .expect("load p256");
+            .map_err(|e| format!("load p256: {e:?}"))?;
         let mut spki = Vec::from(P256_SPKI_PREFIX);
         spki.extend_from_slice(kp.public_key().as_ref());
-        let pub_bytes = extract_spki_public_key(COSE_ALG_ES256, &spki).expect("extract spki");
+        let pub_bytes =
+            extract_spki_public_key(COSE_ALG_ES256, &spki).map_err(|e| format!("spki: {e:?}"))?;
 
         let client_data =
             br#"{"type":"webauthn.get","challenge":"abc123","origin":"https://app.medbrains.in"}"#;
@@ -218,19 +219,20 @@ mod tests {
             "abc123",
             "https://app.medbrains.in",
         )
-        .expect("client data ok");
+        .map_err(|e| format!("client data: {e:?}"))?;
 
         let mut auth_data = Sha256::digest(b"app.medbrains.in").to_vec();
         auth_data.push(FLAG_UP | FLAG_UV);
         auth_data.extend_from_slice(&7u32.to_be_bytes());
         assert_eq!(
-            verify_authenticator_data(&auth_data, "app.medbrains.in", true).expect("auth ok"),
+            verify_authenticator_data(&auth_data, "app.medbrains.in", true)
+                .map_err(|e| format!("auth data: {e:?}"))?,
             7
         );
 
         let mut signed = auth_data.clone();
         signed.extend_from_slice(&Sha256::digest(client_data));
-        let sig = kp.sign(&rng, &signed).expect("sign");
+        let sig = kp.sign(&rng, &signed).map_err(|e| format!("sign: {e:?}"))?;
 
         verify_assertion_signature(
             COSE_ALG_ES256,
@@ -239,7 +241,7 @@ mod tests {
             client_data,
             sig.as_ref(),
         )
-        .expect("signature verifies");
+        .map_err(|e| format!("verify sig: {e:?}"))?;
 
         let mut bad_sig = sig.as_ref().to_vec();
         bad_sig[0] ^= 0xff;
@@ -253,21 +255,24 @@ mod tests {
             )
             .is_err()
         );
+        Ok(())
     }
 
     #[test]
-    fn rejects_missing_uv_and_non_https_origin() {
+    fn rejects_missing_uv_and_non_https_origin() -> Result<(), String> {
         let mut auth_data = Sha256::digest(b"app.medbrains.in").to_vec();
         auth_data.push(FLAG_UP);
         auth_data.extend_from_slice(&1u32.to_be_bytes());
         assert!(verify_authenticator_data(&auth_data, "app.medbrains.in", true).is_err());
         assert!(origin_and_rp_id(Some("http://app.medbrains.in")).is_err());
         assert_eq!(
-            origin_and_rp_id(Some("https://app.medbrains.in")).expect("https ok"),
+            origin_and_rp_id(Some("https://app.medbrains.in"))
+                .map_err(|e| format!("https ok: {e:?}"))?,
             (
                 "https://app.medbrains.in".to_owned(),
                 "app.medbrains.in".to_owned()
             )
         );
+        Ok(())
     }
 }

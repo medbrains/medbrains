@@ -5,6 +5,6 @@ import { AiThinkingLoader } from "@/components/ui";
  * shimmering status text, and neural waveform. Announced once to screen
  * readers; halts smoothly under reduced motion.
  */
-export function ThinkingIndicator({ label = "Thinking…" }: { label?: string }) {
+export function ThinkingIndicator({ label = "Assistant is thinking" }: { label?: string }) {
   return <AiThinkingLoader variant="glass" size={24} label={label} />;
 }

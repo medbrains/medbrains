@@ -7318,18 +7318,25 @@ name = "medbrains-mfa"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "axum-extra",
  "base64 0.22.1",
+ "chrono",
+ "ed25519-dalek",
  "getrandom 0.4.3",
  "hex",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-kernel",
  "medbrains-server-core",
+ "rand 0.10.3",
+ "ring",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
  "totp-rs",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -8460,7 +8467,6 @@ dependencies = [
  "rand 0.10.3",
  "regex",
  "reqwest",
- "ring",
  "rust_decimal",
  "schemars 1.2.3",
  "serde",
@@ -11002,7 +11008,7 @@ dependencies = [
  "once_cell",
  "socket2 0.5.10",
  "tracing",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11556,7 +11562,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -11637,7 +11643,7 @@ dependencies = [
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -13459,7 +13465,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -16,6 +16,9 @@ const notes = vi.hoisted(() => ({
   saveNoteDraft: vi.fn(),
   listNoteTypes: vi.fn().mockResolvedValue([]),
 }));
+vi.mock("@/hooks/useAiEnabled", () => ({
+  useAiEnabled: () => ({ enabled: true, isLoading: false }),
+}));
 vi.mock("@/services/dictation.service", () => ({ dictationService: dictation }));
 vi.mock("@/services/clinicalNotes.service", () => ({ clinicalNotesService: notes }));
 

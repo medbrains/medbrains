@@ -173,7 +173,8 @@ async fn intake_draft(
         ));
     }
     let today =
-        medbrains_server_core::hospital_time::tenant_local_today(&state.db, claims.tenant_id).await;
+        medbrains_server_core::hospital_time::tenant_local_today(&state.db, claims.tenant_id)
+            .await?;
     let mut redactor = Redactor::new(PseudonymMap::default(), &KnownIdentifiers::default(), today);
     let redacted = redactor.redact(text).map_err(|e| llm::unsafe_to_send(&e))?;
 

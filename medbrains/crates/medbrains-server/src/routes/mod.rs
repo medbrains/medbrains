@@ -11,7 +11,6 @@ pub mod debug;
 pub mod health;
 pub mod immunizations;
 pub mod message_simulator;
-pub(crate) mod passkeys;
 pub mod portal;
 pub mod portal_deliveries;
 pub mod portal_health;
@@ -117,10 +116,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_connected_apps::public_router())
         // Onboarding — public endpoints
         .merge(medbrains_onboarding::public_router())
-        .route(
-            "/api/public/turnstile-config",
-            get(medbrains_server_core::middleware::turnstile::config_handler),
-        )
+        .merge(medbrains_mfa::passkeys::public_router())
         .route("/api/public/tenant-by-host", get(setup::tenant_by_host))
         .merge(medbrains_onboarding::email_verification::router())
         // Accepting an invitation happens before the account exists.
@@ -165,7 +161,6 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_control_plane_api::router())
         .merge(medbrains_connected_apps::router())
         .route("/api/auth/step-up", post(step_up::step_up))
-        .merge(passkeys::router())
         .merge(medbrains_mfa::router())
         // Server-side document rendering (epic #267)
         .merge(medbrains_documents_render::router())

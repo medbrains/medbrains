@@ -9,6 +9,7 @@ rust-version.workspace = true
 medbrains-server-core = { path = "../medbrains-server-core" }
 medbrains-core = { path = "../medbrains-core" }
 medbrains-db = { path = "../medbrains-db" }
+medbrains-kernel = { path = "../medbrains-kernel" }
 axum = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -19,6 +20,12 @@ hex = { workspace = true }
 base64 = { workspace = true }
 tracing = { workspace = true }
 getrandom = { workspace = true }
+chrono = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+ring = "0.17"
+url = { workspace = true }
+axum-extra = { version = "0.10", features = ["cookie"] }
 totp-rs = { version = "5.7.1", features = ["otpauth", "qr"] }
 
 [lints]
