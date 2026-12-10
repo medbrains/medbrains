@@ -3178,6 +3178,10 @@ export const P = {
     },
     PCPNDT_CREATE: "regulatory.pcpndt.create",
     PCPNDT_LIST: "regulatory.pcpndt.list",
+    SUBMISSIONS: {
+      LIST: "regulatory.submissions.list",
+    },
+    SUBMISSIONS_LIST: "regulatory.submissions.list",
   },
   RESEARCH: {
     DATASET: {

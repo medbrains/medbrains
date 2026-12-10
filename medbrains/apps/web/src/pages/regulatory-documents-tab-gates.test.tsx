@@ -70,13 +70,23 @@ describe("the Regulatory page", () => {
         "regulatory.checklists.list",
         "regulatory.materiovigilance.list",
         "regulatory.pcpndt.list",
-        "regulatory.calendar.manage",
+        "regulatory.submissions.list",
       ]);
     render(<RegulatoryPage />);
     await openEveryTab();
     for (const read of Object.keys(REGULATORY_READS)) {
       await waitFor(() => expect([read, calls.has(read)]).toEqual([read, true]));
     }
+  });
+
+  it("gates the Submissions tab on regulatory.submissions.list, not calendar.manage", async () => {
+    usePermissionStore
+      .getState()
+      .setPermissions("custom", ["regulatory.dashboard.view", "regulatory.calendar.manage"]);
+    render(<RegulatoryPage />);
+    await openEveryTab();
+    expect(screen.queryByRole("tab", { name: "Submissions" })).toBeNull();
+    expect(calls.has("listRegulatorySubmissions")).toBe(false);
   });
 });
 

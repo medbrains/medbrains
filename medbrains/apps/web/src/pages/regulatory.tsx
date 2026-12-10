@@ -36,8 +36,8 @@ export function RegulatoryPage() {
   const canAdr = useHasPermission(P.REGULATORY.ADR_LIST);
   const canMv = useHasPermission(P.REGULATORY.MATERIOVIGILANCE_LIST);
   const canPcpndt = useHasPermission(P.REGULATORY.PCPNDT_LIST);
-  // The submissions list is served to calendar managers (list_submissions).
-  const canSubmissions = useHasPermission(P.REGULATORY.CALENDAR_MANAGE);
+  // The submissions list is served on regulatory.submissions.list (list_submissions).
+  const canSubmissions = useHasPermission(P.REGULATORY.SUBMISSIONS.LIST);
 
   return (
     <Tabs defaultValue="dashboard">
