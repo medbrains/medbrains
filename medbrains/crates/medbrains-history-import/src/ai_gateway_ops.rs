@@ -130,14 +130,12 @@ pub struct TenantBudget {
     pub monthly_spent: u64,
     pub active_day: Option<NaiveDate>,
 }
-
 /// Per-tenant AI spend-cap tracker, tier router, and bounded LRU prompt cache (`MB-239`).
 #[derive(Debug, Default)]
 pub struct AiBudgetTracker {
     budgets: HashMap<Uuid, TenantBudget>,
     cache: BoundedLru<String, String>,
 }
-
 impl AiBudgetTracker {
     /// Creates a tracker with a bounded prompt cache of `max_entries`.
     pub fn new(max_entries: usize) -> Self {
@@ -145,18 +143,15 @@ impl AiBudgetTracker {
         s.cache.cap = max_entries;
         s
     }
-
     /// Updates daily and monthly minor-unit spend caps while preserving running spend.
     pub fn set_tenant_caps(&mut self, id: Uuid, daily_cap: u64, monthly_cap: u64) {
         let b = self.budgets.entry(id).or_default();
         (b.daily_cap, b.monthly_cap) = (daily_cap, monthly_cap);
     }
-
     /// Computes a deterministic SHA-256 prompt-cache key scoped to tenant and tier.
     pub fn prompt_cache_key(id: Uuid, tier: AiTier, prompt: &str) -> String {
         sha256_hex(format!("medbrains.ai-cache.v1\n{id}\n{tier:?}\n{prompt}").as_bytes())
     }
-
     /// Routes an AI request to a tier, rolling counters across day/month boundaries.
     pub fn authorize_request(
         &mut self,
@@ -169,16 +164,19 @@ impl AiBudgetTracker {
         let Some(b) = self.budgets.get_mut(&id) else {
             return BudgetDecision::CapExceeded;
         };
-        // Never move the billing day backwards; clamp stale/midnight-race dates to active_day.
+        if on > chrono::Utc::now().date_naive() + chrono::Duration::days(1) {
+            return BudgetDecision::CapExceeded;
+        }
         let on = b.active_day.map_or(on, |p| on.max(p));
         if let Some(p) = b.active_day.filter(|&p| on > p) {
             b.daily_spent = 0;
             b.monthly_spent *= u64::from((on.year(), on.month()) == (p.year(), p.month()));
         }
         b.active_day = Some(on);
-        let d = b.daily_spent.checked_add(cost);
-        let m = b.monthly_spent.checked_add(cost);
-        let (Some(day), Some(mo)) = (d, m) else {
+        let (Some(day), Some(mo)) = (
+            b.daily_spent.checked_add(cost),
+            b.monthly_spent.checked_add(cost),
+        ) else {
             return BudgetDecision::CapExceeded;
         };
         if day > b.daily_cap || mo > b.monthly_cap {
