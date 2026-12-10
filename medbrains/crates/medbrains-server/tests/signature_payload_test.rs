@@ -410,6 +410,7 @@ async fn only_the_reporter_or_validator_signs_a_report_as_primary() {
         StatusCode::NOT_FOUND
     );
     let mine = report(admin).fetch_one(&app.db).await.expect("my report");
+    app.step_up(&app.client, &csrf, "admin123").await;
     assert_eq!(
         sign(&app, &csrf, "radiology_report", mine).await.0,
         StatusCode::OK

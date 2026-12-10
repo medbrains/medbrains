@@ -6,12 +6,14 @@
 //! through `medbrains_server_services::llm`. Anthropic has no API key: it is
 //! reached by workload identity federation with the machine's AWS identity.
 
-use axum::response::IntoResponse as _;
-use axum::routing::{get, post};
 use axum::{
     Extension, Json,
-    extract::{Path, State},
-    response::sse::{Event, KeepAlive, Sse},
+    extract::State,
+    response::{
+        IntoResponse as _,
+        sse::{Event, KeepAlive, Sse},
+    },
+    routing::{get, post},
 };
 use futures::Stream;
 use serde::{Deserialize, Serialize};
@@ -27,9 +29,12 @@ mod aggregate;
 mod aggregate_tool;
 mod agui;
 mod catalog;
+mod clinical_drafts;
 mod contact_access;
+mod conversations;
 mod dates;
 mod emit;
+mod intake;
 mod kept;
 mod query;
 mod query_check;
@@ -39,7 +44,16 @@ pub mod research_tool;
 mod revenue;
 mod show;
 mod turn;
+mod wave2_drafts;
+#[cfg(test)]
+mod wave2_drafts_tests;
+mod wave2_heuristics;
+mod wave2_pcpndt;
+mod wave2_types;
 pub use action_tools::{ACTION_RUNNER, ActionFuture, ActionRunner};
+pub use conversations::{
+    ConversationMessage, ConversationSummary, conversation_messages, list_conversations,
+};
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::require_permission;
 use medbrains_server_core::{error::AppError, state::AppState};
@@ -134,18 +148,18 @@ struct HistoryRow {
 /// UHID / identifiers. Sent as JSON, so redaction withholds a restricted entry
 /// (an HIV result) on its own instead of the whole overview.
 #[derive(Default, Serialize)]
-struct Grounding {
+pub(crate) struct Grounding {
     #[serde(serialize_with = "none_recorded")]
-    allergies: Vec<String>,
+    pub(crate) allergies: Vec<String>,
     #[serde(serialize_with = "none_recorded")]
-    active_medications: Vec<String>,
+    pub(crate) active_medications: Vec<String>,
     #[serde(serialize_with = "none_recorded")]
-    active_problems: Vec<String>,
+    pub(crate) active_problems: Vec<String>,
     /// Entries withheld from this viewer (mental-health content). Only the
     /// count reaches the model — the tombstone, never the content.
-    restricted_entries_not_shown: usize,
+    pub(crate) restricted_entries_not_shown: usize,
     #[serde(serialize_with = "none_recorded")]
-    recent_lab_results: Vec<LabEntry>,
+    pub(crate) recent_lab_results: Vec<LabEntry>,
 }
 
 /// An empty list says so in words: the model reports "none recorded" rather
@@ -160,19 +174,30 @@ fn none_recorded<S: serde::Serializer, T: Serialize>(items: &[T], s: S) -> Resul
 
 /// One lab result in the overview.
 #[derive(sqlx::FromRow, Serialize)]
-struct LabEntry {
-    parameter: String,
-    value: String,
+pub(crate) struct LabEntry {
+    pub(crate) parameter: String,
+    pub(crate) value: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    unit: Option<String>,
+    pub(crate) unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    flag: Option<String>,
+    pub(crate) flag: Option<String>,
+}
+
+/// Fetch a patient's allergies, active medications, and active problems, under
+/// the caller's RLS. Caller must have already passed the patient-viewer `ReBAC`.
+pub(crate) async fn fetch_patient_grounding_for(
+    conn: &mut sqlx::PgConnection,
+    claims: &Claims,
+    patient_id: Uuid,
+) -> Result<Grounding, AppError> {
+    let viewer = medbrains_authz_gate::mental_health::MentalHealthViewer::of(claims);
+    fetch_patient_grounding(conn, claims.tenant_id, patient_id, viewer).await
 }
 
 /// Fetch a patient's allergies, active medications, and active problems, under
 /// the caller's RLS. Caller must have already passed the patient-viewer `ReBAC`.
 async fn fetch_patient_grounding(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tx: &mut sqlx::PgConnection,
     tenant_id: Uuid,
     patient_id: Uuid,
     viewer: medbrains_authz_gate::mental_health::MentalHealthViewer,
@@ -183,7 +208,7 @@ async fn fetch_patient_grounding(
     )
     .bind(patient_id)
     .bind(tenant_id)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
 
     let active_medications = sqlx::query_scalar::<_, String>(
@@ -200,7 +225,7 @@ async fn fetch_patient_grounding(
     )
     .bind(patient_id)
     .bind(tenant_id)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
 
     // Mental-health problems this viewer may not see are counted, not named.
@@ -218,7 +243,7 @@ async fn fetch_patient_grounding(
     .bind(tenant_id)
     .bind(viewer.user_id)
     .bind(viewer.can_all)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
     let restricted_entries_not_shown = problems.iter().filter(|(_, hidden)| *hidden).count();
     let active_problems = problems
@@ -234,7 +259,7 @@ async fn fetch_patient_grounding(
     )
     .bind(patient_id)
     .bind(tenant_id)
-    .fetch_all(&mut **tx)
+    .fetch_all(&mut *tx)
     .await?;
 
     Ok(Grounding {
@@ -1628,119 +1653,18 @@ pub async fn whispers(
         .into_response()
 }
 
-// ── Conversation history (resume a thread) ───────────────────────────
-
-#[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct ConversationSummary {
-    pub id: Uuid,
-    pub title: Option<String>,
-    pub last_message_at: chrono::DateTime<chrono::Utc>,
-}
-
-#[derive(Debug, Serialize, sqlx::FromRow)]
-pub struct ConversationMessage {
-    pub id: Uuid,
-    pub role: String,
-    pub content: String,
-    pub created_at: chrono::DateTime<chrono::Utc>,
-    /// Widgets, steps, sources, notices and usage kept with an answer.
-    pub parts: Option<serde_json::Value>,
-}
-
-/// The caller's own conversations, newest first — the assistant's history menu.
-pub async fn list_conversations(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-) -> Result<Json<Vec<ConversationSummary>>, AppError> {
-    require_permission(&claims, permissions::ai::assistant::USE)?;
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-    let rows = sqlx::query_as::<
-        _,
-        (
-            Uuid,
-            Option<String>,
-            chrono::DateTime<chrono::Utc>,
-            serde_json::Value,
-        ),
-    >(
-        "SELECT id, title, last_message_at, pseudonym_map FROM ai_conversations \
-         WHERE tenant_id = $1 AND owner_user_id = $2 AND archived_at IS NULL \
-         ORDER BY last_message_at DESC LIMIT 100",
-    )
-    .bind(claims.tenant_id)
-    .bind(claims.sub)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    // Titles are stored redacted; read back for their owner.
-    Ok(Json(
-        rows.into_iter()
-            .map(|(id, title, last_message_at, map)| ConversationSummary {
-                id,
-                title: title.map(|t| redaction::map_from(Some(map)).rehydrate(&t)),
-                last_message_at,
-            })
-            .collect(),
-    ))
-}
-
-/// Messages of one conversation — owner-checked, so a thread only reopens for
-/// its owner (sharing is a later phase).
-pub async fn conversation_messages(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Vec<ConversationMessage>>, AppError> {
-    require_permission(&claims, permissions::ai::assistant::USE)?;
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let owner = sqlx::query_as::<_, (Uuid, serde_json::Value)>(
-        "SELECT owner_user_id, pseudonym_map FROM ai_conversations \
-         WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let map = match owner {
-        Some((o, map)) if o == claims.sub => redaction::map_from(Some(map)),
-        Some(_) => return Err(AppError::Forbidden),
-        None => return Err(AppError::BadRequest("conversation not found".to_owned())),
-    };
-
-    let mut rows = sqlx::query_as::<_, ConversationMessage>(
-        "SELECT id, role, content, created_at, parts FROM ai_messages \
-         WHERE conversation_id = $1 AND tenant_id = $2 ORDER BY created_at",
-    )
-    .bind(id)
-    .bind(claims.tenant_id)
-    .fetch_all(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    // Stored as the model saw it; read back for its owner.
-    for row in &mut rows {
-        row.content = map.rehydrate(&row.content);
-        // Kept as the model saw it, like the text: read back the same way.
-        row.parts = row
-            .parts
-            .take()
-            .and_then(|p| serde_json::from_str(&map.rehydrate(&p.to_string())).ok());
-    }
-    Ok(Json(rows))
-}
-
 /// ai routes.
 pub fn router() -> axum::Router<AppState> {
-    axum::Router::new()
+    intake::router()
+        .merge(clinical_drafts::router())
+        .merge(wave2_drafts::router())
         .route("/api/ai/chat", post(chat))
+        .route("/api/ai/whispers", get(whispers))
+        .route("/api/ai/conversations", get(list_conversations))
         .route(
             "/api/ai/aggregate/{metric}/patients",
             get(aggregate::drill_patients),
         )
-        .route("/api/ai/whispers", get(whispers))
-        .route("/api/ai/conversations", get(list_conversations))
         .route(
             "/api/ai/conversations/{id}/messages",
             get(conversation_messages),

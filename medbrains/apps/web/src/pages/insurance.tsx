@@ -25,7 +25,7 @@ export function InsurancePage() {
   const canViewDashboard = useHasPermission(P.INSURANCE.DASHBOARD_VIEW);
 
   return (
-    <Tabs defaultValue="verification">
+    <Tabs defaultValue="verification" keepMounted={false}>
       <Tabs.List>
         <Tabs.Tab value="verification" leftSection={<IconShieldCheck size={16} />}>
           Verification

@@ -1,43 +1,101 @@
 ---
-// Goes to /blog/search, which runs the Pagefind index. A plain GET form, so
-// it still lands on the results page with JavaScript off.
+// Submits to /blog/search (Pagefind index). Plain GET form so it works even with JS disabled.
 import Icon from "./Icon.astro";
 
 interface Props {
   id: string;
   size?: "sm" | "lg";
   value?: string;
+  placeholder?: string;
 }
-const { id, size = "sm", value = "" } = Astro.props;
+const {
+  id,
+  size = "sm",
+  value = "",
+  placeholder = "Filter by keyword...",
+} = Astro.props;
 ---
 
 <form class:list={["search", size]} action="/blog/search" method="get" role="search">
   <label class="sr-only" for={id}>Search the blog</label>
-  <Icon name="search" size={size === "lg" ? 22 : 18} class="glass" />
-  <input id={id} name="q" type="search" value={value} placeholder="Search articles, e.g. heat stroke" autocomplete="off" />
+  <Icon name="search" size={size === "lg" ? 18 : 16} class="glass" />
+  <input id={id} name="q" type="search" value={value} placeholder={placeholder} autocomplete="off" />
   <button type="submit" class:list={[{ "sr-only": size === "sm" }]}>Search</button>
 </form>
 
-<style>
+<style lang="scss">
   .search {
-    position: relative; display: flex; align-items: center; gap: 8px; width: 100%;
-    background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px;
-    transition: border-color .18s ease, box-shadow .18s ease;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    transition: border-color .16s ease, box-shadow .16s ease;
+
+    &:focus-within {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px var(--blue-tint);
+    }
+
+    :global(.glass) {
+      position: absolute;
+      left: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
   }
-  .search:focus-within { border-color: var(--blue); box-shadow: 0 0 0 4px var(--blue-tint); }
-  .search :global(.glass) { position: absolute; left: 16px; color: var(--muted); pointer-events: none; }
+
   input {
-    flex: 1; min-width: 0; min-height: 44px; padding: 0 12px 0 44px; border: 0; background: transparent;
-    font: inherit; font-size: .95rem; color: var(--ink); border-radius: 999px;
+    flex: 1;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 12px 0 36px;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: .88rem;
+    color: var(--text);
+    border-radius: 6px;
+
+    &:focus {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--text-muted);
+    }
   }
-  input:focus { outline: none; }
-  input::placeholder { color: var(--muted); }
-  .lg { box-shadow: var(--shadow-soft); padding: 6px; }
-  .lg input { min-height: 52px; padding-left: 48px; font-size: 1.05rem; }
-  .lg :global(.glass) { left: 22px; }
+
+  .lg {
+    padding: 4px;
+
+    input {
+      min-height: 40px;
+      padding-left: 38px;
+      font-size: .95rem;
+    }
+
+    :global(.glass) {
+      left: 16px;
+    }
+  }
+
   button {
-    min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; cursor: pointer;
-    background: var(--blue); color: #fff; font: 600 .98rem var(--sans);
+    min-height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    background: var(--blue);
+    color: #fff;
+    font: 600 .88rem var(--sans);
+    transition: background .15s ease;
+
+    &:hover {
+      filter: brightness(.88);
+    }
   }
-  button:hover { background: var(--blue-deep); }
 </style>

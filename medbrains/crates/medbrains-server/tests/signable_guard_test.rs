@@ -109,6 +109,7 @@ async fn changing_only_the_drugs_of_a_signed_prescription_takes_the_signature_of
     );
     assert_eq!(audits(&app, "prescription.signature_cleared", rx).await, 1);
 
+    app.step_up(&app.client, &csrf, "admin123").await;
     let (status, body) = review_and_sign(&app.client, &app, &csrf, "prescription", rx).await;
     assert_eq!(
         status,

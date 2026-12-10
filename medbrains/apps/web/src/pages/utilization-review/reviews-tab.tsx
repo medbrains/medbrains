@@ -21,17 +21,19 @@ import { utilizationReviewFormSchema } from "@medbrains/schemas";
 import { useHasPermission } from "@medbrains/stores";
 import type { UtilizationReview } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import { IconCircleCheck, IconCircleX, IconClock, IconPencil, IconPlus } from "@tabler/icons-react";
+import { IconCircleCheck, IconCircleX, IconClock, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { DataTable, PageHeader } from "@/components";
 import type { Column } from "@/components/DataTable";
 import { PatientSearchSelect } from "@/components/PatientSearchSelect";
-import { Badge, Button, IconButton, Modal } from "@/components/ui";
+import { AiOrb, Badge, Button, IconButton, Modal } from "@/components/ui";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import type { CreateUrReviewInput } from "@/services/utilizationReview.service";
 import { utilizationReviewService } from "@/services/utilizationReview.service";
 import { optionalTrimmed, reviewTypeColors, statusColorTone } from "./shared";
+import { UrAiExtractModal } from "./UrAiExtractModal";
 
 type ReviewViewMode = "list" | "timeline";
 
@@ -118,18 +120,8 @@ export function ReviewsTab() {
       notifications.show({ title: "Error", message: "Failed to create review", color: "danger" }),
   });
 
-  const aiMut = useMutation({
-    mutationFn: (id: string) => utilizationReviewService.extractReview(id),
-    onSuccess: (res) => {
-      notifications.show({
-        title: "AI Extract",
-        message: res.message ?? "AI extraction stub called successfully",
-        color: "primary",
-      });
-    },
-    onError: () =>
-      notifications.show({ title: "Error", message: "AI extraction failed", color: "danger" }),
-  });
+  const { enabled: aiEnabled } = useAiEnabled();
+  const [aiReviewId, setAiReviewId] = useState<string | null>(null);
 
   const columns: Column<UtilizationReview>[] = [
     {
@@ -188,13 +180,13 @@ export function ReviewsTab() {
       label: "",
       render: (r) => (
         <Group gap="xs">
-          {canUpdate && (
+          {canUpdate && aiEnabled && (
             <IconButton
-              onClick={() => aiMut.mutate(r.id)}
-              title="AI extract (not available yet)"
-              aria-label="AI extract (not available yet)"
+              onClick={() => setAiReviewId(r.id)}
+              title="Extract clinical necessity with AI"
+              aria-label="Extract clinical necessity with AI"
             >
-              <IconPencil size={16} />
+              <AiOrb variant="halo" size={16} />
             </IconButton>
           )}
         </Group>
@@ -452,6 +444,7 @@ export function ReviewsTab() {
           </Button>
         </Stack>
       </Modal>
+      <UrAiExtractModal reviewId={aiReviewId} onClose={() => setAiReviewId(null)} />
     </Stack>
   );
 }

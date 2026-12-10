@@ -213,7 +213,7 @@ async fn finding_by_aadhaar_never_stores_it_and_says_when_there_is_no_abha() {
         &app,
         &csrf,
         "/api/abdm/abha/verifications",
-        json!({ "method": "aadhaar", "value": "2345 6789 0127" }),
+        json!({ "method": "aadhaar", "value": "2345 6789 0124" }),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{step}");
@@ -224,7 +224,7 @@ async fn finding_by_aadhaar_never_stores_it_and_says_when_there_is_no_abha() {
         (otp["loginHint"].as_str(), otp["otpSystem"].as_str()),
         (Some("aadhaar"), Some("aadhaar"))
     );
-    assert_eq!(mock.decrypt(&otp["loginId"]), "234567890127");
+    assert_eq!(mock.decrypt(&otp["loginId"]), "234567890124");
     let kept: String =
         sqlx::query_scalar("SELECT login_id_cipher FROM abha_verifications WHERE id = $1::uuid")
             .bind(&id)
@@ -251,7 +251,7 @@ async fn finding_by_aadhaar_never_stores_it_and_says_when_there_is_no_abha() {
         &app,
         &csrf,
         &format!("/api/abdm/abha/verifications/{id}/resend"),
-        json!({ "value": "234567890127" }),
+        json!({ "value": "234567890124" }),
     )
     .await;
     assert_eq!(s, StatusCode::OK);

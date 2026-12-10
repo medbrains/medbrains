@@ -10,9 +10,7 @@
 
 import {
   Accordion,
-  Alert,
   Badge,
-  Button,
   Checkbox,
   Code,
   Divider,
@@ -32,7 +30,6 @@ import {
   IconCheck,
   IconFileText,
   IconHash,
-  IconShield,
   IconSignature,
   IconUser,
 } from "@tabler/icons-react";
@@ -40,9 +37,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { OwnSignatureNotice } from "@/components/Signatures/OwnSignatureNotice";
 import { SignatureSetupModal } from "@/components/Signatures/SignatureSetupModal";
-import { Modal } from "@/components/ui";
+import { Alert, Button, Modal } from "@/components/ui";
 import { useOwnSignature } from "@/hooks/useOwnSignature";
 import { signoffService } from "@/services/signoff.service";
+import { isMissingDoctorProfileError, SignPreviewError } from "./InlineDoctorProfileCard";
+import { SignReadinessRail } from "./SignReadinessRail";
 
 interface SignWorkspaceProps {
   opened: boolean;
@@ -123,23 +122,18 @@ export function SignWorkspace({ opened, target, onClose, onSigned }: SignWorkspa
           <Text fw={600}>Sign record</Text>
         </Group>
       }
-      size="md"
+      size="lg"
       padding="md"
       closeOnEscape={!isSettingUp}
     >
       <Stack gap="md">
-        <Alert color="primary" icon={<IconShield size={16} />} variant="light">
-          <Stack gap={4}>
-            <Text size="sm" fw={500}>
-              Review required before signature
-            </Text>
-            <Text size="xs" c="dimmed">
-              Ed25519 over the server-resolved canonical record snapshot + scanned signature image
-              stamped onto the printed PDF. The system can prepare the signoff, but it will not
-              auto-sign on behalf of the doctor.
-            </Text>
-          </Stack>
-        </Alert>
+        <SignReadinessRail
+          doctorReady={Boolean(preview)}
+          needsDoctorProfile={isMissingDoctorProfileError(previewError)}
+          signatureStatus={signature.status}
+          onOpenSignatureSetup={() => setIsSettingUp(true)}
+          reviewReady={Boolean(preview && previewPatient)}
+        />
 
         <Stack gap={4}>
           <Group gap="xs">
@@ -179,18 +173,7 @@ export function SignWorkspace({ opened, target, onClose, onSigned }: SignWorkspa
         )}
 
         {previewError && (
-          <Alert
-            color="danger"
-            icon={<IconAlertTriangle size={16} />}
-            title="Cannot load signoff details"
-          >
-            <Stack gap="xs">
-              <Text size="sm">{(previewError as Error).message}</Text>
-              <Button size="xs" variant="light" onClick={() => void refetchPreview()}>
-                Retry
-              </Button>
-            </Stack>
-          </Alert>
+          <SignPreviewError error={previewError} onRetry={() => void refetchPreview()} />
         )}
 
         {preview && <SignoffDossier preview={preview} />}
@@ -217,7 +200,7 @@ export function SignWorkspace({ opened, target, onClose, onSigned }: SignWorkspa
           label="I have reviewed the patient identity and signoff details, and I am signing this record as the responsible clinician."
         />
 
-        <Alert color="warning" variant="light">
+        <Alert tone="warning">
           <Text size="xs">
             Signing creates an immutable cryptographic record. Any correction after signing must
             happen through an amended record, not silent overwrite.
@@ -225,11 +208,11 @@ export function SignWorkspace({ opened, target, onClose, onSigned }: SignWorkspa
         </Alert>
 
         <Group justify="flex-end">
-          <Button variant="subtle" onClick={onClose} disabled={isSigning}>
+          <Button tone="ghost" onClick={onClose} disabled={isSigning}>
             Cancel
           </Button>
           <Button
-            color="primary"
+            tone="primary"
             loading={isSigning}
             leftSection={<IconSignature size={14} />}
             disabled={!canSign}
@@ -284,7 +267,7 @@ function SignoffDossier({ preview }: { preview: SignPreviewResponse }) {
       </Paper>
 
       {!patient && (
-        <Alert color="danger" icon={<IconAlertTriangle size={16} />} variant="light">
+        <Alert tone="danger" icon={<IconAlertTriangle size={16} />}>
           Patient identity is missing from this signable record. Do not sign until the record is
           linked to the correct patient.
         </Alert>
@@ -348,7 +331,7 @@ function SignoffDossier({ preview }: { preview: SignPreviewResponse }) {
       )}
 
       {flags.length > 0 && (
-        <Alert color="warning" icon={<IconAlertTriangle size={16} />} variant="light">
+        <Alert tone="warning" icon={<IconAlertTriangle size={16} />}>
           <Stack gap={4}>
             {flags.map((flag) => (
               <Text key={flag} size="xs">

@@ -1,6 +1,6 @@
 // Lab LabOrderDetail — split from lab.tsx (pure move).
 
-import { Card, Group, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import { Box, Group, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useHasPermission } from "@medbrains/stores";
@@ -17,41 +17,24 @@ import type {
   ResultInput,
 } from "@medbrains/types";
 import { P, patientFlowJourneyContext } from "@medbrains/types";
-import {
-  IconAlertTriangle,
-  IconDroplet,
-  IconLock,
-  IconPlus,
-  IconPrinter,
-  IconRefresh,
-  IconRobot,
-  IconSend,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus, IconRefresh, IconRobot, IconSend } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
-import { DataTable, DocumentActions, useClinicalEmit } from "@/components";
+import { DataTable, useClinicalEmit } from "@/components";
 import { PrintLabReportButton } from "@/components/Lab/LabReportPrint";
-import { PatientContextBanner } from "@/components/Patient/PatientContextBanner";
-import { PatientJourneyActions } from "@/components/Patient/PatientJourneyActions";
-import { PatientNameCell } from "@/components/PatientNameCell";
-import { PrintDocumentMenu } from "@/components/Print/PrintDocumentMenu";
-import { Alert, Badge, Button, IconButton, Input, Modal, toast } from "@/components/ui";
+import { Alert, Badge, Button, IconButton, Modal, toast } from "@/components/ui";
 import { useCanCancelOrder } from "@/hooks/useCanCancelOrder";
-import { confirmDestructive } from "@/lib/confirm";
-import { statusColor } from "@/lib/status-colors";
 import { labService } from "@/services/lab.service";
 import { AddOnTestSection } from "./add-on-test";
+import { CollectSampleModal } from "./CollectSampleModal";
 import { CriticalCall } from "./critical-call";
 import { CumulativeTrendDrawer } from "./cumulative-drawer";
-import {
-  flagColors,
-  printLabReportPacket,
-  statusColors,
-  toBadgeTone,
-  toLabResultFlag,
-} from "./shared";
+import { LabOrderHeader } from "./LabOrderHeader";
+import { LabOrderStepBar } from "./LabOrderStepBar";
+import styles from "./lab-workbench.module.scss";
+import { flagColors, toLabResultFlag } from "./shared";
 
 /**
  * A catalogue value worth pre-filling.
@@ -102,6 +85,9 @@ export function LabOrderDetail({
   canUpdateResults,
   canAmend,
   canPrintReports,
+  testName,
+  testCode,
+  embedded = false,
 }: {
   orderId: string;
   canCreateResult: boolean;
@@ -118,6 +104,12 @@ export function LabOrderDetail({
   canUpdateResults: boolean;
   canAmend: boolean;
   canPrintReports: boolean;
+  /** Optional catalog test name shown in the embedded workbench header. */
+  testName?: string;
+  /** Optional catalog test code shown in the embedded workbench header. */
+  testCode?: string;
+  /** True when mounted inside the `/lab` split workbench right pane. */
+  embedded?: boolean;
 }) {
   const { t } = useTranslation("lab");
   // The parent passes four write flags but never the read one: opening the
@@ -177,7 +169,7 @@ export function LabOrderDetail({
     queryFn: () => labService.getLabOrder(orderId),
     enabled: canViewOrder,
   });
-  const hasResults = (data?.results.length ?? 0) > 0;
+  const resultCount = data?.results.length ?? 0;
 
   // What was corrected, and why.
   //
@@ -410,90 +402,27 @@ export function LabOrderDetail({
 
   return (
     <Stack>
-      <Group justify="space-between">
-        <Text fw={700}>Order: {order.id.slice(0, 8)}...</Text>
-        <Badge tone={toBadgeTone(statusColors[order.status])} size="lg">
-          {order.status.replace(/_/g, " ")}
-        </Badge>
-      </Group>
-      {/* Who the tube is for, from the order itself: the lab reaches the
-          order, not the patient's record, so the banner below stays empty
-          for lab staff while this line always names the patient. */}
-      <Group gap="sm">
-        <PatientNameCell
-          patientId={order.patient_id}
-          identity={data.patient ?? undefined}
-          showGender
-        />
-        {data.patient?.age_years != null && (
-          <Text size="sm" c="dimmed">
-            {data.patient.age_years} y
-          </Text>
-        )}
-      </Group>
-      <PatientContextBanner patientId={order.patient_id} hideLoadingState collectLane="lab" />
-      {/* The laboratory prints more than any other department, and most of
-          these documents had a data endpoint and no renderer. `lab-report` and
-          `lab-report-full` are excluded: this page already prints those its own
-          way, and two buttons that produce different-looking versions of the
-          same report is worse than one. */}
-      {journeyContext && (
-        <PatientJourneyActions
-          context={journeyContext}
-          hiddenActionIds={["lab.open_order", "lab.record_result"]}
-          layout="rail"
-          size="sm"
-        />
-      )}
-      <PrintDocumentMenu
-        idKind="lab_order"
-        recordId={orderId}
-        exclude={["lab-report", "lab-report-full"]}
+      <LabOrderHeader
+        order={order}
+        orderId={orderId}
+        testName={testName ?? data.test?.name}
+        testCode={testCode ?? data.test?.code}
+        sampleType={data.test?.sample_type}
+        patient={data.patient ?? undefined}
+        ageYears={data.patient?.age_years}
+        crossmatchCount={crossmatchData?.crossmatch_requests.length ?? 0}
+        journeyContext={journeyContext}
+        canQueueDraw={canQueueDraw}
+        queueDrawPending={sendToDrawQueue.isPending}
+        onQueueDraw={() =>
+          sendToDrawQueue.mutate({
+            orderId: order.id,
+            patientId: order.patient_id,
+            priority: order.priority,
+          })
+        }
+        embedded={embedded}
       />
-      {canQueueDraw && !order.collected_at && (
-        <Group>
-          <Button
-            tone="secondary"
-            leftSection={<IconDroplet size={14} />}
-            loading={sendToDrawQueue.isPending}
-            onClick={() =>
-              sendToDrawQueue.mutate({
-                orderId: order.id,
-                patientId: order.patient_id,
-                priority: order.priority,
-              })
-            }
-          >
-            Send to draw queue
-          </Button>
-        </Group>
-      )}
-      <Group>
-        <Badge tone={toBadgeTone(statusColor(order.priority))} variant="dot">
-          Priority: {order.priority}
-        </Badge>
-        {order.report_status && (
-          <Badge tone={order.is_report_locked ? "danger" : "primary"} size="sm">
-            Report: {order.report_status}
-            {order.is_report_locked ? " (locked)" : ""}
-          </Badge>
-        )}
-        {order.is_outsourced && (
-          <Badge tone="accent" size="sm">
-            Outsourced
-          </Badge>
-        )}
-        {order.parent_order_id && (
-          <Badge tone="primary" size="sm">
-            Add-on
-          </Badge>
-        )}
-        {crossmatchData && crossmatchData.crossmatch_requests.length > 0 && (
-          <Badge tone="danger" size="sm" leftSection={<IconDroplet size={12} />}>
-            Crossmatch ({crossmatchData.crossmatch_requests.length})
-          </Badge>
-        )}
-      </Group>
 
       {/* Critical alerts banner */}
       {/* Same rule as the ward banner: a failed fetch is not an all-clear. */}
@@ -576,494 +505,332 @@ export function LabOrderDetail({
         </Modal>
       )}
 
-      <Modal
+      <CollectSampleModal
         opened={collectOpened}
         onClose={closeCollect}
-        title="Confirm patient identity"
-        size="sm"
-      >
-        <Stack gap="md">
-          <Alert tone="warning" title="Positive patient identification">
-            Confirm you are drawing from the right patient. Scan the wristband (or key the UHID) —
-            the system checks it against this order to prevent wrong-blood-in-tube.
-          </Alert>
-
-          <Card withBorder padding="md">
-            <Text size="xs" c="dimmed" fw={600}>
-              Collecting from
-            </Text>
-            <PatientNameCell
-              patientId={order.patient_id}
-              identity={data.patient ?? undefined}
-              showUhid={false}
-            />
-          </Card>
-
-          <Input
-            label="Scan wristband / enter UHID"
-            placeholder="Scan the patient's wristband"
-            value={scannedId}
-            onChange={(e) => setScannedId(e.currentTarget.value)}
-            autoFocus
-          />
-
-          <Input
-            label="Tube barcode"
-            description="Scan the label on the tube — the analyzer matches results on it"
-            placeholder="Scan the tube label"
-            value={tubeBarcode}
-            onChange={(e) => setTubeBarcode(e.currentTarget.value)}
-          />
-
-          <Group justify="flex-end">
-            <Button tone="ghost" onClick={closeCollect}>
-              Cancel
-            </Button>
-            <Button
-              tone="primary"
-              loading={collectMutation.isPending}
-              disabled={!scannedId.trim()}
-              onClick={() => collectMutation.mutate(scannedId.trim())}
-            >
-              Confirm &amp; collect
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
-
-      {order.rejection_reason && (
-        <Badge tone="danger" size="lg">
-          Rejected: {order.rejection_reason}
-        </Badge>
-      )}
-
-      {/* Status transition buttons. Collecting is the draw (`lab.samples.collect`,
-          held by nurses too); processing and completing are bench work. */}
-      {(canCreateResult || canCollect) && (
-        <Group>
-          {order.status === "ordered" && canCollect && (
-            <Button tone="primary" size="xs" onClick={openCollect}>
-              {t("collectSample")}
-            </Button>
-          )}
-          {order.status === "sample_collected" && canCreateResult && (
-            <Button
-              tone="primary"
-              size="xs"
-              loading={processMutation.isPending}
-              onClick={() => processMutation.mutate()}
-            >
-              {t("startProcessing")}
-            </Button>
-          )}
-          {order.status === "processing" && canCreateResult && (
-            // A test is completed by its results; the server refuses an
-            // empty one, so the button says why rather than failing.
-            <Tooltip label="Add the results first" disabled={hasResults}>
-              <Button
-                tone="primary"
-                size="xs"
-                disabled={!hasResults}
-                loading={completeMutation.isPending}
-                onClick={() => completeMutation.mutate()}
-              >
-                {t("complete")}
-              </Button>
-            </Tooltip>
-          )}
-          {/* Cancelling is an order-level act: `cancel_order` requires
-              `lab.orders.create`, and the order must be the caller's own
-              unless they hold the lab desk's `lab.orders.cancel_any`. */}
-          {order.status === "ordered" && canCancel(order.ordered_by) && (
-            <Button
-              tone="subtle-danger"
-              size="xs"
-              onClick={() =>
-                confirmDestructive({
-                  title: "Cancel order",
-                  message: "Cancel this lab order? This cannot be undone.",
-                  confirmLabel: "Cancel order",
-                  cancelLabel: "Keep",
-                  onConfirm: () => cancelMutation.mutate(),
-                })
-              }
-            >
-              {t("cancel")}
-            </Button>
-          )}
-          {/* `reject_sample` requires `lab.results.create`; a nurse who can only
-              collect saw this and got a 403. */}
-          {(order.status === "ordered" || order.status === "sample_collected") &&
-            canCreateResult && (
-              <Group gap="xs">
-                <TextInput
-                  size="xs"
-                  placeholder={t("placeholder.rejectionReason")}
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.currentTarget.value)}
-                  w={200}
-                />
-                <Button
-                  tone="danger"
-                  size="xs"
-                  disabled={!rejectionReason}
-                  onClick={() => rejectMutation.mutate(rejectionReason)}
-                  loading={rejectMutation.isPending}
-                >
-                  Reject Sample
-                </Button>
-              </Group>
-            )}
-        </Group>
-      )}
-      {canVerify && order.status === "completed" && (
-        <Button
-          tone="primary"
-          size="xs"
-          loading={verifyMutation.isPending}
-          onClick={() => verifyMutation.mutate()}
-        >
-          {t("verifyResults")}
-        </Button>
-      )}
-      {canPrintReports && order.status === "verified" && (
-        <Button
-          tone="secondary"
-          size="xs"
-          leftSection={<IconPrinter size={14} />}
-          onClick={() => {
-            void printLabReportPacket(order.id);
-          }}
-        >
-          Print report
-        </Button>
-      )}
-      {canPrintReports && order.status === "verified" && (
-        <DocumentActions templateCode="lab_report" sourceId={order.id} />
-      )}
-
-      {/* Report status controls */}
-      {canUpdateResults &&
-        (order.status === "completed" || order.status === "verified") &&
-        !order.is_report_locked && (
-          <Group>
-            <Button
-              tone="secondary"
-              size="xs"
-              onClick={() => reportStatusMutation.mutate("preliminary")}
-            >
-              {t("setPreliminary")}
-            </Button>
-            <Button tone="secondary" size="xs" onClick={() => reportStatusMutation.mutate("final")}>
-              {t("setFinal")}
-            </Button>
-            <Button
-              tone="subtle-danger"
-              size="xs"
-              leftSection={<IconLock size={14} />}
-              onClick={() => lockReportMutation.mutate()}
-            >
-              {t("lockReport")}
-            </Button>
-          </Group>
-        )}
-
-      <Text fw={600} mt="md">
-        {t("results")}
-      </Text>
-      <DataTable
-        columns={[
-          { key: "parameter", label: "Parameter", render: (r: LabResult) => r.parameter_name },
-          {
-            key: "value",
-            label: "Value",
-            render: (r: LabResult) => <Text fw={500}>{r.value}</Text>,
-          },
-          { key: "unit", label: "Unit", render: (r: LabResult) => r.unit ?? "—" },
-          { key: "range", label: "Range", render: (r: LabResult) => r.normal_range ?? "—" },
-          {
-            key: "flag",
-            label: "Flag",
-            render: (r: LabResult) =>
-              r.flag ? (
-                <Badge tone={flagColors[r.flag] ?? "neutral"} size="sm">
-                  {r.flag.replace(/_/g, " ")}
-                </Badge>
-              ) : (
-                "—"
-              ),
-          },
-          {
-            key: "delta",
-            label: "Delta",
-            // A percentage without the value it moved from is not a delta
-            // check, it is a number. "Δ 42%" cannot tell a real deterioration
-            // from a mislabelled tube; "1.1 → 1.6" can. `previous_value` has
-            // been computed and stored at entry all along with no consumer.
-            render: (r: LabResult) => {
-              if (!r.is_delta_flagged && !r.delta_percent) return "—";
-              const move = r.previous_value ? `${r.previous_value} → ${r.value}` : null;
-              const pct = r.delta_percent ? `${Number(r.delta_percent).toFixed(1)}%` : "flagged";
-              return (
-                <Stack gap={0}>
-                  {r.is_delta_flagged ? (
-                    <Badge tone="danger" size="sm">
-                      Δ {pct}
-                    </Badge>
-                  ) : (
-                    <Text size="xs" c="dimmed">
-                      {pct}
-                    </Text>
-                  )}
-                  {move && (
-                    <Text size="xs" c="dimmed">
-                      {move}
-                    </Text>
-                  )}
-                </Stack>
-              );
-            },
-          },
-          // `auto_validate_result` requires `lab.results.create`. Gating
-          // it on `update` showed the control to a doctor, who holds
-          // update but not create, and got a 403 on press.
-          ...(canCreateResult && !order.is_report_locked
-            ? [
-                {
-                  key: "auto-validate",
-                  label: "Auto-Validate",
-                  render: (r: LabResult) =>
-                    (order.status === "completed" || order.status === "processing") && (
-                      <Tooltip label={t("label.autoValidateResult")}>
-                        <IconButton
-                          size="xs"
-                          tone="success"
-                          loading={autoValidateMutation.isPending}
-                          onClick={() => autoValidateMutation.mutate(r.id)}
-                          aria-label={t("aria.robot")}
-                        >
-                          <IconRobot size={12} />
-                        </IconButton>
-                      </Tooltip>
-                    ),
-                },
-              ]
-            : []),
-          ...(canAmend && !order.is_report_locked
-            ? [
-                {
-                  key: "amend",
-                  label: "Amend",
-                  render: (r: LabResult) => (
-                    <IconButton
-                      size="xs"
-                      onClick={() => setAmendData({ resultId: r.id, value: r.value, reason: "" })}
-                      aria-label={t("aria.refresh")}
-                    >
-                      <IconRefresh size={12} />
-                    </IconButton>
-                  ),
-                },
-              ]
-            : []),
-        ]}
-        data={data?.results ?? []}
-        rowKey={(r) => r.id}
+        order={order}
+        patient={data.patient ?? undefined}
+        ageYears={data.patient?.age_years}
+        test={data.test}
+        testName={testName}
+        testCode={testCode}
+        scannedId={scannedId}
+        onScannedIdChange={setScannedId}
+        tubeBarcode={tubeBarcode}
+        onTubeBarcodeChange={setTubeBarcode}
+        pending={collectMutation.isPending}
+        onConfirm={(id) => collectMutation.mutate(id)}
       />
 
-      {/* Amendment form */}
-      {amendData && (
-        <Stack
-          gap="xs"
-          p="xs"
-          style={{ border: "1px solid var(--mantine-color-gray-3)", borderRadius: 0 }}
-        >
-          <Text size="sm" fw={600}>
-            {t("amendResult")}
-          </Text>
-          <TextInput
-            size="xs"
-            label={t("label.newValue")}
-            value={amendData.value}
-            onChange={(e) => setAmendData({ ...amendData, value: e.currentTarget.value })}
-          />
-          <TextInput
-            size="xs"
-            label={t("label.reason(required)")}
-            value={amendData.reason}
-            onChange={(e) => setAmendData({ ...amendData, reason: e.currentTarget.value })}
-          />
-          <Group>
-            <Button
-              tone="primary"
-              size="xs"
-              disabled={!amendData.reason}
-              onClick={() =>
-                amendMutation.mutate({
-                  result_id: amendData.resultId,
-                  amended_value: amendData.value,
-                  reason: amendData.reason,
-                })
-              }
-              loading={amendMutation.isPending}
-            >
-              Save Amendment
-            </Button>
-            <Button tone="secondary" size="xs" onClick={() => setAmendData(null)}>
-              Cancel
-            </Button>
-          </Group>
-        </Stack>
-      )}
+      <LabOrderStepBar
+        order={order}
+        resultCount={resultCount}
+        canCollect={canCollect}
+        canCreateResult={canCreateResult}
+        canCancel={canCancel(order.ordered_by)}
+        canVerify={canVerify}
+        canUpdateResults={canUpdateResults}
+        canPrintReports={canPrintReports}
+        rejectionReason={rejectionReason}
+        onRejectionReasonChange={setRejectionReason}
+        onOpenCollect={openCollect}
+        onStartProcessing={() => processMutation.mutate()}
+        processPending={processMutation.isPending}
+        onComplete={() => completeMutation.mutate()}
+        completePending={completeMutation.isPending}
+        onCancel={() => cancelMutation.mutate()}
+        onReject={(reason) => rejectMutation.mutate(reason)}
+        rejectPending={rejectMutation.isPending}
+        onVerify={() => verifyMutation.mutate()}
+        verifyPending={verifyMutation.isPending}
+        onSetReportStatus={(status) => reportStatusMutation.mutate(status)}
+        onLockReport={() => lockReportMutation.mutate()}
+      />
 
-      {/* Only a verified report is handed to a patient. Printing an
-          unverified one puts a number nobody has signed off into somebody's
-          hand, and it cannot be recalled — so the button is present at every
-          status and enabled at one. */}
-      <Group>
-        <PrintLabReportButton orderId={orderId} disabled={order.status !== "verified"} />
-        {/* Both identifiers travel in the URL. The dispatch screen otherwise
-            asks a clerk to type two UUIDs, and a copy that slips by one
-            character files the delivery against a different person. */}
-        {canDispatch && (
-          <Button
-            tone="secondary"
-            size="xs"
-            leftSection={<IconSend size={14} />}
-            disabled={order.status !== "verified"}
-            onClick={() =>
-              navigate(
-                `/lab/dispatch/new?order_id=${orderId}&patient_id=${order.patient_id}` +
-                  `&return=${encodeURIComponent(`/lab/orders/${orderId}`)}`,
-              )
-            }
-          >
-            Record dispatch
-          </Button>
-        )}
-      </Group>
-
-      {/* Add results form */}
-      {canCreateResult &&
-        (order.status === "processing" || order.status === "sample_collected") && (
-          <>
-            <Button
-              tone="secondary"
-              size="xs"
-              leftSection={<IconPlus size={14} />}
-              onClick={() => {
-                // Seed the first row from the catalogue when the form opens,
-                // not when the component mounts: at mount the order has not
-                // loaded yet, and the first row is the one most likely to be
-                // the only one.
-                if (!resultFormOpen) {
-                  setResultInputs([newResultRow(data?.test)]);
-                }
-                resultFormHandlers.toggle();
-              }}
-            >
-              Add Results
-            </Button>
-            {resultFormOpen && (
-              <Stack gap="xs">
-                {resultInputs.map((ri, idx) => {
-                  const patch = (change: Partial<ResultRow>) =>
-                    setResultInputs((rows) =>
-                      rows.map((row, i) => (i === idx ? { ...row, ...change } : row)),
-                    );
-                  return (
-                    <Group key={ri.rowId} align="flex-end" grow>
-                      <TextInput
-                        // Real labels, not placeholders. A placeholder
-                        // disappears the moment somebody types, so a
-                        // half-filled row stops saying which column is which —
-                        // and a screen reader never announced them at all.
-                        label={idx === 0 ? t("parameter") : undefined}
-                        aria-label={t("parameter")}
-                        placeholder="Haemoglobin"
-                        value={ri.parameter_name}
-                        onChange={(e) => patch({ parameter_name: e.currentTarget.value })}
-                      />
-                      <TextInput
-                        label={idx === 0 ? t("value") : undefined}
-                        aria-label={t("value")}
-                        placeholder="13.4"
-                        value={ri.value}
-                        onChange={(e) => patch({ value: e.currentTarget.value })}
-                      />
-                      <TextInput
-                        label={idx === 0 ? t("unit") : undefined}
-                        aria-label={t("unit")}
-                        placeholder="g/dL"
-                        // This field had an onChange and no value — an
-                        // uncontrolled input whose contents and state could
-                        // drift apart, and which survived a form reset.
-                        value={ri.unit ?? ""}
-                        onChange={(e) => patch({ unit: e.currentTarget.value || undefined })}
-                      />
-                      <TextInput
-                        // normal_range has always been part of ResultInput and
-                        // the form never offered it, so every result was
-                        // recorded without the range it should be read against
-                        // — and the printed report had nothing to put in that
-                        // column.
-                        label={idx === 0 ? "Reference range" : undefined}
-                        aria-label="Reference range"
-                        placeholder="13.0-17.0"
-                        value={ri.normal_range ?? ""}
-                        onChange={(e) =>
-                          patch({ normal_range: e.currentTarget.value || undefined })
-                        }
-                      />
-                      <Select
-                        label={idx === 0 ? t("flag") : undefined}
-                        aria-label={t("flag")}
-                        placeholder="—"
-                        data={[
-                          "normal",
-                          "low",
-                          "high",
-                          "critical_low",
-                          "critical_high",
-                          "abnormal",
-                        ]}
-                        clearable
-                        value={ri.flag ?? null}
-                        onChange={(v) => patch({ flag: toLabResultFlag(v) })}
-                      />
-                    </Group>
-                  );
-                })}
-                <Group>
-                  <Button
-                    tone="secondary"
-                    size="xs"
-                    onClick={() => setResultInputs([...resultInputs, newResultRow(data?.test)])}
-                  >
-                    Add Row
-                  </Button>
+      <Box className={styles.sectionCard}>
+        <Stack gap="sm">
+          <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+            <Group gap="xs">
+              <Text fw={600} size="sm">
+                {t("results")}
+              </Text>
+              <Badge size="xs" tone="neutral">
+                {resultCount}
+              </Badge>
+            </Group>
+            <Group gap="xs" wrap="wrap">
+              {canCreateResult &&
+                (order.status === "processing" || order.status === "sample_collected") && (
                   <Button
                     tone="primary"
                     size="xs"
-                    onClick={() => addResultsMutation.mutate()}
-                    loading={addResultsMutation.isPending}
+                    leftSection={<IconPlus size={14} />}
+                    onClick={() => {
+                      if (!resultFormOpen) {
+                        setResultInputs([newResultRow(data?.test)]);
+                      }
+                      resultFormHandlers.toggle();
+                    }}
                   >
-                    Save Results
+                    Add Results
+                  </Button>
+                )}
+              {canPrintReports && (
+                <Button tone="secondary" size="xs" onClick={() => setTrendOpen(true)}>
+                  View trend
+                </Button>
+              )}
+              <PrintLabReportButton orderId={orderId} disabled={order.status !== "verified"} />
+              {canDispatch && (
+                <Button
+                  tone="secondary"
+                  size="xs"
+                  leftSection={<IconSend size={14} />}
+                  disabled={order.status !== "verified"}
+                  onClick={() =>
+                    navigate(
+                      `/lab/dispatch/new?order_id=${orderId}&patient_id=${order.patient_id}` +
+                        `&return=${encodeURIComponent(`/lab/orders/${orderId}`)}`,
+                    )
+                  }
+                >
+                  Record dispatch
+                </Button>
+              )}
+            </Group>
+          </Group>
+          <DataTable
+            columns={[
+              { key: "parameter", label: "Parameter", render: (r: LabResult) => r.parameter_name },
+              {
+                key: "value",
+                label: "Value",
+                render: (r: LabResult) => <Text fw={500}>{r.value}</Text>,
+              },
+              { key: "unit", label: "Unit", render: (r: LabResult) => r.unit ?? "—" },
+              { key: "range", label: "Range", render: (r: LabResult) => r.normal_range ?? "—" },
+              {
+                key: "flag",
+                label: "Flag",
+                render: (r: LabResult) =>
+                  r.flag ? (
+                    <Badge tone={flagColors[r.flag] ?? "neutral"} size="sm">
+                      {r.flag.replace(/_/g, " ")}
+                    </Badge>
+                  ) : (
+                    "—"
+                  ),
+              },
+              {
+                key: "delta",
+                label: "Delta",
+                // A percentage without the value it moved from is not a delta
+                // check, it is a number. "Δ 42%" cannot tell a real deterioration
+                // from a mislabelled tube; "1.1 → 1.6" can. `previous_value` has
+                // been computed and stored at entry all along with no consumer.
+                render: (r: LabResult) => {
+                  if (!r.is_delta_flagged && !r.delta_percent) return "—";
+                  const move = r.previous_value ? `${r.previous_value} → ${r.value}` : null;
+                  const pct = r.delta_percent
+                    ? `${Number(r.delta_percent).toFixed(1)}%`
+                    : "flagged";
+                  return (
+                    <Stack gap={0}>
+                      {r.is_delta_flagged ? (
+                        <Badge tone="danger" size="sm">
+                          Δ {pct}
+                        </Badge>
+                      ) : (
+                        <Text size="xs" c="dimmed">
+                          {pct}
+                        </Text>
+                      )}
+                      {move && (
+                        <Text size="xs" c="dimmed">
+                          {move}
+                        </Text>
+                      )}
+                    </Stack>
+                  );
+                },
+              },
+              // `auto_validate_result` requires `lab.results.create`. Gating
+              // it on `update` showed the control to a doctor, who holds
+              // update but not create, and got a 403 on press.
+              ...(canCreateResult && !order.is_report_locked
+                ? [
+                    {
+                      key: "auto-validate",
+                      label: "Auto-Validate",
+                      render: (r: LabResult) =>
+                        (order.status === "completed" || order.status === "processing") && (
+                          <Tooltip label={t("label.autoValidateResult")}>
+                            <IconButton
+                              size="xs"
+                              tone="success"
+                              loading={autoValidateMutation.isPending}
+                              onClick={() => autoValidateMutation.mutate(r.id)}
+                              aria-label={t("aria.robot")}
+                            >
+                              <IconRobot size={12} />
+                            </IconButton>
+                          </Tooltip>
+                        ),
+                    },
+                  ]
+                : []),
+              ...(canAmend && !order.is_report_locked
+                ? [
+                    {
+                      key: "amend",
+                      label: "Amend",
+                      render: (r: LabResult) => (
+                        <IconButton
+                          size="xs"
+                          onClick={() =>
+                            setAmendData({ resultId: r.id, value: r.value, reason: "" })
+                          }
+                          aria-label={t("aria.refresh")}
+                        >
+                          <IconRefresh size={12} />
+                        </IconButton>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+            data={data?.results ?? []}
+            rowKey={(r) => r.id}
+          />
+
+          {/* Amendment form */}
+          {amendData && (
+            <Box className={styles.subPanel}>
+              <Stack gap="xs">
+                <Text size="sm" fw={600}>
+                  {t("amendResult")}
+                </Text>
+                <TextInput
+                  size="xs"
+                  label={t("label.newValue")}
+                  value={amendData.value}
+                  onChange={(e) => setAmendData({ ...amendData, value: e.currentTarget.value })}
+                />
+                <TextInput
+                  size="xs"
+                  label={t("label.reason(required)")}
+                  value={amendData.reason}
+                  onChange={(e) => setAmendData({ ...amendData, reason: e.currentTarget.value })}
+                />
+                <Group>
+                  <Button
+                    tone="primary"
+                    size="xs"
+                    disabled={!amendData.reason}
+                    onClick={() =>
+                      amendMutation.mutate({
+                        result_id: amendData.resultId,
+                        amended_value: amendData.value,
+                        reason: amendData.reason,
+                      })
+                    }
+                    loading={amendMutation.isPending}
+                  >
+                    Save Amendment
+                  </Button>
+                  <Button tone="secondary" size="xs" onClick={() => setAmendData(null)}>
+                    Cancel
                   </Button>
                 </Group>
               </Stack>
-            )}
-          </>
-        )}
+            </Box>
+          )}
 
-      {/* Add-on test */}
-      {canPrintReports && (
-        <Group>
-          <Button tone="secondary" size="xs" onClick={() => setTrendOpen(true)}>
-            View trend
-          </Button>
-        </Group>
-      )}
+          {/* Inline Add Results entry form */}
+          {canCreateResult &&
+            (order.status === "processing" || order.status === "sample_collected") &&
+            resultFormOpen && (
+              <Box className={styles.subPanel}>
+                <Stack gap="xs">
+                  {resultInputs.map((ri, idx) => {
+                    /** Updates one editable result row in the manual entry form. */
+                    const patch = (change: Partial<ResultRow>) =>
+                      setResultInputs((rows) =>
+                        rows.map((row, i) => (i === idx ? { ...row, ...change } : row)),
+                      );
+                    return (
+                      <Group key={ri.rowId} align="flex-end" grow>
+                        <TextInput
+                          label={idx === 0 ? t("parameter") : undefined}
+                          aria-label={t("parameter")}
+                          placeholder="Haemoglobin"
+                          value={ri.parameter_name}
+                          onChange={(e) => patch({ parameter_name: e.currentTarget.value })}
+                        />
+                        <TextInput
+                          label={idx === 0 ? t("value") : undefined}
+                          aria-label={t("value")}
+                          placeholder="13.4"
+                          value={ri.value}
+                          onChange={(e) => patch({ value: e.currentTarget.value })}
+                        />
+                        <TextInput
+                          label={idx === 0 ? t("unit") : undefined}
+                          aria-label={t("unit")}
+                          placeholder="g/dL"
+                          value={ri.unit ?? ""}
+                          onChange={(e) => patch({ unit: e.currentTarget.value || undefined })}
+                        />
+                        <TextInput
+                          label={idx === 0 ? "Reference range" : undefined}
+                          aria-label="Reference range"
+                          placeholder="13.0-17.0"
+                          value={ri.normal_range ?? ""}
+                          onChange={(e) =>
+                            patch({ normal_range: e.currentTarget.value || undefined })
+                          }
+                        />
+                        <Select
+                          label={idx === 0 ? t("flag") : undefined}
+                          aria-label={t("flag")}
+                          placeholder="—"
+                          data={[
+                            "normal",
+                            "low",
+                            "high",
+                            "critical_low",
+                            "critical_high",
+                            "abnormal",
+                          ]}
+                          clearable
+                          value={ri.flag ?? null}
+                          onChange={(v) => patch({ flag: toLabResultFlag(v) })}
+                        />
+                      </Group>
+                    );
+                  })}
+                  <Group>
+                    <Button
+                      tone="secondary"
+                      size="xs"
+                      onClick={() => setResultInputs([...resultInputs, newResultRow(data?.test)])}
+                    >
+                      Add Row
+                    </Button>
+                    <Button
+                      tone="primary"
+                      size="xs"
+                      onClick={() => addResultsMutation.mutate()}
+                      loading={addResultsMutation.isPending}
+                    >
+                      Save Results
+                    </Button>
+                  </Group>
+                </Stack>
+              </Box>
+            )}
+        </Stack>
+      </Box>
 
       <CumulativeTrendDrawer
         opened={trendOpen}
@@ -1073,41 +840,48 @@ export function LabOrderDetail({
       />
 
       {amendments.length > 0 && (
-        <Stack gap="xs">
-          <Text fw={600} size="sm">
-            Amendments
-          </Text>
-          <Alert tone="warning" title="This report has been corrected">
-            An amended value replaces the one reported before it. Anyone acting on the earlier
-            report needs to know what changed.
-          </Alert>
-          {amendments.map((a: LabResultAmendment) => (
-            <Group key={a.id} justify="space-between" wrap="nowrap">
-              <Stack gap={0}>
-                <Text size="sm">
-                  {a.original_value ?? "—"}
-                  {a.original_flag ? ` (${a.original_flag})` : ""} → {a.amended_value ?? "—"}
-                  {a.amended_flag ? ` (${a.amended_flag})` : ""}
+        <Box className={styles.sectionCard}>
+          <Stack gap="xs">
+            <Text fw={600} size="sm">
+              Amendments
+            </Text>
+            <Alert tone="warning" title="This report has been corrected">
+              An amended value replaces the one reported before it. Anyone acting on the earlier
+              report needs to know what changed.
+            </Alert>
+            {amendments.map((a: LabResultAmendment) => (
+              <Group key={a.id} justify="space-between" wrap="nowrap">
+                <Stack gap={0}>
+                  <Text size="sm">
+                    {a.original_value ?? "—"}
+                    {a.original_flag ? ` (${a.original_flag})` : ""} → {a.amended_value ?? "—"}
+                    {a.amended_flag ? ` (${a.amended_flag})` : ""}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {a.reason}
+                  </Text>
+                </Stack>
+                <Text size="xs" c="dimmed" ff="monospace">
+                  {new Date(a.amended_at).toLocaleString(undefined, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
                 </Text>
-                <Text size="xs" c="dimmed">
-                  {a.reason}
-                </Text>
-              </Stack>
-              <Text size="xs" c="dimmed">
-                {new Date(a.amended_at).toLocaleString()}
-              </Text>
-            </Group>
-          ))}
-        </Stack>
+              </Group>
+            ))}
+          </Stack>
+        </Box>
       )}
 
       {/* `add_on_test` requires `lab.orders.create` -- adding a test is
           ordering one. */}
       {canCreateOrder && order.status !== "cancelled" && (
-        <AddOnTestSection
-          onAddOn={(testId) => addOnMutation.mutate(testId)}
-          isPending={addOnMutation.isPending}
-        />
+        <Box className={styles.sectionCard}>
+          <AddOnTestSection
+            onAddOn={(testId) => addOnMutation.mutate(testId)}
+            isPending={addOnMutation.isPending}
+          />
+        </Box>
       )}
     </Stack>
   );

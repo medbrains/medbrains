@@ -283,4 +283,23 @@ export const marketingApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+
+  /** Evaluate an inbound WhatsApp bot turn or post-visit star rating (MB-279). */
+  evaluateWhatsappBot: (data: {
+    message_text: string;
+    dpdp_consent_active: boolean;
+    hospital_name: string;
+    google_review_url?: string | null;
+    rating_stars?: number | null;
+  }) =>
+    request<{
+      intent: string;
+      reply_text: string;
+      review_action: string | null;
+      escalate_to_floor_manager: boolean;
+      stop_outbound_messaging: boolean;
+    }>("/marketing/whatsapp/evaluate", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 };

@@ -1,0 +1,122 @@
+// Shared Stitch Enterprise Carbon workbench rails & strips (tokens only; zero raw hex).
+
+.rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  margin-bottom: var(--mantine-spacing-md);
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+}
+
+.stepGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  color: var(--mb-text-body);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  transition: border-color 140ms ease, background-color 140ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--mb-accent-primary);
+  }
+
+  &[data-active="true"] {
+    border-color: var(--mb-accent-primary);
+    background: var(--mb-selection-bg);
+    color: var(--mb-text-heading);
+    font-weight: 600;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.stepNum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--mb-border);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 11px;
+  font-weight: 700;
+
+  &[data-active="true"] {
+    background: var(--mb-accent-primary);
+    border-color: var(--mb-accent-primary);
+    color: var(--mantine-color-white);
+  }
+}
+
+.statCard {
+  padding: 8px 12px;
+  border: 1px solid var(--mb-border);
+  border-left: 3px solid var(--mb-accent-primary);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  &[data-tone="success"] {
+    border-left-color: var(--mb-accent-success);
+  }
+
+  &[data-tone="warning"] {
+    border-left-color: var(--mb-accent-warning);
+  }
+
+  &[data-tone="danger"] {
+    border-left-color: var(--mb-accent-danger);
+  }
+
+  &[data-tone="neutral"] {
+    border-left-color: var(--mb-border);
+  }
+}
+
+.statNum {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.liveDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mb-accent-success);
+  flex-shrink: 0;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

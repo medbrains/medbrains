@@ -474,7 +474,7 @@ export function PriorAuthTab() {
 
             {/* Actions */}
             <Group>
-              {canUpdate && detail.prior_auth.status === "submitted" && (
+              {canUpdate && ["submitted", "in_review"].includes(detail.prior_auth.status) && (
                 <Button tone="primary" onClick={() => setRespondId(detail.prior_auth.id)}>
                   Record Response
                 </Button>

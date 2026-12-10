@@ -1,0 +1,219 @@
+// Stitch Enterprise Carbon Lab Split Workbench styles (tokens only).
+
+.splitGrid {
+  display: grid;
+  grid-template-columns: minmax(290px, 360px) minmax(0, 1fr);
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+
+  @media (max-width: 960px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.queuePanel {
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  overflow: hidden;
+}
+
+.queueHeader {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mb-border-subtle);
+  background: var(--mb-bg-subtle);
+}
+
+.queueItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mb-border-subtle);
+  border-left: 3px solid transparent;
+  background: var(--mb-card-bg);
+  transition: background-color 140ms ease, border-color 140ms ease;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: var(--mb-bg-subtle);
+  }
+
+  &[data-selected="true"] {
+    border-left-color: var(--mb-accent-primary);
+    background: var(--mb-bg-subtle);
+  }
+}
+
+.detailPane {
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  padding: var(--mantine-spacing-md);
+}
+
+.orderHeaderBox {
+  padding: 12px 14px;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+}
+
+.stepCard {
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  overflow: hidden;
+}
+
+.stepRail {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--mb-border-subtle);
+  background: var(--mb-bg-subtle);
+
+  @media (max-width: 720px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stepCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-right: 1px solid var(--mb-border-subtle);
+  border-bottom: 2px solid transparent;
+
+  &:last-child {
+    border-right: none;
+  }
+
+  &[data-state="active"] {
+    border-bottom-color: var(--mb-accent-primary);
+    background: var(--mb-card-bg);
+  }
+
+  &[data-state="done"] {
+    border-bottom-color: var(--mb-accent-success);
+  }
+}
+
+.stepNum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--mantine-radius-xs);
+  border: 1px solid var(--mb-border);
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mb-text-muted);
+  flex-shrink: 0;
+
+  &[data-state="active"] {
+    border-color: var(--mb-accent-primary);
+    background: var(--mb-accent-primary);
+    color: var(--mantine-color-white);
+  }
+
+  &[data-state="done"] {
+    border-color: var(--mb-accent-success);
+    color: var(--mb-accent-success);
+  }
+}
+
+.actionBar {
+  padding: 12px 14px;
+  background: var(--mb-card-bg);
+}
+
+.reportControlRow {
+  padding: 8px 14px;
+  border-top: 1px solid var(--mb-border-subtle);
+  background: var(--mb-bg-subtle);
+}
+
+.sectionCard {
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  padding: 12px 14px;
+}
+
+.subPanel {
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+  padding: 12px;
+}
+
+.collectSafetyBar {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--mb-border);
+  border-left: 3px solid var(--mb-accent-warning);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+}
+
+.collectSummaryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+
+  @media (max-width: 540px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.collectSummaryCell {
+  padding: 12px 14px;
+  border-right: 1px solid var(--mb-border-subtle);
+
+  &:last-child {
+    border-right: none;
+  }
+
+  @media (max-width: 540px) {
+    border-right: none;
+    border-bottom: 1px solid var(--mb-border-subtle);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+}
+
+.collectStepCard {
+  padding: 12px 14px;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+}
+
+.collectInput :global(.mantine-TextInput-input) {
+  border: 1px solid var(--mb-border);
+  background: var(--mb-bg-subtle);
+  font-family: var(--mantine-font-family-monospace);
+
+  &:focus {
+    border-color: var(--mb-accent-primary);
+  }
+}
+
+.collectFooter {
+  padding-top: 12px;
+  border-top: 1px solid var(--mb-border-subtle);
+}

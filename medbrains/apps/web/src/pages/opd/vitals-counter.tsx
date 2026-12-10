@@ -171,7 +171,7 @@ export function OpdVitalsCounter({ departmentId, date }: OpdVitalsCounterProps) 
               })
             : ""
         }
-        size="lg"
+        size="920px"
       >
         {active && (
           <VitalsRecorder

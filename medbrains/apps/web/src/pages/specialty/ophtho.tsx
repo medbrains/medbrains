@@ -4,14 +4,16 @@
  * and spectacle prescription.
  */
 import { Group, Stack } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import type { OphthoExam } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import { IconArrowLeft, IconPlus } from "@tabler/icons-react";
+import { IconArrowLeft, IconPencil, IconPlus } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { DataTable, PageHeader } from "@/components";
+import { ClinicalSketchModal } from "@/components/Clinical/ClinicalSketchModal";
 import type { Column } from "@/components/DataTable";
 import { PatientNameCell } from "@/components/PatientNameCell";
 import { Badge, Button } from "@/components/ui";
@@ -63,6 +65,7 @@ export function OphthoPage() {
   const navigate = useNavigate();
   const scope = usePatientScope();
   const [target, setTarget] = useState<OphthoExam | "new" | null>(null);
+  const [sketchOpen, { open: openSketch, close: closeSketch }] = useDisclosure(false);
 
   const { data: exams = [], isLoading } = useQuery({
     queryKey: ["ophtho-exams", scope.patientId],
@@ -88,6 +91,9 @@ export function OphthoPage() {
                 Back to visit
               </Button>
             )}
+            <Button tone="secondary" leftSection={<IconPencil size={16} />} onClick={openSketch}>
+              Eye Sketch
+            </Button>
             {canCreate && (
               <Button leftSection={<IconPlus size={16} />} onClick={() => setTarget("new")}>
                 New exam
@@ -112,6 +118,7 @@ export function OphthoPage() {
         onClose={() => setTarget(null)}
         onSaved={(exam) => setTarget(exam)}
       />
+      <ClinicalSketchModal opened={sketchOpen} onClose={closeSketch} defaultTemplate="eye_fundus" />
     </Stack>
   );
 }

@@ -1,0 +1,251 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `AI Hospital Management Software in India | ${SITE.brand}`;
+const description = "AI-native Rust Hospital OS for Indian hospitals: local-first clinical dictation, fail-closed PII redaction, clinician-approved drafts, and 1-switch AI off.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/ai-hospital-management-software-india", Astro.site).href;
+
+const CONTROLS = [
+  {
+    layer: "Fail-closed PII redaction",
+    detail: "Every external model call passes through a single Rust pseudonymisation layer (medbrains-ai/src/redaction.rs) that strips names, phones, Aadhaar (Verhoeff), PAN, and card numbers before text leaves the server.",
+  },
+  {
+    layer: "Local-first inference",
+    detail: "Run speech-to-text and LLM summaries on your own hospital hardware first, with optional India-region AWS Bedrock when cloud capacity is preferred. No patient data is sold or used for third-party model training.",
+  },
+  {
+    layer: "Clinician always decides",
+    detail: "Dictated consultation notes and suggested medicines land as labelled AI drafts. Nothing enters the medical record or prescription queue until a signed-in clinician reviews, edits, and accepts each item.",
+  },
+  {
+    layer: "Server-enforced clinical safety gates",
+    detail: "Every AI-assisted prescription still runs through the exact same Rust allergy, drug-drug interaction, dose bound, and Schedule H1/X/NDPS checks as manual entry.",
+  },
+  {
+    layer: "One-switch hospital AI kill switch",
+    detail: "Medical superintendents or IT admins can switch AI features off hospital-wide from one control without interrupting OPD, IPD, lab, pharmacy, or billing.",
+  },
+];
+
+const WORKFLOWS = [
+  {
+    name: "OPD & IPD clinical dictation",
+    summary: "Doctors dictate history, exam findings, diagnosis, and plan. Structured note sections and draft prescriptions appear for item-by-item review with full AI governance audit logs.",
+    status: "Built & audited",
+  },
+  {
+    name: "Discharge summary & case-sheet drafting",
+    summary: "Pulls structured vitals, lab results, procedures, and eMAR administrations from the single PostgreSQL 17 record to cut discharge turnaround time.",
+    status: "Built on unified record",
+  },
+  {
+    name: "Role-scoped operational assistant",
+    summary: "Answers queries strictly inside the logged-in user's permission scope and tenant Row-Level Security boundary (881/932 RLS tables).",
+    status: "Permission-gated",
+  },
+  {
+    name: "Hospital-wide offline fallback",
+    summary: "If internet or AI models are unavailable, the core Rust binary (133 MB idle / 201 MB peak RAM) keeps every ward, pharmacy, and lab screen running on the LAN.",
+    status: "Measured & verified",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Does MedBrains AI ever auto-save notes or prescribe drugs without a doctor?",
+    a: "No. Every AI output is visually labelled as an assistive draft and requires explicit clinician accept, edit, or reject. Suggested medicines must pass the server-side allergy, drug-interaction, dose, and Schedule H1/X/NDPS gates before reaching pharmacy.",
+  },
+  {
+    q: "How is patient privacy protected under India's DPDP Act, 2023?",
+    a: "MedBrains enforces local-first processing, a fail-closed Rust PII redaction layer on any external LLM request, purpose-level DPDP consent capture, and append-only hash-chained audit trails recording who accepted or rejected every AI draft.",
+  },
+  {
+    q: "Can our hospital run MedBrains without enabling any AI features?",
+    a: "Yes. Every hospital gets a single AI kill switch. Turning AI off leaves the entire core Hospital OS — registration, OPD, IPD, nursing eMAR, lab LIS, radiology PACS, pharmacy, OT, and GST billing — working with zero disruption.",
+  },
+  {
+    q: "How is AI Hospital Management Software priced?",
+    a: "MedBrains uses transparent per-bed pricing starting at ₹99/bed/month for Self-Hosted Hospital Support (unlimited staff logins, zero per-user seat tax) alongside Managed Cloud plans. See /pricing for full details.",
+  },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "AI Hospital Management Software India", item: url },
+    ],
+  },
+  {
+    "@type": "SoftwareApplication",
+    name: `${SITE.brand} AI Hospital Operating System`,
+    applicationCategory: "HealthApplication",
+    operatingSystem: "Linux, Web, iOS, Android, Android TV",
+    url,
+    description,
+    offers: {
+      "@type": "Offer",
+      url: new URL("/pricing", Astro.site).href,
+      priceCurrency: "INR",
+      description: "Per-bed pricing starting at ₹99/bed/month for self-hosted hospital support and managed cloud tiers.",
+    },
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main" class="seo-page">
+    <section class="seo-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">MedBrains</a> / <span>AI Hospital Management Software India</span>
+        </nav>
+        <p class="eyebrow">AI-Native Rust Hospital OS · Clinician-First Safety</p>
+        <h1>AI hospital management software built for Indian clinical reality.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> MedBrains embeds assistive AI directly into a single-record
+            <strong>Rust (168 crates, zero unsafe)</strong> and <strong>PostgreSQL 17</strong> Hospital OS.
+            Clinical dictation drafts structured notes and medicines through a fail-closed PII redaction layer,
+            every output requires clinician sign-off, and a single kill switch disables AI hospital-wide whenever required.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="/ai-and-data-safety">Read AI Safety Architecture</a>
+          <a class="btn btn-ghost" href="/pricing">View Per-Bed Pricing</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Safety &amp; Governance Architecture</p>
+        <h2>Five engineering guardrails before any AI touches a chart</h2>
+        <p class="lede">
+          Most legacy HMS vendors bolt a cloud chatbot onto an old billing screen. MedBrains enforces clinical AI governance in compiled Rust and PostgreSQL.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Control Layer</th>
+                <th>How MedBrains Enforces It</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CONTROLS.map((c) => (
+                <tr>
+                  <td><strong>{c.layer}</strong></td>
+                  <td>{c.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Clinical Workflows</p>
+        <h2>Where assistive AI saves time on wards and in OPD</h2>
+        <div class="card-grid">
+          {WORKFLOWS.map((w) => (
+            <article class="info-card">
+              <p class="card-tag">{w.status}</p>
+              <h3>{w.name}</h3>
+              <p>{w.summary}</p>
+            </article>
+          ))}
+        </div>
+        <div class="link-strip">
+          <a href="/benchmarks">Inspect measured Rust benchmarks (133 MB idle RAM) →</a>
+          <a href="/compare">Compare MedBrains vs Marg, CrelioHealth &amp; legacy HMS →</a>
+          <a href="/abdm-nabh-hospital-software-india">Explore ABDM, NHCX &amp; NABH readiness →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Frequently Asked Questions</p>
+        <h2>Common questions from Medical Directors and Hospital CIOs</h2>
+        <div class="faq-grid">
+          {FAQS.map((f) => (
+            <article class="faq-card">
+              <h3>{f.q}</h3>
+              <p>{f.a}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <Demo source="ai-hms-india" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .seo-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 18px; color: var(--text);
+  }
+  .lede { color: var(--text-2); max-width: 64ch; margin: 0 0 28px; }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .95rem; }
+  th, td { padding: 14px 18px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .76rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .card-grid, .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+  .info-card, .faq-card {
+    padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+    h3 { margin: 0 0 10px; font-size: 1.08rem; color: var(--text); }
+    p { margin: 0; color: var(--text-2); font-size: .95rem; line-height: 1.55; }
+  }
+  .card-tag {
+    font-family: var(--mono); font-size: .74rem; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--link); margin: 0 0 8px !important;
+  }
+  .link-strip {
+    display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 28px;
+    a { color: var(--link); font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  }
+</style>

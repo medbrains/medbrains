@@ -1,20 +1,10 @@
 import { Tabs } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
-import {
-  IconCalendar,
-  IconCalendarMonth,
-  IconClock,
-  IconFlag,
-  IconHeartbeat,
-  IconIdBadge2,
-  IconMapPin,
-  IconSchool,
-  IconShieldCheck,
-  IconUsers,
-} from "@tabler/icons-react";
-import { useState } from "react";
+import { IconIdBadge2 } from "@tabler/icons-react";
+import { useMemo, useState } from "react";
 import { PageHeader } from "@/components";
+import { OverflowTabBar } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { AttendanceTab } from "./hr/attendance-tab";
 import { ComplianceTab } from "./hr/compliance-tab";
@@ -22,6 +12,7 @@ import { DutyHoursTab } from "./hr/duty-hours-tab";
 import { EmployeesTab } from "./hr/employees-tab";
 import { GeofenceTab } from "./hr/geofence-tab";
 import { HolidaysTab } from "./hr/holidays-tab";
+import { buildHrTabs } from "./hr/hr-tabs";
 import { LeaveCalendarTab } from "./hr/leave-calendar-tab";
 import { LeaveTab } from "./hr/leave-tab";
 import { RosterTab } from "./hr/roster-tab";
@@ -47,6 +38,15 @@ export function HrPage() {
   const [activeTab, setActiveTab] = useState<string | null>(
     canListLeave ? "calendar" : "employees",
   );
+  const hrTabs = useMemo(
+    () =>
+      buildHrTabs({
+        leave: canListLeave,
+        holidays: canManageHolidays,
+        geofence: canManageGeofence,
+      }),
+    [canListLeave, canManageHolidays, canManageGeofence],
+  );
 
   return (
     <div>
@@ -58,44 +58,11 @@ export function HrPage() {
       />
 
       <Tabs value={activeTab} onChange={setActiveTab}>
-        <Tabs.List mb="md">
-          {canListLeave && (
-            <Tabs.Tab value="calendar" leftSection={<IconCalendarMonth size={16} />}>
-              Calendar
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="employees" leftSection={<IconUsers size={16} />}>
-            Employees
-          </Tabs.Tab>
-          <Tabs.Tab value="attendance" leftSection={<IconClock size={16} />}>
-            Attendance
-          </Tabs.Tab>
-          <Tabs.Tab value="duty-hours" leftSection={<IconHeartbeat size={16} />}>
-            Duty Hours
-          </Tabs.Tab>
-          <Tabs.Tab value="leave" leftSection={<IconCalendar size={16} />}>
-            Leave
-          </Tabs.Tab>
-          {canManageHolidays && (
-            <Tabs.Tab value="holidays" leftSection={<IconFlag size={16} />}>
-              Holidays
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="roster" leftSection={<IconCalendar size={16} />}>
-            Duty Roster
-          </Tabs.Tab>
-          <Tabs.Tab value="training" leftSection={<IconSchool size={16} />}>
-            Training
-          </Tabs.Tab>
-          {canManageGeofence && (
-            <Tabs.Tab value="geofence" leftSection={<IconMapPin size={16} />}>
-              Geofence
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="compliance" leftSection={<IconShieldCheck size={16} />}>
-            Compliance
-          </Tabs.Tab>
-        </Tabs.List>
+        <OverflowTabBar
+          items={hrTabs}
+          activeTab={activeTab ?? "employees"}
+          onSelectTab={setActiveTab}
+        />
 
         {canListLeave && (
           <Tabs.Panel value="calendar">

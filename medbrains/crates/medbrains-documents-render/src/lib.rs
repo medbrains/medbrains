@@ -345,6 +345,10 @@ pub async fn download_document(
                 header::CONTENT_DISPOSITION,
                 format!("inline; filename=\"{document_number}.pdf\""),
             ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; object-src 'self' blob:; style-src 'unsafe-inline'; frame-ancestors 'self'".to_owned(),
+            ),
         ],
         bytes,
     ))

@@ -1,4 +1,5 @@
 ---
+import BlogCta from "../../../components/blog/BlogCta.astro";
 import PageHead from "../../../components/blog/PageHead.astro";
 import PostGrid from "../../../components/blog/PostGrid.astro";
 import { SITE } from "../../../consts";
@@ -28,14 +29,20 @@ const schema = [
 
 <BlogLayout title={`${name} articles | ${SITE.brand} Blog`} description={description} schema={schema} noindex={posts.length < 2}>
   <PageHead
-    crumbs={[{ name: "Blog", href: "/blog" }, { name }]}
-    eyebrow="Tag"
+    crumbs={[{ name: "Blog", href: "/blog" }, { name: `#${name}` }]}
+    eyebrow="Tag Archive"
     title={name}
-    intro={`${posts.length} ${posts.length === 1 ? "article" : "articles"} tagged ${name.toLowerCase()}.`}
+    intro={`${posts.length} ${posts.length === 1 ? "article" : "articles"} tagged #${name.toLowerCase()}.`}
   />
-  <section class="wrap list"><PostGrid posts={posts} authorNames={authorNames} /></section>
+  <section class="wrap list">
+    <PostGrid posts={posts} authorNames={authorNames} />
+  </section>
+  <section class="wrap cta-wrap">
+    <BlogCta variant="band" />
+  </section>
 </BlogLayout>
 
 <style>
-  .list { padding-block: 16px 96px; }
+  .list { padding-block: 40px 48px; }
+  .cta-wrap { padding-bottom: 84px; }
 </style>

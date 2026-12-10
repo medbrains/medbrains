@@ -1,15 +1,21 @@
 // IPD MarTab — split from ipd.tsx (pure move).
 
 import { Group, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import type { MarListRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import {
+  NursingShiftBrainPanel,
+  type ShiftBrainTask,
+} from "@/components/Clinical/NursingShiftBrainPanel";
 import { QueryError } from "@/components/QueryError";
 import { SignRecordButton } from "@/components/Signatures/SignRecordButton";
 import type { BadgeTone } from "@/components/ui";
-import { Badge, Table } from "@/components/ui";
+import { Badge, Button, Table } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 import { PATIENTS_OWN_LABEL } from "@/utils/buyOutside";
 
@@ -33,7 +39,7 @@ function MarRow({ m }: { m: MarListRow }) {
           </Text>
           {m.is_high_alert && (
             <Tooltip label="High-Alert Medication — requires double-check">
-              <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={10} />}>
+              <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={16} />}>
                 HIGH ALERT
               </Badge>
             </Tooltip>
@@ -97,11 +103,36 @@ export function MarTab({ admissionId }: { admissionId: string }) {
   // code. Refused, `data ?? []` renders an empty table that reads as a
   // fact about the patient rather than about the reader.
   const canViewMar = useHasPermission(P.IPD.MAR_LIST);
+  const [brainOpen, { toggle: toggleBrain }] = useDisclosure(false);
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ipd-mar", admissionId],
     queryFn: () => ipdService.listMar(admissionId),
     enabled: canViewMar,
   });
+
+  const rows: MarListRow[] = data ?? [];
+  const marTasks: ShiftBrainTask[] = useMemo(
+    () =>
+      rows.map((m) => {
+        const dt = new Date(m.scheduled_at);
+        const status: ShiftBrainTask["status"] =
+          m.status === "given" || m.status === "self_administered"
+            ? "done"
+            : m.status === "missed" || (m.status === "scheduled" && dt.getTime() < Date.now())
+              ? "overdue"
+              : "due";
+        return {
+          id: m.id,
+          hour: Number.isNaN(dt.getHours()) ? 8 : dt.getHours(),
+          kind: "mar",
+          label: m.drug_name,
+          detail: `${m.dose} · ${m.route}`,
+          status,
+          isHighAlert: m.is_high_alert,
+        };
+      }),
+    [rows],
+  );
 
   if (canViewMar && isLoading) {
     return <Skeleton height={160} aria-label="Loading medication administration record" />;
@@ -117,10 +148,19 @@ export function MarTab({ admissionId }: { admissionId: string }) {
     );
   }
 
-  const rows: MarListRow[] = data ?? [];
-
   return (
     <Stack>
+      <Group justify="flex-end">
+        <Button
+          tone="secondary"
+          size="xs"
+          leftSection={<IconClock size={16} />}
+          onClick={toggleBrain}
+        >
+          {brainOpen ? "Hide Shift Brain" : `Shift Brain & IV Calc (${marTasks.length})`}
+        </Button>
+      </Group>
+      {brainOpen && <NursingShiftBrainPanel marTasks={marTasks} />}
       {canViewMar && isError && (
         <QueryError
           error={error}

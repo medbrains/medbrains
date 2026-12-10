@@ -202,7 +202,7 @@ function AppWithDirection() {
     <DirectionProvider initialDirection={dir}>
       <MantineProvider
         theme={theme}
-        defaultColorScheme="dark"
+        defaultColorScheme="light"
         cssVariablesResolver={cssVariableResolver}
       >
         <ModalsProvider>

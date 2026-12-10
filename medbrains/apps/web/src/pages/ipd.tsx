@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ClinicalEventProvider, PageHeader } from "@/components";
 import { PatientContextBanner } from "@/components/Patient/PatientContextBanner";
-import { Alert, Button } from "@/components/ui";
+import { Alert, Button, OverflowTabBar } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { AdmissionDetail } from "./ipd/admission-detail";
@@ -22,6 +22,7 @@ import { AdmissionForm } from "./ipd/admission-form";
 import { AdmissionsTab } from "./ipd/admissions";
 import { BedDashboardTab } from "./ipd/bed-dashboard";
 import { ExpectedDischargesTab } from "./ipd/expected-discharges";
+import { IpdWardCommandStrip } from "./ipd/IpdWardCommandStrip";
 import { ReportsTab } from "./ipd/reports-tab";
 import { WardsTab } from "./ipd/wards";
 
@@ -43,23 +44,21 @@ function IpdPageInner() {
   const canManageWards = useHasPermission(P.IPD.WARDS_MANAGE);
   const canViewReports = useHasPermission(P.IPD.REPORTS_VIEW);
   const canViewWards = canManageWards || canViewBedDashboard;
+  const defaultLandingTab = canViewBedDashboard ? "bed-dashboard" : IPD_LANDING_DEFAULT_TAB;
   const landingTabValues = useMemo(
     () => [
+      ...(canViewBedDashboard ? ["bed-dashboard"] : []),
       IPD_LANDING_DEFAULT_TAB,
       ...(canViewWards ? ["wards"] : []),
-      ...(canViewBedDashboard ? ["bed-dashboard"] : []),
       ...(canViewReports ? ["reports"] : []),
       "expected-discharges",
     ],
     [canViewBedDashboard, canViewReports, canViewWards],
   );
-  const [activeLandingTab, setActiveLandingTab] = useHashTabs(
-    IPD_LANDING_DEFAULT_TAB,
-    landingTabValues,
-  );
+  const [activeLandingTab, setActiveLandingTab] = useHashTabs(defaultLandingTab, landingTabValues);
   const safeActiveLandingTab = landingTabValues.includes(activeLandingTab)
     ? activeLandingTab
-    : IPD_LANDING_DEFAULT_TAB;
+    : defaultLandingTab;
 
   return (
     <div>
@@ -69,31 +68,37 @@ function IpdPageInner() {
         icon={<IconBed size={20} stroke={1.5} />}
         color="primary"
       />
+      <IpdWardCommandStrip />
 
       <Tabs value={safeActiveLandingTab} onChange={setActiveLandingTab} keepMounted={false}>
-        <Tabs.List mb="md">
-          <Tabs.Tab value="admissions" leftSection={<IconBed size={16} />}>
-            {t("admissions")}
-          </Tabs.Tab>
-          {canViewWards && (
-            <Tabs.Tab value="wards" leftSection={<IconBuildingHospital size={16} />}>
-              {t("wards")}
-            </Tabs.Tab>
-          )}
-          {canViewBedDashboard && (
-            <Tabs.Tab value="bed-dashboard" leftSection={<IconLayoutGrid size={16} />}>
-              {t("bedDashboard")}
-            </Tabs.Tab>
-          )}
-          {canViewReports && (
-            <Tabs.Tab value="reports" leftSection={<IconChartBar size={16} />}>
-              {t("reports")}
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="expected-discharges" leftSection={<IconCalendarTime size={16} />}>
-            {t("expectedDischarges")}
-          </Tabs.Tab>
-        </Tabs.List>
+        <OverflowTabBar
+          mb="md"
+          activeTab={safeActiveLandingTab}
+          onSelectTab={setActiveLandingTab}
+          items={[
+            ...(canViewBedDashboard
+              ? [
+                  {
+                    value: "bed-dashboard",
+                    label: "Ward Census & Beds",
+                    icon: <IconLayoutGrid size={16} />,
+                  },
+                ]
+              : []),
+            { value: "admissions", label: t("admissions"), icon: <IconBed size={16} /> },
+            ...(canViewWards
+              ? [{ value: "wards", label: t("wards"), icon: <IconBuildingHospital size={16} /> }]
+              : []),
+            ...(canViewReports
+              ? [{ value: "reports", label: t("reports"), icon: <IconChartBar size={16} /> }]
+              : []),
+            {
+              value: "expected-discharges",
+              label: t("expectedDischarges"),
+              icon: <IconCalendarTime size={16} />,
+            },
+          ]}
+        />
 
         <Tabs.Panel value="admissions">
           <AdmissionsTab />

@@ -32,9 +32,11 @@ export const LIVE = [
   { title: "Clinical facts, not identities", body: "When the assistant is given a patient's context, it receives clinical facts such as allergies and active medicines, never the name, UHID or other identifiers." },
   // medbrains-ai: MentalHealthViewer withholds mental-health entries outside the treating team.
   { title: "Mental-health records withheld", body: "Mental-health entries the user may not see are withheld from the assistant too." },
-  // Intelligence.astro: AI-drafted chip, inserted only by the clinician.
-  { title: "Labelled, then signed", body: "Anything the assistant drafts carries an AI label and reaches the case sheet only when a clinician inserts it. It never creates or signs an order." },
-  { title: "On the audit trail", body: "Every lookup the assistant makes is recorded on the audit trail, under the user it acted for." },
+  { title: "Fail-closed PII redaction", body: "Names, phones, UHID, ABHA, Aadhaar, PAN, UPI and policy numbers are stripped by medbrains_core::ai_redact before any model call; if redaction fails, the call stops." },
+  { title: "Local-first voice dictation & drafts", body: "OPD dictation runs locally via whisper.cpp and Ollama on the hospital's machine first, with optional India-resident AWS Mumbai (ap-south-1) Bedrock; every draft carries an AI label and requires clinician sign-off." },
+  { title: "One-switch hospital AI kill switch", body: "AI is off until a hospital turns it on. Switching AI off removes AI controls cleanly and 100% of clinical screens keep running uninterrupted." },
+  { title: "Offline AI safety evaluation suite", body: "medbrains-ai-eval runs 38 golden cases checking grounding, zero PHI leakage, and refusal of autonomous clinical orders." },
+  { title: "On the audit trail", body: "Every lookup the assistant makes is recorded on the audit trail as ActingAgent under the signed-in user it acted for." },
 ];
 
 /** Our AI commitments: policy every AI feature is held to before release. */
@@ -53,7 +55,7 @@ export const PROTECTION = [
   "Names, phone numbers, UHID, ABHA, Aadhaar, PAN, bank, card and UPI details and policy numbers are replaced with placeholders before any AI model sees the data.",
   "Sensitive categories, including HIV status, mental health, PCPNDT and medico-legal records, are left out entirely.",
   "Each task gets only the fields it needs, nothing else from the record.",
-  "Patient data goes to AI models hosted in AWS Mumbai (ap-south-1) by default, with no third-party routers in between.",
+  "Local on-premise models (whisper.cpp + Ollama) run first; optional cloud AI routes strictly to AWS Mumbai (ap-south-1) with no third-party routers.",
   "No patient data is used to train AI models.",
   "If any protection fails, the AI does not run, and says so.",
 ];

@@ -600,11 +600,14 @@ impl ProxyHttp for MedBrainsProxy {
         // A passthrough application keeps its own policy: ours would block
         // the scripts its dashboard needs.
         if !passthrough {
+            let ct = resp
+                .headers
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            let policy = config::csp_for_response(ct.as_deref(), &self.content_security_policy);
             resp.remove_header("content-security-policy");
-            resp.insert_header(
-                "Content-Security-Policy",
-                self.content_security_policy.as_str(),
-            )?;
+            resp.insert_header("Content-Security-Policy", policy)?;
         }
         resp.insert_header(
             "Strict-Transport-Security",

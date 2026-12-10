@@ -1,23 +1,28 @@
 ---
-// A post in a list. The title is the link; its ::after stretches over the
-// card so the whole card clicks, while the topic badge stays its own link.
+// Editorial article card (featured 2-column split or 3-column grid card).
+// Title link stretches over the card via ::after while CategoryBadge stays clickable.
 import { Image } from "astro:assets";
 import { formatDate, postPath, readingTime, type Post } from "../../lib/blog";
 import CategoryArt from "./CategoryArt.astro";
 import CategoryBadge from "./CategoryBadge.astro";
+import Icon from "./Icon.astro";
 
 interface Props {
   post: Post;
   authorName: string;
-  /** The wide featured layout on the blog home. */
+  /** The 2-column featured lead story layout on the blog index. */
   featured?: boolean;
-  /** Load the cover eagerly when the card is the page's largest image. */
+  /** Load the cover eagerly when the card is above the fold. */
   eager?: boolean;
   headingLevel?: 2 | 3;
 }
 const { post, authorName, featured = false, eager = false, headingLevel = 3 } = Astro.props;
-const { title, description, date, category, cover } = post.data;
+const { title, description, date, category, cover, tags } = post.data;
 const H = `h${headingLevel}` as "h2" | "h3";
+const mins = readingTime(post);
+const shortDate = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short" }).format(date).toUpperCase();
+const fullDate = formatDate(date).toUpperCase();
+const isAi = post.id.includes("ai-") || tags.some((t) => /\bai\b/i.test(t));
 ---
 
 <article class:list={["card", { featured }]}>
@@ -33,20 +38,48 @@ const H = `h${headingLevel}` as "h2" | "h3";
         fetchpriority={eager ? "high" : "auto"}
       />
     ) : (
-      <CategoryArt slug={category} size={featured ? "lg" : "sm"} />
+      <CategoryArt slug={category} size={featured ? "lg" : "sm"} eager={eager} />
     )}
   </div>
   <div class="body">
-    <div class="top"><CategoryBadge slug={category} /></div>
+    <div class="top">
+      <div class="badges">
+        {featured && (
+          <span class="feat-pill">
+            <span class="live-dot" aria-hidden="true"></span>
+            Featured
+          </span>
+        )}
+        <CategoryBadge slug={category} compact={!featured} />
+        {isAi && <span class="ai-chip">AI</span>}
+      </div>
+      {!featured && (
+        <span class="stamp">
+          <time datetime={date.toISOString()}>{shortDate}</time>
+          <span aria-hidden="true">·</span>
+          <span>{mins} MIN</span>
+        </span>
+      )}
+    </div>
+
+    {featured && (
+      <p class="feat-stamp">
+        <time datetime={date.toISOString()}>{fullDate}</time>
+        <span aria-hidden="true">·</span>
+        <span>{mins} MIN READ</span>
+      </p>
+    )}
+
     <H class="title"><a href={postPath(post)}>{title}</a></H>
     <p class="excerpt">{description}</p>
-    <p class="meta">
-      <span>{authorName}</span>
-      <span aria-hidden="true">·</span>
-      <time datetime={date.toISOString()}>{formatDate(date)}</time>
-      <span aria-hidden="true">·</span>
-      <span>{readingTime(post)} min read</span>
-    </p>
+
+    <div class="foot">
+      <span class="by">{authorName}</span>
+      <span class="read" aria-hidden="true">
+        {featured ? "Read article" : "Read"}
+        <Icon name="arrow-right" size={14} />
+      </span>
+    </div>
   </div>
 </article>
 
@@ -54,43 +87,253 @@ const H = `h${headingLevel}` as "h2" | "h3";
   @use "../../styles/mixins" as *;
 
   .card {
-    position: relative; display: flex; flex-direction: column; overflow: hidden;
-    background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-soft); transition: box-shadow .2s ease, transform .2s ease;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    transition: border-color .18s ease, transform .18s ease;
+
+    &:hover {
+      border-color: var(--blue);
+      transform: translateY(-2px);
+    }
+
+    &:has(.title a:focus-visible) {
+      outline: 3px solid var(--blue);
+      outline-offset: 2px;
+    }
   }
-  .card:hover { box-shadow: var(--shadow-lift); transform: translateY(-2px); }
-  .card:has(.title a:focus-visible) { box-shadow: 0 0 0 3px var(--blue); }
-  .media { border-radius: var(--radius-lg) var(--radius-lg) 0 0; overflow: hidden; }
-  .media :global(img) { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-  .body { display: flex; flex-direction: column; gap: 10px; padding: 20px 22px 22px; flex: 1; }
-  .top { position: relative; z-index: 2; }
+
+  .media {
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-raised);
+
+    :global(img) {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      transition: transform .22s ease;
+    }
+  }
+
+  .card:hover .media :global(img) {
+    transform: scale(1.02);
+  }
+
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 20px 18px;
+    flex: 1;
+  }
+
+  .top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .feat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 26px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .7rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  .ai-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--purple);
+    color: var(--purple);
+    font-family: var(--mono);
+    font-size: .68rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  :global(html[data-theme="dark"]) .ai-chip {
+    background: var(--purple);
+    color: var(--night-ink);
+  }
+
+  .stamp,
+  .feat-stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: .7rem;
+    font-weight: 500;
+    letter-spacing: .06em;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .feat-stamp {
+    margin: 4px 0 0;
+    font-size: .74rem;
+  }
+
   .title {
-    margin: 4px 0 0; font: 700 1.2rem/1.3 var(--sans); letter-spacing: -.01em; color: var(--ink);
-    a { text-decoration: none; }
-    a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
-    a:focus-visible { outline: none; }
+    margin: 4px 0 0;
+    font: 800 1.14rem / 1.28 var(--display);
+    letter-spacing: -.018em;
+    color: var(--text);
+
+    a {
+      text-decoration: none;
+      color: inherit;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+
+      &:focus-visible {
+        outline: none;
+      }
+    }
   }
-  .card:hover .title a { text-decoration: underline; text-underline-offset: 3px; }
-  .excerpt { margin: 0; color: var(--ink-2); font-size: .98rem; line-height: 1.55; }
-  .meta {
-    display: flex; flex-wrap: wrap; gap: 6px; margin: auto 0 0; padding-top: 8px;
-    color: var(--muted); font-size: .86rem;
+
+  .card:hover .title a {
+    color: var(--link);
   }
+
+  .excerpt {
+    margin: 0;
+    color: var(--text-2);
+    font-size: .94rem;
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: .84rem;
+  }
+
+  .by {
+    color: var(--text-muted);
+    font-weight: 500;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .read {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    color: var(--link);
+    font-weight: 600;
+    font-size: .84rem;
+  }
+
   .featured {
-    display: grid; grid-template-columns: 1.15fr 1fr;
-    .media { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
-    .media :global(.art), .media :global(img) { height: 100%; aspect-ratio: auto; min-height: 300px; }
-    .body { padding: 36px 40px; justify-content: center; gap: 14px; }
-    .title { font: 800 clamp(1.5rem, 2.6vw, 2.1rem)/1.15 var(--display); letter-spacing: -.025em; }
-    .excerpt { font-size: 1.08rem; }
+    display: grid;
+    grid-template-columns: 1.16fr 1fr;
+
+    .media {
+      border-bottom: 0;
+      border-right: 1px solid var(--border);
+
+      :global(.art),
+      :global(img) {
+        height: 100%;
+        aspect-ratio: auto;
+        min-height: 320px;
+      }
+    }
+
+    .body {
+      padding: 32px 36px;
+      gap: 12px;
+    }
+
+    .title {
+      font: 800 clamp(1.45rem, 2.5vw, 2.05rem) / 1.12 var(--display);
+      letter-spacing: -.025em;
+    }
+
+    .excerpt {
+      font-size: 1.02rem;
+      -webkit-line-clamp: 4;
+    }
+
+    .foot {
+      padding-top: 16px;
+    }
   }
+
   @include below(lg) {
     .featured {
       display: flex;
-      .media { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-      .media :global(.art), .media :global(img) { min-height: 0; aspect-ratio: 16 / 9; }
-      .body { padding: 22px; }
+
+      .media {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+
+        :global(.art),
+        :global(img) {
+          min-height: 0;
+          aspect-ratio: 16 / 9;
+        }
+      }
+
+      .body {
+        padding: 20px;
+      }
     }
   }
-  @media (prefers-reduced-motion: reduce) { .card:hover { transform: none; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card:hover,
+    .card:hover .media :global(img) {
+      transform: none;
+    }
+  }
 </style>
