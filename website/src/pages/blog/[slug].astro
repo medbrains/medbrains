@@ -46,6 +46,8 @@ const modified = updated ?? date;
 const url = absolute(postPath(post), Astro.site);
 const authorUrl = absolute(`/blog/author/${author.id}`, Astro.site);
 const related = relatedPosts(post, all);
+const tagCounts = new Map<string, number>();
+for (const p of all) for (const t of p.data.tags) tagCounts.set(tagSlug(t), (tagCounts.get(tagSlug(t)) ?? 0) + 1);
 const authorNames = await getAuthorNames();
 const minutes = readingTime(post);
 const guide = guideForPost(post.id);
@@ -249,7 +251,11 @@ const schema = [
         </div>
 
         <ul class="tags" aria-label="Tags">
-          {tags.map((t) => <li><a href={`/blog/tag/${tagSlug(t)}`}>#{t}</a></li>)}
+          {tags.map((t) => {
+            const slug = tagSlug(t);
+            const indexed = (tagCounts.get(slug) ?? 0) >= 2;
+            return <li>{indexed ? <a href={`/blog/tag/${slug}`}>#{t}</a> : <span class="tag-pill">#{t}</span>}</li>;
+          })}
         </ul>
 
         <ShareBar url={url} title={title} variant="bar" />
@@ -854,7 +860,8 @@ const schema = [
     padding: 0;
     list-style: none;
 
-    a {
+    a,
+    .tag-pill {
       display: inline-flex;
       align-items: center;
       min-height: 30px;
