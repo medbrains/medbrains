@@ -28,12 +28,7 @@
 .halo {
   .core {
     inset: 28%;
-    background: radial-gradient(
-      circle at 35% 30%,
-      var(--mb-mascot-eye) 0 18%,
-      var(--mb-primary) 55%,
-      var(--mb-brand-purple) 100%
-    );
+    background: var(--mb-primary);
     box-shadow: 0 0 8px color-mix(in srgb, var(--mb-primary) 45%, transparent);
   }
 
@@ -68,7 +63,7 @@
 
   &.done::before,
   &.idle::before {
-    background: conic-gradient(var(--mb-primary), var(--mb-brand-purple), var(--mb-primary));
+    background: var(--mb-primary);
   }
 
   &.done .core {
@@ -76,19 +71,10 @@
   }
 }
 
-// ── Glass: glowing liquid-mesh orbital sphere with dual energy aura ──────
+// ── Glass: glowing orbital sphere with dual energy aura ──────────────────
 .glass .core,
 .pulse .core {
-  background:
-    radial-gradient(circle at 30% 24%, var(--mb-mascot-eye) 0 8%, transparent 28%),
-    radial-gradient(circle at 74% 78%, var(--mb-brand-purple) 0 38%, transparent 70%),
-    radial-gradient(
-      circle at 22% 80%,
-      color-mix(in srgb, var(--mb-primary) 85%, var(--mb-brand-purple)),
-      transparent 65%
-    ),
-    var(--mb-primary);
-  background-size: 140% 140%;
+  background: color-mix(in srgb, var(--mb-primary) 72%, var(--mb-brand-purple));
   box-shadow:
     inset 0 0 6px color-mix(in srgb, var(--mb-mascot-eye) 32%, transparent),
     0 0 10px color-mix(in srgb, var(--mb-primary) 38%, transparent),
@@ -100,14 +86,9 @@
   position: absolute;
   inset: -14%;
   border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    var(--mb-primary) 85deg,
-    var(--mb-brand-purple) 175deg,
-    transparent 245deg
-  );
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), currentColor calc(100% - 1px));
+  border: 2px solid var(--mb-primary);
+  border-top-color: var(--mb-brand-purple);
+  border-left-color: transparent;
   opacity: 0;
   pointer-events: none;
 }
@@ -299,11 +280,9 @@
 
 @keyframes orb-ring {
   from {
-    transform: scale(0.84);
     opacity: 0.72;
   }
   to {
-    transform: scale(1.24);
     opacity: 0;
   }
 }
@@ -312,31 +291,31 @@
   0%,
   100% {
     border-radius: 44% 56% 52% 48% / 52% 44% 56% 48%;
-    transform: rotate(0deg) scale(1);
+    transform: rotate(0deg);
   }
   33% {
     border-radius: 58% 42% 46% 54% / 44% 58% 42% 56%;
-    transform: rotate(120deg) scale(1.04);
+    transform: rotate(120deg);
   }
   66% {
     border-radius: 48% 52% 60% 40% / 56% 46% 54% 44%;
-    transform: rotate(240deg) scale(0.96);
+    transform: rotate(240deg);
   }
 }
 
 @keyframes orb-beat {
   0%,
   100% {
-    transform: scale(1);
+    opacity: 1;
   }
   20% {
-    transform: scale(1.38);
+    opacity: 0.55;
   }
   40% {
-    transform: scale(1.02);
+    opacity: 1;
   }
   60% {
-    transform: scale(1.24);
+    opacity: 0.65;
   }
 }
 

@@ -63,7 +63,7 @@ function CollectOrderSummary({
   return (
     <Box className={styles.collectSummaryGrid}>
       <Stack gap={4} className={styles.collectSummaryCell}>
-        <Text size="xs" fw={700} c="dimmed" tt="uppercase" ff="monospace">
+        <Text size="xs" fw={700} c="dimmed" ff="monospace">
           Collecting from
         </Text>
         <Group gap="xs" align="center" wrap="wrap">
@@ -86,7 +86,7 @@ function CollectOrderSummary({
 
       <Stack gap={4} className={styles.collectSummaryCell}>
         <Group justify="space-between" gap="xs" wrap="nowrap">
-          <Text size="xs" fw={700} c="dimmed" tt="uppercase" ff="monospace">
+          <Text size="xs" fw={700} c="dimmed" ff="monospace">
             Test &amp; specimen
           </Text>
           <Badge tone={toBadgeTone(statusColor(order.priority))} size="xs">

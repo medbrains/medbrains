@@ -49,7 +49,7 @@ export function LauncherHeader({
       <Stack gap={4}>
         <Group gap={8} align="center">
           <Box component="span" className={styles.liveDot} aria-hidden />
-          <Text size="xs" fw={600} c="dimmed" tt="uppercase" ff="monospace">
+          <Text size="xs" fw={600} c="dimmed" ff="monospace">
             MedBrains Hospital OS
           </Text>
         </Group>

@@ -9,12 +9,9 @@ use axum::{
     extract::{Path, State},
     routing::post,
 };
-use medbrains_core::ai_redact::Redacted;
-use medbrains_core::permissions;
+use medbrains_core::{ai_redact::Redacted, permissions};
 use medbrains_kernel::authz::{Relation, Resource, authorize, authz_context, collapse, permit};
-use medbrains_server_core::error::AppError;
-use medbrains_server_core::middleware::auth::Claims;
-use medbrains_server_core::state::AppState;
+use medbrains_server_core::{error::AppError, middleware::auth::Claims, state::AppState};
 use medbrains_server_services::llm;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -169,9 +166,9 @@ async fn load_admission_context(
     let (patient_id, adm_type, prov_dx) = row;
 
     require_patient_viewer(state, claims, patient_id).await?;
-    let grounding = fetch_patient_grounding_for(&mut *tx, claims, patient_id).await?;
+    let grounding = fetch_patient_grounding_for(&mut tx, claims, patient_id).await?;
 
-    let notes = sqlx::query_as::<_, (chrono::NaiveDate, Option<String>, Option<String>, Option<String>)>(
+    let notes = sqlx::query_as::<_, DischargeNoteRow>(
         "SELECT note_date, subjective, assessment, plan FROM ipd_progress_notes \
          WHERE admission_id = $1 AND tenant_id = $2 ORDER BY note_date DESC, created_at DESC LIMIT 20",
     )
@@ -190,29 +187,34 @@ async fn load_admission_context(
     .await?;
     tx.commit().await?;
 
-    let text = format_admission_context(adm_type, prov_dx, &grounding, &notes, &meds);
+    let text = format_admission_context(
+        adm_type.as_deref(),
+        prov_dx.as_deref(),
+        &grounding,
+        &notes,
+        &meds,
+    );
     Ok(AdmissionContext { patient_id, text })
 }
 
+/// Progress-note tuple fetched for discharge summary drafting.
+type DischargeNoteRow = (
+    chrono::NaiveDate,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
 /// Formats admission facts into a clean plain-text prompt prior to redaction.
 fn format_admission_context(
-    adm_type: Option<String>,
-    prov_dx: Option<String>,
+    adm_type: Option<&str>,
+    prov_dx: Option<&str>,
     g: &crate::Grounding,
-    notes: &[(
-        chrono::NaiveDate,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    )],
+    notes: &[DischargeNoteRow],
     meds: &[(String, String, String)],
 ) -> String {
     let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "Admission type: {}",
-        adm_type.as_deref().unwrap_or("IPD")
-    );
+    let _ = writeln!(out, "Admission type: {}", adm_type.unwrap_or("IPD"));
     if let Some(dx) = prov_dx {
         let _ = writeln!(out, "Provisional diagnosis: {dx}");
     }
@@ -293,7 +295,7 @@ async fn opd_visit_brief(
 
     let mut tx =
         medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
-    let g = fetch_patient_grounding_for(&mut *tx, &claims, patient_id).await?;
+    let g = fetch_patient_grounding_for(&mut tx, &claims, patient_id).await?;
     tx.commit().await?;
 
     let raw = format_admission_context(None, None, &g, &[], &[]);

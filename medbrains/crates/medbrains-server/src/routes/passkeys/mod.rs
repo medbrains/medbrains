@@ -71,6 +71,7 @@ async fn list_passkeys(
     let mut tx =
         medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let rows = sqlx::query_as::<_, PasskeySummary>(
+        // allow-raw-sql: tenant-scoped passkey list (1514_user_passkeys.sql)
         "SELECT id, label, created_at, last_used_at FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL \
          ORDER BY created_at DESC",
@@ -94,6 +95,7 @@ async fn register_options(
     let mut tx =
         medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let existing: Vec<String> = sqlx::query_scalar(
+        // allow-raw-sql: tenant-scoped passkey count guard
         "SELECT credential_id FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL",
     )
@@ -107,6 +109,7 @@ async fn register_options(
         ));
     }
     let user_row = sqlx::query_as::<_, (String, String)>(
+        // allow-raw-sql: WebAuthn RP user display metadata
         "SELECT COALESCE(email, username), COALESCE(full_name, username) FROM users \
          WHERE id = $1 AND tenant_id = $2",
     )
@@ -165,7 +168,7 @@ async fn register_verify(
         .take(64)
         .collect::<String>();
 
-    let saved = sqlx::query_as::<_, PasskeySummary>(
+    let saved = sqlx::query_as::<_, PasskeySummary>( // allow-raw-sql: tenant-scoped passkey enrollment insert
         "INSERT INTO user_passkeys (tenant_id, user_id, credential_id, label, cose_alg, public_key_bytes, sign_count) \
          VALUES ($1, $2, $3, $4, $5, $6, $7) \
          RETURNING id, label, created_at, last_used_at",
@@ -195,6 +198,7 @@ async fn delete_passkey(
     let mut tx =
         medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let res = sqlx::query(
+        // allow-raw-sql: tenant-scoped passkey soft-revocation
         "UPDATE user_passkeys SET revoked_at = NOW() \
          WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND revoked_at IS NULL",
     )

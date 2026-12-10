@@ -157,7 +157,7 @@ function LabSplitBody({
     <Box className={styles.splitGrid}>
       <Box className={styles.queuePanel}>
         <Group justify="space-between" className={styles.queueHeader}>
-          <Text size="xs" fw={700} c="dimmed" tt="uppercase" ff="monospace">
+          <Text size="xs" fw={700} c="dimmed" ff="monospace">
             {`Prioritized queue (${orders.length})`}
           </Text>
           {totalPages > 1 && (

@@ -186,7 +186,7 @@ export function LabOrderStepBar(props: LabOrderStepBarProps) {
         <Box className={styles.actionBar}>
           <Group justify="space-between" align="center" wrap="wrap" gap="sm">
             <Stack gap={2}>
-              <Text size="xs" fw={600} c="dimmed" tt="uppercase" ff="monospace">
+              <Text size="xs" fw={600} c="dimmed" ff="monospace">
                 Next step
               </Text>
               <Text size="xs" c="dimmed">

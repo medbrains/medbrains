@@ -1,10 +1,11 @@
 // IPD MarTab — split from ipd.tsx (pure move).
 
 import { Group, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import type { MarListRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconClock } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
@@ -14,7 +15,7 @@ import {
 import { QueryError } from "@/components/QueryError";
 import { SignRecordButton } from "@/components/Signatures/SignRecordButton";
 import type { BadgeTone } from "@/components/ui";
-import { Badge, Table } from "@/components/ui";
+import { Badge, Button, Table } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 import { PATIENTS_OWN_LABEL } from "@/utils/buyOutside";
 
@@ -102,25 +103,12 @@ export function MarTab({ admissionId }: { admissionId: string }) {
   // code. Refused, `data ?? []` renders an empty table that reads as a
   // fact about the patient rather than about the reader.
   const canViewMar = useHasPermission(P.IPD.MAR_LIST);
+  const [brainOpen, { toggle: toggleBrain }] = useDisclosure(false);
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["ipd-mar", admissionId],
     queryFn: () => ipdService.listMar(admissionId),
     enabled: canViewMar,
   });
-
-  if (canViewMar && isLoading) {
-    return <Skeleton height={160} aria-label="Loading medication administration record" />;
-  }
-
-  if (canViewMar && isError && !data) {
-    return (
-      <QueryError
-        error={error}
-        onRetry={() => refetch()}
-        title="Could not load medication administration record"
-      />
-    );
-  }
 
   const rows: MarListRow[] = data ?? [];
   const marTasks: ShiftBrainTask[] = useMemo(
@@ -146,9 +134,33 @@ export function MarTab({ admissionId }: { admissionId: string }) {
     [rows],
   );
 
+  if (canViewMar && isLoading) {
+    return <Skeleton height={160} aria-label="Loading medication administration record" />;
+  }
+
+  if (canViewMar && isError && !data) {
+    return (
+      <QueryError
+        error={error}
+        onRetry={() => refetch()}
+        title="Could not load medication administration record"
+      />
+    );
+  }
+
   return (
     <Stack>
-      <NursingShiftBrainPanel marTasks={marTasks} />
+      <Group justify="flex-end">
+        <Button
+          tone="secondary"
+          size="xs"
+          leftSection={<IconClock size={14} />}
+          onClick={toggleBrain}
+        >
+          {brainOpen ? "Hide Shift Brain" : `Shift Brain & IV Calc (${marTasks.length})`}
+        </Button>
+      </Group>
+      {brainOpen && <NursingShiftBrainPanel marTasks={marTasks} />}
       {canViewMar && isError && (
         <QueryError
           error={error}

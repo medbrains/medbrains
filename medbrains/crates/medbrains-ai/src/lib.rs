@@ -692,7 +692,7 @@ impl PatientOverviewTool {
         )
         .await?;
         let grounding = fetch_patient_grounding(
-            &mut *tx,
+            &mut tx,
             self.claims.tenant_id,
             patient_id,
             medbrains_authz_gate::mental_health::MentalHealthViewer::of(&self.claims),

@@ -79,7 +79,7 @@ export function UrAiExtractModal({ reviewId, onClose }: Props) {
         {result && !extractMut.isPending && (
           <Stack gap="sm">
             <Group gap="xs">
-              <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+              <Text size="xs" fw={700} c="dimmed">
                 Recommended action
               </Text>
               <Badge tone="primary" size="sm">

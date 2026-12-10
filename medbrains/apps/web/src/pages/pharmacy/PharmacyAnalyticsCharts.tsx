@@ -29,7 +29,7 @@ function PharmacyKpiCard({ label, value, hint }: { label: string; value: string;
   return (
     <Card padding="md">
       <Stack gap={2}>
-        <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+        <Text size="xs" c="dimmed" fw={600}>
           {label}
         </Text>
         <Text size="xl" fw={700}>
