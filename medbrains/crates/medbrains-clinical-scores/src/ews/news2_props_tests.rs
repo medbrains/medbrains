@@ -25,13 +25,14 @@ impl Rng {
 }
 #[test]
 fn news2_production_monotonicity_bounds_and_tier_agreement() {
-    for (f, lo, mid, hi, end) in [
-        (respiration as fn(i32) -> i32, 1, 12, 20, 60),
+    let table: [(fn(i32) -> i32, i32, i32, i32, i32); 5] = [
+        (respiration, 1, 12, 20, 60),
         (spo2_scale1, 50, 96, 96, 100),
         (systolic, 40, 111, 219, 260),
         (pulse, 20, 51, 90, 200),
         (temperature, 320, 361, 380, 420),
-    ] {
+    ];
+    for (f, lo, mid, hi, end) in table {
         assert!((lo..mid).all(|v| f(v) >= f(v + 1)) && (hi..end).all(|v| f(v + 1) >= f(v)));
     }
     let mut rng = Rng(0x4E45_5753_3200_0001);
