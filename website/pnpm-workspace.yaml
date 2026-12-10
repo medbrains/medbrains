@@ -18,3 +18,5 @@ overrides:
   # Snyk 2026-11-17: undici CVE-2026-116592 (critical) and five highs
   # (CVE-2026-116630, -120222, -120415, -120423, -120474), via astro.
   undici@>=8.0.0 <8.12.4: 8.12.4
+  # GHSA-9j36-46c5-8qff, GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4 via svgo > css-select.
+  css-what@<8.1.0: 8.1.0
