@@ -5,6 +5,13 @@ import { render, screen } from "@/test/test-utils";
 import { AiAssistantMount } from "./AiAssistantMount";
 import { useAiAssistantStore } from "./assistant-store";
 
+vi.mock("@/hooks/useAiEnabled", () => ({
+  useAiEnabled: () => ({
+    enabled: usePermissionStore.getState().hasPermission("ai.assistant.use"),
+    isLoading: false,
+  }),
+}));
+
 const { panelLoaded } = vi.hoisted(() => ({ panelLoaded: vi.fn() }));
 vi.mock("./AiChatPanel", () => {
   panelLoaded();

@@ -1,30 +1,9 @@
 //! Check-digit tests that tell a real identifier from a number that merely has
 //! its length: Verhoeff for Aadhaar, Luhn for payment cards.
 
-const VERHOEFF_D: [[u8; 10]; 10] = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
-    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
-    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
-    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
-    [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
-    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
-    [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
-    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
-    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
-];
+use crate::verhoeff;
 
-const VERHOEFF_P: [[u8; 10]; 8] = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
-    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
-    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
-    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
-    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
-    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
-    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
-];
-
+/// Extracts ASCII digits `0..=9` from `s`, ignoring formatting separators.
 fn digits(s: &str) -> Vec<u8> {
     s.bytes()
         .filter(u8::is_ascii_digit)
@@ -37,14 +16,7 @@ fn digits(s: &str) -> Vec<u8> {
 #[must_use]
 pub(super) fn is_aadhaar(s: &str) -> bool {
     let d = digits(s);
-    if d.len() != 12 || d[0] < 2 {
-        return false;
-    }
-    let mut c = 0u8;
-    for (i, &n) in d.iter().rev().enumerate() {
-        c = VERHOEFF_D[usize::from(c)][usize::from(VERHOEFF_P[i % 8][usize::from(n)])];
-    }
-    c == 0
+    d.len() == 12 && d[0] >= 2 && verhoeff::is_valid_digits(&d)
 }
 
 /// A 13–19 digit number whose Luhn check holds — the shape of a card number.

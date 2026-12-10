@@ -925,7 +925,8 @@ a[href]:not(.mantine-Button-root) {
 // ═══════════════════════════════════════════════════════════════
 
 .mantine-Menu-dropdown {
-  border-color: var(--mb-border-subtle);
+  background: var(--mb-card-bg);
+  border: 1px solid var(--mb-border);
   box-shadow: var(--mb-shadow-md);
 }
 

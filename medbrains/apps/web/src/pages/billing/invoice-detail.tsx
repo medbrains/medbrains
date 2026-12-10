@@ -1001,7 +1001,7 @@ export function InvoiceDetail({
                               : billingAmountText(d.discount_value, amountAccess)}
                           </Table.Td>
                           <Table.Td>{d.reason ?? "—"}</Table.Td>
-                          {canCreate && (
+                          {canEditDraft && inv.status === "draft" && (
                             <Table.Td>
                               <IconButton
                                 tone="danger"
@@ -1031,7 +1031,7 @@ export function InvoiceDetail({
                   </Text>
                 )}
 
-                {canCreate && inv.status === "draft" && discountOpened && (
+                {canEditDraft && inv.status === "draft" && discountOpened && (
                   <Stack
                     component="form"
                     gap="xs"

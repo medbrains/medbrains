@@ -1,0 +1,208 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `Native Hospital Staff Apps, TV & Devices | ${SITE.brand}`;
+const description = "Native SwiftUI iOS, Jetpack Compose Android, Compose TV waiting-room boards, bedside barcode eMAR, and Rust HL7/ASTM biomedical bridges on one Hospital OS.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/patient-app-and-devices", Astro.site).href;
+
+const SURFACES = [
+  {
+    surface: "Staff iOS App (Swift 6 + SwiftUI)",
+    role: "Doctors, nurses & front desk on iPhone and iPad",
+    details: "Apple HIG native screens, SwiftData offline store, Keychain credentials, OPD queue, consultation notes, IPD rounds, bedside barcode eMAR, blood transfusion checks, and Code Blue alerts.",
+  },
+  {
+    surface: "Staff Android App (Kotlin + Jetpack Compose)",
+    role: "Ward nurses, phlebotomists & camp teams",
+    details: "Material 3 Expressive native UI, Room local database, Android Keystore, barcode scanning for medication rounds and sample tracking, plus shared Rust offline CRDT/authz core via UniFFI.",
+  },
+  {
+    surface: "Hospital TV Boards (Compose for TV)",
+    role: "Waiting-room OPD, pharmacy & camp token displays",
+    details: "10-foot high-contrast UI built for Android TV and low-RAM set-top boxes (≤120 MB budget), D-pad navigation, WebSocket live token calls, and offline last-good render if Wi-Fi blinks.",
+  },
+  {
+    surface: "Patient Portal & Bedside Access",
+    role: "Patients & families",
+    details: "View signed records and lab reports, download full FHIR R4 health bundles, request chronic prescription refills, join teleconsultations, and manage DPDP consent and privacy requests.",
+  },
+  {
+    surface: "Biomedical Device Bridge (Rust MLLP / ASTM)",
+    role: "Lab analysers, vital monitors & PACS",
+    details: "Compiled Rust on-site bridge connects HL7 v2 (MLLP) and ASTM laboratory analysers directly to MedBrains LIS alongside Orthanc DICOM PACS worklists and 80 mm thermal printers.",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Why does MedBrains build native SwiftUI and Jetpack Compose apps instead of web wrappers?",
+    a: "Ward nurses and doctors work on hospital Wi-Fi dead zones, barcode scanners, and modest Android devices. Native SwiftUI and Jetpack Compose apps paired with our shared Rust offline core deliver instant camera barcode checks, predictable memory use, and reliable offline capture.",
+  },
+  {
+    q: "Do TV waiting-room displays and staff mobile apps cost extra per device?",
+    a: "No. Native staff apps, TV token boards, self-service kiosks, and the patient portal are included across our per-bed hospital plans with zero per-user seat fees. See /pricing for transparent tier details.",
+  },
+  {
+    q: "How do laboratory analysers and radiology scanners connect to MedBrains?",
+    a: "Lab analysers connect over the hospital LAN via our Rust HL7 v2 / ASTM bridge with no paid third-party middleware. Radiology modalities connect via standard DICOM worklists through open-source Orthanc PACS.",
+  },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "Patient App, Staff Apps & Devices", item: url },
+    ],
+  },
+  {
+    "@type": "SoftwareApplication",
+    name: `${SITE.brand} Native Staff Apps, TV Boards & Device Bridge`,
+    applicationCategory: "HealthApplication",
+    operatingSystem: "iOS, Android, Android TV, Linux, Web",
+    url,
+    description,
+    offers: {
+      "@type": "Offer",
+      url: new URL("/pricing", Astro.site).href,
+      priceCurrency: "INR",
+      description: "Included in per-bed MedBrains hospital plans starting at ₹99/bed/month self-hosted support.",
+    },
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main" class="seo-page">
+    <section class="seo-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">MedBrains</a> / <span>Apps, TV Displays &amp; Biomedical Devices</span>
+        </nav>
+        <p class="eyebrow">Every Hospital Surface · Native SwiftUI, Compose &amp; Rust</p>
+        <h1>One hospital record across web, native iPhone &amp; Android, TV boards, and lab devices.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> MedBrains connects every physical touchpoint in your hospital to one
+            <strong>Rust + PostgreSQL 17</strong> server: native <strong>SwiftUI (iOS)</strong> and
+            <strong>Jetpack Compose (Android)</strong> staff apps backed by a shared Rust offline core,
+            <strong>Compose for TV</strong> waiting-room token boards, patient portal access, and a compiled
+            <strong>Rust HL7 v2 / ASTM bridge</strong> for lab analysers and Orthanc DICOM PACS.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="/os">Explore MedBrains OS Appliance</a>
+          <a class="btn btn-ghost" href="/pricing">View Per-Bed Pricing</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Multi-Surface Architecture</p>
+        <h2>Every clinical surface engineered for its exact hardware constraints</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Surface / Bridge</th>
+                <th>Built For</th>
+                <th>Key Capabilities</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SURFACES.map((s) => (
+                <tr>
+                  <td><strong>{s.surface}</strong></td>
+                  <td>{s.role}</td>
+                  <td>{s.details}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div class="link-strip">
+          <a href="/benchmarks">Inspect measured Rust &amp; OS appliance footprint →</a>
+          <a href="/rust-hms-vs-legacy-hms">Why Rust beats legacy JVM / .NET hospital stacks →</a>
+          <a href="/compare">Compare MedBrains against standalone HMS, lab &amp; pharmacy vendors →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Frequently Asked Questions</p>
+        <h2>Questions about hospital hardware, apps, and analyser bridges</h2>
+        <div class="faq-grid">
+          {FAQS.map((f) => (
+            <article class="faq-card">
+              <h3>{f.q}</h3>
+              <p>{f.a}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <Demo source="patient-app-and-devices" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .seo-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 22px; color: var(--text);
+  }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .faq-card {
+    padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+    h3 { margin: 0 0 10px; font-size: 1.08rem; color: var(--text); }
+    p { margin: 0; color: var(--text-2); font-size: .95rem; line-height: 1.55; }
+  }
+  .link-strip {
+    display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 28px;
+    a { color: var(--link); font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  }
+</style>

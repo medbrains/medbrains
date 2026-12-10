@@ -60,13 +60,17 @@ export interface VisitTabContext {
   canUpdate: boolean;
   /** Active allergen names, so the prescription writer can warn. */
   allergies: string[];
+  /** Switches to another encounter workspace tab (e.g. "prescriptions"). */
+  onOpenTab?: (tab: string) => void;
 }
 
 type Render = (c: VisitTabContext) => ReactNode;
 
 /** Each tab's content. Gated tabs also gate here, for a deep link past the hidden tab. */
 const PANELS: Readonly<Record<string, Render>> = {
-  consultation: (c) => <ConsultationTab encounterId={c.encounterId} patientId={c.patientId} />,
+  consultation: (c) => (
+    <ConsultationTab encounterId={c.encounterId} patientId={c.patientId} onOpenTab={c.onOpenTab} />
+  ),
   diagnoses: (c) => (
     <PermissionGate codes={TAB_PERMISSIONS.diagnoses} label="diagnoses">
       <DiagnosesTab encounterId={c.encounterId} patientId={c.patientId} />

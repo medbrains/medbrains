@@ -82,6 +82,13 @@ const ends = [250, 300, 350];
     .eyebrow { color: var(--pulse); }
     h2 { font: 800 clamp(1.8rem, 4vw, 2.8rem)/1.08 var(--display); letter-spacing: -.03em; margin: 0 0 18px; max-width: 20ch; }
     .lede { color: var(--night-text); font-size: 1.08rem; max-width: 52ch; margin: 0 0 28px; }
+    .more { margin: 0 0 28px; }
+    .btn-ghost {
+      color: #f5f7fa;
+      border-color: rgb(255 255 255 / 34%);
+      background: rgb(255 255 255 / 4%);
+      &:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
+    }
   }
   .sizes {
     display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0;

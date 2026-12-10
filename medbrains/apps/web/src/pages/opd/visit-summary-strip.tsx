@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Badge, Button, Card } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
+import { OpdVisitAiBriefBar } from "./OpdVisitAiBriefBar";
 import { VitalChips } from "./vital-chip";
 
 /** How many names a part lists before "+N more": the strip stays one or two lines. */
@@ -82,6 +83,7 @@ export function VisitSummaryStrip(props: { encounterId: string; patientId: strin
           </Part>
         )}
         {canReadSummary && <SummaryParts query={summary} />}
+        {canViewPatient && <OpdVisitAiBriefBar patientId={patientId} />}
       </Group>
     </Card>
   );

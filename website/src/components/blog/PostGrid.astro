@@ -18,9 +18,34 @@ const { posts, authorNames } = Astro.props;
 <style lang="scss">
   @use "../../styles/mixins" as *;
 
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin: 0; padding: 0; list-style: none; }
-  .grid > li { display: flex; }
-  .grid > li > :global(*) { flex: 1; }
-  @include below(xl) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  @include below(md) { .grid { grid-template-columns: 1fr; } }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .grid > li {
+    display: flex;
+    min-width: 0;
+  }
+
+  .grid > li > :global(*) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  @include below(xl) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @include below(md) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>

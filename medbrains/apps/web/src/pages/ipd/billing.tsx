@@ -15,6 +15,17 @@ import { DocumentActions } from "@/components";
 import { Badge, Button, Table, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 import { FinalBillChecklist } from "./FinalBillChecklist";
+import { IpdLeakageAuditPanel } from "./IpdLeakageAuditPanel";
+
+/** Discharge checklist plus optional AI leakage audit rendered for invoice viewers. */
+function PreDischargeChecks({ admissionId }: { admissionId: string }) {
+  return (
+    <>
+      <FinalBillChecklist admissionId={admissionId} />
+      <IpdLeakageAuditPanel admissionId={admissionId} />
+    </>
+  );
+}
 
 export function BillingTab({ admissionId }: { admissionId: string }) {
   const billingQueryClient = useQueryClient();
@@ -72,7 +83,7 @@ export function BillingTab({ admissionId }: { admissionId: string }) {
 
   return (
     <Stack>
-      {canViewInvoices && <FinalBillChecklist admissionId={admissionId} />}
+      {canViewInvoices && <PreDischargeChecks admissionId={admissionId} />}
       <Group justify="space-between" align="center">
         <Text size="sm" fw={600}>
           Billing

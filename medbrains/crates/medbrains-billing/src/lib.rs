@@ -3581,8 +3581,7 @@ pub fn router() -> axum::Router<AppState> {
         .route("/api/billing/collect", post(collect::post::collect))
         .route(
             "/api/billing/entities",
-            get(collect::settings::list_entities)
-                .post(collect::settings::create_entity),
+            get(collect::settings::list_entities).post(collect::settings::create_entity),
         )
         .route(
             "/api/billing/entities/{id}",
@@ -3768,7 +3767,10 @@ pub fn router() -> axum::Router<AppState> {
             "/api/billing/invoices/{id}/items/{iid}/payer",
             put(payer_split_api::assign_item_payer),
         )
-        .route("/api/billing/non-payables", get(payer_split_api::get_non_payables))
+        .route(
+            "/api/billing/non-payables",
+            get(payer_split_api::get_non_payables),
+        )
         .route(
             "/api/billing/invoices/{id}/dual-insurance",
             get(get_dual_insurance_status).post(coordinate_dual_insurance),
@@ -3933,15 +3935,11 @@ pub fn router() -> axum::Router<AppState> {
             "/api/billing/concessions/{id}/reject",
             put(reject_concession),
         )
-        // ── EMI / Installment Payments ─────────────────────
         .route(
             "/api/billing/installments",
             get(list_installments).post(create_installment),
         )
-        .route(
-            "/api/billing/installments/{id}",
-            get(get_installment),
-        )
+        .route("/api/billing/installments/{id}", get(get_installment))
         .route(
             "/api/billing/installments/{id}/items/{item_id}/pay",
             post(pay_installment_item),
@@ -3950,4 +3948,5 @@ pub fn router() -> axum::Router<AppState> {
             "/api/billing/installments/{id}/items/{item_id}/waive",
             post(waive_installment_item),
         )
+        .merge(room_limit::rcm_handlers::rcm_routes())
 }

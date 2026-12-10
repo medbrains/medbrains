@@ -50,7 +50,18 @@ const jsonLd = schema.length ? JSON.stringify({ "@context": "https://schema.org"
     <link rel="alternate" hreflang="x-default" href={canonical} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content={light ? "#ffffff" : "#060a14"} />
+    <meta name="theme-color" content="#ffffff" />
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem("mb-site-theme");
+          const theme = saved === "dark" ? "dark" : "light";
+          document.documentElement.dataset.theme = theme;
+          const m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute("content", theme === "dark" ? "#111315" : "#ffffff");
+        } catch {}
+      })();
+    </script>
     {article?.author && <meta name="author" content={article.author.name} />}
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />

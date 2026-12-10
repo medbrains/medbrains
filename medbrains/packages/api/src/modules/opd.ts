@@ -240,11 +240,17 @@ export const opdApi = {
     audio: Blob,
     durationMs: number,
     source: "recorded" | "uploaded",
-  ) =>
-    request<SessionView>(
-      `/opd/encounters/${encounterId}/dictations?duration_ms=${Math.round(durationMs)}&source=${source}`,
+    lang?: string,
+  ) => {
+    const langParam = lang ? `&lang=${encodeURIComponent(lang)}` : "";
+    return request<SessionView>(
+      `/opd/encounters/${encounterId}/dictations?duration_ms=${Math.round(durationMs)}&source=${source}${langParam}`,
       { method: "POST", body: audio, headers: { "Content-Type": audio.type || "audio/webm" } },
-    ),
+    );
+  },
+  /** Returns the doctor's latest dictation session (active draft or saved transcript) for this visit. */
+  getLatestDictation: (encounterId: string) =>
+    request<SessionView | null>(`/opd/encounters/${encounterId}/dictations/latest`),
   retryDictation: (dictationId: string) =>
     request<SessionView>(`/opd/dictations/${dictationId}/retry`, { method: "POST", body: "{}" }),
   reviewDictation: (dictationId: string, data: ReviewRequest) =>

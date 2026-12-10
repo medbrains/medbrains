@@ -46,7 +46,7 @@ import { PatientContextBanner } from "@/components/Patient/PatientContextBanner"
 import { PatientFlowNavigator } from "@/components/Patient/PatientFlowNavigator";
 import { PatientJourneyActions } from "@/components/Patient/PatientJourneyActions";
 import { PrintDocumentButton } from "@/components/Print/PrintDocumentButton";
-import { Alert, Badge, Button, toast } from "@/components/ui";
+import { Alert, Badge, Button, OverflowTabBar, toast } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { billingService } from "@/services/billing.service";
 import { ipdService } from "@/services/ipd.service";
@@ -72,7 +72,6 @@ import {
 import {
   ActionRailActionButton,
   ActionRailSectionHeading,
-  actionRailReadinessBadge,
   actionRailSectionLabel,
   firstIpdWorkspaceTabForSection,
   IPD_ACTION_RAIL_LOCAL_ACTION_IDS,
@@ -81,7 +80,6 @@ import {
   IPD_WORKSPACE_TABS,
   ipdWorkspaceSectionLabel,
   ipdWorkspaceTabLabel,
-  workspaceReadinessBlockedReason,
 } from "./action-rail";
 import { AdmissionPrescriptionsTab } from "./admission-prescriptions";
 import { AdmissionRiskBadges } from "./admission-risk-badges";
@@ -550,62 +548,22 @@ export function AdmissionDetail({
       </Box>
 
       <Tabs value={activeWorkspaceTab} onChange={setActiveWorkspaceTab} keepMounted={false}>
+        <OverflowTabBar
+          mb="sm"
+          activeTab={activeWorkspaceTab}
+          onSelectTab={setActiveWorkspaceTab}
+          items={IPD_WORKSPACE_TABS.map((tab) => {
+            const readiness = workspaceTabReadinessByTab.get(tab.value);
+            return {
+              value: tab.value,
+              label: ipdWorkspaceTabLabel(t, tab),
+              group: ipdWorkspaceSectionLabel(t, tab.section),
+              badge: readiness?.enabledActions ? readiness.enabledActions : undefined,
+            };
+          })}
+        />
         <Grid align="flex-start" className={classes.workspaceGrid}>
-          <Grid.Col span={{ base: 12, md: 3, lg: 2 }}>
-            <Box className={classes.workspaceRail}>
-              <Stack gap="sm">
-                {IPD_WORKSPACE_SECTIONS.map((section) => (
-                  <Stack key={section} gap={4}>
-                    <Text size="xs" fw={700} c="dimmed">
-                      {ipdWorkspaceSectionLabel(t, section)}
-                    </Text>
-                    {IPD_WORKSPACE_TABS.filter((tab) => tab.section === section).map((tab) => {
-                      const readiness = workspaceTabReadinessByTab.get(tab.value);
-                      const tabLabel = ipdWorkspaceTabLabel(t, tab);
-                      const blockedReason = workspaceReadinessBlockedReason(
-                        t,
-                        readiness,
-                        actionRailActions,
-                      );
-                      const tooltipLabel =
-                        blockedReason ??
-                        (readiness?.totalActions
-                          ? t("actionRail.actionsReady", {
-                              enabled: readiness.enabledActions,
-                              total: readiness.totalActions,
-                            })
-                          : t("actionRail.workspace", { tab: tabLabel }));
-
-                      return (
-                        <Tooltip key={tab.value} label={tooltipLabel} position="right">
-                          <Button
-                            tone={activeWorkspaceTab === tab.value ? "secondary" : "ghost"}
-                            size="xs"
-                            onClick={() => setActiveWorkspaceTab(tab.value)}
-                            rightSection={actionRailReadinessBadge(readiness, t)}
-                            fullWidth
-                          >
-                            <Stack gap={0} className={classes.workspaceRailLabel}>
-                              <Text size="xs" fw={600}>
-                                {tabLabel}
-                              </Text>
-                              {blockedReason && (
-                                <Text size="10px" c="orange" truncate>
-                                  {blockedReason}
-                                </Text>
-                              )}
-                            </Stack>
-                          </Button>
-                        </Tooltip>
-                      );
-                    })}
-                  </Stack>
-                ))}
-              </Stack>
-            </Box>
-          </Grid.Col>
-
-          <Grid.Col span={{ base: 12, md: 9, lg: 7 }} className={classes.workspaceMain}>
+          <Grid.Col span={{ base: 12, md: 12, lg: 9 }} className={classes.workspaceMain}>
             <Tabs.Panel value="overview" pt="md">
               <OverviewTab admissionId={admissionId} tasks={detail.tasks} />
             </Tabs.Panel>
