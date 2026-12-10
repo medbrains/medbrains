@@ -87,7 +87,7 @@ impl CountryPack {
     }
 }
 /// Mandatory EU regulatory layer: EHDS, `EEHRxF`, MDR/IVDR, EU AI Act, NIS2 (`MB-111`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct EuComplianceOverlay {
     pub ehds_required: bool,
     pub exchange_format: &'static str,
@@ -130,17 +130,21 @@ impl PackRegistry {
         PACKS.iter().find(|p| p.code.eq_ignore_ascii_case(code))
     }
 }
-/// Pre-stabilization emergency deposit guard outcome (`MB-206`): `Blocked(code, citation)`.
+/// Pre-stabilization emergency deposit guard outcome (`MB-206`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum DepositDecision {
     Allowed,
     Blocked(&'static str, &'static str),
+    Unknown,
 }
-/// Unconditionally blocks pre-stabilization deposit demands where statutory floors apply.
+/// Unconditionally blocks pre-stabilization deposit demands; fails closed (`Unknown`) if unset.
 pub const fn check_deposit_allowed(emg: bool, stab: bool, p: &CountryPack) -> DepositDecision {
-    match (emg && !stab, p.emergency_stabilization_mandate) {
-        (true, Some(cite)) => DepositDecision::Blocked(p.code, cite),
-        _ => DepositDecision::Allowed,
+    if !(emg && !stab) {
+        return DepositDecision::Allowed;
+    }
+    match p.emergency_stabilization_mandate {
+        Some(cite) => DepositDecision::Blocked(p.code, cite),
+        None => DepositDecision::Unknown,
     }
 }
 /// Renewal status of a facility's statutory state licence (`MB-207`).
@@ -196,7 +200,7 @@ pub struct RateCardItem {
     pub amount_minor: i64,
 }
 /// Rendered bilingual statutory rate-card row formatted in the pack's currency scale.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BilingualRateRow {
     pub code: String,
     pub primary_label: String,
