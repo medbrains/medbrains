@@ -23,9 +23,12 @@ impl Rng {
         (i64::from(lo) + self.u64_in(0, (hi - lo) as u64).cast_signed()) as i32
     }
 }
+/// Monotonicity check row: `(scorer, lo, mid, hi, end)`.
+type ScoreRow = (fn(i32) -> i32, i32, i32, i32, i32);
+
 #[test]
 fn news2_production_monotonicity_bounds_and_tier_agreement() {
-    let table: [(fn(i32) -> i32, i32, i32, i32, i32); 5] = [
+    let table: [ScoreRow; 5] = [
         (respiration, 1, 12, 20, 60),
         (spo2_scale1, 50, 96, 96, 100),
         (systolic, 40, 111, 219, 260),
