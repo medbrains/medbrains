@@ -242,15 +242,18 @@ jobs:
         with:
           name: rust-lcov
           path: rust-coverage
-      # A main push builds no Rust coverage: take the latest successful nightly's report.
+      # A push builds no Rust coverage: take the latest successful nightly's report for this branch
+      # (skipping the import when the branch has none, so release pushes never get main's stale LCOV).
       - name: Find the latest nightly Rust coverage
         id: nightly
         if: env.SONAR_TOKEN != '' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          run=$(gh api "repos/$REPO/actions/workflows/sonarqube.yml/runs?branch=main&status=success&per_page=30" \
+          run=$(gh api --method GET "repos/$REPO/actions/workflows/sonarqube.yml/runs" \
+            -f branch="$BRANCH" -f status=success -f per_page=30 \
             --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].id // empty')
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -261,16 +264,18 @@ jobs:
           path: rust-coverage
           run-id: ${{ steps.nightly.outputs.run }}
           github-token: ${{ github.token }}
-      # Browser coverage from the Playwright journeys: the latest nightly E2E run on main (e2e.yml),
-      # one LCOV per shard. PR analyses go without it, as they go without Rust coverage.
+      # Browser coverage from the Playwright journeys: the latest nightly E2E run on this branch
+      # (e2e.yml), one LCOV per shard. PRs and branches without a nightly run skip it.
       - name: Find the latest nightly E2E coverage
         id: e2e
         if: env.SONAR_TOKEN != '' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          run=$(gh api "repos/$REPO/actions/workflows/e2e.yml/runs?branch=main&status=completed&per_page=30" \
+          run=$(gh api --method GET "repos/$REPO/actions/workflows/e2e.yml/runs" \
+            -f branch="$BRANCH" -f status=completed -f per_page=30 \
             --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")][0].id // empty')
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -317,15 +322,39 @@ jobs:
             extra="$extra -Dsonar.javascript.lcov.reportPaths=medbrains/apps/web/coverage/lcov.info,$e2e"
           fi
           echo "rust=$extra" >> "$GITHUB_OUTPUT"
-      # The same coverage files, sent to Codecov for the per-PR coverage comment. Informational:
-      # an upload failure never fails the run (codecov.yml keeps its statuses non-blocking too).
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: env.SONAR_TOKEN != ''
+          if [ -f medbrains/apps/web/coverage/lcov.info ]; then
+            echo "has_web=true" >> "$GITHUB_OUTPUT"
+          fi
+      # The same coverage files, sent to Codecov per language flag so carryforward (codecov.yml)
+      # preserves Rust coverage on PRs and pushes instead of treating it as dropped. Rust uploads
+      # only when this run built fresh Rust coverage (never attaching a stale nightly LCOV to a push SHA).
+      - name: Upload Rust coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: env.SONAR_TOKEN != '' && needs.rust-coverage.result == 'success'
         with:
           use_oidc: true
           fail_ci_if_error: false
           disable_search: true
-          files: rust-coverage/lcov.info,medbrains/apps/web/coverage/lcov.info,android-coverage/report.xml
+          flags: rust
+          files: rust-coverage/lcov.info
+      - name: Upload Web coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: env.SONAR_TOKEN != '' && steps.version.outputs.has_web == 'true'
+        with:
+          use_oidc: true
+          fail_ci_if_error: false
+          disable_search: true
+          flags: web
+          files: medbrains/apps/web/coverage/lcov.info
+      - name: Upload Android coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: env.SONAR_TOKEN != '' && needs.android-coverage.result == 'success'
+        with:
+          use_oidc: true
+          fail_ci_if_error: false
+          disable_search: true
+          flags: android
+          files: android-coverage/report.xml
       # The upload to api/ce/submit times out now and then on a healthy report (sonar.ws.timeout in
       # sonar-project.properties); one retry, so a network blip does not turn main red. A second
       # failure fails the run.

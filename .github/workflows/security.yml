@@ -21,8 +21,8 @@ on:
   # On demand: the os-image-cves job, after a release is published.
   workflow_dispatch:
   schedule:
-    # Daily: new advisories land against unchanged code, and a week is too long for a hospital.
-    - cron: "0 0 * * *"
+    # Every 4 hours: new advisories land against unchanged code, and waiting a full day is too long for a hospital.
+    - cron: "0 */4 * * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,7 +34,7 @@ permissions:
 
 jobs:
   # Dependency audits matter when dependencies change; new advisories against unchanged
-  # code are caught by the nightly run. The secrets scan always runs.
+  # code are caught by the 4-hour scheduled sweep. The secrets scan always runs.
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: "What changed"
