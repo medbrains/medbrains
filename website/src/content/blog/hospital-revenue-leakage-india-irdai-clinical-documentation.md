@@ -13,19 +13,25 @@ sources:
   - title: "IRDAI. Master Circular on Health Insurance Business, IRDAI/HLT/CIR/PRO/84/5/2024 (29 May 2024)"
     url: "https://irdai.gov.in/documents/37343/365525/%e0%a4%b8%e0%a5%8d%e0%a4%b5%e0%a4%be%e0%a4%b8%e0%a5%8d%e0%a4%a5%e0%a5%8d%e0%a4%af+%e0%a4%ac%e0%a5%80%e0%a4%ae%e0%a4%be+%e0%a4%b5%e0%a5%8d%e0%a4%af%e0%a4%b5%e0%a4%b8%e0%a4%be%e0%a4%af+%e0%a4%aa%e0%a4%b0+%e0%a4%ae%e0%a4%be%e0%a4%b8%e0%a5%8d%e0%a4%9f%e0%a4%b0+%e0%a4%aa%e0%a4%b0%e0%a4%bf%e0%a4%aa%e0%a4%a4%e0%a5%8d%e0%a4%b0+_+Master+Circular++on+Health++Insurance+Business++29052024.pdf/5e707a91-b5de-1ec1-cf18-b66273a6839d?t=1716962621002&version=1.0"
   - title: "National Health Authority. National Health Claims Exchange (NHCX) under ABDM"
-    url: "https://abdm.gov.in/"
+    url: "https://abdm.gov.in/abdm-components"
   - title: "NABH. Accreditation Standards for Hospitals, 6th edition (effective 1 January 2025)"
     url: "https://portal.nabh.co/images/Standards/NABH%20Hospital%20Accreditation%20Standard%206th%20Edition%20January%202025.pdf"
   - title: "Ministry of Electronics and Information Technology. The Digital Personal Data Protection Act, 2023"
     url: "https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf"
-  - title: "American Medical Association. Physician Survey on Augmented Intelligence (2023–2026)"
-    url: "https://www.ama-assn.org/"
+  - title: "PIB. Digital Personal Data Protection Rules, 2025 notified (17 November 2025)"
+    url: "https://static.pib.gov.in/WriteReadData/specificdocs/documents/2025/nov/doc20251117695301.pdf"
+  - title: "American Medical Association. Physician Survey on Augmented Intelligence (Center for Digital Health and AI)"
+    url: "https://www.ama-assn.org/practice-management/digital"
+  - title: "Lukac PJ et al. Ambient AI Scribes in Clinical Practice: A Randomized Trial. NEJM AI, December 2025"
+    url: "https://doi.org/10.1056/aioa2501000"
   - title: "World Health Organization. Ethics and governance of artificial intelligence for health: Guidance on large multi-modal models (2024)"
     url: "https://www.who.int/publications/i/item/9789240084759"
-  - title: "ICRA and CRISIL Ratings. Indian Hospital Sector Outlook and Operating Performance Reports (FY 2025–26)"
-    url: "https://www.icra.in/"
-  - title: "U.S. Food and Drug Administration. Quality Management System Regulation (QMSR, 21 CFR Part 820) and Predetermined Change Control Plans (PCCP)"
-    url: "https://www.fda.gov/medical-devices/quality-system-qs-regulationmedical-device-current-good-manufacturing-practices-cgmp"
+  - title: "U.S. Food and Drug Administration. Medical Devices; Quality System Regulation Amendments (QMSR Final Rule, effective 2 February 2026)"
+    url: "https://www.federalregister.gov/documents/2024/02/02/2024-01709/medical-devices-quality-system-regulation-amendments"
+  - title: "U.S. Food and Drug Administration. Predetermined Change Control Plans (PCCP) for Artificial Intelligence-Enabled Device Software Functions"
+    url: "https://www.fda.gov/regulatory-information/search-fda-guidance-documents/marketing-submission-recommendations-predetermined-change-control-plan-artificial-intelligence"
+  - title: "European Union. Regulation (EU) 2024/1689 — Artificial Intelligence Act (EUR-Lex)"
+    url: "https://eur-lex.europa.eu/eli/reg/2024/1689/oj"
 faq:
   - q: "Why is there such a big gap between Indian health claims paid by count and by rupee value?"
     a: "In IRDAI's 2024–25 Annual Report, insurers paid 87.5% of health claims by count, but only 71.1% by value (₹94,248 crore out of ₹1,32,488 crore). The gap comes from ₹18,521 crore disallowed under policy terms (room-rent caps, non-payable consumables, sub-limits and tariff cuts) plus ₹11,412 crore repudiated outright."
@@ -40,7 +46,7 @@ cover:
   alt: "Editorial chart of IRDAI FY 2024-25 health insurance claims showing 71.1% paid (₹94,248 crore), 14.0% disallowed (₹18,521 crore), 8.6% repudiated (₹11,412 crore) and 6.3% pending (₹8,307 crore) out of ₹1,32,488 crore claimed"
 ---
 
-On paper, India's hospital sector looks remarkably healthy. Credit rating agencies — ICRA, CRISIL and CareEdge — report double-digit revenue growth, steady 6–8% ARPOB gains, average lengths of stay around three to four days, and operating margins near 20–24% for well-run multi-specialty units.
+On paper, India's organised hospital sector looks healthy. Credit-agency sector outlooks from ICRA, CRISIL and CareEdge typically put well-run multi-specialty chains at double-digit top-line growth, average lengths of stay around three to four days, and operating margins near 20% to 24%.
 
 Walk into the billing office or the TPA desk of a 100-bed Indian hospital at 4 p.m. on a Tuesday, and you see a very different picture.
 
@@ -118,8 +124,8 @@ Indian doctors face the exact same pressure, often with much higher OPD volumes 
 
 That creates a dangerous trap — and it is worth looking at **both sides** of the evidence honestly, not just the hype:
 
-- **What controlled clinical studies actually show:** Large multisite *JAMA* analyses found ambient AI scribes can save roughly 13 to 16 minutes of EHR work per clinic day for active primary-care users, while pragmatic randomized trials in *NEJM AI* showed modest and highly tool-dependent time savings.
-- **Where sloppy AI backfires:** Evaluations in *npj Digital Medicine* and *JMIR* warn that LLM drafts still contain hallucinations — invented histories, misattributed symptoms, or wrong medication details — hidden inside smooth, authoritative-sounding prose. Reviewers often *prefer* the polished AI note even when it carries more factual errors (classic **automation bias**).
+- **What controlled clinical studies actually show:** In a landmark randomized trial at UCLA Health published in *NEJM AI* (Lukac et al., December 2025), ambient AI scribes produced modest, tool-dependent reductions in note time rather than uniform miracles — showing why workflow design matters as much as the model.
+- **Where sloppy AI backfires:** The World Health Organization's guidance on Large Multi-Modal Models (2024) warns explicitly against **automation bias** and plausible-sounding hallucinations — invented histories, misattributed symptoms, or wrong medication details — hidden inside polished clinical prose.
 - **What happens to revenue and safety:** One hallucinated comorbidity or mismatched medication in a rushed discharge summary does not just endanger the next doctor treating the patient. It is also the exact contradiction an insurer's adjudication engine flags for a **query or repudiation**.
 
 And in India in late 2026, unapproved "shadow AI" carries a brand-new legal bill.
@@ -138,7 +144,7 @@ Statutory penalty ceilings reach **₹250 crore** for failing reasonable securit
 Globally, regulators are converging on the same bar:
 - The **World Health Organization's** guidance on Large Multi-Modal Models calls for strict vetting, human oversight, and independent post-release audits rather than unchecked clinical use.
 - The **U.S. FDA's** **Quality Management System Regulation (QMSR)** took effect on **2 February 2026**, folding ISO 13485:2016 into medical-device software controls alongside **Predetermined Change Control Plans (PCCPs)** for validated AI updates.
-- The **EU AI Act** classifies AI embedded in regulated medical devices as high-risk — with the 2026 Digital Omnibus setting compliance deadlines in late 2027 (standalone high-risk AI) and August 2028 (embedded medical devices).
+- The **EU AI Act** (Regulation (EU) 2024/1689) classifies AI embedded in regulated medical devices as high-risk — requiring documented data governance, human oversight, and technical traceability alongside MDR/IVDR conformity assessments as phased deadlines roll out across 2027–2028.
 
 The global direction is unmistakable: **AI in hospitals is allowed, even welcome — but only inside audited, human-verified workflows.**
 
