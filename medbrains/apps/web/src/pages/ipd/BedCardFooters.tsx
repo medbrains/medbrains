@@ -59,7 +59,7 @@ export function OccupiedBedFooter({
           <Button
             tone="ghost"
             size="compact-xs"
-            leftSection={<IconArrowsExchange size={12} />}
+            leftSection={<IconArrowsExchange size={16} />}
             onClick={() => onTransfer(admissionId, patientId)}
           >
             {t("bedDashboard.actions.transfer")}
@@ -114,7 +114,7 @@ export function VacantBedFooter({
           tone="secondary"
           size="xs"
           fullWidth
-          leftSection={<IconUserPlus size={13} />}
+          leftSection={<IconUserPlus size={16} />}
           onClick={() => onNavigate("/ipd/new")}
         >
           Assign Patient
@@ -125,7 +125,7 @@ export function VacantBedFooter({
           tone="secondary"
           size="xs"
           fullWidth
-          leftSection={<IconCheck size={13} />}
+          leftSection={<IconCheck size={16} />}
           onClick={() => onStatusChange(bed, "vacant_clean")}
         >
           Mark Ready
@@ -147,7 +147,7 @@ export function VacantBedFooter({
               <Button
                 tone="ghost"
                 size="compact-xs"
-                leftSection={<IconBookmark size={12} />}
+                leftSection={<IconBookmark size={16} />}
                 onClick={() => onOpenHold(bed)}
               >
                 {t("bedDashboard.hold.action")}

@@ -33,7 +33,7 @@ export function FavouriteChip(props: FavouriteChipProps) {
           disabled={isUnstarPending}
           onClick={onUnstar}
         >
-          <IconStarFilled size={15} />
+          <IconStarFilled size={16} />
         </IconButton>
         <UnstyledButton component={Link} to={path} className={styles.chipLink}>
           <Text size="sm" fw={600} span>

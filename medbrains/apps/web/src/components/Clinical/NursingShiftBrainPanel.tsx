@@ -87,10 +87,10 @@ export function buildDefaultRoutineTasks(shift: ShiftWindow): ShiftBrainTask[] {
 
 /** Returns the semantic Tabler icon for a shift timeline item kind. */
 function KindIcon({ kind }: { kind: ShiftBrainTask["kind"] }) {
-  if (kind === "mar") return <IconPill size={12} />;
-  if (kind === "vitals") return <IconActivity size={12} />;
-  if (kind === "io") return <IconDroplet size={12} />;
-  return <IconClock size={12} />;
+  if (kind === "mar") return <IconPill size={16} />;
+  if (kind === "vitals") return <IconActivity size={16} />;
+  if (kind === "io") return <IconDroplet size={16} />;
+  return <IconClock size={16} />;
 }
 
 /** Renders one hourly lane card in the horizontal nursing shift timeline. */
@@ -136,7 +136,7 @@ function ShiftHourColumn({ hour, items }: { hour: number; items: ShiftBrainTask[
                   </Text>
                 </Group>
                 <Badge size="xs" tone={STATUS_TONE[item.status]}>
-                  {item.status === "done" ? <IconCheck size={10} /> : item.status}
+                  {item.status === "done" ? <IconCheck size={16} /> : item.status}
                 </Badge>
               </Group>
               {item.detail && (
@@ -145,7 +145,7 @@ function ShiftHourColumn({ hour, items }: { hour: number; items: ShiftBrainTask[
                 </Text>
               )}
               {item.isHighAlert && (
-                <Badge size="xs" tone="danger" mt={4} leftSection={<IconAlertTriangle size={10} />}>
+                <Badge size="xs" tone="danger" mt={4} leftSection={<IconAlertTriangle size={16} />}>
                   High Alert
                 </Badge>
               )}
@@ -214,7 +214,7 @@ export function NursingShiftBrainPanel({
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconCalculator size={14} />}
+              leftSection={<IconCalculator size={16} />}
               onClick={openCalc}
             >
               IV Infusion Calculator

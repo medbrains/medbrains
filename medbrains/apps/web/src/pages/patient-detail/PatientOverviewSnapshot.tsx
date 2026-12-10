@@ -1,4 +1,5 @@
 import { Anchor, Box, Card, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { opdApi } from "@medbrains/api/modules/opd";
 import { useHasAllPermissions } from "@medbrains/stores";
 import { P, type Patient, type VitalHistoryPoint } from "@medbrains/types";
 import { IconArrowRight, IconHeartbeat, IconHistory } from "@tabler/icons-react";
@@ -7,7 +8,6 @@ import { Link } from "react-router";
 import { PartErrorBoundary } from "@/components/PartErrorBoundary";
 import { Badge } from "@/components/ui";
 import styles from "@/components/ui/workbench-strip.module.scss";
-import { opdService } from "@/services/opd.service";
 import { patientDetailService } from "@/services/patientDetail.service";
 import { formatDate } from "./shared";
 
@@ -33,7 +33,7 @@ export function PatientOverviewSnapshot({ patient }: { patient: Patient }) {
 
   const vitalsQuery = useQuery({
     queryKey: ["patient-vitals-history", patient.id, "timeline"],
-    queryFn: () => opdService.listPatientVitalsHistory(patient.id),
+    queryFn: () => opdApi.listPatientVitalsHistory(patient.id),
     enabled: canReadVitals && patient.id.length > 0,
   });
 
@@ -76,7 +76,7 @@ export function PatientOverviewSnapshot({ patient }: { patient: Patient }) {
                     <Anchor component={Link} to={visitHref(patient.id, v)} size="xs" fw={600}>
                       <Group gap={2} wrap="nowrap">
                         <span>Open</span>
-                        <IconArrowRight size={12} aria-hidden />
+                        <IconArrowRight size={16} aria-hidden />
                       </Group>
                     </Anchor>
                   </Group>

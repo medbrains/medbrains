@@ -62,7 +62,7 @@ export function AntibiogramPanel({ isolates }: AntibiogramPanelProps) {
     <Stack gap="sm">
       <Group justify="space-between" wrap="wrap">
         <Group gap="xs">
-          <IconMicroscope size={18} aria-hidden />
+          <IconMicroscope size={20} aria-hidden />
           <Text fw={600} size="sm">
             Cumulative Antibiogram (CLSI M39 First-Isolate %S)
           </Text>

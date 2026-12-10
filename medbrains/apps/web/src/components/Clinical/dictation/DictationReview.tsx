@@ -85,7 +85,7 @@ export function DictationReview(props: DictationReviewProps) {
               <Button
                 tone="tertiary"
                 size="xs"
-                leftSection={<IconChecks size={14} aria-hidden />}
+                leftSection={<IconChecks size={16} aria-hidden />}
                 onClick={acceptAll}
               >
                 Accept all

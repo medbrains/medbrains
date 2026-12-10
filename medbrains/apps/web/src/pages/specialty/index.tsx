@@ -113,7 +113,7 @@ export function SpecialtyIndexPage() {
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconCalculator size={14} />}
+              leftSection={<IconCalculator size={16} />}
               onClick={openDosing}
             >
               Oncology BSA / Calvert
@@ -121,7 +121,7 @@ export function SpecialtyIndexPage() {
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconPencil size={14} />}
+              leftSection={<IconPencil size={16} />}
               onClick={openSketch}
             >
               Clinical Sketch

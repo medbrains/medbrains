@@ -47,7 +47,7 @@ function LabOrderSummaryFallback({
           </Group>
           <PatientNameCell patientId={order.patient_id} identity={patient} showUhid />
           <Group gap="xs">
-            <IconFlask size={15} aria-hidden />
+            <IconFlask size={16} aria-hidden />
             <Text size="sm" fw={600}>
               {test ? test.name : "Lab order"}
             </Text>
@@ -74,7 +74,7 @@ function LabOrderSummaryFallback({
           <Button
             tone="secondary"
             size="sm"
-            leftSection={<IconPrinter size={15} />}
+            leftSection={<IconPrinter size={16} />}
             onClick={() => void printLabReportPacket(order.id)}
           >
             Print Report
@@ -83,7 +83,7 @@ function LabOrderSummaryFallback({
         <Button
           tone="primary"
           size="sm"
-          rightSection={<IconArrowRight size={15} />}
+          rightSection={<IconArrowRight size={16} />}
           onClick={onOpenEntry}
         >
           Open Result Entry &amp; Verification

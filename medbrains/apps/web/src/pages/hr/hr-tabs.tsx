@@ -12,31 +12,31 @@ import {
 import type { OverflowTabItem } from "@/components/ui";
 
 const ALWAYS_HR_TABS: OverflowTabItem[] = [
-  { value: "employees", label: "Employees", icon: <IconUsers size={15} />, group: "People" },
+  { value: "employees", label: "Employees", icon: <IconUsers size={16} />, group: "People" },
   {
     value: "attendance",
     label: "Attendance",
-    icon: <IconClock size={15} />,
+    icon: <IconClock size={16} />,
     group: "Time & Roster",
   },
   {
     value: "duty-hours",
     label: "Duty Hours",
-    icon: <IconHeartbeat size={15} />,
+    icon: <IconHeartbeat size={16} />,
     group: "Time & Roster",
   },
-  { value: "leave", label: "Leave", icon: <IconCalendar size={15} />, group: "Time & Roster" },
+  { value: "leave", label: "Leave", icon: <IconCalendar size={16} />, group: "Time & Roster" },
   {
     value: "roster",
     label: "Duty Roster",
-    icon: <IconCalendar size={15} />,
+    icon: <IconCalendar size={16} />,
     group: "Time & Roster",
   },
-  { value: "training", label: "Training", icon: <IconSchool size={15} />, group: "Governance" },
+  { value: "training", label: "Training", icon: <IconSchool size={16} />, group: "Governance" },
   {
     value: "compliance",
     label: "Compliance",
-    icon: <IconShieldCheck size={15} />,
+    icon: <IconShieldCheck size={16} />,
     group: "Governance",
   },
 ];
@@ -51,19 +51,19 @@ export function buildHrTabs(p: {
     p.leave && {
       value: "calendar",
       label: "Calendar",
-      icon: <IconCalendarMonth size={15} />,
+      icon: <IconCalendarMonth size={16} />,
       group: "People",
     },
     p.holidays && {
       value: "holidays",
       label: "Holidays",
-      icon: <IconFlag size={15} />,
+      icon: <IconFlag size={16} />,
       group: "Time & Roster",
     },
     p.geofence && {
       value: "geofence",
       label: "Geofence",
-      icon: <IconMapPin size={15} />,
+      icon: <IconMapPin size={16} />,
       group: "Governance",
     },
   ];

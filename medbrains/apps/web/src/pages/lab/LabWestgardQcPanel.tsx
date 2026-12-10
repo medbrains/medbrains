@@ -161,7 +161,7 @@ export function LabWestgardQcPanel() {
       {lockedLots.length > 0 ? (
         <Alert
           tone="danger"
-          icon={<IconAlertOctagon size={18} />}
+          icon={<IconAlertOctagon size={20} />}
           title={`Patient release locked on ${lockedLots.length} reagent lot(s)`}
         >
           Westgard rejection rule triggered (
@@ -173,7 +173,7 @@ export function LabWestgardQcPanel() {
       ) : (
         <Alert
           tone="success"
-          icon={<IconShieldCheck size={18} />}
+          icon={<IconShieldCheck size={20} />}
           title="Cross-level IQC in control"
         >
           No Westgard rejection rules (1_3s, 2_2s, R_4s, 4_1s, 10x) active across monitored reagent

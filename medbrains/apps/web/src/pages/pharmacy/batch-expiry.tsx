@@ -34,7 +34,7 @@ export function BatchExpiryTab() {
         <Button
           tone="secondary"
           size="xs"
-          leftSection={<IconFileUpload size={14} />}
+          leftSection={<IconFileUpload size={16} />}
           onClick={openImport}
         >
           Import Distributor CSV

@@ -95,7 +95,7 @@ export function SafetyComplianceButton() {
   const [opened, { open, close }] = useDisclosure(false);
   return (
     <>
-      <Button tone="secondary" size="xs" leftSection={<IconShieldCheck size={14} />} onClick={open}>
+      <Button tone="secondary" size="xs" leftSection={<IconShieldCheck size={16} />} onClick={open}>
         Cold-Chain &amp; SLA Check
       </Button>
       <Modal

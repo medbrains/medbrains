@@ -74,7 +74,7 @@ export function LauncherHeader({
         <Box className={styles.filterInput}>
           <Input
             size="xs"
-            leftSection={<IconFilter size={14} />}
+            leftSection={<IconFilter size={16} />}
             aria-label="Filter apps and favourites"
             placeholder="Filter apps & favourites..."
             value={query}
@@ -85,7 +85,7 @@ export function LauncherHeader({
           <Button
             size="xs"
             tone="secondary"
-            leftSection={<IconKey size={14} />}
+            leftSection={<IconKey size={16} />}
             onClick={() => navigate(securityPath)}
           >
             Signature &amp; passkeys

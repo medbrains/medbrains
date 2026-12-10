@@ -22,7 +22,7 @@ export function buildPharmacyTabs(t: TFunction, access: PharmacyTabAccess): Over
       {
         value: "rx-queue",
         label: t("rxQueue"),
-        icon: <IconPrescription size={14} />,
+        icon: <IconPrescription size={16} />,
         group: "Dispense",
       },
     ],
@@ -31,7 +31,7 @@ export function buildPharmacyTabs(t: TFunction, access: PharmacyTabAccess): Over
       {
         value: "pos",
         label: t("posCounter"),
-        icon: <IconCashRegister size={14} />,
+        icon: <IconCashRegister size={16} />,
         group: "Dispense",
       },
     ],
@@ -47,14 +47,14 @@ export function buildPharmacyTabs(t: TFunction, access: PharmacyTabAccess): Over
     ],
     [
       access.canWorkReturns,
-      { value: "returns", label: "Returns", icon: <IconReceipt size={14} />, group: "Dispense" },
+      { value: "returns", label: "Returns", icon: <IconReceipt size={16} />, group: "Dispense" },
     ],
     [
       access.canStores,
       {
         value: "store-requests",
         label: "Store Requests",
-        icon: <IconPackage size={14} />,
+        icon: <IconPackage size={16} />,
         group: "Inventory",
       },
     ],

@@ -79,7 +79,7 @@ function LabOrderBadges({
         </Badge>
       )}
       {crossmatchCount > 0 && (
-        <Badge tone="danger" size="xs" leftSection={<IconDroplet size={11} />}>
+        <Badge tone="danger" size="xs" leftSection={<IconDroplet size={16} />}>
           {`Crossmatch (${crossmatchCount})`}
         </Badge>
       )}
@@ -133,7 +133,7 @@ export function LabOrderHeader({
 
             {testName && (
               <Group gap={6} wrap="wrap">
-                <IconFlask size={14} aria-hidden />
+                <IconFlask size={16} aria-hidden />
                 <Text size="sm" fw={600}>
                   {testName}
                 </Text>
@@ -151,7 +151,7 @@ export function LabOrderHeader({
               <Button
                 size="xs"
                 tone="secondary"
-                leftSection={<IconDroplet size={13} />}
+                leftSection={<IconDroplet size={16} />}
                 loading={queueDrawPending}
                 onClick={onQueueDraw}
               >
@@ -168,7 +168,7 @@ export function LabOrderHeader({
                 size="xs"
                 tone="secondary"
                 rightSection={
-                  actionsOpen ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />
+                  actionsOpen ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />
                 }
                 onClick={toggleActions}
               >
@@ -179,7 +179,7 @@ export function LabOrderHeader({
               <Button
                 size="xs"
                 tone="ghost"
-                rightSection={<IconExternalLink size={13} />}
+                rightSection={<IconExternalLink size={16} />}
                 onClick={() => navigate(`/lab/orders/${orderId}`)}
               >
                 Full page

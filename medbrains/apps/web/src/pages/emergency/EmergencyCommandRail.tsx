@@ -44,7 +44,7 @@ export function EmergencyCommandRail({
               const active = activeTab === step.tab;
               return (
                 <Group key={step.tab} gap={6} wrap="nowrap">
-                  {idx > 0 && <IconChevronRight size={13} aria-hidden />}
+                  {idx > 0 && <IconChevronRight size={16} aria-hidden />}
                   <UnstyledButton
                     className={styles.stepButton}
                     data-active={active}
@@ -64,7 +64,7 @@ export function EmergencyCommandRail({
               <Button
                 tone="danger"
                 size="xs"
-                leftSection={<IconPlus size={14} />}
+                leftSection={<IconPlus size={16} />}
                 onClick={() => navigate("/emergency/visits/new")}
               >
                 New ER Visit

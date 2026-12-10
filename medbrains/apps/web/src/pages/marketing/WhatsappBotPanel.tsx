@@ -85,7 +85,7 @@ export function WhatsappBotPanel() {
           <Button
             tone="primary"
             size="xs"
-            leftSection={<IconBrandWhatsapp size={14} />}
+            leftSection={<IconBrandWhatsapp size={16} />}
             loading={evalMutation.isPending}
             onClick={() => evalMutation.mutate()}
           >

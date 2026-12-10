@@ -46,7 +46,7 @@ export function OrderStatusPipeline({
           const count = counts[step.value] ?? 0;
           return (
             <Group key={step.value} gap={6} wrap="nowrap">
-              {idx > 0 && <IconChevronRight size={13} aria-hidden />}
+              {idx > 0 && <IconChevronRight size={16} aria-hidden />}
               <UnstyledButton
                 className={styles.stepButton}
                 data-active={active}

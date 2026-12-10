@@ -33,13 +33,13 @@ export function QcComplianceTab() {
           <Tabs.Tab value="proficiency">Proficiency Testing</Tabs.Tab>
           <Tabs.Tab value="nabl">NABL Documents</Tabs.Tab>
           <Tabs.Tab value="consumption">Reagent Consumption</Tabs.Tab>
-          <Tabs.Tab value="antibiogram" leftSection={<IconMicroscope size={14} />}>
+          <Tabs.Tab value="antibiogram" leftSection={<IconMicroscope size={16} />}>
             Antibiogram
           </Tabs.Tab>
-          <Tabs.Tab value="lab-analytics" leftSection={<IconChartBar size={14} />}>
+          <Tabs.Tab value="lab-analytics" leftSection={<IconChartBar size={16} />}>
             Analytics Suite
           </Tabs.Tab>
-          <Tabs.Tab value="tat-analytics" leftSection={<IconClock size={14} />}>
+          <Tabs.Tab value="tat-analytics" leftSection={<IconClock size={16} />}>
             TAT Analytics
           </Tabs.Tab>
         </Tabs.List>

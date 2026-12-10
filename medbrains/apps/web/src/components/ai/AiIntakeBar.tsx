@@ -86,7 +86,7 @@ export function AiIntakeBar({ kind, placeholder, onDraft }: AiIntakeBarProps) {
           <Button
             size="xs"
             tone="ghost"
-            leftSection={<IconX size={13} />}
+            leftSection={<IconX size={16} />}
             onClick={() => setExpanded(false)}
           >
             Hide
@@ -109,7 +109,7 @@ export function AiIntakeBar({ kind, placeholder, onDraft }: AiIntakeBarProps) {
           <Button
             size="sm"
             tone="primary"
-            leftSection={<IconSparkles size={14} />}
+            leftSection={<IconSparkles size={16} />}
             loading={extract.isPending}
             disabled={!text.trim()}
             onClick={submit}

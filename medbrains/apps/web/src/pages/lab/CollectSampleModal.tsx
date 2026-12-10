@@ -120,14 +120,14 @@ function CollectOrderSummary({
 function IdentityMatchBadge({ state }: { state: ReturnType<typeof matchState> }) {
   if (state === "match") {
     return (
-      <Badge tone="success" size="xs" leftSection={<IconShieldCheck size={12} />}>
+      <Badge tone="success" size="xs" leftSection={<IconShieldCheck size={16} />}>
         Wristband matches order
       </Badge>
     );
   }
   if (state === "mismatch") {
     return (
-      <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={12} />}>
+      <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={16} />}>
         ID mismatch — stop &amp; re-check
       </Badge>
     );
@@ -178,7 +178,7 @@ export function CollectSampleModal(props: CollectSampleModalProps) {
             <Group justify="space-between" align="center" gap="xs">
               <Group gap="xs">
                 <Box className={styles.stepNum} data-state={state === "match" ? "done" : "active"}>
-                  {state === "match" ? <IconCheck size={12} stroke={2.5} aria-hidden /> : "1"}
+                  {state === "match" ? <IconCheck size={16} stroke={2} aria-hidden /> : "1"}
                 </Box>
                 <Text size="xs" fw={600}>
                   Scan wristband / enter UHID
@@ -209,7 +209,7 @@ export function CollectSampleModal(props: CollectSampleModalProps) {
             <Group justify="space-between" align="center" gap="xs">
               <Group gap="xs">
                 <Box className={styles.stepNum} data-state={tubeBarcode.trim() ? "done" : "idle"}>
-                  {tubeBarcode.trim() ? <IconCheck size={12} stroke={2.5} aria-hidden /> : "2"}
+                  {tubeBarcode.trim() ? <IconCheck size={16} stroke={2} aria-hidden /> : "2"}
                 </Box>
                 <Text size="xs" fw={600}>
                   Specimen tube barcode
@@ -250,7 +250,7 @@ export function CollectSampleModal(props: CollectSampleModalProps) {
             <Button
               tone="primary"
               size="sm"
-              leftSection={<IconCheck size={15} />}
+              leftSection={<IconCheck size={16} />}
               loading={pending}
               disabled={!canSubmit}
               onClick={() => onConfirm(scannedId.trim())}

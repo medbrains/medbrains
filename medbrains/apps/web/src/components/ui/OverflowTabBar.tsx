@@ -140,7 +140,7 @@ export function OverflowTabBar({
               <Button
                 tone={activeOverflow ? "secondary" : "ghost"}
                 size="xs"
-                rightSection={<IconChevronDown size={14} aria-hidden />}
+                rightSection={<IconChevronDown size={16} aria-hidden />}
                 className={activeOverflow ? styles.moreActive : undefined}
               >
                 {activeOverflow ? activeOverflow.label : `More (${overflow.length})`}

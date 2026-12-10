@@ -84,7 +84,7 @@ export function RadiologyWorkbenchRail({
           const active = statusFilter === stage.value;
           return (
             <Group key={stage.value} gap={6} wrap="nowrap">
-              {idx > 0 && <IconChevronRight size={13} aria-hidden />}
+              {idx > 0 && <IconChevronRight size={16} aria-hidden />}
               <UnstyledButton
                 className={styles.stepButton}
                 data-active={active}

@@ -48,7 +48,7 @@ export function IcuBedPickerStrip({
           <Group gap="xs" align="center" wrap="wrap">
             <Input
               size="xs"
-              leftSection={<IconBed size={14} />}
+              leftSection={<IconBed size={16} />}
               aria-label="Admission ID"
               placeholder="Select an occupied bed or paste admission ID..."
               value={admissionId}

@@ -108,7 +108,7 @@ function SketchFooter({
         <Button
           size="xs"
           tone="secondary"
-          leftSection={<IconArrowBackUp size={14} />}
+          leftSection={<IconArrowBackUp size={16} />}
           disabled={strokeCount === 0}
           onClick={onUndo}
         >
@@ -117,7 +117,7 @@ function SketchFooter({
         <Button
           size="xs"
           tone="secondary"
-          leftSection={<IconTrash size={14} />}
+          leftSection={<IconTrash size={16} />}
           disabled={strokeCount === 0}
           onClick={onClear}
         >
@@ -126,7 +126,7 @@ function SketchFooter({
         <Button
           size="xs"
           tone="primary"
-          leftSection={<IconDownload size={14} />}
+          leftSection={<IconDownload size={16} />}
           onClick={onExport}
         >
           Export PNG

@@ -99,7 +99,7 @@ function RoomTierQuoteCard() {
           <Button
             tone="primary"
             size="xs"
-            leftSection={<IconCalculator size={14} />}
+            leftSection={<IconCalculator size={16} />}
             loading={quoteMutation.isPending}
             onClick={() => quoteMutation.mutate()}
           >
@@ -221,7 +221,7 @@ function SchemeTariffCard() {
           <Button
             tone="primary"
             size="xs"
-            leftSection={<IconFileImport size={14} />}
+            leftSection={<IconFileImport size={16} />}
             loading={csvMutation.isPending}
             onClick={() => csvMutation.mutate()}
           >
@@ -239,7 +239,7 @@ export function RcmPricingToolsButton() {
   const [opened, { open, close }] = useDisclosure(false);
   return (
     <>
-      <Button tone="secondary" size="xs" leftSection={<IconCalculator size={14} />} onClick={open}>
+      <Button tone="secondary" size="xs" leftSection={<IconCalculator size={16} />} onClick={open}>
         Room-tier &amp; Scheme Tools
       </Button>
       <Modal

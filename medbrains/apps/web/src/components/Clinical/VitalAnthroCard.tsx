@@ -63,7 +63,7 @@ export function VitalAnthroCard({
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconRulerMeasure size={12} />}
+              leftSection={<IconRulerMeasure size={16} />}
               onClick={() => setShowHead(true)}
             >
               + Head

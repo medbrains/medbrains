@@ -57,7 +57,7 @@ function CriticalStrip({ item }: { item: WorkItem }) {
         <Anchor component={Link} to={item.href} fw={600} size="sm" mih={24}>
           <Group gap={4} wrap="nowrap">
             <span>{t(failed ? "workCriticalOpenInbox" : "workCriticalOpen")}</span>
-            <IconArrowRight size={14} aria-hidden />
+            <IconArrowRight size={16} aria-hidden />
           </Group>
         </Anchor>
       </Group>

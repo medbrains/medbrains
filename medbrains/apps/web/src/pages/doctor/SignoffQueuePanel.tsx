@@ -33,7 +33,7 @@ export function buildSignoffTabs(
     tabs.push({
       value: "critical-values",
       label: "Critical values",
-      icon: <IconAlertTriangle size={14} stroke={1.5} />,
+      icon: <IconAlertTriangle size={16} stroke={1.5} />,
       group: "Safety registers",
     });
   }
@@ -41,7 +41,7 @@ export function buildSignoffTabs(
     tabs.push({
       value: "verbal-register",
       label: "Verbal Order Register",
-      icon: <IconVolume size={14} stroke={1.5} />,
+      icon: <IconVolume size={16} stroke={1.5} />,
       group: "Safety registers",
     });
   }
@@ -198,7 +198,7 @@ function FilterableSignoffList({
         <Box className={styles.searchWrap}>
           <Input
             size="xs"
-            leftSection={<IconSearch size={14} />}
+            leftSection={<IconSearch size={16} />}
             aria-label="Filter sign-offs"
             placeholder="Search patient name, UHID, or summary..."
             value={search}

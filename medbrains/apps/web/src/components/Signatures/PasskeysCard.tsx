@@ -58,7 +58,7 @@ export function PasskeysCard() {
       <Stack gap="sm">
         <Group justify="space-between">
           <Group gap="xs">
-            <IconFingerprint size={18} />
+            <IconFingerprint size={20} />
             <Text fw={600} size="sm">
               Passkeys for signing
             </Text>
@@ -89,7 +89,7 @@ export function PasskeysCard() {
               <Button
                 size="sm"
                 tone="primary"
-                leftSection={<IconFingerprint size={15} />}
+                leftSection={<IconFingerprint size={16} />}
                 loading={addPasskey.isPending}
                 onClick={() => addPasskey.mutate()}
               >
@@ -112,7 +112,7 @@ export function PasskeysCard() {
                 <Button
                   size="xs"
                   tone="ghost"
-                  leftSection={<IconTrash size={13} />}
+                  leftSection={<IconTrash size={16} />}
                   loading={removePasskey.isPending}
                   onClick={() => removePasskey.mutate(pk.id)}
                 >

@@ -77,7 +77,7 @@ function StepProgressRail({ status }: { status: string }) {
         return (
           <Box key={step.key} className={styles.stepCell} data-state={state}>
             <Box className={styles.stepNum} data-state={state}>
-              {isDone ? <IconCheck size={12} stroke={2.5} aria-hidden /> : step.num}
+              {isDone ? <IconCheck size={16} stroke={2} aria-hidden /> : step.num}
             </Box>
             <Text
               size="xs"
@@ -144,7 +144,7 @@ function PrimaryStageAction(props: LabOrderStepBarProps) {
         <Button
           tone="primary"
           size="xs"
-          leftSection={<IconPrinter size={14} />}
+          leftSection={<IconPrinter size={16} />}
           onClick={() => void printLabReportPacket(order.id)}
         >
           Print report
@@ -256,7 +256,7 @@ export function LabOrderStepBar(props: LabOrderStepBarProps) {
             <Button
               tone="subtle-danger"
               size="xs"
-              leftSection={<IconLock size={14} />}
+              leftSection={<IconLock size={16} />}
               onClick={props.onLockReport}
             >
               {t("lockReport")}

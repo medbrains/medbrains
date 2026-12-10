@@ -69,11 +69,11 @@ export function DictationHandoff({
     <Stack gap="xs">
       <Box className={styles.handoffBar}>
         <Group gap="xs" wrap="wrap">
-          <Badge tone="success" size="xs" leftSection={<IconCheck size={12} aria-hidden />}>
+          <Badge tone="success" size="xs" leftSection={<IconCheck size={16} aria-hidden />}>
             Saved to {label} ({noteStatus})
           </Badge>
           {queuedRxCount > 0 && (
-            <Badge tone="info" size="xs" leftSection={<IconPill size={12} aria-hidden />}>
+            <Badge tone="info" size="xs" leftSection={<IconPill size={16} aria-hidden />}>
               {queuedRxCount} medicine{queuedRxCount === 1 ? "" : "s"} queued for Rx pad
             </Badge>
           )}
@@ -82,7 +82,7 @@ export function DictationHandoff({
           <Button
             tone="primary"
             size="xs"
-            leftSection={<IconArrowDown size={14} aria-hidden />}
+            leftSection={<IconArrowDown size={16} aria-hidden />}
             onClick={scrollToCaseSheet}
           >
             {noteStatus === "Signed" ? "View in Case sheet" : "Review & sign in Case sheet"}
@@ -91,7 +91,7 @@ export function DictationHandoff({
             <Button
               tone="secondary"
               size="xs"
-              rightSection={<IconArrowRight size={14} aria-hidden />}
+              rightSection={<IconArrowRight size={16} aria-hidden />}
               onClick={() => onOpenTab("prescriptions")}
             >
               Open Prescription pad ({queuedRxCount})
@@ -103,8 +103,8 @@ export function DictationHandoff({
                 <Button
                   tone="tertiary"
                   size="xs"
-                  leftSection={<IconSparkles size={14} aria-hidden />}
-                  rightSection={<IconChevronDown size={13} aria-hidden />}
+                  leftSection={<IconSparkles size={16} aria-hidden />}
+                  rightSection={<IconChevronDown size={16} aria-hidden />}
                 >
                   Convert to note
                 </Button>
@@ -114,7 +114,7 @@ export function DictationHandoff({
                 {noteTypes.map((nt) => (
                   <Menu.Item
                     key={nt.code}
-                    leftSection={<IconFileText size={14} />}
+                    leftSection={<IconFileText size={16} />}
                     onClick={() => onConvertToNoteType?.(nt.code)}
                   >
                     {nt.name}
@@ -126,7 +126,7 @@ export function DictationHandoff({
           <Button
             tone="tertiary"
             size="xs"
-            leftSection={<IconMicrophone size={14} aria-hidden />}
+            leftSection={<IconMicrophone size={16} aria-hidden />}
             onClick={onContinueConversing}
           >
             Continue conversing
@@ -140,9 +140,9 @@ export function DictationHandoff({
             size="xs"
             leftSection={
               showTranscript ? (
-                <IconChevronDown size={14} aria-hidden />
+                <IconChevronDown size={16} aria-hidden />
               ) : (
-                <IconChevronRight size={14} aria-hidden />
+                <IconChevronRight size={16} aria-hidden />
               )
             }
             onClick={() => setShowTranscript((v) => !v)}

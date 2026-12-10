@@ -54,7 +54,7 @@ export function PharmacyWorkflowRail({
           const active = step.activeTabs.includes(selectedTab);
           return (
             <Group key={step.tab} gap={6} wrap="nowrap">
-              {idx > 0 && <IconChevronRight size={13} aria-hidden />}
+              {idx > 0 && <IconChevronRight size={16} aria-hidden />}
               <UnstyledButton
                 className={styles.stepButton}
                 data-active={active}
@@ -76,7 +76,7 @@ export function PharmacyWorkflowRail({
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconAlertTriangle size={14} />}
+              leftSection={<IconAlertTriangle size={16} />}
               onClick={onOpenInteractions}
             >
               Drug Interactions
@@ -84,7 +84,7 @@ export function PharmacyWorkflowRail({
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconShieldCheck size={14} />}
+              leftSection={<IconShieldCheck size={16} />}
               onClick={onOpenFormulary}
             >
               Formulary Check

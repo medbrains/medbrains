@@ -39,7 +39,7 @@ function MarRow({ m }: { m: MarListRow }) {
           </Text>
           {m.is_high_alert && (
             <Tooltip label="High-Alert Medication — requires double-check">
-              <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={10} />}>
+              <Badge tone="danger" size="xs" leftSection={<IconAlertTriangle size={16} />}>
                 HIGH ALERT
               </Badge>
             </Tooltip>
@@ -154,7 +154,7 @@ export function MarTab({ admissionId }: { admissionId: string }) {
         <Button
           tone="secondary"
           size="xs"
-          leftSection={<IconClock size={14} />}
+          leftSection={<IconClock size={16} />}
           onClick={toggleBrain}
         >
           {brainOpen ? "Hide Shift Brain" : `Shift Brain & IV Calc (${marTasks.length})`}

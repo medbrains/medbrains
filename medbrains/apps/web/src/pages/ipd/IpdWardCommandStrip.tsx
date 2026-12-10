@@ -88,7 +88,7 @@ export function IpdWardCommandStrip() {
         <Button
           tone="primary"
           size="sm"
-          leftSection={<IconUserPlus size={15} />}
+          leftSection={<IconUserPlus size={16} />}
           onClick={() => navigate("/ipd/new")}
         >
           Admit Patient

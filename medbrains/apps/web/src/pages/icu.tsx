@@ -24,13 +24,13 @@ import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { IcuBedPickerStrip } from "./icu/IcuBedPickerStrip";
 
 const ICU_TABS: OverflowTabItem[] = [
-  { value: "flowsheets", label: "Flowsheets", icon: <IconHeartbeat size={15} />, group: "Bedside" },
-  { value: "ventilator", label: "Ventilator", icon: <IconLungs size={15} />, group: "Bedside" },
-  { value: "scores", label: "Scores", icon: <IconReportMedical size={15} />, group: "Bedside" },
-  { value: "devices", label: "Devices", icon: <IconStethoscope size={15} />, group: "Bedside" },
-  { value: "nutrition", label: "Nutrition", icon: <IconToolsKitchen2 size={15} />, group: "Care" },
-  { value: "nicu", label: "NICU", icon: <IconBabyCarriage size={15} />, group: "Care" },
-  { value: "analytics", label: "Analytics", icon: <IconChartBar size={15} />, group: "Reports" },
+  { value: "flowsheets", label: "Flowsheets", icon: <IconHeartbeat size={16} />, group: "Bedside" },
+  { value: "ventilator", label: "Ventilator", icon: <IconLungs size={16} />, group: "Bedside" },
+  { value: "scores", label: "Scores", icon: <IconReportMedical size={16} />, group: "Bedside" },
+  { value: "devices", label: "Devices", icon: <IconStethoscope size={16} />, group: "Bedside" },
+  { value: "nutrition", label: "Nutrition", icon: <IconToolsKitchen2 size={16} />, group: "Care" },
+  { value: "nicu", label: "NICU", icon: <IconBabyCarriage size={16} />, group: "Care" },
+  { value: "analytics", label: "Analytics", icon: <IconChartBar size={16} />, group: "Reports" },
 ];
 
 // ── Score type labels ────────────────────────────────────────

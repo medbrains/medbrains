@@ -58,7 +58,7 @@ export function TpaPreauthScrubResult({ report, onApplyJustification }: Props) {
           <Button
             size="xs"
             tone="secondary"
-            leftSection={<IconCopy size={14} />}
+            leftSection={<IconCopy size={16} />}
             onClick={() => {
               void navigator.clipboard?.writeText(report.suggested_justification);
               toast.success("Justification copied to clipboard.");
@@ -70,7 +70,7 @@ export function TpaPreauthScrubResult({ report, onApplyJustification }: Props) {
             <Button
               size="xs"
               tone="primary"
-              leftSection={<IconCheck size={14} />}
+              leftSection={<IconCheck size={16} />}
               onClick={() => onApplyJustification(report.suggested_justification)}
             >
               Use in PA form

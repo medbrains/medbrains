@@ -107,7 +107,7 @@ export function BedCensusCard({
 
         {held && (
           <Group gap={6} wrap="wrap">
-            <Badge size="xs" tone="warning" leftSection={<IconBookmark size={10} />}>
+            <Badge size="xs" tone="warning" leftSection={<IconBookmark size={16} />}>
               {t("bedDashboard.hold.signalValue")}
             </Badge>
             <Text size="xs" c="dimmed" lineClamp={1}>

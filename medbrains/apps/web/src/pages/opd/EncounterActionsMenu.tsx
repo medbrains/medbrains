@@ -57,33 +57,33 @@ export function EncounterActionsMenu({
           <Button
             tone="secondary"
             size="xs"
-            rightSection={<IconChevronDown size={14} />}
-            leftSection={<IconDotsVertical size={14} />}
+            rightSection={<IconChevronDown size={16} />}
+            leftSection={<IconDotsVertical size={16} />}
           >
             Actions
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item
-            leftSection={<IconMedicalCross size={14} />}
+            leftSection={<IconMedicalCross size={16} />}
             onClick={() => admitControl[1].open()}
           >
             Admit to IPD
           </Menu.Item>
           {canBookGroup && (
             <Menu.Item
-              leftSection={<IconUsers size={14} />}
+              leftSection={<IconUsers size={16} />}
               onClick={() => groupApptControl[1].open()}
             >
               Group Appointment
             </Menu.Item>
           )}
-          <Menu.Item leftSection={<IconPrinter size={14} />} onClick={onOpenSummary}>
+          <Menu.Item leftSection={<IconPrinter size={16} />} onClick={onOpenSummary}>
             Print
           </Menu.Item>
           {canGenerateMrdCaseSheet && (
             <Menu.Item
-              leftSection={<IconClipboardList size={14} />}
+              leftSection={<IconClipboardList size={16} />}
               onClick={onSendToMrd}
               disabled={mrdPending}
             >
@@ -91,7 +91,7 @@ export function EncounterActionsMenu({
             </Menu.Item>
           )}
           {canViewMrdCaseSheets && hasLatestMrdCaseSheet && (
-            <Menu.Item leftSection={<IconArrowRight size={14} />} onClick={onOpenMrdPacket}>
+            <Menu.Item leftSection={<IconArrowRight size={16} />} onClick={onOpenMrdPacket}>
               MRD Packet
             </Menu.Item>
           )}

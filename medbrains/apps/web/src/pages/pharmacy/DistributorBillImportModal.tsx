@@ -118,7 +118,7 @@ export function DistributorBillImportModal({
           <Button
             tone="primary"
             size="xs"
-            leftSection={<IconFileUpload size={14} />}
+            leftSection={<IconFileUpload size={16} />}
             disabled={parsed.errors.length > 0 || parsed.rows.length === 0}
             onClick={handleConfirm}
           >

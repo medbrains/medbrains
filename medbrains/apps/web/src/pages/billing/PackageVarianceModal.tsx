@@ -131,7 +131,7 @@ function PackageVarianceBody() {
         <Button
           tone="primary"
           size="xs"
-          leftSection={<IconScale size={14} />}
+          leftSection={<IconScale size={16} />}
           loading={mutation.isPending}
           onClick={() => mutation.mutate()}
         >
@@ -148,7 +148,7 @@ export function PackageVarianceButton() {
   const [opened, { open, close }] = useDisclosure(false);
   return (
     <>
-      <Button tone="secondary" size="xs" leftSection={<IconScale size={14} />} onClick={open}>
+      <Button tone="secondary" size="xs" leftSection={<IconScale size={16} />} onClick={open}>
         Package Variance Check
       </Button>
       <Modal opened={opened} onClose={close} title="IPD package variance & margin check" size="md">

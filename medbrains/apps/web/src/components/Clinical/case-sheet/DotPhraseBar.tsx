@@ -19,7 +19,7 @@ export function DotPhraseBar({ onInsert }: DotPhraseBarProps) {
         <Button
           size="xs"
           tone="ghost"
-          leftSection={<IconBolt size={14} />}
+          leftSection={<IconBolt size={16} />}
           aria-label="Insert clinical dot phrase"
         >
           .Phrases

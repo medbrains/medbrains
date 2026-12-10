@@ -46,7 +46,7 @@ export function OpdVisitAiBriefBar({ patientId }: { patientId: string }) {
           leftSection={
             <AiOrb variant="halo" size={16} state={briefMutation.isPending ? "thinking" : "idle"} />
           }
-          rightSection={opened ? <IconChevronUp size={13} /> : <IconChevronDown size={13} />}
+          rightSection={opened ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
           onClick={handleToggle}
         >
           15-sec AI Brief
@@ -95,7 +95,7 @@ export function OpdVisitAiBriefBar({ patientId }: { patientId: string }) {
                 </Text>
               ))}
               {brief.watch_outs.length > 0 && (
-                <Alert tone="warning" icon={<IconAlertTriangle size={14} />} title="Watch-outs">
+                <Alert tone="warning" icon={<IconAlertTriangle size={16} />} title="Watch-outs">
                   {brief.watch_outs.join(" · ")}
                 </Alert>
               )}

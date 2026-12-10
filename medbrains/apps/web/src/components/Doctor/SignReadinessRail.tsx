@@ -68,7 +68,7 @@ function SignatureStepCard({
           <Button
             size="xs"
             tone={ready ? "ghost" : "secondary"}
-            leftSection={<IconSignature size={13} />}
+            leftSection={<IconSignature size={16} />}
             onClick={onOpen}
           >
             {ready ? "Replace signature" : "Set up signature"}
@@ -138,11 +138,11 @@ export function SignReadinessRail({
           </Group>
           <Group gap={4}>
             {hasPasskey ? (
-              <IconFingerprint size={13} />
+              <IconFingerprint size={16} />
             ) : reviewReady ? (
-              <IconCheck size={13} />
+              <IconCheck size={16} />
             ) : (
-              <IconShieldCheck size={13} />
+              <IconShieldCheck size={16} />
             )}
             <Text size="xs" c="dimmed">
               {hasPasskey ? "Ed25519 + Passkey ready" : "Ed25519 + Password step-up"}

@@ -31,7 +31,7 @@ export function ErpExportActionCell({ row }: { row: ErpExportLog }) {
       <Button
         size="xs"
         tone="ghost"
-        leftSection={<IconDownload size={14} />}
+        leftSection={<IconDownload size={16} />}
         onClick={() => downloadErpExportPayload(payload)}
       >
         {payload.format === "tally_xml" ? "Tally XML" : "Download CSV"}

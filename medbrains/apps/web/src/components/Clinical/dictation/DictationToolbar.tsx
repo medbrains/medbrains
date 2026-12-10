@@ -55,7 +55,7 @@ export function StepRail({ activeStep }: { activeStep: number }) {
         const cls = `${styles.stepChip} ${done ? styles.stepDone : active ? styles.stepActive : ""}`;
         return (
           <Box key={label} className={cls}>
-            {done && <IconCheck size={12} aria-hidden />}
+            {done && <IconCheck size={16} aria-hidden />}
             <span>{label}</span>
           </Box>
         );
@@ -99,7 +99,7 @@ export function DictationToolbar({
           aria-label="Conversation language"
           size="xs"
           w={195}
-          leftSection={<IconLanguage size={14} aria-hidden />}
+          leftSection={<IconLanguage size={16} aria-hidden />}
           value={lang}
           data={LANGUAGE_OPTIONS}
           onChange={(v) => v && onChangeLang(v)}

@@ -92,7 +92,7 @@ export function VitalsAiDraftBar({
           <Input
             style={{ flex: 1, minWidth: 220 }}
             size="xs"
-            leftSection={<IconBolt size={14} />}
+            leftSection={<IconBolt size={16} />}
             aria-label="Quick vitals entry"
             placeholder="Quick entry: 120/80 76 98.6 99 16  or  bp 130/80 hr 88 temp 101.2 spo2 97"
             value={quick}
@@ -110,7 +110,7 @@ export function VitalsAiDraftBar({
           <Button
             size="xs"
             tone="secondary"
-            leftSection={<IconCircleCheck size={14} />}
+            leftSection={<IconCircleCheck size={16} />}
             onClick={() => onPatch(normalBaselineVitals(tempUnit))}
           >
             Fill normal baseline

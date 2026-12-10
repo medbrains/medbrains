@@ -32,10 +32,10 @@ const ITEM_LABEL: Record<WorkItem["key"], string> = {
 
 /** Category icon shown in the top-right corner of each Stitch KPI work card. */
 const ITEM_ICON: Record<WorkItem["key"], ReactNode> = {
-  lab_critical: <IconFlask size={18} stroke={1.5} />,
-  opd_waiting: <IconUsers size={18} stroke={1.5} />,
-  notes_unsigned: <IconSignature size={18} stroke={1.5} />,
-  approvals: <IconChecklist size={18} stroke={1.5} />,
+  lab_critical: <IconFlask size={20} stroke={1.5} />,
+  opd_waiting: <IconUsers size={20} stroke={1.5} />,
+  notes_unsigned: <IconSignature size={20} stroke={1.5} />,
+  approvals: <IconChecklist size={20} stroke={1.5} />,
 };
 
 /** The one muted line under a card's name, worded from the server's typed value. */
@@ -72,7 +72,7 @@ function WorkCard({ item }: { item: WorkItem }) {
             </Text>
           ) : (
             <Group gap="xs" wrap="nowrap" mih={36}>
-              <IconCloudOff size={18} aria-hidden />
+              <IconCloudOff size={20} aria-hidden />
               <Text fw={600} size="sm">
                 {t("workDidntLoad")}
               </Text>
@@ -89,7 +89,7 @@ function WorkCard({ item }: { item: WorkItem }) {
               {t(ITEM_LABEL[item.key])}
             </Text>
             <Box c="var(--mb-text-muted)" aria-hidden>
-              <IconArrowRight size={15} />
+              <IconArrowRight size={16} />
             </Box>
           </Group>
           {line && (

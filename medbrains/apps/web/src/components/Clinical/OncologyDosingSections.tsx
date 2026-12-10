@@ -240,7 +240,7 @@ export function OncologyResultsCard({
           <Button
             size="xs"
             tone="secondary"
-            leftSection={<IconCopy size={14} />}
+            leftSection={<IconCopy size={16} />}
             disabled={!summary}
             onClick={() => {
               void navigator.clipboard?.writeText(summary);

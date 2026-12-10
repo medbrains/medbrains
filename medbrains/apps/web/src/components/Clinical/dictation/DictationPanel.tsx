@@ -275,7 +275,7 @@ function SessionResult(props: SessionResultProps) {
         <Button
           tone="primary"
           size="xs"
-          leftSection={<IconMicrophone size={15} aria-hidden />}
+          leftSection={<IconMicrophone size={16} aria-hidden />}
           onClick={props.onRecordAgain}
         >
           Start conversing again
@@ -284,7 +284,7 @@ function SessionResult(props: SessionResultProps) {
           <Button
             tone="tertiary"
             size="xs"
-            leftSection={<IconRefresh size={14} aria-hidden />}
+            leftSection={<IconRefresh size={16} aria-hidden />}
             onClick={props.onRetry}
           >
             Try again

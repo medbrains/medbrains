@@ -79,7 +79,7 @@ export function ImplantUdiScannerButton() {
   const [opened, { open, close }] = useDisclosure(false);
   return (
     <>
-      <Button tone="secondary" size="xs" leftSection={<IconBarcode size={14} />} onClick={open}>
+      <Button tone="secondary" size="xs" leftSection={<IconBarcode size={16} />} onClick={open}>
         Scan Implant UDI
       </Button>
       <Modal

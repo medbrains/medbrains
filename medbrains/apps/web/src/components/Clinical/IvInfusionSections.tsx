@@ -53,7 +53,7 @@ function WeightBasedSummary({
     <Card withBorder padding="sm">
       <Stack gap="xs">
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Badge tone="danger" leftSection={<IconShieldCheck size={12} />}>
+          <Badge tone="danger" leftSection={<IconShieldCheck size={16} />}>
             ISMP High-Alert — Independent Double-Check Required
           </Badge>
           <Badge tone="primary" size="lg">
@@ -78,7 +78,7 @@ function WeightBasedSummary({
           <Button
             size="xs"
             tone="secondary"
-            leftSection={<IconCopy size={14} />}
+            leftSection={<IconCopy size={16} />}
             onClick={() => onCopy(summary)}
           >
             Copy rate
@@ -241,7 +241,7 @@ export function GravityDripSection({
             <Button
               size="xs"
               tone="secondary"
-              leftSection={<IconCopy size={14} />}
+              leftSection={<IconCopy size={16} />}
               onClick={() =>
                 onCopy(`Infusion ${result.mlPerHour} mL/hr (${result.dropsPerMinute} gtt/min)`)
               }
