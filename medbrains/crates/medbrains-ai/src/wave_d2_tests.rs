@@ -63,7 +63,8 @@ fn forecasting_covers_opd_bed_surge_and_pharmacy_stockout() {
         Some(0)
     );
     let no_use = forecast_stockout(50, &[0.0, 0.0], d(2026, 5, 10), 3);
-    assert!(no_use.days_of_cover.is_none() && no_use.reorder_urgent);
+    assert!(no_use.days_of_cover.is_none() && !no_use.reorder_urgent);
+    assert!(forecast_stockout(0, &[0.0, 0.0], d(2026, 5, 10), 3).reorder_urgent);
 }
 
 #[test]

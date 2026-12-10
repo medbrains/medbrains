@@ -106,7 +106,7 @@ pub fn forecast_stockout(
         Some((f64::from(on_hand) / avg).floor().min(3650.0) as u32)
     };
     let stockout_date = days.map(|d| as_of + Duration::days(i64::from(d)));
-    let reorder_urgent = days.is_none_or(|d| d <= lead);
+    let reorder_urgent = days.map_or(on_hand == 0, |d| d <= lead);
     StockoutForecast {
         avg_daily_usage: avg,
         days_of_cover: days,
