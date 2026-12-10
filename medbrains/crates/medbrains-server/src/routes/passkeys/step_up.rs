@@ -54,7 +54,7 @@ pub(super) async fn store_challenge(
 ) -> Result<String, AppError> {
     let challenge = new_challenge();
     let expires_at = Utc::now() + Duration::minutes(CHALLENGE_TTL_MINS);
-    sqlx::query(
+    sqlx::query( // allow-raw-sql: tenant-scoped passkey challenge table added in 1514_user_passkeys.sql
         "DELETE FROM user_passkey_challenges WHERE tenant_id = $1 AND user_id = $2 AND purpose = $3",
     )
     .bind(claims.tenant_id)
@@ -62,7 +62,7 @@ pub(super) async fn store_challenge(
     .bind(purpose)
     .execute(&mut *conn)
     .await?;
-    sqlx::query(
+    sqlx::query( // allow-raw-sql: tenant-scoped passkey challenge table added in 1514_user_passkeys.sql
         "INSERT INTO user_passkey_challenges (tenant_id, user_id, purpose, challenge, origin, rp_id, expires_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
@@ -85,6 +85,7 @@ pub(super) async fn consume_challenge(
     purpose: &str,
 ) -> Result<(String, String, String), AppError> {
     let row = sqlx::query_as::<_, (String, String, String)>(
+        // allow-raw-sql: atomic single-use WebAuthn challenge consume
         "DELETE FROM user_passkey_challenges \
          WHERE id = ( \
              SELECT id FROM user_passkey_challenges \
@@ -113,6 +114,7 @@ pub(super) async fn step_up_options(
     let mut tx =
         medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let creds: Vec<String> = sqlx::query_scalar(
+        // allow-raw-sql: tenant-scoped passkey credential lookup
         "SELECT credential_id FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND revoked_at IS NULL",
     )
@@ -151,6 +153,7 @@ pub(super) async fn step_up_verify(
         medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
     let (challenge, origin, rp_id) = consume_challenge(&mut tx, &claims, "step_up").await?;
     let key = sqlx::query_as::<_, StoredPasskey>(
+        // allow-raw-sql: tenant-scoped WebAuthn key verification
         "SELECT id, cose_alg, public_key_bytes, sign_count FROM user_passkeys \
          WHERE tenant_id = $1 AND user_id = $2 AND credential_id = $3 AND revoked_at IS NULL",
     )
@@ -181,6 +184,7 @@ pub(super) async fn step_up_verify(
     )?;
 
     sqlx::query(
+        // allow-raw-sql: WebAuthn sign_count monotonic update
         "UPDATE user_passkeys SET sign_count = $1, last_used_at = NOW() \
          WHERE id = $2 AND tenant_id = $3",
     )

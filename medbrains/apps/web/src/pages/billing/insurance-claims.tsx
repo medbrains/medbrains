@@ -91,6 +91,7 @@ export function InsuranceClaimsTab({
   const urlClaimId = searchParams.get("claim_id");
   const activeClaim =
     detailClaim ?? (urlClaimId ? (claims.find((c) => c.id === urlClaimId) ?? null) : null);
+  /** Closes the claim detail modal and clears any deep-linked claim_id query param. */
   const closeClaimDetail = () => {
     setDetailClaim(null);
     if (urlClaimId) {

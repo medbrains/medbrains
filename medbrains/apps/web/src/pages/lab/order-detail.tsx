@@ -753,6 +753,7 @@ export function LabOrderDetail({
               <Box className={styles.subPanel}>
                 <Stack gap="xs">
                   {resultInputs.map((ri, idx) => {
+                    /** Updates one editable result row in the manual entry form. */
                     const patch = (change: Partial<ResultRow>) =>
                       setResultInputs((rows) =>
                         rows.map((row, i) => (i === idx ? { ...row, ...change } : row)),

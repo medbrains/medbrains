@@ -191,6 +191,7 @@ export function ClinicalSketchModal({
     if (opened && canvasRef.current) redrawSketchCanvas(canvasRef.current, template, strokes);
   }, [opened, template, strokes]);
 
+  /** Begins a new pressure-sensitive stylus stroke on pointer down. */
   const onDown = (e: PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.setPointerCapture?.(e.pointerId);
     drawingRef.current = true;
@@ -200,10 +201,12 @@ export function ClinicalSketchModal({
       { tone: penTone, baseWidth: Number(penWidth), points: [pt, { ...pt, x: pt.x + 0.1 }] },
     ]);
   };
+  /** Appends points to the active stylus stroke while dragging. */
   const onMove = (e: PointerEvent<HTMLCanvasElement>) => {
     if (drawingRef.current)
       setStrokes((prev) => appendSketchPoint(prev, toCanvasPoint(canvasRef.current, e)));
   };
+  /** Ends the active stylus stroke when the pointer lifts or leaves. */
   const onStop = () => {
     drawingRef.current = false;
   };

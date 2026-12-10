@@ -68,6 +68,7 @@ export function IvInfusionCalculatorModal({
     [v.volumeMl, v.durationMinutes, v.dropFactorGttPerMl],
   );
 
+  /** Applies standard high-alert vasopressor concentration and starting dose presets. */
   const handlePreset = (key: string | null) => {
     const k = key ?? "custom";
     setValue("preset", k);
@@ -78,6 +79,7 @@ export function IvInfusionCalculatorModal({
       setValue("doseMcgPerKgMin", p.dose);
     }
   };
+  /** Copies the calculated infusion order text to the clipboard for MAR charting. */
   const handleCopy = (text: string) => {
     void navigator.clipboard?.writeText(text);
     toast.success("Infusion calculation copied.", { title: "Copied" });

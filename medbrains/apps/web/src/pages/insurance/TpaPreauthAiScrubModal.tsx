@@ -60,6 +60,7 @@ function defaultScrubValues(diagnosis: string, procedure: string): ScrubFormValu
 
 /** Converts form values into the typed API request payload. */
 function toScrubRequest(vals: ScrubFormValues, patientId?: string): AiTpaPreauthScrubRequest {
+  /** Coerces a numeric form field to an optional finite number. */
   const num = (v: number | string) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
   return {
     patient_id: patientId,
@@ -219,6 +220,7 @@ export function TpaPreauthAiScrubTrigger({
 
   if (!enabled) return null;
 
+  /** Resets prior scrub state and opens the TPA pre-auth scrubber modal. */
   const handleOpen = () => {
     setReport(null);
     reset(defaultScrubValues(initialDiagnosis, initialProcedure));

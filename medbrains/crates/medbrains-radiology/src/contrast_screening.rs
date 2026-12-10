@@ -21,7 +21,6 @@ const VALID_THRESHOLDS: [i32; 2] = [30, 45];
 const DEFAULT_INPATIENT_DAYS: i64 = 7;
 const DEFAULT_OUTPATIENT_DAYS: i64 = 30;
 const DEFAULT_CONTRAST_THRESHOLD: i32 = 30;
-const MAX_WINDOW_DAYS: i64 = 365;
 
 /// LOINC codes for estimated GFR per 1.73 m² (excludes creatinine clearance).
 const EGFR_LOINC: &[&str] = &[
@@ -80,7 +79,7 @@ impl ContrastKidneyRules {
             value
                 .get(key)
                 .and_then(Value::as_i64)
-                .filter(|n| (1..=MAX_WINDOW_DAYS).contains(n))
+                .filter(|n| (1..=fallback).contains(n))
                 .unwrap_or(fallback)
         };
         let threshold = value
@@ -417,20 +416,20 @@ mod tests {
     /// Invalid or loose kidney settings fall back safely to clinical defaults.
     #[test]
     fn kidney_rules_reject_loose_values() {
-        let custom = ContrastKidneyRules::from_value(&json!({
+        let stricter = ContrastKidneyRules::from_value(&json!({
             "egfr_inpatient_days": 5,
-            "egfr_outpatient_days": 60,
+            "egfr_outpatient_days": 14,
             "contrast_egfr_threshold": 45
         }));
-        assert_eq!(custom.window_days(true), 5);
-        assert_eq!(custom.window_days(false), 60);
-        assert_eq!(custom.contrast_threshold, 45);
+        assert_eq!(stricter.window_days(true), 5);
+        assert_eq!(stricter.window_days(false), 14);
+        assert_eq!(stricter.contrast_threshold, 45);
 
-        let invalid = ContrastKidneyRules::from_value(&json!({
-            "egfr_inpatient_days": 0,
-            "egfr_outpatient_days": 500,
+        let looser = ContrastKidneyRules::from_value(&json!({
+            "egfr_inpatient_days": 14,
+            "egfr_outpatient_days": 365,
             "contrast_egfr_threshold": 15
         }));
-        assert_eq!(invalid, ContrastKidneyRules::default());
+        assert_eq!(looser, ContrastKidneyRules::default());
     }
 }

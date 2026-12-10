@@ -91,13 +91,13 @@ export function TurnstileWidget({
     if (!sitekey) return;
     let cancelled = false;
     setLoadFailed(false);
-    void loadTurnstile().then((api) => {
+    void loadTurnstile().then((turnstile) => {
       if (cancelled) return;
-      if (!api || !containerRef.current) {
+      if (!turnstile || !containerRef.current) {
         setLoadFailed(true);
         return;
       }
-      widgetIdRef.current = api.render(containerRef.current, {
+      widgetIdRef.current = turnstile.render(containerRef.current, {
         sitekey,
         action,
         theme: colorScheme === "dark" ? "dark" : "light",
@@ -109,9 +109,9 @@ export function TurnstileWidget({
     });
     return () => {
       cancelled = true;
-      const api = (window as TurnstileWindow).turnstile;
-      if (api && widgetIdRef.current) {
-        api.remove(widgetIdRef.current);
+      const turnstile = (window as TurnstileWindow).turnstile;
+      if (turnstile && widgetIdRef.current) {
+        turnstile.remove(widgetIdRef.current);
         widgetIdRef.current = null;
       }
       onTokenRef.current(null);
@@ -120,9 +120,9 @@ export function TurnstileWidget({
 
   useEffect(() => {
     if (resetKey === 0) return;
-    const api = (window as TurnstileWindow).turnstile;
-    if (api && widgetIdRef.current) {
-      api.reset(widgetIdRef.current);
+    const turnstile = (window as TurnstileWindow).turnstile;
+    if (turnstile && widgetIdRef.current) {
+      turnstile.reset(widgetIdRef.current);
     }
     onTokenRef.current(null);
   }, [resetKey]);

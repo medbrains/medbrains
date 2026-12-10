@@ -82,7 +82,11 @@
   background:
     radial-gradient(circle at 30% 24%, var(--mb-mascot-eye) 0 8%, transparent 28%),
     radial-gradient(circle at 74% 78%, var(--mb-brand-purple) 0 38%, transparent 70%),
-    radial-gradient(circle at 22% 80%, color-mix(in srgb, var(--mb-primary) 85%, var(--mb-brand-purple)), transparent 65%),
+    radial-gradient(
+      circle at 22% 80%,
+      color-mix(in srgb, var(--mb-primary) 85%, var(--mb-brand-purple)),
+      transparent 65%
+    ),
     var(--mb-primary);
   background-size: 140% 140%;
   box-shadow:
@@ -103,11 +107,7 @@
     var(--mb-brand-purple) 175deg,
     transparent 245deg
   );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    currentColor calc(100% - 1px)
-  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), currentColor calc(100% - 1px));
   opacity: 0;
   pointer-events: none;
 }
@@ -214,9 +214,7 @@
   .glass.loading .core,
   .pulse.thinking .core,
   .pulse.loading .core {
-    animation:
-      orb-breathe 1.8s ease-in-out infinite,
-      orb-fluid 2.8s ease-in-out infinite;
+    animation: orb-breathe 1.8s ease-in-out infinite, orb-fluid 2.8s ease-in-out infinite;
   }
 
   .glass.idle .core {

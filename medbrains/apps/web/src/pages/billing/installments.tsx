@@ -74,6 +74,7 @@ export function InstallmentsTab() {
     itemId: string;
     amount: number;
   } | null>(null);
+  /** Invalidates the installments list query after a plan mutation. */
   const refreshPlans = () =>
     void queryClient.invalidateQueries({ queryKey: ["billing", "installments"] });
 

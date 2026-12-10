@@ -8,6 +8,8 @@
 -- WebAuthn / FIDO2 passkeys for biometric and hardware-key clinical signing step-up.
 -- Tenant-scoped with mandatory row-level security.
 
+SET lock_timeout = '1s';
+
 CREATE TABLE IF NOT EXISTS user_passkeys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
