@@ -4,6 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fmt::Write;
 use std::hash::Hash;
 
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -30,29 +31,22 @@ fn compress_block(state: &mut [u32; 8], block: &[u8; 64]) {
         let s1 = s[i - 2].rotate_right(17) ^ s[i - 2].rotate_right(19) ^ (s[i - 2] >> 10);
         s[i] = s[i - 16]
             .wrapping_add(s0)
-            .wrapping_add(s[i - 7])
-            .wrapping_add(s1);
+            .wrapping_add(s[i - 7].wrapping_add(s1));
     }
-    let [
-        mut v0,
-        mut v1,
-        mut v2,
-        mut v3,
-        mut v4,
-        mut v5,
-        mut v6,
-        mut v7,
-    ] = *state;
+    let mut v = *state;
     for i in 0..64 {
-        let s1 = v4.rotate_right(6) ^ v4.rotate_right(11) ^ v4.rotate_right(25);
-        let t1 = v7.wrapping_add(s1).wrapping_add((v4 & v5) ^ ((!v4) & v6));
+        let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+        let t1 = v[7]
+            .wrapping_add(s1)
+            .wrapping_add((v[4] & v[5]) ^ ((!v[4]) & v[6]));
         let t1 = t1.wrapping_add(SHA256_K[i]).wrapping_add(s[i]);
-        let s0 = v0.rotate_right(2) ^ v0.rotate_right(13) ^ v0.rotate_right(22);
-        let t2 = s0.wrapping_add((v0 & v1) ^ (v0 & v2) ^ (v1 & v2));
-        (v7, v6, v5, v4) = (v6, v5, v4, v3.wrapping_add(t1));
-        (v3, v2, v1, v0) = (v2, v1, v0, t1.wrapping_add(t2));
+        let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+        let t2 = s0.wrapping_add((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
+        v.rotate_right(1);
+        v[4] = v[4].wrapping_add(t1);
+        v[0] = t1.wrapping_add(t2);
     }
-    for (dst, add) in state.iter_mut().zip([v0, v1, v2, v3, v4, v5, v6, v7]) {
+    for (dst, add) in state.iter_mut().zip(v) {
         *dst = dst.wrapping_add(add);
     }
 }
@@ -102,11 +96,8 @@ impl<K: Eq + Hash + Clone, V> BoundedLru<K, V> {
             return false;
         }
         let full = !self.map.contains_key(&key) && self.map.len() >= self.cap;
-        let evicted = full
-            && self
-                .order
-                .pop_front()
-                .is_some_and(|o| self.map.remove(&o).is_some());
+        let old = full.then(|| self.order.pop_front()).flatten();
+        let evicted = old.is_some_and(|o| self.map.remove(&o).is_some());
         self.order.retain(|k| k != &key);
         self.order.push_back(key.clone());
         self.map.insert(key, value);
@@ -130,13 +121,14 @@ pub enum BudgetDecision {
     CapExceeded,
 }
 
-/// Per-tenant minor-unit spend caps and running totals (`MB-239`).
+/// Per-tenant minor-unit spend caps, running totals, and active billing date (`MB-239`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TenantBudget {
     pub daily_cap: u64,
     pub monthly_cap: u64,
     pub daily_spent: u64,
     pub monthly_spent: u64,
+    pub active_day: Option<NaiveDate>,
 }
 
 /// Per-tenant AI spend-cap tracker, tier router, and bounded LRU prompt cache (`MB-239`).
@@ -154,11 +146,10 @@ impl AiBudgetTracker {
         s
     }
 
-    /// Configures daily and monthly minor-unit spend caps for a tenant.
+    /// Updates daily and monthly minor-unit spend caps while preserving running spend.
     pub fn set_tenant_caps(&mut self, id: Uuid, daily_cap: u64, monthly_cap: u64) {
-        let mut b = TenantBudget::default();
+        let b = self.budgets.entry(id).or_default();
         (b.daily_cap, b.monthly_cap) = (daily_cap, monthly_cap);
-        self.budgets.insert(id, b);
     }
 
     /// Computes a deterministic SHA-256 prompt-cache key scoped to tenant and tier.
@@ -166,17 +157,26 @@ impl AiBudgetTracker {
         sha256_hex(format!("medbrains.ai-cache.v1\n{id}\n{tier:?}\n{prompt}").as_bytes())
     }
 
-    /// Routes an AI request to a tier and reserves spend; fails closed when caps are exhausted.
+    /// Routes an AI request to a tier, rolling counters across day/month boundaries.
     pub fn authorize_request(
         &mut self,
         id: Uuid,
         local: bool,
         deep: bool,
         cost: u64,
+        on: NaiveDate,
     ) -> BudgetDecision {
         let Some(b) = self.budgets.get_mut(&id) else {
             return BudgetDecision::CapExceeded;
         };
+        if b.active_day.is_some_and(|p| on < p) {
+            return BudgetDecision::CapExceeded;
+        }
+        if let Some(p) = b.active_day.filter(|&p| on > p) {
+            b.daily_spent = 0;
+            b.monthly_spent *= u64::from((on.year(), on.month()) == (p.year(), p.month()));
+        }
+        b.active_day = Some(on);
         let d = b.daily_spent.checked_add(cost);
         let m = b.monthly_spent.checked_add(cost);
         let (Some(day), Some(mo)) = (d, m) else {
@@ -241,23 +241,17 @@ pub struct OfflineOcrVerifier(pub OcrBackend, pub usize);
 
 impl OcrProvider for OfflineOcrVerifier {
     fn extract_document(&self, bytes: &[u8], mime: &str) -> Result<OcrResult, OcrError> {
-        let (len, max) = (bytes.len(), self.1);
-        match len {
+        match bytes.len() {
             0 => return Err(OcrError::EmptyInput),
-            n if n > max => return Err(OcrError::PayloadTooLarge(n, max)),
+            n if n > self.1 => return Err(OcrError::PayloadTooLarge(n, self.1)),
             _ => {}
         }
-        let ok = matches!(
-            mime,
-            "application/pdf" | "image/png" | "image/jpeg" | "image/tiff" | "text/plain"
-        );
-        if !ok {
-            return Err(OcrError::UnsupportedMime(mime.to_owned()));
-        }
-        let text = if mime == "text/plain" {
-            String::from_utf8_lossy(bytes).into_owned()
-        } else {
-            format!("[ocr:{:?}:{mime}:{len}B]", self.0)
+        let text = match mime {
+            "text/plain" => String::from_utf8_lossy(bytes).into_owned(),
+            "application/pdf" | "image/png" | "image/jpeg" | "image/tiff" => {
+                format!("[ocr:{:?}:{mime}:{}B]", self.0, bytes.len())
+            }
+            _ => return Err(OcrError::UnsupportedMime(mime.to_owned())),
         };
         Ok(OcrResult {
             backend: self.0,
@@ -301,8 +295,8 @@ impl TranslationCache {
     pub fn get(&mut self, src: &str, lang: &str) -> Option<&str> {
         let key = Self::cache_key(src, lang);
         let hit = self.cache.get(&key).map(String::as_str);
-        self.stats.hits = self.stats.hits.saturating_add(u64::from(hit.is_some()));
-        self.stats.misses = self.stats.misses.saturating_add(u64::from(hit.is_none()));
+        self.stats.hits += u64::from(hit.is_some());
+        self.stats.misses += u64::from(hit.is_none());
         hit
     }
 
