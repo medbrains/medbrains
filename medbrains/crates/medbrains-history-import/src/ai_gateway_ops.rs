@@ -169,9 +169,8 @@ impl AiBudgetTracker {
         let Some(b) = self.budgets.get_mut(&id) else {
             return BudgetDecision::CapExceeded;
         };
-        if b.active_day.is_some_and(|p| on < p) {
-            return BudgetDecision::CapExceeded;
-        }
+        // Never move the billing day backwards; clamp stale/midnight-race dates to active_day.
+        let on = b.active_day.map_or(on, |p| on.max(p));
         if let Some(p) = b.active_day.filter(|&p| on > p) {
             b.daily_spent = 0;
             b.monthly_spent *= u64::from((on.year(), on.month()) == (p.year(), p.month()));

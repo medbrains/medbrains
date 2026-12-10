@@ -26,9 +26,10 @@ fn budget_caps_preserve_spend_and_roll_over() -> Result<(), &'static str> {
     b.set_tenant_caps(id, 100, 150);
     let mut go = |c, day| b.authorize_request(id, false, false, c, day);
     assert_eq!(go(1, d1), Bd::CapExceeded);
-    assert_eq!(go(50, d2), Bd::Allowed(T::HostedFast));
+    assert_eq!(go(40, d2), Bd::Allowed(T::HostedFast));
+    // Backdated / midnight-race timestamp clamps to d2 instead of locking out the tenant.
+    assert_eq!(go(10, d1), Bd::Allowed(T::HostedFast));
     assert_eq!(go(1, d2), Bd::CapExceeded);
-    assert_eq!(go(1, d1), Bd::CapExceeded);
     assert_eq!(go(100, m2), Bd::Allowed(T::HostedFast));
     Ok(())
 }
