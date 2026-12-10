@@ -368,3 +368,11 @@ All resolved 2026-11-15 by owner principle (§0).
 | 10 | Controlled drugs in the world pack | `rx_required` + `dual_sign` + `register_entry`, as in §1a; §3.1 is aligned | The floor decides and the text follows it |
 | 11 | Tenant with no country | Left without a country and shown as incomplete until a change set sets one; never inferred from INR | Guessing a country would pick its regulatory rules silently |
 | 12 | Second approver of a locale change | Any holder of `knowledge.change_sets.approve`; the applier stays `hospital_admin` | Requiring a second hospital administrator would block hospitals that have only one |
+
+## 8. Approved Country-Pack Implementation Plan (MB-202)
+
+Status: APPROVED FOR WAVE B · Module: `medbrains_core::country_packs` (zero new crates)
+
+- **Registry (`MB-77`, `MB-112`, `MB-79..MB-99`)**: Compiled-in `PackRegistry` for India (`IN`) + 21 target countries (`AE`, `SA`, `OM`, `QA`, `BH`, `KW`, `BD`, `LK`, `NP`, `ID`, `PH`, `MY`, `KE`, `NG`, `SG`, `AU`, `GB`, `DE`, `FR`, `CA`, `US`), preserving 3-decimal Gulf scales (`OMR`, `BHD`, `KWD`).
+- **EU Layer & Exchanges (`MB-111`, `MB-139`)**: `EuComplianceOverlay` (EHDS, EEHRxF, MDR/IVDR, EU AI Act logging, NIS2 24h) auto-attaches to `DE`/`FR` and all 27 EU member states; `ClaimsExchange`/`CountryExchange` cover `Nhcx`, `Nphies`, `Nabidh`/`Malaffi`, `X12_837`, `FhirClaims`.
+- **Statutory Guards & Goldens (`MB-204`, `MB-206..MB-208`)**: Pre-stabilization emergency deposit floor (`check_deposit_allowed`), Indian state licence tracking (`KA`, `MH`, `TN`, `DL`, `TS`, `GJ`, `KL`), bilingual currency-scaled rate cards (`render_bilingual_rate_card`), and India no-change golden tests.
