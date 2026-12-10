@@ -116,8 +116,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_connected_apps::public_router())
         // Onboarding — public endpoints
         .merge(medbrains_onboarding::public_router())
-        // Geo — public read-only endpoints
-        // CMS Public API (no auth required)
+        .merge(medbrains_mfa::passkeys::public_router())
         .route("/api/public/tenant-by-host", get(setup::tenant_by_host))
         .merge(medbrains_onboarding::email_verification::router())
         // Accepting an invitation happens before the account exists.

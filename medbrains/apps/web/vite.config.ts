@@ -132,6 +132,7 @@ function websiteAtRoot(): PluginOption {
     configureServer: serveWebsite,
     configurePreviewServer: serveWebsite,
     closeBundle() {
+      if (process.env.VITE_APP_ONLY === "true") return;
       const home = path.join(WEBSITE_DIST, "index.html");
       if (!isBuild || !fs.existsSync(home)) return;
       const outDir = path.resolve(import.meta.dirname, "dist");

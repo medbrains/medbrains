@@ -6,7 +6,7 @@ import { NutritionTab } from "./icu/nutrition-tab";
 import { ScoresTab } from "./icu/scores-tab";
 import { VentilatorTab } from "./icu/ventilator-tab";
 import "@mantine/charts/styles.css";
-import { Tabs, TextInput } from "@mantine/core";
+import { Tabs } from "@mantine/core";
 import { P } from "@medbrains/types";
 import {
   IconBabyCarriage,
@@ -19,27 +19,19 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { PageHeader } from "@/components";
+import { OverflowTabBar, type OverflowTabItem } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
+import { IcuBedPickerStrip } from "./icu/IcuBedPickerStrip";
 
-// ── Shared admission selector ──────────────────────────────
-
-function AdmissionSelector({
-  admissionId,
-  onChange,
-}: {
-  admissionId: string;
-  onChange: (id: string) => void;
-}) {
-  return (
-    <TextInput
-      label="Admission ID"
-      placeholder="Enter IPD admission ID"
-      value={admissionId}
-      onChange={(e) => onChange(e.currentTarget.value)}
-      style={{ maxWidth: 400 }}
-    />
-  );
-}
+const ICU_TABS: OverflowTabItem[] = [
+  { value: "flowsheets", label: "Flowsheets", icon: <IconHeartbeat size={16} />, group: "Bedside" },
+  { value: "ventilator", label: "Ventilator", icon: <IconLungs size={16} />, group: "Bedside" },
+  { value: "scores", label: "Scores", icon: <IconReportMedical size={16} />, group: "Bedside" },
+  { value: "devices", label: "Devices", icon: <IconStethoscope size={16} />, group: "Bedside" },
+  { value: "nutrition", label: "Nutrition", icon: <IconToolsKitchen2 size={16} />, group: "Care" },
+  { value: "nicu", label: "NICU", icon: <IconBabyCarriage size={16} />, group: "Care" },
+  { value: "analytics", label: "Analytics", icon: <IconChartBar size={16} />, group: "Reports" },
+];
 
 // ── Score type labels ────────────────────────────────────────
 
@@ -57,6 +49,7 @@ export function IcuPage() {
   useRequirePermission(P.ICU.FLOWSHEETS_LIST);
 
   const [admissionId, setAdmissionId] = useState("");
+  const [activeTab, setActiveTab] = useState("flowsheets");
 
   return (
     <div>
@@ -65,32 +58,10 @@ export function IcuPage() {
         subtitle="Flowsheets, ventilator management, scoring, device tracking, nutrition, and NICU"
       />
 
-      <AdmissionSelector admissionId={admissionId} onChange={setAdmissionId} />
+      <IcuBedPickerStrip admissionId={admissionId} onChange={setAdmissionId} />
 
-      <Tabs defaultValue="flowsheets" mt="md">
-        <Tabs.List>
-          <Tabs.Tab value="flowsheets" leftSection={<IconHeartbeat size={16} />}>
-            Flowsheets
-          </Tabs.Tab>
-          <Tabs.Tab value="ventilator" leftSection={<IconLungs size={16} />}>
-            Ventilator
-          </Tabs.Tab>
-          <Tabs.Tab value="scores" leftSection={<IconReportMedical size={16} />}>
-            Scores
-          </Tabs.Tab>
-          <Tabs.Tab value="devices" leftSection={<IconStethoscope size={16} />}>
-            Devices
-          </Tabs.Tab>
-          <Tabs.Tab value="nutrition" leftSection={<IconToolsKitchen2 size={16} />}>
-            Nutrition
-          </Tabs.Tab>
-          <Tabs.Tab value="nicu" leftSection={<IconBabyCarriage size={16} />}>
-            NICU
-          </Tabs.Tab>
-          <Tabs.Tab value="analytics" leftSection={<IconChartBar size={16} />}>
-            Analytics
-          </Tabs.Tab>
-        </Tabs.List>
+      <Tabs value={activeTab} onChange={(v) => v && setActiveTab(v)} mt="md">
+        <OverflowTabBar items={ICU_TABS} activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <Tabs.Panel value="flowsheets" pt="md">
           <FlowsheetsTab admissionId={admissionId} />

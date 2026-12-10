@@ -425,11 +425,11 @@ export function AppLayout() {
       <DlpGuard />
       {/* ── Header ── */}
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+        <Group h="100%" px="sm" gap="xs" justify="space-between" wrap="nowrap">
           {/* Each side takes only the room it needs and the hospital's marks sit
               centred in the gap between them, so a full right side is never
               squeezed while the left stands empty. */}
-          <Group gap="sm" wrap="nowrap" miw={0} style={{ flex: "0 1 auto" }}>
+          <Group gap="xs" wrap="nowrap" miw={0} style={{ flex: "0 0 auto" }}>
             {hasPanel && (
               <Burger opened={mobileOpened} onClick={toggleMobile} hiddenFrom="sm" size="sm" />
             )}
@@ -447,7 +447,7 @@ export function AppLayout() {
           <HospitalMarks />
 
           <Group
-            gap="sm"
+            gap={6}
             wrap="nowrap"
             miw={0}
             justify="flex-end"
@@ -456,25 +456,23 @@ export function AppLayout() {
           >
             <HeaderWidgets />
             {/* Only the ticker gives way when the bar is tight. */}
-            <Box
-              visibleFrom="xl"
-              miw={0}
-              style={{ height: "100%", flex: "0 1 260px", overflow: "hidden" }}
-            >
+            <Box visibleFrom="xl" miw={0} className={classes.tickerSlot}>
               <NewsMarquee />
             </Box>
-            <Divider orientation="vertical" size="sm" visibleFrom="sm" />
+            <Divider orientation="vertical" my="xs" size="sm" visibleFrom="sm" />
             {/* Spotlight trigger */}
             <UnstyledButton
               onClick={spotlight.open}
               className={classes.searchTrigger}
               visibleFrom="sm"
             >
-              <Group gap={6} wrap="nowrap">
-                <AnimatedIcon icon={IconSearch} size={14} motion="float" />
-                <Text size="xs" c="dimmed">
-                  Search...
-                </Text>
+              <Group gap={6} justify="space-between" wrap="nowrap" w="100%">
+                <Group gap={6} wrap="nowrap" miw={0}>
+                  <AnimatedIcon icon={IconSearch} size={14} motion="float" />
+                  <Text size="xs" c="dimmed" truncate>
+                    Search...
+                  </Text>
+                </Group>
                 <Kbd size="xs">⌘K</Kbd>
               </Group>
             </UnstyledButton>
@@ -519,7 +517,7 @@ export function AppLayout() {
               </Menu.Dropdown>
             </Menu>
 
-            <Divider orientation="vertical" size="sm" />
+            <Divider orientation="vertical" my="xs" size="sm" />
 
             <Menu shadow="lg" width={180} position="bottom-end">
               <Menu.Target>

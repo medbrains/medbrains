@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::process::{self, Job, ai_turned_off, begin};
 use crate::settings;
 use crate::stt::{Form, form_model};
-use crate::view::{SessionView, load_own};
+use crate::view::{SessionView, load_latest_for_encounter, load_own};
 
 /// Ten minutes, as the browser reports it. Advisory: kept for the KPI, never
 /// trusted as a bound (the size limit below is the bound).
@@ -34,6 +34,8 @@ pub struct CreateQuery {
     pub duration_ms: u32,
     /// `recorded` (the default) or `uploaded`.
     pub source: Option<String>,
+    /// Optional comma-separated Indian language options (e.g. `ta-IN,en-IN`).
+    pub lang: Option<String>,
 }
 
 /// The recording's media type without parameters, if it is audio.
@@ -151,7 +153,8 @@ pub async fn create_dictation(
     let config = settings::load(&mut tx).await?;
     let ai_off = ai_turned_off(&mut tx).await?;
     // The form is the one copy kept; the upload buffer goes now.
-    let form = Form::new(&body, &content_type, form_model(&config));
+    let form =
+        Form::new(&body, &content_type, form_model(&config)).with_language_options(query.lang);
     let audio_bytes = i32::try_from(body.len()).unwrap_or(i32::MAX);
     drop(body);
     release_stale(&mut tx, &claims).await?;
@@ -249,4 +252,20 @@ pub async fn retry_dictation(
         form,
     };
     process::run(&state, &claims, job).await
+}
+
+/// `GET /api/opd/encounters/{id}/dictations/latest` — returns the doctor's latest
+/// dictation session (including saved verbatim transcript or active draft) so
+/// page reloads never drop work in progress or provenance.
+#[tracing::instrument(skip_all, fields(tenant_id = %claims.tenant_id, encounter_id = %encounter_id))]
+pub async fn latest_dictation(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+    Path(encounter_id): Path<Uuid>,
+) -> Result<Json<Option<SessionView>>, AppError> {
+    medbrains_kernel::require_permission(&claims, permissions::opd::dictation::USE)?;
+    let mut tx = begin(&state, &claims).await?;
+    let row = load_latest_for_encounter(&mut tx, &claims, encounter_id).await?;
+    tx.commit().await?;
+    Ok(Json(row.map(SessionView::from)))
 }

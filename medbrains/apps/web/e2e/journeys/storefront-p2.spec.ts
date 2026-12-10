@@ -139,7 +139,7 @@ test("an out-of-stock medicine goes out as a substitute the doctor and the patie
   await pharmacist.getByRole("row").filter({ hasText: patient.first_name }).getByRole("button", { name: "Verify" }).click();
   await pharmacist.getByRole("button", { name: "Find a substitute" }).click();
   const panel = pharmacist.getByRole("dialog", { name: "Find a substitute" });
-  await panel.getByRole("textbox", { name: "Substitute" }).click();
+  await panel.getByRole("combobox", { name: "Substitute" }).click();
   await pharmacist.getByRole("option", { name: new RegExp(substituteName) }).click();
   await panel.getByRole("button", { name: "Propose substitute" }).click();
   await expect(pharmacist.getByText("Substitute proposed")).toBeVisible();

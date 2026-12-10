@@ -12,7 +12,14 @@ export {
   type AiLabelSize,
   type AiLabelVariant,
 } from "./AiLabel";
-export { AiOrb, type AiOrbProps, type AiOrbState, type AiOrbVariant } from "./AiOrb";
+export {
+  AiOrb,
+  type AiOrbProps,
+  type AiOrbState,
+  type AiOrbVariant,
+  AiThinkingLoader,
+  type AiThinkingLoaderProps,
+} from "./AiOrb";
 export { Alert, type AlertProps, type AlertTone } from "./Alert";
 export { Badge, type BadgeProps, type BadgeTone } from "./Badge";
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from "./Breadcrumb";
@@ -31,6 +38,11 @@ export { FloorMap, RichTextEditor } from "./lazy-heavy";
 export { Modal } from "./Modal";
 export { ModuleBadge, type ModuleBadgeProps } from "./ModuleBadge";
 export { MultiSelect, type MultiSelectProps } from "./MultiSelect";
+export {
+  OverflowTabBar,
+  type OverflowTabBarProps,
+  type OverflowTabItem,
+} from "./OverflowTabBar";
 export { Panel, type PanelProps } from "./Panel";
 export { PermissionGate } from "./PermissionGate";
 export type { RichTextEditorProps } from "./RichTextEditor";

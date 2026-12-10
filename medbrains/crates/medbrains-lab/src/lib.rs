@@ -14,7 +14,7 @@ use medbrains_core::lab::{
     LabReportTemplateListItem, LabResult, LabResultAmendment, LabResultFlag, LabSampleArchive,
     LabTestCatalog, LabTestPanel,
 };
-use medbrains_core::permissions;
+use medbrains_core::{permissions, synonyms::clean_synonyms};
 use medbrains_health_services::patient as gate;
 use medbrains_kernel as kernel;
 use rust_decimal::Decimal;
@@ -32,6 +32,7 @@ use medbrains_server_core::state::AppState;
 mod age_band;
 pub mod analyser;
 mod analyser_review;
+pub mod antibiogram;
 mod catalog_search;
 pub mod critical_call;
 pub mod critical_rule;
@@ -44,7 +45,6 @@ mod units;
 mod westgard;
 use catalog_search::{search_catalog, search_limit};
 use critical_rule::TenantCritical;
-use medbrains_core::synonyms::clean_synonyms;
 use order_filter::{Bind, build_order_filter};
 use priority::{normalize_lab_priority, token_priority};
 use reference_range::{LabRefRow, RefVerdict, judge};

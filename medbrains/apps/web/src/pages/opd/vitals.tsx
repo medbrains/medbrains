@@ -63,7 +63,7 @@ export function VitalsTab({
           </Button>
         </Group>
       )}
-      <Modal opened={formOpened} onClose={formHandlers.close} title="Record Vitals" size="lg">
+      <Modal opened={formOpened} onClose={formHandlers.close} title="Record Vitals" size="920px">
         <VitalsRecorder
           onSubmit={handleSubmit}
           isSubmitting={unsyncedOps > 0}

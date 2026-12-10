@@ -5,7 +5,9 @@
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, Stack, Text } from "@mantine/core";
+import { useHasPermission } from "@medbrains/stores";
 import type { NonPayableRule } from "@medbrains/types";
+import { P } from "@medbrains/types";
 import { IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -124,9 +126,11 @@ function Editor({ initial, isDefault, canManage, saving, onSave }: EditorProps) 
 }
 
 export function NonPayablesCard(props: NonPayablesCardProps) {
+  const canViewInvoices = useHasPermission(P.BILLING.INVOICES_VIEW);
   const { data } = useQuery({
     queryKey: ["non-payables"],
     queryFn: () => billingService.getNonPayables(),
+    enabled: canViewInvoices,
   });
   if (!data) return null;
   return (

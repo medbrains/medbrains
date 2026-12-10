@@ -20,6 +20,11 @@ import { Badge, Button, toast } from "@/components/ui";
 import { BUY_OUTSIDE_PRINT } from "@/features/prescription/rxBuyOutside";
 import { confirmDestructive } from "@/lib/confirm-destructive";
 import { ipdService } from "@/services/ipd.service";
+import {
+  DischargeSummaryAiDraftBar,
+  loadDischargeForm,
+  mergeDischargeDraft,
+} from "./DischargeSummaryAiDraftBar";
 import { DischargeMedicinesEditor } from "./discharge-medicines-editor";
 
 export function DischargeSummaryTab({
@@ -54,6 +59,17 @@ export function DischargeSummaryTab({
   const [editing, setEditing] = useState(false);
 
   const summary = existing as IpdDischargeSummary | null;
+  const formSetters = {
+    setFinalDiagnosis,
+    setConditionAtDischarge,
+    setCourseInHospital,
+    setTreatmentGiven,
+    setInvestigationSummary,
+    setFollowUpInstructions,
+    setDietaryAdvice,
+    setActivityRestrictions,
+    setWarningSigns,
+  };
 
   const createMutation = useMutation({
     mutationFn: (d: CreateDischargeSummaryRequest) =>
@@ -118,16 +134,8 @@ export function DischargeSummaryTab({
                 size="xs"
                 leftSection={<IconPencil size={14} />}
                 onClick={() => {
-                  setFinalDiagnosis(summary.final_diagnosis ?? "");
-                  setConditionAtDischarge(summary.condition_at_discharge ?? "");
-                  setCourseInHospital(summary.course_in_hospital ?? "");
-                  setTreatmentGiven(summary.treatment_given ?? "");
-                  setInvestigationSummary(summary.investigation_summary ?? "");
-                  setFollowUpInstructions(summary.follow_up_instructions ?? "");
+                  loadDischargeForm(summary, formSetters);
                   setFollowUpDate(summary.follow_up_date ?? "");
-                  setDietaryAdvice(summary.dietary_advice ?? "");
-                  setActivityRestrictions(summary.activity_restrictions ?? "");
-                  setWarningSigns(summary.warning_signs ?? "");
                   setMedicines(summary.medications_on_discharge ?? []);
                   setEditing(true);
                 }}
@@ -147,56 +155,7 @@ export function DischargeSummaryTab({
             )}
           </Group>
         </Group>
-        {summary.final_diagnosis && (
-          <Text size="sm">
-            <b>Diagnosis:</b> {summary.final_diagnosis}
-          </Text>
-        )}
-        {summary.condition_at_discharge && (
-          <Text size="sm">
-            <b>Condition:</b> {summary.condition_at_discharge}
-          </Text>
-        )}
-        {summary.course_in_hospital && (
-          <Text size="sm">
-            <b>Course:</b> {summary.course_in_hospital}
-          </Text>
-        )}
-        {summary.treatment_given && (
-          <Text size="sm">
-            <b>Treatment:</b> {summary.treatment_given}
-          </Text>
-        )}
-        {summary.investigation_summary && (
-          <Text size="sm">
-            <b>Investigations:</b> {summary.investigation_summary}
-          </Text>
-        )}
-        {summary.follow_up_instructions && (
-          <Text size="sm">
-            <b>Follow-up:</b> {summary.follow_up_instructions}
-          </Text>
-        )}
-        {summary.follow_up_date && (
-          <Text size="sm">
-            <b>Follow-up Date:</b> {summary.follow_up_date}
-          </Text>
-        )}
-        {summary.dietary_advice && (
-          <Text size="sm">
-            <b>Diet:</b> {summary.dietary_advice}
-          </Text>
-        )}
-        {summary.activity_restrictions && (
-          <Text size="sm">
-            <b>Activity:</b> {summary.activity_restrictions}
-          </Text>
-        )}
-        {summary.warning_signs && (
-          <Text size="sm">
-            <b>Warning Signs:</b> {summary.warning_signs}
-          </Text>
-        )}
+        <DischargeSummaryFields summary={summary} />
         {summary.medications_on_discharge?.length > 0 && (
           <Stack gap={4}>
             <Text size="sm" fw={600}>
@@ -263,6 +222,10 @@ export function DischargeSummaryTab({
       <Text fw={600} size="sm">
         {summary ? "Edit Discharge Summary" : "Create Discharge Summary"}
       </Text>
+      <DischargeSummaryAiDraftBar
+        admissionId={admissionId}
+        onApplyDraft={(d) => mergeDischargeDraft(d, formSetters)}
+      />
       <Textarea
         label="Final Diagnosis"
         value={finalDiagnosis}
@@ -340,3 +303,30 @@ export function DischargeSummaryTab({
 }
 
 // ── Transfer ───────────────────────────────────────────
+
+/** Renders populated narrative fields of a saved discharge summary. */
+function DischargeSummaryFields({ summary }: { summary: IpdDischargeSummary }) {
+  const rows = [
+    ["Diagnosis", summary.final_diagnosis],
+    ["Condition", summary.condition_at_discharge],
+    ["Course", summary.course_in_hospital],
+    ["Treatment", summary.treatment_given],
+    ["Investigations", summary.investigation_summary],
+    ["Follow-up", summary.follow_up_instructions],
+    ["Follow-up Date", summary.follow_up_date],
+    ["Diet", summary.dietary_advice],
+    ["Activity", summary.activity_restrictions],
+    ["Warning Signs", summary.warning_signs],
+  ] as const;
+  return (
+    <>
+      {rows.map(([label, val]) =>
+        val ? (
+          <Text key={label} size="sm">
+            <b>{label}:</b> {val}
+          </Text>
+        ) : null,
+      )}
+    </>
+  );
+}

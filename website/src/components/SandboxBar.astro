@@ -1,0 +1,53 @@
+---
+import { DEMO_SANDBOX } from "../consts";
+---
+
+<div class="sandbox-bar" role="region" aria-label="Public live sandbox credentials">
+  <span class="dot" aria-hidden="true"></span>
+  <span class="label">Live Sandbox (<a href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">app.medbrains.in</a>)</span>
+  <span class="sep" aria-hidden="true">·</span>
+  <span>Hospital Code: <code>{DEMO_SANDBOX.hospitalCode}</code></span>
+  <span class="sep" aria-hidden="true">·</span>
+  <span>User: <code>{DEMO_SANDBOX.username}</code></span>
+  <span class="sep" aria-hidden="true">·</span>
+  <span>Password: <code>{DEMO_SANDBOX.password}</code></span>
+</div>
+
+<style lang="scss">
+  .sandbox-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin-top: 20px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-2);
+    font-size: .86rem;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pulse);
+    flex-shrink: 0;
+  }
+  a {
+    color: var(--link);
+    font-weight: 600;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: .82rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--bg-raised);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .sep {
+    color: var(--text-muted);
+  }
+</style>

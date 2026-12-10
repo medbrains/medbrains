@@ -303,7 +303,7 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
     value: "payment-exceptions",
     i18nKey: "settings.paymentExceptions",
     icon: "IconShieldCheck",
-    requiredPermission: "billing.payments.create",
+    requiredPermission: "billing.payments.reconcile",
     component: PaymentExceptionsSettings,
   },
   {

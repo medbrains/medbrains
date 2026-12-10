@@ -222,6 +222,22 @@ fn edge_policy(prefix: &str, class: &str) -> EdgePolicyConfig {
     }
 }
 
+const PDF_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; object-src 'self' blob:; style-src 'unsafe-inline'; frame-ancestors 'self'";
+
+/// Choose the Content-Security-Policy for a proxied response. Inline PDFs
+/// render via Chrome's internal `<embed>`, which `object-src 'none'` aborts
+/// with `ERR_FILE_NOT_FOUND`; keep scripts blocked while allowing the viewer.
+pub(crate) fn csp_for_response<'a>(content_type: Option<&str>, default_csp: &'a str) -> &'a str {
+    let is_pdf = content_type
+        .map(str::trim)
+        .is_some_and(|ct| ct.to_ascii_lowercase().starts_with("application/pdf"));
+    if is_pdf {
+        PDF_CONTENT_SECURITY_POLICY
+    } else {
+        default_csp
+    }
+}
+
 const DEFAULT_CONTENT_SECURITY_POLICY: &str = concat!(
     "default-src 'self'; ",
     "base-uri 'self'; ",
@@ -239,3 +255,26 @@ const DEFAULT_CONTENT_SECURITY_POLICY: &str = concat!(
     "form-action 'self'; ",
     "upgrade-insecure-requests"
 );
+
+#[cfg(test)]
+mod csp_tests {
+    use super::{PDF_CONTENT_SECURITY_POLICY, csp_for_response};
+
+    #[test]
+    fn pdf_responses_allow_inline_viewer_without_scripts() {
+        let default_csp = "default-src 'self'; object-src 'none'";
+        assert_eq!(
+            csp_for_response(Some("application/pdf"), default_csp),
+            PDF_CONTENT_SECURITY_POLICY
+        );
+        assert_eq!(
+            csp_for_response(Some("Application/PDF; charset=binary"), default_csp),
+            PDF_CONTENT_SECURITY_POLICY
+        );
+        assert_eq!(
+            csp_for_response(Some("application/json"), default_csp),
+            default_csp
+        );
+        assert_eq!(csp_for_response(None, default_csp), default_csp);
+    }
+}
