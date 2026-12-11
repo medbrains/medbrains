@@ -113,28 +113,24 @@ describe("the Advanced group in the side panel", () => {
     );
   }
 
-  it(
-    "starts closed, opens to its screens, and stays open for this person",
-    async () => {
-      const first = openAdmin();
-      const panel = screen.getByTestId("app-sidebar");
-      const advanced = within(panel).getByRole("button", { name: "Advanced" });
-      expect(advanced).toHaveAttribute("aria-expanded", "false");
-      expect(within(panel).getByRole("link", { name: "Queues" })).toBeInTheDocument();
-      expect(within(panel).queryByRole("link", { name: "Flows" })).not.toBeInTheDocument();
-      expect(within(panel).queryByRole("link", { name: "API keys" })).not.toBeInTheDocument();
+  it("starts closed, opens to its screens, and stays open for this person", async () => {
+    const first = openAdmin();
+    const panel = screen.getByTestId("app-sidebar");
+    const advanced = within(panel).getByRole("button", { name: "Advanced" });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
+    expect(within(panel).getByRole("link", { name: "Queues" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("link", { name: "Flows" })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole("link", { name: "API keys" })).not.toBeInTheDocument();
 
-      await userEvent.click(advanced);
-      expect(advanced).toHaveAttribute("aria-expanded", "true");
-      expect(await within(panel).findByRole("link", { name: "API keys" })).toBeInTheDocument();
-      expect(localStorage.getItem(advancedOpenKey(USER_ID))).toBe("true");
+    await userEvent.click(advanced);
+    expect(advanced).toHaveAttribute("aria-expanded", "true");
+    expect(await within(panel).findByRole("link", { name: "API keys" })).toBeInTheDocument();
+    expect(localStorage.getItem(advancedOpenKey(USER_ID))).toBe("true");
 
-      first.unmount();
-      openAdmin();
-      expect(
-        within(screen.getByTestId("app-sidebar")).getByRole("button", { name: "Advanced" }),
-      ).toHaveAttribute("aria-expanded", "true");
-    },
-    15_000,
-  );
+    first.unmount();
+    openAdmin();
+    expect(
+      within(screen.getByTestId("app-sidebar")).getByRole("button", { name: "Advanced" }),
+    ).toHaveAttribute("aria-expanded", "true");
+  }, 15_000);
 });
