@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Strict pre-merge AI review, coverage, and duplication gate for MedBrains PRs.
+"""Strict pre-merge SonarCloud, coverage, duplication, and CI gate for MedBrains PRs.
 
 Blocks `gh pr merge` (via `medbrains/scripts/hooks/before_bash.py` or direct CLI)
 unless EVERY condition holds:
-  1. Gitar finished on the PR's current HEAD commit with `✅ Approved` and ZERO
-     open findings (`Changes requested`, `Approved with suggestions`, or `X/Y`
-     with `X < Y` all fail).
-  2. SonarCloud reports zero new bugs/vulnerabilities/hotspots/smells, `<= 3%`
+  1. SonarCloud reports zero new bugs/vulnerabilities/hotspots/smells, `<= 3%`
      new-code duplication, and `>= 80%` new-code coverage on PRs touching Web,
      Android, or iOS (fails closed when SonarCloud is pending or missing on code
      PRs; pure Rust PRs tolerate SonarCloud's nightly-only Rust LCOV rule only
      when `Coverage on New Code` is the sole failed condition).
-  3. Zero failing non-Sonar CI or security checks.
+  2. Zero failing non-Sonar CI or security checks.
+  3. Gitar is currently paused/optional: when absent, merges are not blocked;
+     if a Gitar check or review comment IS present with open findings, it still
+     blocks until resolved.
 
 Usage:
   python3 medbrains/scripts/check_ai_review_gate.py <pr-number>
@@ -57,10 +57,10 @@ def latest_bot_comments(comments: list[dict]) -> tuple[str, str]:
 
 
 def evaluate_gitar_comment(body: str) -> list[str]:
-    """Return blocking reasons from a Gitar review dashboard comment."""
+    """Return blocking reasons if a Gitar review comment is present with open findings."""
     reasons: list[str] = []
     if not body:
-        return ["Gitar review comment is missing — wait for Gitar before merging"]
+        return []
     if "Changes requested" in body:
         reasons.append("Gitar status is 'Changes requested'")
     if "Approved with suggestions" in body:
@@ -98,17 +98,16 @@ def evaluate_sonar_comment(body: str, changed_files: list[str], sonar_check_fail
     return reasons
 
 
-def evaluate_checks(checks: list[dict], head_sha: str) -> tuple[list[str], bool]:
+def evaluate_checks(checks: list[dict], _head_sha: str) -> tuple[list[str], bool]:
     """Return (blocking reasons, sonar_check_failed) from GitHub status checks."""
     reasons: list[str] = []
-    gitar_seen, sonar_failed = False, False
+    sonar_failed = False
     for c in checks:
         name = c.get("name") or c.get("context") or ""
         status = (c.get("status") or c.get("state") or "").upper()
         conc = (c.get("conclusion") or "").upper()
         low = name.lower()
         if "gitar" in low:
-            gitar_seen = True
             if status != "COMPLETED" or conc != "SUCCESS":
                 reasons.append(f"Gitar check is not completed/success ({status}/{conc})")
         elif "sonar" in low:
@@ -118,8 +117,6 @@ def evaluate_checks(checks: list[dict], head_sha: str) -> tuple[list[str], bool]
                 sonar_failed = True
         elif conc in ("FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED"):
             reasons.append(f"Check failed: {name} ({conc})")
-    if not gitar_seen and head_sha:
-        reasons.append("No Gitar check-run found on current HEAD commit")
     return reasons, sonar_failed
 
 
@@ -148,9 +145,11 @@ def check_pr(pr_number: str, repo: str = "") -> list[str]:
 
 
 def run_self_test() -> int:
-    """Verify gate logic against passing, failing, paginated, and missing-Sonar fixtures."""
+    """Verify gate logic against passing, failing, paused-Gitar, and missing-Sonar fixtures."""
     ok_g = "<summary><b>Code Review</b> <kbd>✅ Approved</kbd> <kbd>2 closed / 2 findings</kbd></summary>"
     bad_g = "<summary><b>Code Review</b> <kbd>⚠️ Changes requested</kbd> <kbd>0 closed / 1 findings</kbd></summary><summary>⚠️ Bug: x</summary>"
+    assert evaluate_gitar_comment("") == [], "missing Gitar must not block while paused"
+    assert evaluate_checks([{"name": "CI/Rust tests", "status": "COMPLETED", "conclusion": "SUCCESS"}], "abc123") == ([], False)
     assert evaluate_gitar_comment(ok_g) == []
     assert evaluate_gitar_comment(bad_g)
     g, _ = latest_bot_comments([
@@ -188,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
         for r in reasons:
             print(f"  - {r}", file=sys.stderr)
         return 1
-    print(f"check-ai-review-gate: PR #{args.pr} OK (0 open Gitar findings, Sonar/CI green)")
+    print(f"check-ai-review-gate: PR #{args.pr} OK (Sonar/CI green, no open findings)")
     return 0
 
 
