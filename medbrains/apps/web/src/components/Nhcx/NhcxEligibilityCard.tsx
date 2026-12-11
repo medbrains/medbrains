@@ -181,15 +181,11 @@ export function NhcxEligibilityCompactCard({
     enabled: canView && !!patientId,
     refetchInterval: (q) => (summariseEligibility(q.state.data?.[0]).isWaiting ? POLL_MS : false),
   });
-  if (!canView && !canCheck) return null;
+  if (!canView) return null;
   const latest = checks.data?.[0];
   const summary = summariseEligibility(latest);
   const payer = latest?.payer_name ?? latest?.nhcx_recipient_code;
-  const status = !canView ? (
-    <Text size="xs" c="dimmed">
-      Can send check only
-    </Text>
-  ) : checks.isError ? (
+  const status = checks.isError ? (
     <Badge tone="warning">Eligibility unavailable</Badge>
   ) : checks.isLoading ? (
     <Text size="xs" c="dimmed">
@@ -207,7 +203,7 @@ export function NhcxEligibilityCompactCard({
               Coverage (NHCX)
             </Text>
             {status}
-            {canView && !checks.isError && !checks.isLoading && payer && (
+            {!checks.isError && !checks.isLoading && payer && (
               <Text size="xs" c="dimmed">
                 {payer}
               </Text>
