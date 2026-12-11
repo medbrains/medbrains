@@ -603,9 +603,9 @@ impl ProxyHttp for MedBrainsProxy {
             let ct = resp
                 .headers
                 .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
-            let policy = config::csp_for_response(ct.as_deref(), &self.content_security_policy);
+                .and_then(|v| v.to_str().ok());
+            let path = session.req_header().uri.path();
+            let policy = config::csp_for_response(path, ct, &self.content_security_policy);
             resp.remove_header("content-security-policy");
             resp.insert_header("Content-Security-Policy", policy)?;
         }

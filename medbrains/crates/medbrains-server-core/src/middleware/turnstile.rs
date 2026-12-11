@@ -96,8 +96,17 @@ pub async fn require_turnstile(
 
 /// Axum middleware requiring Turnstile verification on `POST /api/auth/login` (`his_login`).
 pub async fn require_his_login(req: Request, next: Next) -> Result<Response, AppError> {
+    require_his_login_with_config(config(), req, next).await
+}
+
+/// Core `POST /api/auth/login` Turnstile guard parameterized on config for testing.
+async fn require_his_login_with_config(
+    cfg: &TurnstileConfig,
+    req: Request,
+    next: Next,
+) -> Result<Response, AppError> {
     if req.method() == axum::http::Method::POST && req.uri().path() == "/api/auth/login" {
-        verify_with_config(config(), req.headers(), "his_login").await?;
+        verify_with_config(cfg, req.headers(), "his_login").await?;
     }
     Ok(next.run(req).await)
 }
@@ -224,7 +233,42 @@ fn non_empty_env(key: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::collections::HashSet;
+    use std::sync::Arc;
+
+    use axum::body::Body;
+    use axum::http::{HeaderMap, HeaderValue, Request as HttpRequest, StatusCode};
+    use axum::{Router, middleware::from_fn, response::IntoResponse, routing::post};
+    use tower::ServiceExt;
+
+    use super::{
+        AppError, MAX_TOKEN_BYTES, SiteverifyResponse, TurnstileConfig, check_outcome,
+        require_his_login_with_config, verify_with_config,
+    };
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn cfg(secret: Option<&str>, hosts: &[&str], url: &str) -> TurnstileConfig {
+        let hostnames = hosts.iter().map(|h| (*h).to_owned()).collect();
+        let (sitekey, secret, verify_url) = (Some("sk".into()), secret.map(Into::into), url.into());
+        TurnstileConfig {
+            sitekey,
+            secret,
+            hostnames,
+            verify_url,
+            client: reqwest::Client::new(),
+        }
+    }
+
+    async fn mock_sv(st: StatusCode, body: &'static str) -> Result<String, std::io::Error> {
+        let app = Router::new().route("/v", post(move || async move { (st, body) }));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let addr = l.local_addr()?;
+        tokio::spawn(async move {
+            let _ = axum::serve(l, app).await;
+        });
+        Ok(format!("http://{addr}/v"))
+    }
 
     /// Confirms matching success + action + allowlisted hostname passes and mismatches fail closed.
     #[test]
@@ -246,5 +290,74 @@ mod tests {
             error_codes: vec![],
         };
         assert!(check_outcome(&bad_host, "enquiry", &hosts).is_err());
+    }
+
+    async fn status_of(c: &TurnstileConfig, h: &HeaderMap) -> u16 {
+        match verify_with_config(c, h, "e").await {
+            Ok(()) => 200,
+            Err(AppError::Forbidden) => 403,
+            Err(AppError::ServiceUnavailable(_)) => 503,
+            Err(_) => 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn verify_and_middleware_enforce_fail_closed_paths() -> TestResult {
+        let (empty, h, dead) = (
+            HeaderMap::new(),
+            &["app.medbrains.in"][..],
+            "http://127.0.0.1:1/v",
+        );
+        assert_eq!(status_of(&cfg(None, &[], dead), &empty).await, 200);
+        assert_eq!(status_of(&cfg(Some("s"), &[], dead), &empty).await, 403);
+        let on = cfg(Some("s"), h, dead);
+        assert_eq!(status_of(&on, &empty).await, 403);
+        let mut big = HeaderMap::new();
+        big.insert(
+            "x-turnstile-token",
+            HeaderValue::from_str(&"a".repeat(MAX_TOKEN_BYTES + 1))?,
+        );
+        assert_eq!(status_of(&on, &big).await, 403);
+
+        let mut hdrs = HeaderMap::new();
+        hdrs.insert("x-turnstile-token", HeaderValue::from_static("tok"));
+        hdrs.insert("cf-connecting-ip", HeaderValue::from_static("203.0.113.10"));
+        let rej = r#"{"success":false,"error-codes":["bad"]}"#;
+        let ok_e = r#"{"success":true,"action":"e","hostname":"app.medbrains.in"}"#;
+        let ok_l = r#"{"success":true,"action":"his_login","hostname":"app.medbrains.in"}"#;
+        for (st, body, want) in [
+            (StatusCode::INTERNAL_SERVER_ERROR, "down", 503),
+            (StatusCode::OK, "{bad", 503),
+            (StatusCode::OK, rej, 403),
+            (StatusCode::OK, ok_l, 403),
+            (StatusCode::OK, ok_e, 200),
+        ] {
+            let u = mock_sv(st, body).await?;
+            assert_eq!(status_of(&cfg(Some("s"), h, &u), &hdrs).await, want);
+        }
+
+        let shared = Arc::new(cfg(Some("s"), h, &mock_sv(StatusCode::OK, ok_l).await?));
+        let ok = || async { StatusCode::OK.into_response() };
+        let app = Router::new().route(
+            "/api/auth/login",
+            post(ok).get(ok).layer(from_fn(move |r, n| {
+                let c = Arc::clone(&shared);
+                async move { require_his_login_with_config(&c, r, n).await }
+            })),
+        );
+        let (st_ok, st_403) = (StatusCode::OK, StatusCode::FORBIDDEN);
+        for (m, tok, want) in [
+            ("POST", None, st_403),
+            ("POST", Some("t"), st_ok),
+            ("GET", None, st_ok),
+        ] {
+            let mut b = HttpRequest::builder().method(m).uri("/api/auth/login");
+            if let Some(t) = tok {
+                b = b.header("x-turnstile-token", t);
+            }
+            let r = app.clone().oneshot(b.body(Body::empty())?).await?;
+            assert_eq!(r.status(), want);
+        }
+        Ok(())
     }
 }
