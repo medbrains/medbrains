@@ -5,8 +5,10 @@ The nightly E2E run (.github/workflows/e2e.yml) calls it between the test runs a
 `allure generate` (config: apps/web/allurerc.mjs):
 
   label  <results-dir> <app>     fill epic/feature/story where a test set none
-  junit  <xml> <out-dir> <app>   turn nextest (server) or Vitest (web) JUnit into Allure results
+  junit  <xml|dir> <out> <app>   turn JUnit XML (server, web, website, android, ios) into Allure
   badge  <out.json> <dir>...     the shields.io endpoint JSON for the README badge
+  hydrate-history <dir> <out> [n] decompress newest n *.jsonl.gz snapshots into one JSONL
+  snapshot-history <in> <out.gz> write the newest JSONL line deterministically gzipped
   theme  <report-dir>            MedBrains colours, fonts, logo and header links; drops
                                  the report's built-in Google Analytics tag
   --self-test                    check the above, and the theme's WCAG 2.2 AA contrast
@@ -16,6 +18,7 @@ Standard library only, so the job needs nothing installed for it.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import re
@@ -37,6 +40,7 @@ SOURCE_URL = "https://github.com/medbrains/medbrains"
 BADGE_BUCKET = {"passed": "passed", "failed": "failed", "broken": "failed"}
 BADGE_GREEN = "24A148"
 BADGE_RED = "DA1E28"
+JUNIT_APPS = ("server", "web", "website", "android", "ios")
 
 def labels_of(result: dict) -> dict[str, str]:
     """The first value of each label name on an Allure result."""
@@ -55,10 +59,13 @@ def module_of(file_path: str) -> str:
 
 def source_file_of(labels: dict[str, str]) -> str:
     """The test file, from the reporter's `suite` label (Playwright) or `package`
-    (`@medbrains/web.src.pages.x.test.tsx`, Vitest)."""
+    (`@medbrains/web.src.pages.x.test.tsx`, Vitest; `mock/foo.spec.ts`, Playwright)."""
     if labels.get("suite", "").endswith((".ts", ".tsx")):
         return labels["suite"]
-    package = labels.get("package", "").split(".", 1)[-1]
+    raw_package = labels.get("package", "")
+    if raw_package.endswith((".spec.ts", ".spec.tsx")) and not raw_package.startswith("@"):
+        return raw_package
+    package = raw_package.split(".", 1)[-1]
     parts = package.split(".")
     return "/".join(parts[:-3]) + "/" + ".".join(parts[-3:]) if len(parts) > 3 else package
 
@@ -110,11 +117,12 @@ def label_dir(results_dir: Path, app: str) -> int:
 
 
 def junit_grouping(case: ET.Element, suite_name: str, app: str) -> tuple[str, str, list[dict]]:
-    """Full name, display name and grouping labels of a JUnit testcase.
+    """Full name, display name and grouping labels of a JUnit testcase across product surfaces.
 
-    server (nextest): the crate is the module, the test's module path the scenario
-    (`medbrains-pharmacy::dispense` `tests::refuses_x`). web (Vitest): the module comes from
-    the file name, the scenario is the describe block (`Describe > test`)."""
+    server (nextest): crate is module, test module path is scenario. android (Gradle JUnit):
+    module is package under `com.medbrains.`, scenario is class name. ios (SwiftPM XCTest):
+    module is test target without `Tests`, scenario is class name. web/website: file stem is
+    module, describe block is scenario."""
     owner = case.get("classname") or suite_name
     name = case.get("name", "")
     if app == "server":
@@ -122,11 +130,23 @@ def junit_grouping(case: ET.Element, suite_name: str, app: str) -> tuple[str, st
         scenario = name.rsplit("::", 1)[0] if "::" in name else owner
         title, framework, language = name.rsplit("::", 1)[-1], "cargo-nextest", "rust"
         full_name = f"{owner}::{name}"
+    elif app == "android":
+        cls = owner.rsplit(".", 1)[-1]
+        pkg = owner.rsplit(".", 1)[0] if "." in owner else ""
+        module = pkg.removeprefix("com.medbrains.").split(".")[0] if pkg else cls
+        scenario, title, framework, language = cls, name, "junit", "kotlin"
+        full_name = f"{owner}#{name}"
+    elif app == "ios":
+        target, _, cls = owner.partition(".")
+        module = target.removesuffix("Tests") or target
+        scenario, title, framework, language = cls or owner, name, "xctest", "swift"
+        full_name = f"{owner}.{name}"
     else:
         parts = name.split(" > ")
         module = module_of(owner)
         scenario = parts[0] if len(parts) > 1 else Path(owner).name.split(".")[0]
-        title, framework, language = parts[-1], "vitest", "javascript"
+        framework = "playwright" if app == "website" else "vitest"
+        title, language = parts[-1], "javascript"
         full_name = f"{owner}#{name}"
     labels = [
         {"name": "epic", "value": app},
@@ -136,6 +156,16 @@ def junit_grouping(case: ET.Element, suite_name: str, app: str) -> tuple[str, st
         {"name": "language", "value": language},
     ]
     return full_name, title, labels
+
+
+def timestamp_ms(stamp: str | None) -> int:
+    """Parses an ISO-8601 JUnit timestamp to UTC epoch milliseconds, defaulting to now."""
+    if not stamp:
+        return int(datetime.now(UTC).timestamp() * 1000)
+    dt = datetime.fromisoformat(stamp)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return int(dt.timestamp() * 1000)
 
 
 def junit_case_to_allure(case: ET.Element, suite_name: str, start_ms: int, app: str) -> dict:
@@ -169,18 +199,34 @@ def junit_case_to_allure(case: ET.Element, suite_name: str, start_ms: int, app: 
     }
 
 
+def parse_junit_xml(path: Path) -> ET.Element:
+    """Parses a local CI-generated JUnit XML file, using defusedxml when installed and refusing
+    DTD/entity declarations on stdlib-only runners."""
+    raw = path.read_text(encoding="utf-8")
+    upper = raw.upper()
+    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+        raise ValueError(f"refusing XML with DTD or ENTITY declarations: {path}")
+    try:
+        from defusedxml import ElementTree as safe_et  # type: ignore[import-not-found]
+    except ImportError:
+        # Standard-library-only CI runner; local JUnit XML only and DTD/ENTITY rejected above.
+        return ET.fromstring(raw)  # nosemgrep: python.lang.security.use-defused-xml-parse,python.lang.security.use-defused-xml-parse.use-defused-xml-parse
+    return safe_et.fromstring(raw)
+
+
 def junit_to_allure(junit: Path, out_dir: Path, app: str) -> int:
-    """Writes one Allure result file per JUnit testcase; returns how many."""
+    """Writes one Allure result file per JUnit testcase from a file or directory; returns how many."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    files = sorted(junit.rglob("*.xml")) if junit.is_dir() else [junit]
     count = 0
-    root = ET.parse(junit).getroot()
-    for suite in root.iter("testsuite"):
-        stamp = suite.get("timestamp") or root.get("timestamp")
-        start_ms = int((datetime.fromisoformat(stamp) if stamp else datetime.now(UTC)).timestamp() * 1000)
-        for case in suite.iter("testcase"):
-            result = junit_case_to_allure(case, suite.get("name", ""), start_ms, app)
-            (out_dir / f"{result['uuid']}-result.json").write_text(json.dumps(result))
-            count += 1
+    for path in files:
+        root = parse_junit_xml(path)
+        for suite in root.iter("testsuite"):
+            start_ms = timestamp_ms(suite.get("timestamp") or root.get("timestamp"))
+            for case in suite.iter("testcase"):
+                result = junit_case_to_allure(case, suite.get("name", ""), start_ms, app)
+                (out_dir / f"{result['uuid']}-result.json").write_text(json.dumps(result))
+                count += 1
     return count
 
 
@@ -465,7 +511,57 @@ def self_test() -> None:
         theme_report(Path(tmp))
         html = (Path(tmp) / "index.html").read_text()
         assert "googletagmanager" not in html and "medbrains.css" in html and "Source code" in html
+    self_test_surfaces()
     print("test_report.py self-test: ok")
+
+
+def self_test_surfaces() -> None:
+    """Checks Android/iOS JUnit conversion and incremental history snapshot/hydrate."""
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp)
+        (p / "a.xml").write_text('<testsuite name="com.medbrains.kit.T"><testcase classname="com.medbrains.kit.T" name="ok" time="0.1"/></testsuite>')
+        assert junit_to_allure(p, p / "a_out", "android") == 1
+        assert labels_of(json.loads(next((p / "a_out").glob("*-result.json")).read_text()))["language"] == "kotlin"
+        (p / "i.xml").write_text('<testsuites><testsuite name="R"><testcase classname="MedBrainsKitTests.S" name="testOk" time="0.1"/></testsuite></testsuites>')
+        assert junit_to_allure(p / "i.xml", p / "i_out", "ios") == 1
+        assert labels_of(json.loads(next((p / "i_out").glob("*-result.json")).read_text()))["language"] == "swift"
+        (p / "h.jsonl").write_text('{"run":1}\n{"run":2}\n')
+        assert snapshot_history(p / "h.jsonl", p / "hist/2026-12/2026-12-11-1.jsonl.gz")
+        assert hydrate_history(p / "hist", p / "out.jsonl", 5) == 1
+        assert (p / "out.jsonl").read_text().strip() == '{"run":2}'
+
+
+def hydrate_history(history_dir: Path, out_jsonl: Path, max_runs: int = 15) -> int:
+    """Decompresses the newest `max_runs` `**/*.jsonl.gz` snapshots into one JSONL file."""
+    if not history_dir.is_dir() or max_runs <= 0:
+        return 0
+    files = sorted(
+        history_dir.rglob("*.jsonl.gz"),
+        key=lambda p: p.relative_to(history_dir).as_posix(),
+    )[-max_runs:]
+    if not files:
+        return 0
+    lines: list[bytes] = []
+    for path in files:
+        with gzip.open(path, "rb") as gz:
+            lines.extend(line + b"\n" for line in gz.read().splitlines() if line.strip())
+    kept = lines[-max_runs:]
+    out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    out_jsonl.write_bytes(b"".join(kept))
+    return len(kept)
+
+
+def snapshot_history(in_jsonl: Path, out_gz: Path) -> bool:
+    """Writes the newest non-empty line of `in_jsonl` deterministically gzipped to `out_gz`."""
+    if not in_jsonl.exists():
+        return False
+    lines = [line for line in in_jsonl.read_bytes().splitlines() if line.strip()]
+    if not lines:
+        return False
+    out_gz.parent.mkdir(parents=True, exist_ok=True)
+    with out_gz.open("wb") as raw_out, gzip.GzipFile(filename="", mode="wb", fileobj=raw_out, mtime=0) as gz:
+        gz.write(lines[-1] + b"\n")
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -475,12 +571,18 @@ def main(argv: list[str]) -> int:
             self_test()
         case ["label", results_dir, app]:
             print(f"labelled {label_dir(Path(results_dir), app)} results in {results_dir}")
-        case ["junit", junit, out_dir, ("server" | "web") as app]:
+        case ["junit", junit, out_dir, app] if app in JUNIT_APPS:
             print(f"converted {junit_to_allure(Path(junit), Path(out_dir), app)} {app} tests")
         case ["badge", out, *dirs] if dirs:
             body = badge_json(final_statuses([Path(d) for d in dirs]))
             Path(out).write_text(json.dumps(body))
             print(body["message"])
+        case ["hydrate-history", history_dir, out_jsonl, *rest] if len(rest) <= 1:
+            max_runs = int(rest[0]) if rest else 15
+            print(f"hydrated {hydrate_history(Path(history_dir), Path(out_jsonl), max_runs)} run(s)")
+        case ["snapshot-history", in_jsonl, out_gz]:
+            ok = snapshot_history(Path(in_jsonl), Path(out_gz))
+            print(f"snapshotted {out_gz}" if ok else "no history line to snapshot")
         case ["theme", report_dir]:
             theme_report(Path(report_dir))
         case _:

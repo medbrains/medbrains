@@ -80,10 +80,21 @@ jobs:
       - id: pick
         env:
           EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
           # A merge group's base is its parent commit: the base branch, or the group ahead.
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
+          if [ "$EVENT" = schedule ]; then
+            last_sha=$(curl -fsSL https://raw.githubusercontent.com/medbrains/tests/main/last-sha.txt 2>/dev/null | tr -d '[:space:]' || true)
+            [ -n "$last_sha" ] || last_sha=$(curl -fsSL https://api.github.com/repos/medbrains/tests/commits/main 2>/dev/null \
+              | jq -r '.commit.message // empty' | sed -nE 's/.*@([0-9a-f]{40}).*/\1/p' || true)
+            if [ -n "$last_sha" ] && [ "$last_sha" = "$SHA" ]; then
+              echo "::notice::main unchanged since last published test report ($SHA); skipping nightly run."
+              echo "projects=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           python3 medbrains/scripts/e2e_select.py --check
           # A diff that cannot be computed runs every project.
           if { [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; } \
@@ -399,16 +410,17 @@ jobs:
           path: medbrains/apps/web/playwright-report
           retention-days: 14
 
-      # The test report (allurerc.mjs): these Playwright results, plus the latest Vitest and
-      # Rust results ci.yml saved for this branch, plus the history of the published report.
-      - name: Collect the Vitest and Rust results
+      # The test report (allurerc.mjs): these Playwright results, plus the latest Vitest,
+      # Rust, Android and iOS results saved for this branch, plus the published history.
+      - name: Collect the other surfaces' test results
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           python3 ../../scripts/test_report.py label allure-results/playwright web
-          mkdir -p allure-results/vitest allure-results/rust allure-history
+          mkdir -p allure-results/vitest allure-results/rust \
+            allure-results/android allure-results/ios allure-history
           latest_run() {  # newest unexpired run on this branch that saved artifact $1
             gh api "repos/$REPO/actions/artifacts?name=$1&per_page=50" --jq \
               "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"$BRANCH\")][0].workflow_run.id // empty"
@@ -418,26 +430,56 @@ jobs:
             gh run download "$run" -R "$REPO" -n vitest-junit -D vitest-junit
             python3 ../../scripts/test_report.py junit vitest-junit/vitest.xml allure-results/vitest web
           else
-            echo "::notice::No Vitest results saved for $BRANCH; the report shows Playwright and Rust."
+            echo "::notice::No Vitest results saved for $BRANCH; continuing without web unit results."
           fi
           run=$(latest_run rust-junit)
           if [ -n "$run" ]; then
             gh run download "$run" -R "$REPO" -n rust-junit -D rust-junit
             python3 ../../scripts/test_report.py junit rust-junit/junit.xml allure-results/rust server
           else
-            echo "::notice::No Rust results saved for $BRANCH; the report shows Playwright and Vitest."
+            echo "::notice::No Rust results saved for $BRANCH; continuing without server results."
           fi
-          # Trends and flaky markers carry over from the published report (none on its first run).
-          curl -fsSL https://raw.githubusercontent.com/medbrains/tests/main/history.jsonl \
-            -o allure-history/history.jsonl || rm -f allure-history/history.jsonl
+          run=$(latest_run android-junit)
+          if [ -n "$run" ]; then
+            gh run download "$run" -R "$REPO" -n android-junit -D android-junit
+            python3 ../../scripts/test_report.py junit android-junit allure-results/android android
+          else
+            echo "::notice::No Android JUnit results saved for $BRANCH; continuing without Android results."
+          fi
+          run=$(latest_run ios-junit)
+          if [ -n "$run" ]; then
+            gh run download "$run" -R "$REPO" -n ios-junit -D ios-junit
+            python3 ../../scripts/test_report.py junit ios-junit allure-results/ios ios
+          else
+            echo "::notice::No iOS JUnit results saved for $BRANCH; continuing without iOS results."
+          fi
+          # Trends and flaky markers: hydrate the newest 15 incremental snapshots from medbrains/tests/history/.
+          if git clone --depth 1 --filter=blob:none --sparse https://github.com/medbrains/tests.git allure-history-repo \
+             && git -C allure-history-repo sparse-checkout set history; then
+            python3 ../../scripts/test_report.py hydrate-history allure-history-repo/history allure-history/history.jsonl 15
+          fi
+          rm -rf allure-history-repo
+          # One-time transition fallback while medbrains/tests still holds legacy monolithic history.jsonl.
+          if [ ! -s allure-history/history.jsonl ]; then
+            (curl -fsSL https://raw.githubusercontent.com/medbrains/tests/main/history.jsonl | tail -n 15 > allure-history/history.jsonl) \
+              || rm -f allure-history/history.jsonl
+          fi
       - name: Build the test report
+        env:
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
         run: |
           pnpm exec allure generate --config allurerc.mjs
           python3 ../../scripts/test_report.py theme allure-report
-          cp allure-history/history.jsonl allure-report/
+          month=$(date -u +%Y-%m)
+          day=$(date -u +%Y-%m-%d)
+          python3 ../../scripts/test_report.py snapshot-history allure-history/history.jsonl \
+            "allure-report/history/$month/$day-$RUN_ID.jsonl.gz"
+          printf '%s\n' "$SHA" > allure-report/last-sha.txt
           # The README's test-count badge (shields.io endpoint at tests.medbrains.in/badge.json).
           python3 ../../scripts/test_report.py badge allure-report/badge.json \
-            allure-results/playwright allure-results/vitest allure-results/rust
+            allure-results/playwright allure-results/vitest allure-results/rust \
+            allure-results/android allure-results/ios
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-report
@@ -534,8 +576,9 @@ jobs:
           printf '%s\n' "$GITHUB_HOST_KEY" > ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/tests_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           git clone --depth 1 git@github.com:medbrains/tests.git site
-          # Replace the site, keeping the repo's own files (custom domain, Jekyll off, README).
-          find site -mindepth 1 -maxdepth 1 ! -name .git ! -name CNAME ! -name .nojekyll ! -name README.md \
+          # Replace the site, keeping the repo's own files and incremental history/ snapshots
+          # (removes legacy monolithic history.jsonl so GitHub's 100 MB limit is never hit).
+          find site -mindepth 1 -maxdepth 1 ! -name .git ! -name CNAME ! -name .nojekyll ! -name README.md ! -name history \
             -exec rm -rf {} +
           cp -R report/. site/
           cd site

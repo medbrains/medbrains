@@ -985,6 +985,14 @@ jobs:
       - name: Build every module and run the unit tests
         working-directory: medbrains/apps/android
         run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+      # For the test report e2e.yml builds (tests.medbrains.in).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: android-junit
+          path: medbrains/apps/android/**/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 30
 
   ios-build:
     needs: changes
@@ -1038,4 +1046,14 @@ jobs:
               -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
               ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
           done
-          cd Packages/MedBrainsKit && swift test
+          mkdir -p test-results
+          junit="$PWD/test-results/ios-junit.xml"
+          (cd Packages/MedBrainsKit && swift test --parallel --xunit-output "$junit")
+      # For the test report e2e.yml builds (tests.medbrains.in).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-junit
+          path: medbrains/apps/ios/test-results/ios-junit.xml
+          if-no-files-found: warn
+          retention-days: 30
