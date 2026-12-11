@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.WEBSITE_E2E_PORT ?? 4329);
 const BASE_URL = process.env.WEBSITE_E2E_BASE_URL ?? `http://127.0.0.1:${PORT}`;
+const HAS_BUILD = existsSync(new URL("./dist/index.html", import.meta.url));
+const PREVIEW_CMD = `./node_modules/.bin/astro preview --host 127.0.0.1 --port ${PORT}`;
 
 /**
  * Playwright configuration for the MedBrains public marketing website (`website/`).
@@ -29,9 +32,9 @@ export default defineConfig({
   webServer: process.env.WEBSITE_E2E_BASE_URL
     ? undefined
     : {
-        command: `npx astro preview --host 127.0.0.1 --port ${PORT}`,
+        command: HAS_BUILD ? PREVIEW_CMD : `pnpm run build && ${PREVIEW_CMD}`,
         url: BASE_URL,
         reuseExistingServer: !process.env.CI,
-        timeout: 30_000,
+        timeout: HAS_BUILD ? 30_000 : 90_000,
       },
 });

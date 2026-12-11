@@ -148,6 +148,24 @@ async function measureElementContrast(page: Page, selector: string): Promise<num
   return sample.ratio;
 }
 
+/** Verify loaded CSSOM stylesheets explicitly style dark-section `.hw` `a.btn-ghost:visited` with light ink. */
+async function hasDarkSectionVisitedGhostRule(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList;
+      try { rules = sheet.cssRules; } catch { continue; }
+      for (const rule of rules) {
+        if (!(rule instanceof CSSStyleRule)) continue;
+        const sel = rule.selectorText;
+        const color = rule.style.color.replace(/\s+/g, "").toLowerCase();
+        const isLight = color === "rgb(245,247,250)" || color === "rgb(255,255,255)" || color === "#f5f7fa" || color === "#fff";
+        if (sel.includes(".hw") && sel.includes(".btn-ghost:visited") && isLight) return true;
+      }
+    }
+    return false;
+  });
+}
+
 test.describe("Website Visitor Journeys", () => {
   test.beforeEach(async ({ page }) => {
     await blockExternalRequests(page);
@@ -183,16 +201,15 @@ test.describe("Website Visitor Journeys", () => {
     await osBtn.hover();
     expect(await measureElementContrast(page, 'section.hw a.btn-ghost[href="/os"]')).toBeGreaterThanOrEqual(4.5);
 
+    // Browsers hide :visited colours from getComputedStyle for privacy, so verify the
+    // loaded CSSOM rule directly alongside rest and :hover computed contrast above.
+    expect(await hasDarkSectionVisitedGhostRule(page)).toBe(true);
+
     await osBtn.click();
     await expect(page).toHaveURL(/\/os\/?$/);
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.locator(".sizes dd").first()).toBeVisible();
     await expect(page.locator('a[href="/download"]').first()).toBeVisible();
-
-    // Return to home after visiting /os so browser :visited state is active on the ghost CTA.
-    await page.goto("/", { waitUntil: "load" });
-    await osBtn.scrollIntoViewIfNeeded();
-    expect(await measureElementContrast(page, 'section.hw a.btn-ghost[href="/os"]')).toBeGreaterThanOrEqual(4.5);
   });
 
   test("Journey 3: Per-Bed Pricing plans, interactive calculator, and zero broken internal links", async ({ page }) => {
