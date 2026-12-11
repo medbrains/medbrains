@@ -650,27 +650,25 @@ pub async fn update_component_status(
         )));
     }
 
-    let discard_clause = if body.status == "discarded" {
-        ", discarded_at = now(), discard_reason = $4"
-    } else {
-        ""
-    };
-
-    let sql = format!(
-        "UPDATE blood_components SET \
-         status = $1::blood_bag_status{discard_clause}, updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3 \
-         RETURNING *"
-    );
-
-    let mut q = sqlx::query_as::<_, BloodComponent>(&sql)
-        .bind(&body.status)
-        .bind(id)
-        .bind(claims.tenant_id);
-
-    if body.status == "discarded" {
-        q = q.bind(&body.discard_reason);
-    }
+    let releasing = current == "quarantined" && RELEASED_STATUSES.contains(&new_status);
+    let q = sqlx::query_as::<_, BloodComponent>(
+        "WITH updated AS ( \
+           UPDATE blood_components SET status = $1::blood_bag_status, \
+             discarded_at = CASE WHEN $1 = 'discarded' THEN now() ELSE discarded_at END, \
+             discard_reason = CASE WHEN $1 = 'discarded' THEN $4 ELSE discard_reason END, \
+             quarantine_released_at = CASE WHEN $5 THEN now() ELSE quarantine_released_at END, \
+             updated_at = now() WHERE id = $2 AND tenant_id = $3 RETURNING * \
+         ), cleared AS ( \
+           UPDATE blood_reaction_quarantines SET released_at = now(), released_by = $6 \
+            WHERE $5 AND tenant_id = $3 AND component_id = $2 AND released_at IS NULL \
+         ) SELECT * FROM updated",
+    )
+    .bind(&body.status)
+    .bind(id)
+    .bind(claims.tenant_id)
+    .bind(&body.discard_reason)
+    .bind(releasing)
+    .bind(claims.sub);
 
     let component = q
         .fetch_optional(&mut *tx)

@@ -880,3 +880,89 @@ async fn escalated_critical_alert_shows_in_target_doctors_inbox_and_launcher_cou
         );
     }
 }
+
+/// #6016 F1/F2/F3: release survives retries & re-records, `source_ref` unique
+/// index + legacy guard prevent duplicates without burning INC seq, and DLQ alerts staff.
+#[tokio::test]
+async fn transfusion_reaction_safety_f1_dlq_alert_f2_dedup_f3_release_preserved() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let r = react_to_a_transfusion(&app, &csrf).await;
+    let event = "blood.transfusion_reaction.reported";
+    let inc_seq = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT current_val FROM sequences WHERE tenant_id = $1 AND seq_type = 'INC'",
+        )
+        .bind(r.tenant_id)
+        .fetch_optional(&app.db)
+    };
+
+    app.dispatch(r.tenant_id, event, &r.event).await;
+    assert_eq!(component_status(&app, r.sibling).await, "quarantined");
+    let seq1 = inc_seq().await.expect("seq1");
+
+    // F3: release sibling; retry and re-record with updated severity must not re-quarantine or burn INC seq.
+    for (p, b) in [
+        (
+            format!("/api/blood-bank/components/{}/status", r.sibling),
+            json!({ "status": "available" }),
+        ),
+        (
+            format!("/api/blood-bank/transfusions/{}/reaction", r.reaction_id),
+            json!({ "reaction_type": "allergic", "reaction_severity": "mild" }),
+        ),
+    ] {
+        assert!(
+            app.client
+                .put(app.url(&p))
+                .header("x-csrf-token", &csrf)
+                .json(&b)
+                .send()
+                .await
+                .expect("put")
+                .status()
+                .is_success()
+        );
+        app.dispatch(r.tenant_id, event, &r.event).await;
+    }
+    let mut updated = r.event.clone();
+    updated["payload"]["reaction_type"] = json!("allergic");
+    updated["payload"]["reaction_severity"] = json!("mild");
+    app.dispatch(r.tenant_id, event, &updated).await;
+    assert_eq!(component_status(&app, r.sibling).await, "available");
+    let count = incidents(&app, r.tenant_id, "transfusion_reaction", &r.reaction_id).await;
+    assert_eq!(count, 1);
+    let seq2 = inc_seq().await.expect("seq2");
+    assert_eq!(seq2, seq1);
+
+    // F2: legacy pre-deploy row (source_ref IS NULL) blocks redelivery; unique index rejects duplicate source_ref.
+    let leg = Uuid::new_v4().to_string();
+    let desc = format!("Transfusion reaction reported (febrile, severe). Reaction {leg}.");
+    sqlx::query("INSERT INTO quality_incidents (tenant_id, incident_number, title, description, incident_type, severity) VALUES ($1, $2, 'Legacy', $3, 'transfusion_reaction', 'major')")
+        .bind(r.tenant_id).bind(format!("INC-L-{}", &leg[..8])).bind(&desc).execute(&app.db).await.expect("legacy");
+    app.dispatch(
+        r.tenant_id,
+        event,
+        &json!({ "reaction_id": leg, "reaction_type": "febrile", "reaction_severity": "severe" }),
+    )
+    .await;
+    let leg_count = incidents(&app, r.tenant_id, "transfusion_reaction", &leg).await;
+    assert_eq!(leg_count, 1);
+    let dup = sqlx::query("INSERT INTO quality_incidents (tenant_id, incident_number, title, incident_type, severity, source_ref) VALUES ($1, $2, 'Dup', 'transfusion_reaction', 'major', $3)")
+        .bind(r.tenant_id).bind(format!("INC-D-{}", &Uuid::new_v4().to_string()[..8])).bind(&r.reaction_id).execute(&app.db).await;
+    assert!(dup.is_err());
+
+    let mut alerts = Vec::new();
+    for ev in [event, "sms.appointment_confirmation"] {
+        let oid: Uuid = sqlx::query_scalar("INSERT INTO outbox_events (tenant_id, aggregate_type, event_type, payload) VALUES ($1, 'test', $2, '{}'::jsonb) RETURNING id")
+            .bind(r.tenant_id).bind(ev).fetch_one(&app.db).await.expect("outbox");
+        let did = medbrains_outbox::worker::dlq_alert::move_to_dlq(&app.db, oid, 10, "exhausted")
+            .await
+            .expect("dlq")
+            .expect("id");
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE tenant_id = $1 AND entity_type = 'outbox_dlq' AND entity_id = $2 AND kind = 'error' AND action_url = '/admin/integration-hub'")
+            .bind(r.tenant_id).bind(did).fetch_one(&app.db).await.expect("alerts");
+        alerts.push(n);
+    }
+    assert!(alerts[0] >= 1 && alerts[1] == 0);
+}
