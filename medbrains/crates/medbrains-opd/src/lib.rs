@@ -1800,8 +1800,8 @@ pub(crate) async fn close_visit_in_tx(
 
 /// After a close commits: tell the board, queue the `opd.consultation.completed`
 /// event (pipelines, follow-ups) as `actor`, and nudge the department's screens.
-/// Errs only when it cannot open a connection for the event's names; the close
-/// itself has already committed by then.
+/// Errs when it cannot load the event's names; the close itself has already
+/// committed by then.
 pub(crate) async fn announce_visit_closed(
     state: &AppState,
     permit: &kernel::Permit,
@@ -1814,35 +1814,21 @@ pub(crate) async fn announce_visit_closed(
         medbrains_tokens::announce_token(state, token).await;
     }
 
-    // Enrich payload with names for orchestration; log and fall back on error
-    // so a post-commit read failure never reports a committed close as failed.
+    // Enrich payload with names for orchestration
     let mut conn = kernel::tenant_session(&state.db, permit).await?;
-    let department_name = match sqlx::query_scalar::<_, String>(
-        "SELECT name FROM departments WHERE id = $1",
-    )
-    .bind(q.department_id)
-    .fetch_optional(&mut *conn)
-    .await
-    {
-        Ok(name) => name.unwrap_or_else(|| "Unknown".to_owned()),
-        Err(error) => {
-            tracing::warn!(%error, queue_id = %q.id, "department lookup failed after visit close");
-            "Unknown".to_owned()
-        }
-    };
+    let department_name =
+        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
+            .bind(q.department_id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned());
 
     let doctor_name = if let Some(did) = q.doctor_id {
-        match sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(did)
             .fetch_optional(&mut *conn)
-            .await
-        {
-            Ok(name) => name.unwrap_or_else(|| "Unknown".to_owned()),
-            Err(error) => {
-                tracing::warn!(%error, queue_id = %q.id, "doctor lookup failed after visit close");
-                "Unknown".to_owned()
-            }
-        }
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned())
     } else {
         "N/A".to_owned()
     };
@@ -6337,7 +6323,8 @@ pub async fn admit_from_opd(
     tx.commit().await?;
 
     // The ward clerk or doctor who admitted them owns the IPD encounter they
-    // created, the same as the desk owns a walk-in's.
+    // created, the same as the desk owns a walk-in's. Must stay post-commit
+    // and fail loud (see `medbrains-authz-gate::grant_encounter_owner`).
     gate::grant_encounter_owner(&state, &claims, ipd_encounter.id).await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(

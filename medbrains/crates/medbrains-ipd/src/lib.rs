@@ -1713,8 +1713,8 @@ pub async fn create_admission(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
-    // Read event enrichment inside the transaction so a DB error rolls back
-    // cleanly rather than failing an already-committed admission.
+    // Read event enrichment inside the tx so enrichment queries run atomically
+    // with the admission write instead of opening a second post-commit session.
     let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
         .bind(admission.admitting_doctor)
         .fetch_optional(&mut *tx)
@@ -1749,6 +1749,9 @@ pub async fn create_admission(
 
     tx.commit().await?;
 
+    // Post-commit ReBAC grant is required by `medbrains-authz-gate::grant_admission_care_team`
+    // and must propagate errors: swallowing it would leave the admitting doctor and ward
+    // silently unable to open the admission.
     gate::grant_admission_care_team(
         &state,
         &claims,
