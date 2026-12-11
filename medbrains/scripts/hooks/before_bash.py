@@ -28,14 +28,51 @@ BUILD = re.compile(
     re.M,
 )
 WAITS = re.compile(r"build_guard\.sh\s+--wait")
+GH_MERGE = re.compile(COMMAND_START + r"gh\s+pr\s+merge\b([^\n;&|]*)", re.M)
+ADMIN_FLAG = re.compile(r"(?:^|\s)--admin(?:\s|$)")
+PR_NUM = re.compile(r"(?:^|\s)#?(\d+)(?:\s|$)")
+
+
+def check_gh_pr_merge(command: str) -> int:
+    """Block `gh pr merge` with `--admin` or any open Gitar/SonarCloud/CI finding."""
+    match = GH_MERGE.search(command)
+    if not match:
+        return 0
+    args = match.group(1) or ""
+    if ADMIN_FLAG.search(args):
+        print("Blocked: `gh pr merge --admin` is forbidden.", file=sys.stderr)
+        return 2
+    num_match = PR_NUM.search(args)
+    pr_num = num_match.group(1) if num_match else ""
+    if not pr_num:
+        resolved = subprocess.run(
+            ["gh", "pr", "view", "--json", "number", "-q", ".number"],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        pr_num = resolved.stdout.strip()
+    if not pr_num.isdigit():
+        print("Blocked: specify the PR number (`gh pr merge <number>`) so check_ai_review_gate.py can audit it.", file=sys.stderr)
+        return 2
+    gate = subprocess.run(
+        ["python3", "scripts/check_ai_review_gate.py", pr_num],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    if gate.returncode == 0:
+        return 0
+    print(f"Blocked by AI review & coverage gate (scripts/check_ai_review_gate.py):\n{(gate.stderr or gate.stdout).strip()}", file=sys.stderr)
+    return 2
 
 
 def main() -> int:
+    """Enforce build_guard on Cargo/Make builds and check_ai_review_gate on PR merges."""
     try:
         event = json.load(sys.stdin)
     except json.JSONDecodeError:
         return 0
     command = (event.get("tool_input") or {}).get("command") or ""
+    merge_rc = check_gh_pr_merge(command)
+    if merge_rc != 0:
+        return merge_rc
     if not BUILD.search(command) or WAITS.search(command):
         return 0
     guard = subprocess.run(
