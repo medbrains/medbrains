@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ipd_medication_administration SET status = 'held'::mar_status, hold_reason = COALESCE(hold_reason, 'Cancelled on patient discharge'), deleted_at = NOW(), deleted_by = $3, delete_reason = 'Cancelled on patient discharge', updated_at = NOW() WHERE admission_id = $1 AND tenant_id = $2 AND status = 'scheduled'::mar_status AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd6369a8d4e99af25acc0977346d07c62d540d676f95f7bda36c6a024c0fccb1"
+}

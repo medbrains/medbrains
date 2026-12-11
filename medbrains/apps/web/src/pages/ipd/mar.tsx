@@ -69,14 +69,14 @@ function MarRow({ m }: { m: MarListRow }) {
         <Badge tone={MAR_STATUS_COLORS[m.status] ?? "neutral"} size="sm">
           {m.status}
         </Badge>
-        {m.is_high_alert && m.status === "given" && !m.double_checked_by && (
+        {m.is_high_alert && m.status === "given" && !(m.witnessed_by ?? m.double_checked_by) && (
           <Badge tone="warning" size="xs" ml={4}>
             Needs witness
           </Badge>
         )}
       </Table.Td>
       <Table.Td>
-        {m.double_checked_by ? (
+        {(m.witnessed_by ?? m.double_checked_by) ? (
           <Badge tone="success" size="xs">
             Verified
           </Badge>

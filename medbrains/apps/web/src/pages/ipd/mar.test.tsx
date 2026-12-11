@@ -105,4 +105,25 @@ describe("MarTab clinical error handling", () => {
     confirmDischargePatient(onConfirm);
     expect(confirmDestructiveMock).toHaveBeenCalledTimes(2);
   });
+
+  it("treats witnessed_by as verified for high-alert given doses", async () => {
+    const rows = [
+      row("mar-w", "Potassium Chloride", "given", {
+        witnessed_by: "nurse-2",
+        double_checked_by: null,
+      }),
+      row("mar-u", "Heparin", "given", {
+        witnessed_by: null,
+        double_checked_by: null,
+      }),
+    ];
+    listMarMock.mockResolvedValueOnce(rows);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderMar(client);
+
+    await waitFor(() => expect(screen.getByText("Potassium Chloride")).toBeTruthy());
+    expect(screen.getAllByText("Verified")).toHaveLength(1);
+    expect(screen.getAllByText("Needs witness")).toHaveLength(1);
+    expect(screen.getAllByText("Pending")).toHaveLength(1);
+  });
 });
