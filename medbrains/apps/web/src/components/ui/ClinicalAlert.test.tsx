@@ -73,6 +73,45 @@ describe("ClinicalAlert", () => {
       screen.getByText(/Modify or remove the conflicting order to proceed\./),
     ).toBeInTheDocument();
   });
+
+  it("syncs warning override state when selectedReason prop changes or clears", () => {
+    const onOverride = vi.fn();
+    const { rerender } = render(
+      <ClinicalAlert
+        tier="warning"
+        title="DDI_MOD"
+        message="Warfarin + NSAID."
+        selectedReason=""
+        onOverride={onOverride}
+      />,
+    );
+    expect(screen.queryByText("Override recorded")).toBeNull();
+    expect(screen.getByRole("button", { name: "Confirm override" })).toBeDisabled();
+
+    rerender(
+      <ClinicalAlert
+        tier="warning"
+        title="DDI_MOD"
+        message="Warfarin + NSAID."
+        selectedReason="specialist_approved"
+        onOverride={onOverride}
+      />,
+    );
+    expect(screen.getByText("Override recorded")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm override" })).toBeEnabled();
+
+    rerender(
+      <ClinicalAlert
+        tier="warning"
+        title="DDI_MOD"
+        message="Warfarin + NSAID."
+        selectedReason=""
+        onOverride={onOverride}
+      />,
+    );
+    expect(screen.queryByText("Override recorded")).toBeNull();
+    expect(screen.getByRole("button", { name: "Confirm override" })).toBeDisabled();
+  });
 });
 
 describe("WarningsPanel", () => {

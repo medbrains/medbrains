@@ -45,9 +45,16 @@ const TIER: Record<ClinicalAlertTier, [AlertTone, BadgeTone, string, ReactNode]>
 export function ClinicalAlert(props: ClinicalAlertProps) {
   const { tier, title, message, requiredAction, selectedReason = "", onOverride } = props;
   const reasons = props.overrideReasons ?? CLINICAL_OVERRIDE_REASONS;
+  const [prevSelected, setPrevSelected] = useState(selectedReason);
   const [reasonCode, setReasonCode] = useState(selectedReason);
   const [note, setNote] = useState("");
   const [confirmed, setConfirmed] = useState(Boolean(selectedReason));
+  if (prevSelected !== selectedReason) {
+    setPrevSelected(selectedReason);
+    setReasonCode(selectedReason);
+    setConfirmed(Boolean(selectedReason));
+    if (!selectedReason) setNote("");
+  }
   const [alertTone, badgeTone, label, icon] = TIER[tier];
 
   /** Submit the chosen structured override reason and optional note. */
