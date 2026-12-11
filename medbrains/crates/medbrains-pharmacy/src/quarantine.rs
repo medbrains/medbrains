@@ -14,6 +14,7 @@
 //!   witness with a register entry; any state procedure (prior intimation to
 //!   the Drugs Controller) is the hospital's `[verify]`.
 
+use crate::safety_guards;
 use axum::{Extension, Json, extract::State};
 use medbrains_core::permissions;
 use medbrains_core::pharmacy_returns::{BMW_BAG_COLOUR, BMW_CATEGORY};
@@ -109,6 +110,7 @@ async fn ndps_entry(
     tenant_id: Uuid,
     e: &NdpsEntry<'_>,
 ) -> Result<(), AppError> {
+    crate::lock_ndps_register(tx, tenant_id, e.item).await?;
     sqlx::query(
         "INSERT INTO pharmacy_ndps_register \
            (tenant_id, catalog_item_id, action, quantity, balance_after, dispensed_by, \
@@ -179,6 +181,8 @@ pub struct DestroyRequest {
     pub ids: Vec<Uuid>,
     /// A second person who saw it destroyed; required for controlled drugs.
     pub witness_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub witness_password: Option<crate::witnesses::WitnessPassword>,
     pub witness_name: String,
     /// The CBMWTF it was handed to, and its manifest; required for BMW.
     pub cbmwtf_name: Option<String>,
@@ -215,6 +219,8 @@ fn filled(v: Option<&str>) -> Option<&str> {
 pub async fn destroy(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: medbrains_server_core::step_up::StepUpProof,
+    client_ip: Option<Extension<medbrains_server_core::middleware::client_ip::ClientIp>>,
     Json(body): Json<DestroyRequest>,
 ) -> Result<Json<Destroyed>, AppError> {
     require_permission(&claims, permissions::pharmacy::quarantine::MANAGE)?;
@@ -232,7 +238,7 @@ pub async fn destroy(
                 'expired' = ANY(reasons) AS expired \
            FROM pharmacy_return_quarantine \
           WHERE tenant_id = $1 AND id = ANY($2) AND status = 'quarantined' AND deleted_at IS NULL \
-          FOR UPDATE",
+          ORDER BY catalog_item_id, id FOR UPDATE",
     )
     .bind(claims.tenant_id)
     .bind(&body.ids)
@@ -250,11 +256,8 @@ pub async fn destroy(
         ));
     }
     let ndps = route == "ndps";
-    if ndps && body.witness_user_id.is_none_or(|w| w == claims.sub) {
-        return Err(AppError::BadRequest(
-            "A controlled drug is destroyed before a second person: choose the witness".to_owned(),
-        ));
-    }
+    let item = rows.first().map(|r| r.catalog_item_id).unwrap_or_default();
+    safety_guards::verify_ndps(&state, &claims, &proof, client_ip, ndps, item, &body).await?;
     let (cbmwtf, manifest) = (
         filled(body.cbmwtf_name.as_deref()),
         filled(body.cbmwtf_manifest_number.as_deref()),
@@ -274,6 +277,11 @@ pub async fn destroy(
         .collect();
     let total: i64 = rows.iter().map(|r| i64::from(r.quantity)).sum();
     let certificate = format!("DEST-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    let reason = if rows.iter().all(|r| r.expired) {
+        "expired"
+    } else {
+        "other"
+    };
     let destruction: Uuid = sqlx::query_scalar(
         "INSERT INTO pharmacy_destruction_log \
            (tenant_id, certificate_number, destruction_date, method, items, total_quantity, \
@@ -286,11 +294,7 @@ pub async fn destroy(
     .bind(&certificate)
     .bind(serde_json::Value::Array(items))
     .bind(i32::try_from(total).unwrap_or(i32::MAX))
-    .bind(if rows.iter().all(|r| r.expired) {
-        "expired"
-    } else {
-        "other"
-    })
+    .bind(reason)
     .bind(body.witness_user_id)
     .bind(witness_name)
     .bind(claims.sub)

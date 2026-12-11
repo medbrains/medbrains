@@ -56,6 +56,7 @@ pub mod quarantine;
 mod return_rules;
 mod rx_quantity;
 pub mod rx_safety;
+mod safety_guards;
 pub mod safety_record;
 pub mod schedule_gate;
 pub mod storefront;
@@ -2208,6 +2209,7 @@ async fn decrement_catalog_stock_for_dispense_in_tx(
     quantity: i32,
     drug_name: &str,
 ) -> Result<(), AppError> {
+    safety_guards::ensure_positive_qty(quantity, "Dispense")?;
     let updated = sqlx::query_as::<_, (i32, i32)>(
         "UPDATE pharmacy_catalog SET \
          current_stock = current_stock - $1, updated_at = now() \
@@ -3995,11 +3997,7 @@ pub async fn create_otc_sale(
     }
     let restricted_fields = resolve_pharmacy_restricted_fields(&state, &claims).await?;
 
-    if body.items.is_empty() {
-        return Err(AppError::BadRequest(
-            "At least one item is required".to_owned(),
-        ));
-    }
+    safety_guards::ensure_positive_quantities(body.items.iter().map(|i| i.quantity), "Item")?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
@@ -4687,9 +4685,13 @@ pub async fn create_stock_transaction(
     Json(body): Json<CreateStockTransactionRequest>,
 ) -> Result<Json<PharmacyStockTransaction>, AppError> {
     require_permission(&claims, permissions::pharmacy::stock::MANAGE)?;
+    let stock_delta =
+        safety_guards::stock_transaction_delta(&body.transaction_type, body.quantity)?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
+        .await?;
+    safety_guards::ensure_non_controlled_in_tx(&mut tx, claims.tenant_id, body.catalog_item_id)
         .await?;
 
     let txn = sqlx::query_as::<_, PharmacyStockTransaction>(
@@ -4708,27 +4710,20 @@ pub async fn create_stock_transaction(
     .fetch_one(&mut *tx)
     .await?;
 
-    // Update stock based on transaction type
-    let stock_delta = match body.transaction_type.as_str() {
-        "receipt" | "return" | "adjustment" => body.quantity,
-        "issue" => -body.quantity,
-        _ => {
-            return Err(AppError::BadRequest(
-                "Invalid transaction_type. Must be: receipt, issue, return, adjustment".to_owned(),
-            ));
-        }
-    };
-
-    sqlx::query(
-        "UPDATE pharmacy_catalog SET current_stock = current_stock + $1, \
-         updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3",
+    let required_stock = stock_delta.saturating_neg().max(0);
+    let res = sqlx::query(
+        "UPDATE pharmacy_catalog SET current_stock = current_stock + $1, updated_at = now() \
+         WHERE id = $2 AND tenant_id = $3 AND ($4 = 0 OR current_stock >= $4)",
     )
     .bind(stock_delta)
     .bind(body.catalog_item_id)
     .bind(claims.tenant_id)
+    .bind(required_stock)
     .execute(&mut *tx)
     .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::Conflict("Insufficient stock".to_owned()));
+    }
 
     tx.commit().await?;
     Ok(Json(txn))
@@ -4844,11 +4839,7 @@ pub async fn create_ndps_entry(
     require_permission(&claims, permissions::pharmacy::ndps::MANAGE)?;
     // Controlled-substance (NDPS) register entry — require fresh re-auth.
     medbrains_server_core::step_up::require_step_up(&state, &proof, &claims)?;
-    let delta = match body.action.as_str() {
-        "receipt" | "adjustment" => i64::from(body.quantity),
-        "dispensed" | "destroyed" | "transferred" => -i64::from(body.quantity),
-        _ => return Err(AppError::BadRequest("Invalid NDPS action".to_owned())),
-    };
+    let delta = safety_guards::ndps_register_delta(&body.action, body.quantity)?;
     let ip = client_ip.map(|Extension(ip)| ip.as_str());
     let verified_witness = witnesses::verify_ndps_witness(
         &state,
@@ -5141,7 +5132,7 @@ pub async fn create_batch(
 /// Holds the NDPS register for one drug until the transaction ends: every
 /// receipt and issue takes it, so a running balance is read and written by one
 /// writer at a time.
-async fn lock_ndps_register(
+pub(crate) async fn lock_ndps_register(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
     catalog_item_id: Uuid,
@@ -5972,12 +5963,14 @@ pub async fn create_return(
     Json(body): Json<CreateReturnRequest>,
 ) -> Result<Json<PharmacyReturn>, AppError> {
     require_permission(&claims, permissions::pharmacy::returns::REQUEST)?;
+    medbrains_health_services::patient::require_patient_access(&state, &claims, body.patient_id)
+        .await?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let row = create_return_in_tx(&mut tx, claims.tenant_id, &body).await?;
+    let row = create_return_in_tx(&mut tx, claims.tenant_id, claims.sub, &body).await?;
 
     tx.commit().await?;
     Ok(Json(row))
@@ -6010,7 +6003,7 @@ pub async fn create_return_batch(
             quantity_returned: item.quantity_returned,
             reason: item.reason,
         };
-        rows.push(create_return_in_tx(&mut tx, claims.tenant_id, &request).await?);
+        rows.push(create_return_in_tx(&mut tx, claims.tenant_id, claims.sub, &request).await?);
     }
 
     tx.commit().await?;
@@ -6020,35 +6013,14 @@ pub async fn create_return_batch(
 async fn create_return_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
+    requested_by: Uuid,
     body: &CreateReturnRequest,
 ) -> Result<PharmacyReturn, AppError> {
-    if body.quantity_returned <= 0 {
-        return Err(AppError::BadRequest(
-            "Return quantity must be greater than zero".to_owned(),
-        ));
-    }
+    safety_guards::ensure_positive_qty(body.quantity_returned, "Return")?;
+    let (order_patient_id, order_status, ordered_quantity, already_requested) =
+        safety_guards::lock_return_item_in_tx(tx, tenant_id, body.order_item_id).await?;
 
-    let Some((order_patient_id, order_status, ordered_quantity, already_requested)) =
-        sqlx::query_as::<_, (Uuid, String, i32, i32)>(
-            "SELECT o.patient_id, o.status, oi.quantity, \
-                    COALESCE(SUM(pr.quantity_returned) \
-                      FILTER (WHERE pr.status <> 'rejected'), 0)::integer \
-             FROM pharmacy_order_items oi \
-             JOIN pharmacy_orders o ON o.id = oi.order_id AND o.tenant_id = oi.tenant_id \
-             LEFT JOIN pharmacy_returns pr ON pr.order_item_id = oi.id \
-               AND pr.tenant_id = oi.tenant_id \
-             WHERE oi.id = $1 AND oi.tenant_id = $2 AND oi.removed_at IS NULL \
-             GROUP BY o.patient_id, o.status, oi.quantity",
-        )
-        .bind(body.order_item_id)
-        .bind(tenant_id)
-        .fetch_optional(&mut **tx)
-        .await?
-    else {
-        return Err(AppError::NotFound);
-    };
-
-    if order_patient_id != body.patient_id {
+    if order_patient_id != Some(body.patient_id) {
         return Err(AppError::BadRequest(
             "return patient does not match the pharmacy order".to_owned(),
         ));
@@ -6069,14 +6041,15 @@ async fn create_return_in_tx(
 
     let row = sqlx::query_as::<_, PharmacyReturn>(
         "INSERT INTO pharmacy_returns \
-         (tenant_id, order_item_id, patient_id, quantity_returned, reason) \
-         VALUES ($1, $2, $3, $4, $5) RETURNING *",
+         (tenant_id, order_item_id, patient_id, quantity_returned, reason, requested_by) \
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
     )
     .bind(tenant_id)
     .bind(body.order_item_id)
     .bind(body.patient_id)
     .bind(body.quantity_returned)
     .bind(&body.reason)
+    .bind(requested_by)
     .fetch_one(&mut **tx)
     .await?;
 
@@ -6147,6 +6120,7 @@ pub async fn process_return(
     .await?
     .ok_or(AppError::NotFound)?;
     ensure_pharmacy_return_transition(&existing.status, new_status)?;
+    safety_guards::ensure_return_not_self_approved(existing.requested_by, claims.sub, new_status)?;
 
     let restocked = new_status == "returned_to_stock";
 
@@ -6957,13 +6931,14 @@ pub async fn review_prescription(
 
     let current = sqlx::query_as::<_, PharmacyPrescriptionRx>(
         "SELECT * FROM pharmacy_prescriptions \
-         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL",
+         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(id)
     .bind(claims.tenant_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    safety_guards::ensure_rx_reviewable(&current.status, current.pharmacy_order_id)?;
 
     let items = sqlx::query_as::<_, PrescriptionItemRow>(
         "SELECT id, drug_name, dosage, frequency, duration, route, catalog_item_id, \
@@ -7034,7 +7009,9 @@ pub async fn review_prescription(
             allergy_check_done = true,
             interaction_check_done = true,
             interaction_check_result = $7
-         WHERE id = $1 AND tenant_id = $6 RETURNING *",
+         WHERE id = $1 AND tenant_id = $6
+           AND status IN ('pending_review', 'on_hold')
+           AND pharmacy_order_id IS NULL RETURNING *",
     )
     .bind(id)
     .bind(new_status)
@@ -7045,7 +7022,7 @@ pub async fn review_prescription(
     .bind(&check_result)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or(AppError::NotFound)?;
+    .ok_or_else(|| AppError::Conflict("Prescription has already been reviewed".to_owned()))?;
 
     let mut billing_invoice_id = None;
     let mut created_billing_invoice_id = None;
