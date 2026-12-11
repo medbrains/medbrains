@@ -513,10 +513,10 @@ def source_inventory(paths: Iterable[Path], item_counts: Counter[str]) -> list[d
         if exists and path.suffix.lower() == ".md":
             text = path.read_text(encoding="utf-8", errors="ignore")
             line_count = str(text.count("\n") + 1)
-            sha = hashlib.sha1(text.encode("utf-8", errors="ignore")).hexdigest()[:12]
+            sha = hashlib.sha256(text.encode("utf-8", errors="ignore")).hexdigest()[:12]
         elif exists:
             data = path.read_bytes()
-            sha = hashlib.sha1(data).hexdigest()[:12]
+            sha = hashlib.sha256(data).hexdigest()[:12]
         key = rel_path(path)
         rows.append(
             {
@@ -526,7 +526,7 @@ def source_inventory(paths: Iterable[Path], item_counts: Counter[str]) -> list[d
                 "Size KB": str(round(size / 1024, 1)),
                 "Lines": line_count,
                 "Extracted Items": str(item_counts.get(key, 0)),
-                "SHA1": sha,
+                "SHA256": sha,
             }
         )
     return rows
@@ -825,7 +825,7 @@ def main() -> None:
         "Line",
         "Dedup Key",
     ]
-    source_headers = ["Source", "Kind", "Exists", "Size KB", "Lines", "Extracted Items", "SHA1"]
+    source_headers = ["Source", "Kind", "Exists", "Size KB", "Lines", "Extracted Items", "SHA256"]
     checkbox_headers = ["Page", "Source", "Line", "Status", "Section", "Check", "Domain"]
     issue_headers = ["Source", "Line", "ID", "Page", "Severity", "Summary", "Repro", "Fix Hint", "Status"]
     feature_headers = [
