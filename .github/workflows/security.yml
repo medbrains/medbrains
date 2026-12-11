@@ -418,16 +418,27 @@ jobs:
         # semgrep/semgrep:1.187.0 (published 2026-11-24, multi-arch OCI index).
         run: |
           mkdir -p "$RUNNER_TEMP/semgrep"
+          status=0
           docker run --rm \
             -v "$PWD:/src:ro" -v "$RUNNER_TEMP/semgrep:/out" -w /src \
             semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 \
             semgrep scan --metrics=off \
             --config p/owasp-top-ten --config p/rust --config p/typescript --config p/python \
             --exclude medbrains/vendor --exclude node_modules \
-            --sarif --output /out/semgrep.sarif || true
-          cp "$RUNNER_TEMP/semgrep/semgrep.sarif" semgrep.sarif 2>/dev/null || true
+            --sarif --output /out/semgrep.sarif || status=$?
+          if [ -s "$RUNNER_TEMP/semgrep/semgrep.sarif" ]; then
+            cp "$RUNNER_TEMP/semgrep/semgrep.sarif" semgrep.sarif
+          else
+            echo "::warning::Semgrep produced no SARIF output (exit $status)"
+            echo "Semgrep produced no SARIF output (exit $status)." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::Semgrep scan exited with status $status"
+            exit "$status"
+          fi
       - name: Upload SARIF
-        if: hashFiles('semgrep.sarif') != ''
+        if: always() && hashFiles('semgrep.sarif') != ''
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: semgrep.sarif
