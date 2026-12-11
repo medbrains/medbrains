@@ -158,7 +158,7 @@ async fn report_ready(
     if let Some(to) = phone.as_deref() {
         if channels.sms {
             let msg = json!({ "to": to, "body": body, "patient_id": patient_id });
-            let _ = enqueue(
+            enqueue(
                 &mut tx,
                 tenant_id,
                 "report",
@@ -167,7 +167,7 @@ async fn report_ready(
                 msg,
                 key("sms"),
             )
-            .await;
+            .await?;
         }
         if channels.whatsapp {
             let msg = json!({
@@ -175,7 +175,7 @@ async fn report_ready(
                 "template_name": whatsapp.trim_start_matches("whatsapp."),
                 "sms_fallback_body": body,
             });
-            let _ = enqueue(
+            enqueue(
                 &mut tx,
                 tenant_id,
                 "report",
@@ -184,12 +184,12 @@ async fn report_ready(
                 msg,
                 key("wa"),
             )
-            .await;
+            .await?;
         }
     }
     if let (true, Some(to)) = (channels.email, email) {
         let msg = json!({ "to": to, "subject": "Your report is ready", "text": body });
-        let _ = enqueue(
+        enqueue(
             &mut tx,
             tenant_id,
             "report",
@@ -198,7 +198,7 @@ async fn report_ready(
             msg,
             key("email"),
         )
-        .await;
+        .await?;
     }
     tx.commit().await
 }
@@ -256,7 +256,7 @@ pub(super) async fn on_billing_claim_approved(
     let body = claim_approved_body(&insurer, amount.as_deref());
     let msg = json!({ "to": to, "body": body, "claim_id": claim_id, "patient_id": patient_id });
     let key = Some(format!("claimok:{claim_id}"));
-    let _ = enqueue(
+    enqueue(
         &mut tx,
         tenant_id,
         "insurance_claim",
@@ -265,7 +265,7 @@ pub(super) async fn on_billing_claim_approved(
         msg,
         key,
     )
-    .await;
+    .await?;
     tx.commit().await
 }
 
@@ -296,7 +296,7 @@ pub(super) async fn on_opd_prescription_expiring(
     };
     let msg = json!({ "to": to, "body": prescription_expiring_body(until), "prescription_id": rx });
     let key = Some(format!("rxexpiry:{rx}"));
-    let _ = enqueue(
+    enqueue(
         &mut tx,
         tenant_id,
         "prescription",
@@ -305,7 +305,7 @@ pub(super) async fn on_opd_prescription_expiring(
         msg,
         key,
     )
-    .await;
+    .await?;
     tx.commit().await
 }
 
@@ -335,7 +335,7 @@ pub(super) async fn on_pharmacy_stock_low(
     for to in staff_emails(&mut tx, tenant_id, &["pharmacist"]).await? {
         let msg = json!({ "to": to, "subject": subject, "text": text });
         let key = Some(format!("lowstock:{item}:{day}:{to}"));
-        let _ = enqueue(
+        enqueue(
             &mut tx,
             tenant_id,
             "pharmacy_catalog",
@@ -344,7 +344,7 @@ pub(super) async fn on_pharmacy_stock_low(
             msg,
             key,
         )
-        .await;
+        .await?;
     }
     tx.commit().await
 }
@@ -388,7 +388,7 @@ pub(super) async fn on_quality_incident_reported(
     for to in staff_emails(&mut tx, tenant_id, &["quality_officer", "hospital_admin"]).await? {
         let msg = json!({ "to": to, "subject": subject, "text": text, "incident_id": incident });
         let key = Some(format!("incident:{incident}:{to}"));
-        let _ = enqueue(
+        enqueue(
             &mut tx,
             tenant_id,
             "quality_incident",
@@ -397,7 +397,7 @@ pub(super) async fn on_quality_incident_reported(
             msg,
             key,
         )
-        .await;
+        .await?;
     }
     tx.commit().await
 }

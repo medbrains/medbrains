@@ -336,7 +336,7 @@ async fn on_ipd_discharge_initiated(
         None => None,
     };
     if let (Some(p), Some(to)) = (patient_id, phone) {
-        let _ = enqueue(
+        enqueue(
             &mut tx,
             tenant_id,
             "patient",
@@ -351,12 +351,12 @@ async fn on_ipd_discharge_initiated(
             }),
             admission_id.map(|a| format!("discharge:{a}")),
         )
-        .await;
+        .await?;
     }
 
     // b) Queue MRD file-creation request (if MRD module is wired).
     if let Some(a) = admission_id {
-        let _ = enqueue(
+        enqueue(
             &mut tx,
             tenant_id,
             "admission",
@@ -365,11 +365,10 @@ async fn on_ipd_discharge_initiated(
             json!({ "admission_id": a, "patient_id": patient_id }),
             Some(format!("mrd_create:{a}")),
         )
-        .await;
+        .await?;
     }
 
-    tx.commit().await?;
-    Ok(())
+    tx.commit().await
 }
 
 // ── 3. Lab result posted → critical-value SMS to ordering doctor ─
@@ -410,7 +409,7 @@ async fn on_lab_result_posted(
 
     match doctor_phone.as_deref().and_then(e164) {
         Some(phone) => {
-            let _ = enqueue(
+            enqueue(
                 &mut tx,
                 tenant_id,
                 "lab_order",
@@ -425,7 +424,7 @@ async fn on_lab_result_posted(
                 }),
                 Some(format!("crit:{order}")),
             )
-            .await;
+            .await?;
         }
         None => {
             tracing::warn!(
@@ -435,8 +434,7 @@ async fn on_lab_result_posted(
         }
     }
 
-    tx.commit().await?;
-    Ok(())
+    tx.commit().await
 }
 
 // ── 4. Payment links ───────────────────────────────────────────────
@@ -502,7 +500,7 @@ async fn on_billing_payment_received(
     );
 
     let mut tx = tenant_tx(pool, tenant_id).await?;
-    let _ = enqueue(
+    enqueue(
         &mut tx,
         tenant_id,
         "payment",
@@ -519,10 +517,9 @@ async fn on_billing_payment_received(
         }),
         Some(format!("receipt:{pay}")),
     )
-    .await;
+    .await?;
 
-    tx.commit().await?;
-    Ok(())
+    tx.commit().await
 }
 
 // ── 6. OPD encounter created → appointment confirmation SMS ────────
@@ -560,7 +557,7 @@ async fn on_opd_encounter_created(
         return Ok(());
     };
 
-    let _ = enqueue(
+    enqueue(
         &mut tx,
         tenant_id,
         "encounter",
@@ -574,10 +571,9 @@ async fn on_opd_encounter_created(
         }),
         Some(format!("conf:{enc}")),
     )
-    .await;
+    .await?;
 
-    tx.commit().await?;
-    Ok(())
+    tx.commit().await
 }
 
 /// A phone the SMS handler will accept. Numbers arrive as they were typed:
@@ -745,7 +741,7 @@ async fn on_pharmacy_ndps_movement_created(
     // Nothing raised is the ordinary case: the entry either did not need two
     // signatures or already had both. Only the deficiency is worth an alert.
     if raised > 0 {
-        let _ = enqueue(
+        enqueue(
             &mut tx,
             tenant_id,
             "ndps_register",
@@ -758,7 +754,7 @@ async fn on_pharmacy_ndps_movement_created(
             }),
             Some(format!("ndps_entry:{entry_id}")),
         )
-        .await;
+        .await?;
     }
 
     tx.commit().await?;
@@ -906,7 +902,7 @@ async fn on_bme_equipment_downtime_recorded(
     // a) Tell biomedical first and unconditionally. The alert is the half that
     //    has to survive: a machine left available is dangerous, and a machine
     //    locked with nobody told is merely unusable.
-    let _ = enqueue(
+    enqueue(
         &mut tx,
         tenant_id,
         "bme_equipment",
@@ -919,7 +915,7 @@ async fn on_bme_equipment_downtime_recorded(
         }),
         downtime_id.map(|id| format!("bme_downtime:{id}")),
     )
-    .await;
+    .await?;
 
     let locked = sqlx::query!(
         "UPDATE bme_equipment \
@@ -984,7 +980,7 @@ async fn on_emergency_code_blue_completed(
 
     let mut tx = tenant_tx(pool, tenant_id).await?;
 
-    let _ = enqueue(
+    enqueue(
         &mut tx,
         tenant_id,
         "code_blue",
@@ -997,7 +993,7 @@ async fn on_emergency_code_blue_completed(
         }),
         Some(format!("code_blue_end:{code_blue_id}")),
     )
-    .await;
+    .await?;
 
     let stood_down = sqlx::query!(
         "INSERT INTO notifications \
@@ -1044,6 +1040,8 @@ pub(super) async fn tenant_tx(
     Ok(tx)
 }
 
+/// Queue one outbox row inside `tx`, propagating failures so the transaction
+/// rolls back cleanly and the outbox retries the pipeline.
 pub(super) async fn enqueue(
     tx: &mut Transaction<'_, Postgres>,
     tenant_id: Uuid,
@@ -1052,7 +1050,7 @@ pub(super) async fn enqueue(
     event_type: &'static str,
     payload: Value,
     idempotency_key: Option<String>,
-) -> Result<Uuid, medbrains_outbox::OutboxError> {
+) -> Result<Uuid, sqlx::Error> {
     queue_in_tx(
         tx,
         OutboxRow {
@@ -1065,6 +1063,10 @@ pub(super) async fn enqueue(
         },
     )
     .await
+    .map_err(|e| match e {
+        medbrains_outbox::OutboxError::QueueWrite(err) => err,
+        other => sqlx::Error::Protocol(format!("{event_type} not queued: {other}")),
+    })
 }
 
 #[cfg(test)]

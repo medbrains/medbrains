@@ -5240,6 +5240,7 @@ pub async fn auto_validate_result(
 //  Doctor Critical Alerts
 // ══════════════════════════════════════════════════════════
 
+/// List critical lab alerts notified to, escalated to, or ordered under a doctor's encounter.
 pub async fn list_doctor_critical_alerts(
     Extension(claims): Extension<Claims>,
     State(state): State<AppState>,
@@ -5260,15 +5261,15 @@ pub async fn list_doctor_critical_alerts(
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    // Every join is tenant-scoped explicitly. The tenant context is set, so
-    // RLS should already contain this, but this query named no tenant on any
-    // of its three tables and a table whose policy is missing would have
-    // leaked across the whole deployment rather than one doctor.
+    // Every join is tenant-scoped explicitly. LEFT JOIN keeps alerts notified
+    // or escalated directly to this doctor visible even when the order has no
+    // encounter doctor, matching the launcher's "Needs you now" count (#6049).
     let rows = sqlx::query_as::<_, LabCriticalAlert>(
         "SELECT ca.* FROM lab_critical_alerts ca \
-         JOIN lab_orders lo ON lo.id = ca.order_id AND lo.tenant_id = ca.tenant_id \
-         JOIN encounters e ON e.id = lo.encounter_id AND e.tenant_id = lo.tenant_id \
-         WHERE ca.tenant_id = $2 AND e.doctor_id = $1 \
+         LEFT JOIN lab_orders lo ON lo.id = ca.order_id AND lo.tenant_id = ca.tenant_id \
+         LEFT JOIN encounters e ON e.id = lo.encounter_id AND e.tenant_id = lo.tenant_id \
+         WHERE ca.tenant_id = $2 \
+           AND (ca.notified_to = $1 OR ca.escalated_to = $1 OR e.doctor_id = $1) \
            AND ca.deleted_at IS NULL \
          ORDER BY ca.created_at DESC \
          LIMIT 50",
