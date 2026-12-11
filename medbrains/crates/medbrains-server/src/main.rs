@@ -580,11 +580,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeaderValue::from_static(PERMISSIONS_POLICY),
     );
 
-    // Cross-Origin-Opener-Policy — isolates the browsing context so
-    // window.opener attacks from popups can't reach back into our app.
+    // Cross-Origin-Opener-Policy — isolates cross-origin openers while
+    // keeping Razorpay, Cashfree, and OAuth checkout popups working.
     let coop = SetResponseHeaderLayer::overriding(
         HeaderName::from_static("cross-origin-opener-policy"),
-        HeaderValue::from_static("same-origin"),
+        HeaderValue::from_static("same-origin-allow-popups"),
     );
 
     // Static file serving — SPA fallback for frontend dist

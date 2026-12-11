@@ -10,6 +10,7 @@ import { execSync } from "child_process";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import pkg from "./package.json" with { type: "json" };
 import { releaseName } from "./src/lib/release-name";
+import { sriPlugin } from "./vite-sri-plugin.ts";
 
 /** Where built source maps go: beside dist, never inside it. */
 const SOURCE_MAP_DIR = path.resolve(import.meta.dirname, "sourcemaps");
@@ -164,6 +165,7 @@ export default defineConfig(async () => {
     keepSourceMapsPrivate(),
     anatomyOnlyWhenSameOrigin(),
     websiteAtRoot(),
+    sriPlugin(),
     // Precompress hashed, immutable build assets once (brotli-max + gzip).
     // The server serves these directly (ServeDir precompressed_*), so the
     // bundle ships at max ratio with zero per-request CPU. Originals are kept

@@ -49,7 +49,7 @@ use crate::{
         audit::audit_layer,
         auth::auth_middleware,
         client_ip::client_ip_middleware,
-        csrf::csrf_middleware,
+        csrf::{csrf_middleware, reject_cross_site_mutations},
         entitlement::gated,
         ip_restrict::ip_restrict_middleware,
         rate_limit::{
@@ -822,7 +822,8 @@ pub fn build_router(state: AppState) -> Router {
             "/api/{*rest}",
             axum::routing::any(|| async { medbrains_server_core::error::AppError::NotFound }),
         )
-        // Outermost, so sign-in and every public route know the address too.
+        // Outermost, so sign-in and every public route know the address and drop cross-site writes.
+        .layer(from_fn(reject_cross_site_mutations))
         .layer(from_fn_with_state(state.clone(), client_ip_middleware))
         .with_state(state)
 }
