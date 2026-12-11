@@ -448,9 +448,8 @@ export function portalAuth(token: string): RequestInit {
   return { headers: { Authorization: `Bearer ${token}` } };
 }
 
-/** Options for API requests, extending fetch `RequestInit` with an optional idempotency key. */
+/** Options for API requests, extending `RequestInit` with an optional idempotency key. */
 export interface RequestOptions extends RequestInit {
-  /** Stable UUIDv4 sent as `Idempotency-Key` so retries never duplicate mutations. */
   idempotencyKey?: string;
 }
 
@@ -464,9 +463,7 @@ export async function request<T>(path: string, init?: RequestOptions): Promise<T
     "Content-Type": "application/json",
     ...(fetchInit.headers as Record<string, string>),
   };
-  if (idempotencyKey) {
-    headers["Idempotency-Key"] = idempotencyKey;
-  }
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
   if (nativeClientName) {
     headers["X-MedBrains-Client"] = nativeClientName;

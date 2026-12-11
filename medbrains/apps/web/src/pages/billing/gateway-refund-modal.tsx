@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { Alert, Button, Input, Modal, NumberField } from "@/components/ui";
+import { useIdempotentMutation } from "@/hooks/useIdempotentMutation";
 import { paymentsService } from "@/services/payments.service";
 
 /** The note the server files on a payment an online gateway posted. */
@@ -49,13 +50,19 @@ export function GatewayRefundModal({
     resolver: zodResolver(gatewayRefundSchema(maxAmount)),
     defaultValues: { amount: maxAmount, reason: "" },
   });
+  const idempotent = useIdempotentMutation((v: GatewayRefundForm, key: string) =>
+    paymentsService.initiateRefund(
+      { payment_id: paymentId, amount: v.amount, reason: v.reason.trim() },
+      key,
+    ),
+  );
+  /** Close modal and rotate idempotency key. */
+  const close = () => {
+    idempotent.reset();
+    onClose();
+  };
   const refund = useMutation({
-    mutationFn: (values: GatewayRefundForm) =>
-      paymentsService.initiateRefund({
-        payment_id: paymentId,
-        amount: values.amount,
-        reason: values.reason.trim(),
-      }),
+    mutationFn: (values: GatewayRefundForm) => idempotent.execute(values),
     onSuccess: () => {
       onRefunded();
       onClose();
@@ -63,7 +70,7 @@ export function GatewayRefundModal({
   });
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Refund online payment">
+    <Modal opened={opened} onClose={close} title="Refund online payment">
       <Stack gap="sm">
         <Text size="sm">
           The money goes back to the card, UPI ID or bank it was paid from, and comes off the bill.
@@ -102,7 +109,7 @@ export function GatewayRefundModal({
           </Alert>
         )}
         <Group justify="flex-end">
-          <Button tone="tertiary" onClick={onClose}>
+          <Button tone="tertiary" onClick={close}>
             Cancel
           </Button>
           <Button
