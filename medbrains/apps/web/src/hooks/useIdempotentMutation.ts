@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from "react";
 
 /** Lifecycle states for an idempotent clinical or financial mutation. */
 export type ReceiptStatus = "idle" | "submitting" | "settled" | "failed";
-
 /** Structured receipt state exposed by `useIdempotentMutation`. */
 export interface IdempotentReceipt<TData = unknown> {
   status: ReceiptStatus;
@@ -11,12 +10,10 @@ export interface IdempotentReceipt<TData = unknown> {
   data: TData | null;
   error: unknown;
 }
-
 /** Build an idle receipt for the given UUIDv4 key. */
 function idle<TData>(idempotencyKey: string): IdempotentReceipt<TData> {
   return { status: "idle", idempotencyKey, settledAt: null, data: null, error: null };
 }
-
 /** Holds one `crypto.randomUUID()` across double-clicks/retries; rotates on success or `reset()`. */
 export function useIdempotentMutation<TVariables, TData>(
   mutationFn: (variables: TVariables, idempotencyKey: string) => Promise<TData>,
@@ -36,8 +33,12 @@ export function useIdempotentMutation<TVariables, TData>(
         if (gen !== genRef.current) return data;
         keyRef.current = crypto.randomUUID();
         inFlightRef.current = null;
-        const settledAt = new Date().toISOString();
-        setReceipt({ ...idle<TData>(keyRef.current), status: "settled", settledAt, data });
+        setReceipt({
+          ...idle<TData>(keyRef.current),
+          status: "settled",
+          settledAt: new Date().toISOString(),
+          data,
+        });
         return data;
       },
       (error: unknown) => {

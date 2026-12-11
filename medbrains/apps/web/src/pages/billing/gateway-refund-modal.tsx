@@ -56,8 +56,9 @@ export function GatewayRefundModal({
       key,
     ),
   );
-  /** Close modal and rotate idempotency key. */
+  /** Close modal and rotate idempotency key (blocked while a refund is in flight). */
   const close = () => {
+    if (refund.isPending) return;
     idempotent.reset();
     onClose();
   };
@@ -70,7 +71,14 @@ export function GatewayRefundModal({
   });
 
   return (
-    <Modal opened={opened} onClose={close} title="Refund online payment">
+    <Modal
+      opened={opened}
+      onClose={close}
+      closeOnClickOutside={!refund.isPending}
+      closeOnEscape={!refund.isPending}
+      withCloseButton={!refund.isPending}
+      title="Refund online payment"
+    >
       <Stack gap="sm">
         <Text size="sm">
           The money goes back to the card, UPI ID or bank it was paid from, and comes off the bill.
@@ -109,7 +117,7 @@ export function GatewayRefundModal({
           </Alert>
         )}
         <Group justify="flex-end">
-          <Button tone="tertiary" onClick={close}>
+          <Button tone="tertiary" onClick={close} disabled={refund.isPending}>
             Cancel
           </Button>
           <Button
