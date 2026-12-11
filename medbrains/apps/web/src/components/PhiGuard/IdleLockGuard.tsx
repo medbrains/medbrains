@@ -11,6 +11,7 @@ import { Button, Input, Modal } from "@/components/ui";
 import { sessionService } from "@/services/session.service";
 
 const EVENTS = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+type SessionEvent = { type: "logout" | "lock" | "activity" };
 stores.registerSessionReset(() => ai.setState(ai.getInitialState()));
 /** Wipes client PHI stores & cache; calls server logout when initiated locally. */
 function wipeWorkstation(qc: QueryClient, broadcast: boolean) {
@@ -23,7 +24,6 @@ function useWorkstationLock(idle: number, hard: number, onLock?: (v: boolean) =>
   const [locked, setLocked] = useState(false);
   const cb = useRef(onLock);
   cb.current = onLock;
-  /** Updates lock state and notifies parent so silent JWT refresh pauses. */
   const setLock = useCallback((v: boolean) => {
     setLocked(v);
     cb.current?.(v);
@@ -35,30 +35,37 @@ function useWorkstationLock(idle: number, hard: number, onLock?: (v: boolean) =>
       clearTimeout(t);
       t = setTimeout(() => setLock(true), idle);
     };
-    const unsub = stores.subscribeSessionEvents((e) => {
-      if (e.type === "logout") wipeWorkstation(qc, false);
-      else if (e.type === "lock") setLock(true);
-      else if (!locked) arm();
-    });
+    const ch =
+      typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(stores.SESSION_CHANNEL);
+    if (ch) {
+      ch.onmessage = ({ data }: MessageEvent<SessionEvent | null>) =>
+        data?.type === "logout"
+          ? wipeWorkstation(qc, false)
+          : data?.type === "lock"
+            ? setLock(true)
+            : data?.type === "activity" && !locked && arm();
+    }
     let last = 0;
     /** Resets idle countdown on throttled input or locks immediately on `Alt+L`. */
     const onAct = (ev: Event) => {
-      const alt = ev instanceof KeyboardEvent && ev.altKey && !ev.ctrlKey && !ev.metaKey;
-      if (alt && ev.key.toLowerCase() === "l") {
-        ev.preventDefault();
+      const k = ev instanceof KeyboardEvent ? ev : null;
+      if (k?.altKey && !k.ctrlKey && !k.metaKey && k.key.toLowerCase() === "l") {
+        k.preventDefault();
         setLock(true);
-        return stores.broadcastSessionEvent({ type: "lock" });
+        return ch?.postMessage({ type: "lock" });
       }
       if (Date.now() - last < 1_000) return;
       last = Date.now();
       arm();
-      stores.broadcastSessionEvent({ type: "activity" });
+      ch?.postMessage({ type: "activity" });
     };
     if (locked) t = setTimeout(() => wipeWorkstation(qc, true), hard > idle ? hard - idle : hard);
-    else arm();
-    if (!locked) for (const e of EVENTS) window.addEventListener(e, onAct);
+    else {
+      arm();
+      for (const e of EVENTS) window.addEventListener(e, onAct);
+    }
     return () => {
-      unsub();
+      ch?.close();
       clearTimeout(t);
       for (const e of EVENTS) window.removeEventListener(e, onAct);
     };
@@ -89,8 +96,11 @@ export function IdleLockGuard({
       await authApi.stepUp(pw);
       unlock();
     } catch (e) {
-      const d = e instanceof ApiError ? e.body.detail : null;
-      setErr(typeof d === "string" ? d : "Incorrect password. Try again.");
+      setErr(
+        e instanceof ApiError && typeof e.body.detail === "string"
+          ? e.body.detail
+          : "Incorrect password. Try again.",
+      );
     } finally {
       setPw("");
       setBusy(false);

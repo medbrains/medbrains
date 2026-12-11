@@ -102,6 +102,18 @@ describe("zero-residue endClientSession & sessionStorage persistence", () => {
     expect(received).toEqual([{ type: "logout" }]);
     peer.close();
   });
+
+  it("rehydrates legacy/E2E localStorage auth-storage when sessionStorage is empty", async () => {
+    window.sessionStorage.clear();
+    window.localStorage.setItem(
+      "auth-storage",
+      JSON.stringify({ state: { user: DOC }, version: 0 }),
+    );
+    await useAuthStore.persist.rehydrate();
+    expect(useAuthStore.getState().user?.username).toBe("dr.asha");
+    useAuthStore.persist.clearStorage();
+    expect(window.localStorage.getItem("auth-storage")).toBeNull();
+  });
 });
 
 describe("IdleLockGuard", () => {

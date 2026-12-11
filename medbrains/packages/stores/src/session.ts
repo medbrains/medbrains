@@ -5,26 +5,11 @@ import { useOrderBasketStore } from "./order-basket-store.js";
 import { usePermissionStore } from "./permission-store.js";
 
 export const SESSION_CHANNEL = "medbrains-session";
-type SessionEvent = { type: "logout" | "lock" | "activity" };
 const resetHooks = new Set<() => void>();
 /** Registers a store reset callback invoked on session teardown. */
 export function registerSessionReset(fn: () => void): () => void {
   resetHooks.add(fn);
   return () => void resetHooks.delete(fn);
-}
-/** Posts a session event to sibling tabs on the same workstation. */
-export function broadcastSessionEvent(ev: SessionEvent): void {
-  if (typeof BroadcastChannel === "undefined") return;
-  const ch = new BroadcastChannel(SESSION_CHANNEL);
-  ch.postMessage(ev);
-  ch.close();
-}
-/** Subscribes to cross-tab session events and returns a cleanup callback. */
-export function subscribeSessionEvents(onEv: (e: SessionEvent) => void): () => void {
-  if (typeof BroadcastChannel === "undefined") return () => {};
-  const ch = new BroadcastChannel(SESSION_CHANNEL);
-  ch.onmessage = ({ data }: MessageEvent<SessionEvent | null>) => data?.type && onEv(data);
-  return () => ch.close();
 }
 
 /**
@@ -35,7 +20,6 @@ export function subscribeSessionEvents(onEv: (e: SessionEvent) => void): () => v
 export function clearSession(): void {
   useAuthStore.getState().clearAuth();
   useAuthStore.persist.clearStorage();
-  if (typeof window !== "undefined") window.localStorage.removeItem("auth-storage");
   useModuleStore.getState().clearModules();
   usePermissionStore.getState().clearPermissions();
   useOrderBasketStore.setState(useOrderBasketStore.getInitialState());
@@ -52,5 +36,9 @@ export function endClientSession(queryClient: QueryClient, broadcast = true): vo
   void queryClient.cancelQueries();
   clearSession();
   queryClient.clear();
-  if (broadcast) broadcastSessionEvent({ type: "logout" });
+  if (broadcast && typeof BroadcastChannel !== "undefined") {
+    const ch = new BroadcastChannel(SESSION_CHANNEL);
+    ch.postMessage({ type: "logout" });
+    ch.close();
+  }
 }
