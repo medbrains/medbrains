@@ -89,6 +89,16 @@ fn sweep_query_deadlines_flags_breached_and_approaching_only() {
     assert_eq!(alerts[1].claim_id, "CLM-APPROACH");
     assert_eq!(alerts[1].urgency, QueryDeadlineUrgency::Approaching);
     assert_eq!(alerts[1].hours_remaining, 12);
+
+    let sub_hour = ClaimQueryRecord {
+        claim_id: "CLM-SUBHOUR".to_owned(),
+        scheme: SchemeCode::Pmjay,
+        state: ClaimTrackState::QueryRaised,
+        query_deadline: Some(now - chrono::Duration::minutes(30)),
+    };
+    let sub_alerts = sweep_query_deadlines(&[sub_hour], now, 24);
+    assert_eq!(sub_alerts[0].urgency, QueryDeadlineUrgency::Breached);
+    assert_eq!(sub_alerts[0].hours_remaining, -1);
 }
 
 /// Detects short payments only when shortfall exceeds integer minor-unit tolerance.

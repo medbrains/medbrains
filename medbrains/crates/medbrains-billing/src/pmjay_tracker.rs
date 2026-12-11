@@ -146,7 +146,7 @@ pub fn sweep_query_deadlines(
             claim_id: rec.claim_id.clone(),
             scheme: rec.scheme.clone(),
             deadline,
-            hours_remaining: remaining_secs / 3_600,
+            hours_remaining: remaining_secs.div_euclid(3_600),
             urgency,
         });
     }
