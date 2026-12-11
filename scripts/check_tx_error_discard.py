@@ -77,24 +77,68 @@ STATEMENT = re.compile(
     re.M,
 )
 
+# Helper-wrapped tx writes and `let _ = sqlx::` discards that bypass `&mut *tx` (#6014).
+LET_DISCARD_ENQUEUE = re.compile(r"\blet\s+_\s*=\s*enqueue\s*\(")
+LET_DISCARD_SQLX = re.compile(
+    r"\blet\s+_\s*=\s*sqlx::[^;]{0,800}?"
+    r"(\.(?:fetch_all|fetch_one|fetch_optional|fetch_scalar|execute)"
+    r"\(\s*(?:&mut\s+\*{0,2})?tx\b[^)]*\)\s*\.await\b(?!\s*\?))",
+    re.S,
+)
+
+
+def scan_text(rel: str, text: str) -> tuple[list[str], int]:
+    """Scan one Rust source string and return (discarded entries, propagated count)."""
+    discarded: list[str] = []
+    seen: set[int] = set()
+    propagated = 0
+    for m in STATEMENT.finditer(text):
+        if m.group(1).strip().startswith("?"):
+            propagated += 1
+        else:
+            line = text[: m.start()].count("\n") + 1
+            seen.add(line)
+            discarded.append(f"{rel}:{line}")
+    for m in LET_DISCARD_ENQUEUE.finditer(text):
+        line = text[: m.start()].count("\n") + 1
+        if line not in seen:
+            seen.add(line)
+            discarded.append(f"{rel}:{line}")
+    for m in LET_DISCARD_SQLX.finditer(text):
+        line = text[: m.start(1)].count("\n") + 1
+        if line not in seen:
+            seen.add(line)
+            discarded.append(f"{rel}:{line}")
+    return discarded, propagated
+
 
 def scan() -> tuple[list[str], int]:
+    """Scan all non-test crate sources for discarded in-transaction errors."""
     discarded: list[str] = []
     propagated = 0
     for path in sorted(CRATES.rglob("*.rs")):
         if "/tests/" in str(path):
             continue
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        for match in STATEMENT.finditer(text):
-            if match.group(1).strip().startswith("?"):
-                propagated += 1
-            else:
-                line = text[: match.start()].count("\n") + 1
-                discarded.append(f"{path.relative_to(CRATES)}:{line}")
+        d, p = scan_text(str(path.relative_to(CRATES)), path.read_text(encoding="utf-8", errors="ignore"))
+        discarded.extend(d)
+        propagated += p
     return discarded, propagated
 
 
+def self_test() -> int:
+    """Verify detection of let _ = enqueue/sqlx discards vs ? propagation."""
+    assert len(scan_text("a.rs", "async fn f() { let _ = enqueue(&mut tx, id).await; }")[0]) == 1
+    assert len(scan_text("a.rs", 'async fn f() { let _ = sqlx::query("INSERT 1").execute(tx).await; }')[0]) == 1
+    assert scan_text("a.rs", 'async fn f() { let _ = sqlx::query("SELECT 1").fetch_optional(&mut *tx).await?; }') == ([], 1)
+    assert len(scan_text("a.rs", 'async fn f() { match sqlx::query("INSERT 1").execute(&mut **tx).await { _ => {} } }')[0]) == 1
+    print("✓ check_tx_error_discard self-test")
+    return 0
+
+
 def main() -> int:
+    """Run self-test or check all crates against the baseline."""
+    if sys.argv[1:] == ["--self-test"]:
+        return self_test()
     if not CRATES.exists():
         print(f"ERROR: {CRATES} not found", file=sys.stderr)
         return 2
