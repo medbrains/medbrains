@@ -63,7 +63,6 @@ test("the hospital adds a question to its consent and the doctor must answer it"
     });
     const doctor = await hospital.as("doctor");
     await doctor.goto(`/opd/encounters/${encounterId}`);
-    await doctor.getByRole("button", { name: /^More \(\d+\)$/ }).click();
     await openVisitSection(doctor, "Consents");
     await doctor.getByRole("button", { name: "New Consent" }).click();
     const modal = doctor.getByRole("dialog", { name: "New procedure consent" });
