@@ -126,7 +126,11 @@ export function DischargeSummaryTab({
               recordType="discharge_summary"
               authorId={summary.verified_by ?? summary.prepared_by}
               recordId={summary.id}
+              isSigned={Boolean(summary.is_signed)}
               summary="Discharge summary"
+              onSigned={() =>
+                void queryClient.invalidateQueries({ queryKey: ["discharge-summary", admissionId] })
+              }
             />
             {summary.status === "draft" && canCreate && (
               <Button
