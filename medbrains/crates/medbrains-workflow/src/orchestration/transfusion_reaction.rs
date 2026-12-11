@@ -178,14 +178,30 @@ async fn file_reaction_incident(
     let action = format!(
         "{quarantined} sibling component(s) from the same donation quarantined automatically."
     );
+    // Lock per (tenant, reaction) before checking so racing deliveries see the committed row and never burn INC seq.
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        format!("{tenant_id}:{source_ref}")
+    )
+    .execute(&mut **tx)
+    .await?;
+    let exists = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM quality_incidents q WHERE q.tenant_id = $1 \
+          AND q.incident_type = 'transfusion_reaction' AND q.deleted_at IS NULL \
+          AND (q.source_ref = $2 OR (q.source_ref IS NULL AND q.description = $3))) AS \"exists!\"",
+        tenant_id,
+        source_ref,
+        description
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    if exists {
+        return Ok(());
+    }
     sqlx::query!(
         "WITH seq AS ( \
            UPDATE sequences SET current_val = current_val + 1 \
             WHERE tenant_id = $1 AND seq_type = 'INC' \
-              AND NOT EXISTS ( \
-                SELECT 1 FROM quality_incidents q \
-                 WHERE q.tenant_id = $1 AND q.incident_type = 'transfusion_reaction' \
-                   AND q.source_ref = $7 AND q.deleted_at IS NULL) \
            RETURNING prefix, current_val, pad_width \
          ) \
          INSERT INTO quality_incidents \
@@ -199,7 +215,7 @@ async fn file_reaction_incident(
                 $5, $6, now(), $7 \
          ON CONFLICT (tenant_id, incident_type, source_ref) \
            WHERE source_ref IS NOT NULL AND deleted_at IS NULL DO NOTHING",
-        tenant_id, title, description, incident_severity, *patient_id, action, source_ref,
+        tenant_id, title, description, incident_severity, *patient_id, action, source_ref
     )
     .execute(&mut **tx)
     .await?;

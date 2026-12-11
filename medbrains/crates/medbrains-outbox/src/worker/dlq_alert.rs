@@ -12,32 +12,29 @@ pub struct DlqAlertPlan {
     pub category: &'static str,
 }
 
-const HAEMOVIGILANCE: DlqAlertPlan = DlqAlertPlan {
-    roles: &[
-        "blood_bank_tech",
-        "quality_officer",
-        "hospital_admin",
-        "super_admin",
-    ],
-    title: "Haemovigilance event failed delivery",
-    category: "blood_bank",
-};
-const CLINICAL: DlqAlertPlan = DlqAlertPlan {
-    roles: &["quality_officer", "hospital_admin", "super_admin"],
-    title: "Clinical event failed delivery",
-    category: "clinical_safety",
-};
-
 /// Resolve the on-screen alert plan for `event_type`, or `None` for non-clinical events.
 #[must_use]
 pub fn alert_plan_for_event(event_type: &str) -> Option<DlqAlertPlan> {
     if event_type.starts_with("blood.") || event_type.starts_with("blood_bank.") {
-        return Some(HAEMOVIGILANCE);
+        return Some(DlqAlertPlan {
+            roles: &[
+                "blood_bank_tech",
+                "quality_officer",
+                "hospital_admin",
+                "super_admin",
+            ],
+            title: "Haemovigilance event failed delivery",
+            category: "blood_bank",
+        });
     }
     event_type
         .parse::<ClinicalEventName>()
         .ok()
-        .map(|_| CLINICAL)
+        .map(|_| DlqAlertPlan {
+            roles: &["quality_officer", "hospital_admin", "super_admin"],
+            title: "Clinical event failed delivery",
+            category: "clinical_safety",
+        })
 }
 
 /// Archive `event_id` into `outbox_dlq`, mark `outbox_events.status = 'dlq'`,
@@ -56,9 +53,7 @@ pub async fn move_to_dlq(
          m AS (UPDATE outbox_events SET status = 'dlq', dlq_at = now(), last_error = $3, claimed_at = NULL, claimed_by = NULL WHERE id = $1) \
          SELECT id, tenant_id, event_type FROM a",
         event_id, attempts, error
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
+    ).fetch_optional(&mut *tx).await?;
     if let Some(ref row) = archived
         && let Some(plan) = alert_plan_for_event(&row.event_type)
     {
@@ -75,9 +70,7 @@ pub async fn move_to_dlq(
                 AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.tenant_id = $1 AND n.user_id = u.id \
                                    AND n.entity_type = 'outbox_dlq' AND n.entity_id = $2) LIMIT 200",
             row.tenant_id, row.id, plan.title, body, plan.category, &roles
-        )
-        .execute(&mut *tx)
-        .await?;
+        ).execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok(archived.map(|r| r.id))

@@ -650,8 +650,8 @@ pub async fn update_component_status(
         )));
     }
 
-    let releasing_quarantine = current == "quarantined" && RELEASED_STATUSES.contains(&new_status);
-    let component = sqlx::query_as::<_, BloodComponent>(
+    let releasing = current == "quarantined" && RELEASED_STATUSES.contains(&new_status);
+    let q = sqlx::query_as::<_, BloodComponent>(
         "WITH updated AS ( \
            UPDATE blood_components SET status = $1::blood_bag_status, \
              discarded_at = CASE WHEN $1 = 'discarded' THEN now() ELSE discarded_at END, \
@@ -667,11 +667,13 @@ pub async fn update_component_status(
     .bind(id)
     .bind(claims.tenant_id)
     .bind(&body.discard_reason)
-    .bind(releasing_quarantine)
-    .bind(claims.sub)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    .bind(releasing)
+    .bind(claims.sub);
+
+    let component = q
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
 
     tx.commit().await?;
     Ok(Json(component))
