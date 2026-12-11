@@ -18,8 +18,8 @@
   transition: background 160ms ease, max-width 160ms ease, padding 160ms ease;
 
   &[data-state="alert"] {
-    background: var(--mb-accent-danger);
-    color: var(--mb-text-on-accent);
+    background: var(--mb-error);
+    color: var(--mb-on-error);
     border-color: transparent;
   }
 
