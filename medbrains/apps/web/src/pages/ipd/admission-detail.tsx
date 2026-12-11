@@ -651,7 +651,7 @@ export function AdmissionDetail({
               <DeathSummaryTab
                 admissionId={admissionId}
                 patientId={adm.patient_id}
-                status={adm.status}
+                dischargeType={adm.discharge_type}
               />
             </Tabs.Panel>
             <Tabs.Panel value="birth-records" pt="md">
