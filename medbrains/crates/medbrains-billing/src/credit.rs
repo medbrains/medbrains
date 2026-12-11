@@ -432,11 +432,12 @@ pub async fn create_write_off(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    medbrains_db::pool::take_audit_chain_first(&mut tx, &claims.tenant_id).await?;
 
     let Some((invoice_status, total_amount, paid_amount)) =
         sqlx::query_as::<_, (String, Decimal, Decimal)>(
             "SELECT status::text, total_amount, paid_amount \
-             FROM invoices WHERE id = $1 AND tenant_id = $2",
+             FROM invoices WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
         )
         .bind(body.invoice_id)
         .bind(claims.tenant_id)
@@ -465,7 +466,7 @@ pub async fn create_write_off(
     let reserved_write_offs = sqlx::query_scalar::<_, Decimal>(
         "SELECT COALESCE(SUM(amount), 0)::numeric \
          FROM bad_debt_write_offs \
-         WHERE invoice_id = $1 AND tenant_id = $2 \
+         WHERE invoice_id = $1 AND tenant_id = $2 AND deleted_at IS NULL \
            AND status IN ('pending'::write_off_status, 'approved'::write_off_status)",
     )
     .bind(body.invoice_id)
@@ -534,11 +535,12 @@ pub async fn approve_write_off(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    medbrains_db::pool::take_audit_chain_first(&mut tx, &claims.tenant_id).await?;
 
     let existing = sqlx::query_as::<_, BadDebtWriteOff>(
         "SELECT * FROM bad_debt_write_offs \
          WHERE id = $1 AND tenant_id = $2 AND status = 'pending'::write_off_status \
-         FOR UPDATE",
+           AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(id)
     .bind(claims.tenant_id)
@@ -587,22 +589,7 @@ pub async fn approve_write_off(
     // Apply an APPROVED write-off to the invoice — a non-cash settlement of the balance.
     // (Previously approval never touched the invoice, so it still showed fully owing.)
     if body.approved {
-        let outstanding: Decimal = sqlx::query_scalar::<_, Decimal>(
-            "SELECT (total_amount - paid_amount) FROM invoices WHERE id = $1 AND tenant_id = $2",
-        )
-        .bind(existing.invoice_id)
-        .bind(claims.tenant_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        // A write-off whose invoice is gone is a broken record, not "nothing outstanding".
-        .ok_or(AppError::NotFound)?
-        .round_dp(2);
-        if existing.amount > outstanding {
-            return Err(AppError::BadRequest(format!(
-                "Write-off {} exceeds the invoice's outstanding balance {outstanding}",
-                existing.amount
-            )));
-        }
+        crate::guards::lock_write_off(&mut tx, claims.tenant_id, &existing).await?;
         sqlx::query(
             "UPDATE invoices SET \
                paid_amount = paid_amount + $1, \
