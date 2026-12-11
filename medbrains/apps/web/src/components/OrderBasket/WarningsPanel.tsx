@@ -1,6 +1,6 @@
-import { Alert, Badge, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Stack } from "@mantine/core";
 import type { BasketWarning, BasketWarningAck } from "@medbrains/types";
-import { IconAlertTriangle, IconInfoCircle } from "@tabler/icons-react";
+import { CLINICAL_OVERRIDE_REASONS, ClinicalAlert } from "@/components/ui";
 
 interface WarningsPanelProps {
   warnings: BasketWarning[];
@@ -21,36 +21,28 @@ export function WarningsPanel({ warnings, acknowledged, onAcknowledge }: Warning
     <Stack gap="xs">
       {Array.from(byCode.values()).map((w) => {
         const isBlock = w.severity === "BLOCK";
+        const isHardStop = isBlock && w.detail?.hard_stop === true;
         const ack = acknowledged.find((a) => a.code === w.code);
+        const matched = CLINICAL_OVERRIDE_REASONS.find(
+          (r) => ack?.override_reason.startsWith(r.label) || ack?.override_reason === r.value,
+        )?.value;
+        const reqAction =
+          typeof w.detail?.required_action === "string" ? w.detail.required_action : undefined;
         return (
-          <Alert
+          <ClinicalAlert
             key={w.code}
-            color={isBlock ? "red" : "yellow"}
-            icon={isBlock ? <IconAlertTriangle size={16} /> : <IconInfoCircle size={16} />}
-            variant="light"
-          >
-            <Stack gap={4}>
-              <Group gap="xs">
-                <Badge size="xs" color={isBlock ? "red" : "yellow"}>
-                  {w.severity}
-                </Badge>
-                <Text size="sm" fw={500}>
-                  {w.code}
-                </Text>
-              </Group>
-              <Text size="sm">{w.message}</Text>
-              {isBlock && (
-                <TextInput
-                  size="xs"
-                  label="Override reason (required to sign)"
-                  placeholder="e.g., monitoring INR daily, benefit > risk"
-                  value={ack?.override_reason ?? ""}
-                  onChange={(e) => onAcknowledge(w.code, e.currentTarget.value)}
-                  required
-                />
-              )}
-            </Stack>
-          </Alert>
+            tier={isHardStop ? "hard-stop" : isBlock ? "warning" : "passive"}
+            title={w.code}
+            message={w.message}
+            requiredAction={reqAction}
+            selectedReason={matched}
+            onOverride={
+              isBlock && !isHardStop
+                ? ({ reasonLabel, note }) =>
+                    onAcknowledge(w.code, note ? `${reasonLabel}: ${note}` : reasonLabel)
+                : undefined
+            }
+          />
         );
       })}
     </Stack>
