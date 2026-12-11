@@ -58,9 +58,12 @@ def verify_archive(root: Path) -> list[tuple[str, dict]]:
     for day_dir in list_day_dirs(root):
         day = day_dir.name
         parse_date(day)
+        if pruned_through and day <= pruned_through:
+            print(f"warning: stale pruned day {day} pending cleanup", file=sys.stderr)
+            continue
         mpath = day_dir / "manifest.json"
-        if (pruned_through and day <= pruned_through) or not mpath.is_file() or mpath.is_symlink():
-            raise ValueError(f"{day}: predates anchor or missing manifest.json")
+        if not mpath.is_file() or mpath.is_symlink():
+            raise ValueError(f"{day}: missing manifest.json")
         m = json.loads(mpath.read_text(encoding="utf-8"))
         afile = m.get("archive_file", "")
         apath = day_dir / afile if isinstance(afile, str) and Path(afile).name == afile and afile not in ("", ".", "..") else None
@@ -126,21 +129,20 @@ def cmd_archive(args: argparse.Namespace) -> int:
     return 0
 
 def cmd_prune(args: argparse.Namespace) -> int:
-    """Prune days strictly older than retention_days, keeping disk and anchor consistent."""
+    """Prune days strictly older than retention_days, committing anchor before deletion."""
     if args.retention_days < 1:
         raise ValueError("retention-days must be >= 1")
     today, root = (parse_date(args.today) if args.today else datetime.date.today()), Path(args.root)
-    for leftover in root.glob(".pruning-*"):
-        shutil.rmtree(leftover, ignore_errors=True)
+    pruned_through, _ = load_anchor(root)
+    for stale in [d for d in list_day_dirs(root) if pruned_through and d.name <= pruned_through]:
+        shutil.rmtree(stale)
     pruned = [(d, m) for d, m in verify_archive(root) if (today - parse_date(d)).days > args.retention_days]
     if not pruned:
         print("prune: nothing to remove")
         return 0
     for day_str, manifest in pruned:
-        trash = root / f".pruning-{day_str}"
-        os.replace(root / day_str, trash)
         write_json_atomic(root / "chain-anchor.json", {"pruned_through": day_str, "anchor_chain_sha256": manifest["chain_sha256"], "updated_at": today.isoformat()})
-        shutil.rmtree(trash)
+        shutil.rmtree(root / day_str)
     print(f"pruned {len(pruned)} day(s) through {pruned[-1][0]}")
     return 0
 
