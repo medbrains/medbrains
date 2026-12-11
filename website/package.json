@@ -10,7 +10,8 @@
     "check": "astro check",
     "build": "node scripts/check-dhis.mjs && node scripts/check-erlang.mjs && astro build && cp dist/sitemap-0.xml dist/sitemap.xml && pagefind --site dist && node scripts/check-seo.mjs",
     "preview": "astro preview",
-    "test": "node scripts/check-dhis.mjs && node scripts/check-erlang.mjs && node scripts/check-seo.mjs"
+    "test": "node scripts/check-dhis.mjs && node scripts/check-erlang.mjs && node scripts/check-seo.mjs",
+    "test:e2e": "pnpm run build && playwright test"
   },
   "dependencies": {
     "@astrojs/rss": "^4.0.19",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@playwright/test": "1.64.1",
     "pagefind": "^1.6.0",
     "sass": "1.108.2",
     "typescript": "^7.0.2"
