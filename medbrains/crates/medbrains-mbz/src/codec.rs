@@ -153,6 +153,8 @@ pub fn encode_chunk(
     let expected = w
         .checked_mul(h)
         .ok_or(MbzError::LimitExceeded("slice dim overflow"))?;
+    let n_slices = u16::try_from(slices.len())
+        .map_err(|_| MbzError::LimitExceeded("slice count exceeds u16"))?;
     if slices.is_empty() || expected == 0 || slices.iter().any(|s| s.len() != expected) {
         return Err(MbzError::CorruptStream("invalid slice dimensions"));
     }
@@ -172,7 +174,7 @@ pub fn encode_chunk(
     out.extend_from_slice(&[u8::from(has_cliff), max_error]);
     out.extend_from_slice(&sentinel.to_le_bytes());
     out.extend_from_slice(&sent_m.to_le_bytes());
-    out.extend_from_slice(&(slices.len() as u16).to_le_bytes());
+    out.extend_from_slice(&n_slices.to_le_bytes());
     out.extend_from_slice(&(stream.len() as u32).to_le_bytes());
     out.extend_from_slice(&(mask.len() as u32).to_le_bytes());
     out.extend_from_slice(&mask);

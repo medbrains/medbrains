@@ -129,7 +129,6 @@ pub fn encode_bytes(src: &[u8]) -> Vec<u8> {
     if bits > 0 {
         out.push((acc << (8 - bits)) as u8);
     }
-    out.extend_from_slice(&[0u8; 4]);
     out
 }
 
@@ -176,11 +175,12 @@ fn decode_bits(src: &[u8], expected_len: usize, lut: &[u16; LUT_SZ]) -> Result<V
             pos += 1;
             bits += 8;
         }
-        if bits < MAX_LEN as u32 {
-            acc <<= (MAX_LEN as u32) - bits;
-            bits = MAX_LEN as u32;
-        }
-        let entry = lut[((acc >> (bits - MAX_LEN as u32)) & ((LUT_SZ - 1) as u64)) as usize];
+        let peek = if bits < MAX_LEN as u32 {
+            acc << ((MAX_LEN as u32) - bits)
+        } else {
+            acc >> (bits - MAX_LEN as u32)
+        };
+        let entry = lut[(peek & ((LUT_SZ - 1) as u64)) as usize];
         let l = u32::from(entry & 0xFF);
         if l == 0 || l > bits {
             return Err(MbzError::CorruptStream("invalid huffman code"));

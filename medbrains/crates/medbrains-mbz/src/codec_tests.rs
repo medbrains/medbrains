@@ -309,9 +309,9 @@ async fn concurrent_tokio_ct_and_mri_chunks_round_trip() -> Result<(), MbzError>
     Ok(())
 }
 
-/// Verify zero dimensions and zero slice counts fail cleanly with safety errors.
+/// Verify zero dimensions, slice-count overflow, and truncated Huffman streams fail closed.
 #[test]
-fn rejects_zero_dimensions_and_zero_slices() {
+fn rejects_zero_dimensions_and_zero_slices() -> Result<(), MbzError> {
     assert_eq!(
         encode_chunk(&[&[0i16; 1]], 0, 1, 0),
         Err(MbzError::CorruptStream("invalid slice dimensions"))
@@ -324,4 +324,16 @@ fn rejects_zero_dimensions_and_zero_slices() {
         decode_chunk(&[0u8; 16], 8, 8, 64),
         Err(MbzError::LimitExceeded("chunk size exceeds safety limit"))
     );
+    let (mut row, too_many) = ([1i16; 16], vec![&[0i16; 1][..]; usize::from(u16::MAX) + 1]);
+    row[0] = 0;
+    assert_eq!(
+        encode_chunk(&too_many, 1, 1, 0),
+        Err(MbzError::LimitExceeded("slice count exceeds u16"))
+    );
+    let enc = encode_chunk(&[&row], 16, 1, 0)?;
+    assert_eq!(
+        decode_chunk(&enc[..145], 16, 1, 16),
+        Err(MbzError::CorruptStream("invalid huffman code"))
+    );
+    Ok(())
 }
