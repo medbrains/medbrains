@@ -1,0 +1,66 @@
+# Discourse container config template for community.medbrains.in
+# Copy to /var/discourse/containers/app.yml (chmod 600) and replace <REPLACE_*> values.
+# Sized for AWS Graviton ARM64 t4g.small (2 vCPU, 2 GiB RAM + 2 GiB swap).
+
+templates:
+  - "templates/postgres.template.yml"
+  - "templates/redis.template.yml"
+  - "templates/web.template.yml"
+  - "templates/web.ratelimited.template.yml"
+  - "templates/web.ssl.template.yml"
+  - "templates/cloudflare.template.yml"
+
+expose:
+  - "80:80"
+  - "443:443"
+
+params:
+  # Tuned for a 2 GiB RAM t4g.small host with 2 GiB swap
+  db_default_text_search_config: "pg_catalog.english"
+  db_shared_buffers: "256MB"
+  db_work_mem: "16MB"
+
+env:
+  LC_ALL: en_US.UTF-8
+  LANG: en_US.UTF-8
+  LANGUAGE: en_US.UTF-8
+  DISCOURSE_DEFAULT_LOCALE: en
+
+  # Worker sizing for 2 vCPU / 2 GiB RAM
+  UNICORN_WORKERS: 2
+  UNICORN_SIDEKIQS: 1
+
+  DISCOURSE_HOSTNAME: community.medbrains.in
+  DISCOURSE_DEVELOPER_EMAILS: "<REPLACE_ADMIN_EMAILS_COMMA_SEPARATED>"
+  DISCOURSE_NOTIFICATION_EMAIL: "noreply@community.medbrains.in"
+
+  # Amazon SES SMTP (ap-south-1, STARTTLS on 587)
+  DISCOURSE_SMTP_ADDRESS: email-smtp.ap-south-1.amazonaws.com
+  DISCOURSE_SMTP_PORT: 587
+  DISCOURSE_SMTP_USER_NAME: "<REPLACE_SES_SMTP_USERNAME>"
+  DISCOURSE_SMTP_PASSWORD: "<REPLACE_SES_SMTP_PASSWORD>"
+  DISCOURSE_SMTP_ENABLE_START_TLS: true
+  DISCOURSE_SMTP_DOMAIN: community.medbrains.in
+
+  # Optional: automated encrypted S3 backups (configure IAM user scoped to backup bucket)
+  # DISCOURSE_USE_S3: true
+  # DISCOURSE_S3_REGION: ap-south-1
+  # DISCOURSE_S3_BACKUP_BUCKET: "<REPLACE_BACKUP_BUCKET_NAME>"
+  # DISCOURSE_S3_ACCESS_KEY_ID: "<REPLACE_S3_KEY_ID>"
+  # DISCOURSE_S3_SECRET_ACCESS_KEY: "<REPLACE_S3_SECRET>"
+
+volumes:
+  - volume:
+      host: /var/discourse/shared/standalone
+      guest: /shared
+  - volume:
+      host: /var/discourse/shared/standalone/log/var-log
+      guest: /var/log
+
+hooks:
+  after_code:
+    - exec:
+        cd: $home/plugins
+        cmd:
+          - git clone https://github.com/discourse/discourse-solved.git
+          - git clone https://github.com/discourse/discourse-topic-voting.git
