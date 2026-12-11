@@ -1,10 +1,17 @@
+/** Inserts an HTML attribute right before the closing `>` or `/>` of an opening tag. */
+function insertBeforeTagClose(tag: string, attribute: string): string {
+  const close = tag.endsWith("/>") ? "/>" : ">";
+  const prefix = tag.slice(0, tag.length - close.length).trimEnd();
+  return `${prefix} ${attribute}${close === "/>" ? " />" : ">"}`;
+}
+
 /** Inserts `integrity` and normalized `crossorigin="anonymous"` into an opening HTML tag. */
 function stampTag(tag: string, integrity: string): string {
   if (/\bintegrity\s*=/i.test(tag)) return tag;
   const normalized = /\bcrossorigin(?:\s*=\s*"[^"]*")?/i.test(tag)
     ? tag.replace(/\bcrossorigin(?:\s*=\s*"[^"]*")?/i, 'crossorigin="anonymous"')
-    : tag.replace(/(\s*\/?>)$/, ' crossorigin="anonymous"$1');
-  return normalized.replace(/(\s*\/?>)$/, ` integrity="${integrity}"$1`);
+    : insertBeforeTagClose(tag, 'crossorigin="anonymous"');
+  return insertBeforeTagClose(normalized, `integrity="${integrity}"`);
 }
 
 /** Stamps SRI `integrity` and `crossorigin="anonymous"` on local `/assets/...` scripts and styles. */
