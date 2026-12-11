@@ -57,10 +57,12 @@ volumes:
       host: /var/discourse/shared/standalone/log/var-log
       guest: /var/log
 
-hooks:
-  after_code:
-    - exec:
-        cd: $home/plugins
-        cmd:
-          - git clone https://github.com/discourse/discourse-solved.git
-          - git clone https://github.com/discourse/discourse-topic-voting.git
+# Optional plugins: always pin each plugin to a reviewed commit SHA (never track an
+# unpinned branch on a host that holds SMTP/S3 credentials).
+# hooks:
+#   after_code:
+#     - exec:
+#         cd: $home/plugins
+#         cmd:
+#           - git clone https://github.com/discourse/discourse-solved.git && git -C discourse-solved checkout <REVIEWED_COMMIT_SHA>
+#           - git clone https://github.com/discourse/discourse-topic-voting.git && git -C discourse-topic-voting checkout <REVIEWED_COMMIT_SHA>

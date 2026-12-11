@@ -18,6 +18,9 @@ admins, clinicians, and self-hosters running MedBrains.
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
 sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-discourse-swap.conf
+sudo sysctl -w vm.swappiness=10
 sudo git clone https://github.com/discourse/discourse_docker.git /var/discourse
 sudo cp app.yml.example /var/discourse/containers/app.yml
 sudo chmod 600 /var/discourse/containers/app.yml

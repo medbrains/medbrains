@@ -10,10 +10,12 @@ area: design-system
 Keep WCAG 2.2 AA contrast on the default light and dark themes (MB-233): brand blue
 `#0F62FE` (`--mb-primary`) remains the primary fill with white text (`5.0:1`, above AA's
 `4.5:1` floor), and `--mb-primary-text` (`#0043CE` on light paper at `7.79:1`, `#78A9FF` on
-dark neutral grey) remains the token for small text, links, and focus rings. Enforce full
-WCAG 2.2 AAA (`>= 7:1` text contrast across interactive fills and surfaces) only when the
-user turns on High Contrast mode (`:root[data-high-contrast="true"]` in
-`apps/web/src/styles/display-preferences.scss`).
+dark neutral grey) remains the token for small text, links, and focus rings. Target full
+WCAG 2.2 AAA (`>= 7:1` across interactive fills and surfaces) strictly inside opt-in High
+Contrast mode (`:root[data-high-contrast="true"]` in
+`apps/web/src/styles/display-preferences.scss`, which currently strengthens borders and
+focus rings; adding the `#0043CE` primary-fill token override + contrast test is tracked as
+the next small web follow-up).
 
 ## Why
 
