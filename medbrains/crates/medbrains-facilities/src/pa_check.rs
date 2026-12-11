@@ -20,6 +20,26 @@ struct ActivePolicyRow {
 
 /// Derive canonical `insurance_scheme_type` from a `patient_insurance` row.
 fn derive_scheme_type(policy: &ActivePolicyRow) -> &'static str {
+    // Whole-token matching for short acronyms that collide inside ordinary words
+    // ("Genesis" -> "esis", "Techs" -> "echs"); separator-stripped substring matching
+    // for distinctive scheme names so spaced, hyphenated, and concatenated spellings match.
+    const SCHEMES: &[(&[&str], &[&str], &str)] = &[
+        (&[], &["pmjay", "ayushman"], "pmjay"),
+        (&["cghs"], &[], "cghs"),
+        (&["echs"], &[], "echs"),
+        (&["esis", "esic"], &[], "esis"),
+        (
+            &[],
+            &[
+                "statescheme",
+                "aarogyasri",
+                "cmchis",
+                "karunya",
+                "swasthyasathi",
+            ],
+            "state_scheme",
+        ),
+    ];
     let haystack = [
         policy.coverage_type.as_deref().unwrap_or_default(),
         policy.insurance_provider.as_deref().unwrap_or_default(),
@@ -32,31 +52,14 @@ fn derive_scheme_type(policy: &ActivePolicyRow) -> &'static str {
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|t| !t.is_empty())
         .collect();
-    // Whole-token matching for short acronyms that collide inside ordinary words
-    // ("Genesis" -> "esis", "Techs" -> "echs"); substring matching for distinctive names.
-    const SCHEMES: &[(&[&str], &[&str], &str)] = &[
-        (&[], &["pmjay", "pm-jay", "ayushman"], "pmjay"),
-        (&["cghs"], &[], "cghs"),
-        (&["echs"], &[], "echs"),
-        (&["esis", "esic"], &[], "esis"),
-        (
-            &[],
-            &[
-                "state_scheme",
-                "state scheme",
-                "aarogyasri",
-                "cmchis",
-                "karunya",
-                "swasthya sathi",
-                "swasthyasathi",
-            ],
-            "state_scheme",
-        ),
-    ];
+    let compact: String = haystack
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
     SCHEMES
         .iter()
         .find(|(exact, substr, _)| {
-            exact.iter().any(|n| tokens.contains(n)) || substr.iter().any(|n| haystack.contains(n))
+            exact.iter().any(|n| tokens.contains(n)) || substr.iter().any(|n| compact.contains(n))
         })
         .map_or("private", |(_, _, scheme)| *scheme)
 }
@@ -261,15 +264,19 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(derive_scheme_type(&private_policy), "private");
-        // Regression (#6629): short acronyms need whole tokens; distinctive names keep substring match.
+        // Regression (#6629): short acronyms need whole tokens; distinctive names ignore separators.
         for (provider, expected) in [
             ("Genesis Health Insurance", "private"),
             ("Techs Care TPA", "private"),
             ("Swasthya Plus Shield", "private"),
             ("ESIC Regional", "esis"),
-            ("West Bengal Swasthya Sathi", "state_scheme"),
+            ("CGHS Delhi", "cghs"),
+            ("ECHS Polyclinic", "echs"),
+            ("PM JAY Benefit", "pmjay"),
             ("AyushmanBharatTrust", "pmjay"),
             ("PMJAYPlus", "pmjay"),
+            ("State-Scheme Health", "state_scheme"),
+            ("Swasthya-Sathi West Bengal", "state_scheme"),
             ("SwasthyaSathiTrust", "state_scheme"),
         ] {
             let p = ActivePolicyRow {
