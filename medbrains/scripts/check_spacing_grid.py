@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,10 +45,10 @@ def strip_comments(text: str) -> tuple[str, set[int]]:
     return cleaned, ok_lines
 
 
-def is_off_grid(value: float) -> bool:
+def is_off_grid(raw: str) -> bool:
     """Whether an absolute pixel spacing value is neither a hairline (<= 2px) nor a 4px step."""
-    mag = abs(value)
-    return mag > 2.0 and mag % 4.0 != 0.0
+    mag = abs(Decimal(raw))
+    return mag > 2 and (mag % 4) != 0
 
 
 def find_off_grid(text: str) -> list[tuple[int, str, str]]:
@@ -62,7 +63,7 @@ def find_off_grid(text: str) -> list[tuple[int, str, str]]:
             val_line = cleaned.count("\n", 0, val_start + px_match.start()) + 1
             if decl_line in ok_lines or val_line in ok_lines:
                 continue
-            if is_off_grid(float(px_match.group(1))):
+            if is_off_grid(px_match.group(1)):
                 hits.append((val_line, prop, f"{px_match.group(1)}px"))
     return hits
 
