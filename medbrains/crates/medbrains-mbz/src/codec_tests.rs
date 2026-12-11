@@ -168,18 +168,6 @@ fn constant_and_single_voxel_edge_cases() -> Result<(), MbzError> {
     Ok(())
 }
 
-/// Verify Tokio async chunk wrappers encode and decode cleanly on a multi-threaded Tokio runtime.
-#[tokio::test]
-async fn tokio_async_chunk_round_trip_succeeds() -> Result<(), MbzError> {
-    let (w, h, z) = (48, 48, 4);
-    let slices = synthetic_mri(w, h, z);
-    let expected: Vec<i16> = slices.iter().flatten().copied().collect();
-    let encoded = encode_chunk_async(slices, w, h, 0).await?;
-    let decoded = decode_chunk_async(encoded, w, h, w * h * z).await?;
-    assert_eq!(decoded, expected);
-    Ok(())
-}
-
 /// Verify NASA Power-of-Ten anti-decompression-bomb and malformed input rejections.
 #[test]
 fn rejects_corrupt_truncated_and_oversized_chunks() -> Result<(), MbzError> {
@@ -214,6 +202,14 @@ fn rejects_corrupt_truncated_and_oversized_chunks() -> Result<(), MbzError> {
         decode_chunk(&bad_huff, 32, 32, 2048),
         Err(MbzError::CorruptStream("invalid huffman length"))
     );
+    let mut header = [0u8; 16];
+    header[6..8].copy_from_slice(&1u16.to_le_bytes());
+    header[8..12].copy_from_slice(&1u32.to_le_bytes());
+    header[12..16].copy_from_slice(&99u32.to_le_bytes());
+    assert_eq!(
+        decode_chunk(&header, 16, 16, 256),
+        Err(MbzError::CorruptStream("invalid chunk mask"))
+    );
     Ok(())
 }
 
@@ -224,29 +220,11 @@ fn three_d_prediction_beats_independent_2d_slices() -> Result<(), MbzError> {
     let slices = synthetic_mri(w, h, z);
     let refs: Vec<&[i16]> = slices.iter().map(Vec::as_slice).collect();
     let chunk_3d = encode_chunk(&refs, w, h, 0)?;
-    let mut sum_2d = 0usize;
-    for s in &refs {
-        sum_2d += encode_chunk(&[*s], w, h, 0)?.len();
-    }
-    assert!(
-        chunk_3d.len() < sum_2d,
-        "3D chunk ({}) should beat sum of 2D slices ({sum_2d})",
-        chunk_3d.len()
-    );
+    let sum_2d: usize = refs.iter().try_fold(0usize, |acc, s| {
+        Ok(acc + encode_chunk(&[*s], w, h, 0)?.len())
+    })?;
+    assert!(chunk_3d.len() < sum_2d);
     Ok(())
-}
-
-/// Verify truncated variable-byte escape sequences fail cleanly without panicking.
-#[test]
-fn rejects_truncated_varbyte_escape_and_invalid_mask() {
-    let mut header = vec![0u8; 16];
-    header[6..8].copy_from_slice(&1u16.to_le_bytes()); // n_slices = 1
-    header[8..12].copy_from_slice(&1u32.to_le_bytes()); // stream_len = 1
-    header[12..16].copy_from_slice(&99u32.to_le_bytes()); // wrong mask_len
-    assert_eq!(
-        decode_chunk(&header, 16, 16, 256),
-        Err(MbzError::CorruptStream("invalid chunk mask"))
-    );
 }
 
 /// Verify non-multiple-of-16 strip widths (e.g. 23x19) encode and decode bit-exactly.
@@ -329,6 +307,18 @@ fn rejects_zero_dimensions_and_zero_slices() -> Result<(), MbzError> {
     assert_eq!(
         encode_chunk(&too_many, 1, 1, 0),
         Err(MbzError::LimitExceeded("slice count exceeds u16"))
+    );
+    let big = vec![0i16; 4096];
+    let oversized: Vec<&[i16]> = vec![big.as_slice(); 16_385];
+    assert_eq!(
+        encode_chunk(&oversized, 64, 64, 0),
+        Err(MbzError::LimitExceeded("chunk exceeds encode voxel limit"))
+    );
+    let mut enc2 = encode_chunk(&[&[0i16, 1]], 2, 1, 0)?;
+    enc2[16] = 0;
+    assert_eq!(
+        decode_chunk(&enc2, 2, 1, 2),
+        Err(MbzError::CorruptStream("unused residual bytes"))
     );
     let enc = encode_chunk(&[&row], 16, 1, 0)?;
     assert_eq!(

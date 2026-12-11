@@ -3,6 +3,7 @@
 use crate::{MbzError, huff};
 
 const STRIP: usize = 16;
+const MAX_ENCODE_VOXELS: usize = 64 * 1024 * 1024;
 const MIN16: i32 = i16::MIN as i32;
 const MAX16: i32 = i16::MAX as i32;
 
@@ -158,11 +159,15 @@ pub fn encode_chunk(
     if slices.is_empty() || expected == 0 || slices.iter().any(|s| s.len() != expected) {
         return Err(MbzError::CorruptStream("invalid slice dimensions"));
     }
+    let total_vox = expected
+        .checked_mul(slices.len())
+        .filter(|&v| v <= MAX_ENCODE_VOXELS)
+        .ok_or(MbzError::LimitExceeded("chunk exceeds encode voxel limit"))?;
     let sentinel = slices[0][0];
     let (has_cliff, sent_m) = detect_cliff(slices, sentinel, max_error);
     let spec = Spec(w, h, sentinel, sent_m, has_cliff, i32::from(max_error));
     let mut mask = vec![0u8; (w.div_ceil(STRIP) * h * slices.len()).div_ceil(8)];
-    let mut stream = Vec::with_capacity(expected * slices.len());
+    let mut stream = Vec::with_capacity(total_vox);
     let (mut prev_buf, mut curr_buf) = (vec![sent_m; expected], vec![sent_m; expected]);
     for (sz, &sl) in slices.iter().enumerate() {
         let prev = (sz > 0).then_some(prev_buf.as_slice());
@@ -258,6 +263,9 @@ pub fn decode_chunk(
             &stream,
             &mut pos,
         )?;
+    }
+    if pos != stream.len() {
+        return Err(MbzError::CorruptStream("unused residual bytes"));
     }
     if has_cliff {
         vol.iter_mut()
