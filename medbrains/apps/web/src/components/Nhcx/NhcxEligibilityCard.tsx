@@ -1,4 +1,5 @@
 import { Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { insuranceApi } from "@medbrains/api/modules/insurance";
 import { useHasPermission } from "@medbrains/stores";
 import type { NhcxEligibilityCheck } from "@medbrains/types";
@@ -161,5 +162,88 @@ export function NhcxEligibilityCard({
         onClose={() => setOpened(false)}
       />
     </Card>
+  );
+}
+
+/** Compact one-row NHCX coverage strip for tight modals (e.g. booking); never blocks submission. */
+export function NhcxEligibilityCompactCard({
+  patientId,
+  triggerPoint,
+  triggerEntityId,
+  serviceCategories,
+}: NhcxEligibilityCardProps) {
+  const canView = useHasPermission(P.INSURANCE.NHCX.VIEW);
+  const canCheck = useHasPermission(P.INSURANCE.NHCX.SUBMIT);
+  const [opened, { open, close }] = useDisclosure(false);
+  const checks = useQuery({
+    queryKey: ["nhcx-eligibility", patientId],
+    queryFn: () => insuranceApi.listNhcxEligibility(patientId),
+    enabled: canView && !!patientId,
+    refetchInterval: (q) => (summariseEligibility(q.state.data?.[0]).isWaiting ? POLL_MS : false),
+  });
+  if (!canView && !canCheck) return null;
+  const latest = checks.data?.[0];
+  const summary = summariseEligibility(latest);
+  const payer = latest?.payer_name ?? latest?.nhcx_recipient_code;
+  const status = !canView ? (
+    <Text size="xs" c="dimmed">
+      Can send check only
+    </Text>
+  ) : checks.isError ? (
+    <Badge tone="warning">Eligibility unavailable</Badge>
+  ) : checks.isLoading ? (
+    <Text size="xs" c="dimmed">
+      Checking…
+    </Text>
+  ) : (
+    <Badge tone={summary.tone}>{summary.label}</Badge>
+  );
+  return (
+    <>
+      <Card withBorder padding="xs">
+        <Group justify="space-between" gap="xs" wrap="wrap">
+          <Group gap="xs" wrap="wrap">
+            <Text fw={600} size="xs">
+              Coverage (NHCX)
+            </Text>
+            {status}
+            {canView && !checks.isError && !checks.isLoading && payer && (
+              <Text size="xs" c="dimmed">
+                {payer}
+              </Text>
+            )}
+          </Group>
+          {canCheck && (
+            <Button
+              size="xs"
+              tone="secondary"
+              leftSection={<IconShieldSearch size={16} />}
+              onClick={open}
+            >
+              Check eligibility
+            </Button>
+          )}
+        </Group>
+      </Card>
+      <NhcxEligibilityCheckModal
+        patientId={patientId}
+        triggerPoint={triggerPoint}
+        triggerEntityId={triggerEntityId}
+        serviceCategories={serviceCategories}
+        opened={opened}
+        onClose={close}
+      />
+    </>
+  );
+}
+
+/** `opd.booking` brick panel: compact NHCX eligibility strip for the booking modal. */
+export function BookingNhcxEligibilityPanel({ patientId }: { patientId: string }) {
+  return (
+    <NhcxEligibilityCompactCard
+      patientId={patientId}
+      triggerPoint="scheduling"
+      serviceCategories={["30", "3"]}
+    />
   );
 }
