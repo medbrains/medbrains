@@ -32,7 +32,8 @@ test.describe("lab draw queue", () => {
       collected: true,
     });
     await navigateTo(page, `/lab/orders/${order}`);
-    await expect(page.getByText(/Order:/i)).toBeVisible({ timeout: 15000 });
+    // The order has loaded, and it is the collected one.
+    await expect(page.getByText(/^sample collected$/i)).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole("button", { name: /send to draw queue/i })).toHaveCount(0);
   });
 

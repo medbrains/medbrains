@@ -39,7 +39,7 @@ test.describe("clinical lists during an outage", () => {
   test("the bed board says it did not load instead of drawing zeros", async ({ page }) => {
     await failReads(page, ["/api/ipd/bed-dashboard"]);
     await page.goto("/ipd");
-    await page.getByRole("tab", { name: "Bed Dashboard" }).click();
+    await page.getByRole("tab", { name: "Ward Census & Beds" }).click();
     await expect(page.getByText("Bed counts didn't load")).toBeVisible();
     await expect(page.getByText("Beds didn't load")).toBeVisible();
     await expect(page.getByText("No beds found.")).toHaveCount(0);

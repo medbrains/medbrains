@@ -22,7 +22,7 @@ import { freshWardBeds } from "../helpers/journey-steps";
 test.describe("IPD bed board", () => {
   test("the board shows the beds the hospital owns", async ({ page }) => {
     await navigateTo(page, "/ipd");
-    await page.getByRole("tab", { name: "Bed Dashboard" }).click();
+    await page.getByRole("tab", { name: "Ward Census & Beds" }).click();
 
     // Fails on the old behaviour twice over: blank when bed_states was empty,
     // and a 500 once it was not.
@@ -34,7 +34,7 @@ test.describe("IPD bed board", () => {
     // The status is what makes a bed actionable — vacant, occupied, blocked.
     // Decoding it was the defect the empty table concealed.
     await navigateTo(page, "/ipd");
-    await page.getByRole("tab", { name: "Bed Dashboard" }).click();
+    await page.getByRole("tab", { name: "Ward Census & Beds" }).click();
     await expect(page.getByText(/vacant|occupied|blocked|maintenance/i).first()).toBeVisible({
       timeout: 15000,
     });
@@ -59,7 +59,7 @@ test.describe("bed hold", () => {
     // test may be changing whichever bed happens to be first on the board.
     const [bed] = await freshWardBeds(await getAuthContextFromCookies(request), 1);
     await navigateTo(page, "/ipd");
-    await page.getByRole("tab", { name: "Bed Dashboard" }).click();
+    await page.getByRole("tab", { name: "Ward Census & Beds" }).click();
 
     const holdButton = page
       .locator(".mantine-Card-root", { hasText: `Bed ${bed?.bed_number}` })
