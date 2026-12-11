@@ -15,10 +15,12 @@ final class AbhaAndScanShareApiTests: XCTestCase {
     func testAbhaStartTrimsValueAndSendsOtpViaOnlyWhenAllowed() async throws {
         MockHTTP.stub(200, step)
         let s = try await abha.start(.abhaNumber, value: " 91-1111-2222-3333 ", via: .aadhaar)
-        let hasVia = MockHTTP.last?.body.contains(#""otp_via":"aadhaar""#) == true
+        let firstBody = MockHTTP.last?.body ?? ""
+        XCTAssertEqual(s.stageKind, .otpSent)
+        XCTAssertTrue(firstBody.contains(#""value":"91-1111-2222-3333""#))
+        XCTAssertTrue(firstBody.contains(#""otp_via":"aadhaar""#))
         _ = try await abha.start(.aadhaar, value: "123456789012", via: .abdm)
-        XCTAssertTrue(
-            s.stageKind == .otpSent && hasVia && MockHTTP.last?.body.contains("otp_via") == false)
+        XCTAssertFalse(MockHTTP.last?.body.contains("otp_via") == true)
     }
 
     func testAbhaSubmitOtpAndResendHitVerificationPaths() async throws {
@@ -35,7 +37,8 @@ final class AbhaAndScanShareApiTests: XCTestCase {
         XCTAssertEqual(MockHTTP.last?.path, "/api/abdm/abha/verifications/v1/account")
         MockHTTP.stub(200, #"{"abha_number":"91-1111-2222-3333","name":"Asha","v2":1}"#)
         let card = try await abha.readQr("qr")
-        XCTAssertTrue(card.abhaNumber == "91-1111-2222-3333" && card.abhaAddress == nil)
+        XCTAssertEqual(card.abhaNumber, "91-1111-2222-3333")
+        XCTAssertNil(card.abhaAddress)
     }
 
     func testAbhaEnrolmentStartOtpResendAndMobileOtpRoutes() async throws {
@@ -67,9 +70,10 @@ final class AbhaAndScanShareApiTests: XCTestCase {
     func testScanShareQueueAndVerificationRoutes() async throws {
         MockHTTP.stub(200, "[\(share)]")
         let q = try await scan.queue()
+        XCTAssertEqual(q.first?.profile.firstName, "Asha")
         MockHTTP.stub(200, step)
         let v = try await scan.verification("s1")
-        XCTAssertTrue(q.first?.profile.firstName == "Asha" && v.id == "v1")
+        XCTAssertEqual(v.id, "v1")
         XCTAssertEqual(MockHTTP.last?.path, "/api/abdm/scan-share/s1/verification")
     }
 
@@ -87,13 +91,16 @@ final class AbhaAndScanShareApiTests: XCTestCase {
         do {
             _ = try await abha.submitOtp("v1", otp: "000000")
             XCTFail("ApiError")
-        } catch let e as ApiError { XCTAssertTrue(e.status == 403 && e.message == "Denied") } catch
-        { XCTFail() }
+        } catch let e as ApiError {
+            XCTAssertEqual(e.status, 403)
+            XCTAssertEqual(e.message, "Denied")
+        } catch { XCTFail() }
     }
 
     func testAbhaStepBackwardCompatDecodesUnknownStage() throws {
         let raw = #"{"id":"v2","stage":"future_stage","accounts":[],"suggestions":[],"v3":1}"#
         let d = try JSONDecoder.medbrains.decode(AbhaVerificationStep.self, from: Data(raw.utf8))
-        XCTAssertTrue(d.stageKind == nil && d.profile == nil)
+        XCTAssertNil(d.stageKind)
+        XCTAssertNil(d.profile)
     }
 }

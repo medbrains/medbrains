@@ -29,10 +29,16 @@ final class AuthAndRemoteTests: XCTestCase {
     func testPortalAndStaffPermissionsEnforceFailClosedAndBypassRoles() {
         let p = staff(nil)
         let n = staff("admin", ["wards.view"])
-        XCTAssertFalse(p.isBypassRole || p.can("patients.view") || p.canAny(["opd.view"]))
-        XCTAssertTrue(!n.isBypassRole && n.can("wards.view") && !n.can("wards.edit"))
-        XCTAssertTrue(n.canAny(["x", "wards.view"]) && !n.canAny(["billing.view"]))
-        XCTAssertTrue(staff("super_admin").can("any") && staff("hospital_admin").canAny(["any"]))
+        XCTAssertFalse(p.isBypassRole)
+        XCTAssertFalse(p.can("patients.view"))
+        XCTAssertFalse(p.canAny(["opd.view"]))
+        XCTAssertFalse(n.isBypassRole)
+        XCTAssertTrue(n.can("wards.view"))
+        XCTAssertFalse(n.can("wards.edit"))
+        XCTAssertTrue(n.canAny(["x", "wards.view"]))
+        XCTAssertFalse(n.canAny(["billing.view"]))
+        XCTAssertTrue(staff("super_admin").can("any"))
+        XCTAssertTrue(staff("hospital_admin").canAny(["any"]))
     }
 
     func testTenantIdentityDecodesWithMissingRoleAndExtraKeys() throws {
@@ -40,20 +46,24 @@ final class AuthAndRemoteTests: XCTestCase {
             #"{"tenantId":"t","userId":"u","username":"n","fullName":"N","permissions":["p"],"departmentIds":[],"v2":1}"#
         let d = try JSONDecoder().decode(TenantIdentity.self, from: Data(j.utf8))
         let rt = try JSONDecoder().decode(TenantIdentity.self, from: JSONEncoder().encode(d))
-        XCTAssertTrue(d.role == nil && rt == d)
+        XCTAssertNil(d.role)
+        XCTAssertEqual(rt, d)
     }
 
     @MainActor
     func testHospitalLookupShortCircuitsBlankAndSeparates404FromOutages() async {
         let s = makeStore()
         let b = await s.lookUpHospital("  ")
+        XCTAssertEqual(b, .unknown)
+        XCTAssertNil(MockHTTP.last)
         MockHTTP.stub(404, #"{"error":"nf"}"#)
         let nf = await s.lookUpHospital("NOPE")
+        XCTAssertEqual(nf, .unknown)
         MockHTTP.stub(503, #"{"error":"d","detail":"Maint"}"#)
         let down = await s.lookUpHospital("H")
+        XCTAssertEqual(down, .failed("Maint"))
         MockHTTP.reply(.failure(URLError(.notConnectedToInternet)))
         let off = await s.lookUpHospital("H")
-        XCTAssertTrue(b == .unknown && nf == .unknown && down == .failed("Maint"))
         XCTAssertEqual(off, .failed("Could not reach the hospital server."))
     }
 
@@ -73,7 +83,9 @@ final class AuthAndRemoteTests: XCTestCase {
         let s = makeStore()
         MockHTTP.stub(200, #"{"hospital_required":true}"#)
         let ok = await s.signIn(username: "u", password: "p")
-        XCTAssertTrue(!ok && s.needsHospital && s.identity == nil)
+        XCTAssertFalse(ok)
+        XCTAssertTrue(s.needsHospital)
+        XCTAssertNil(s.identity)
         let checks = [
             (401, #"{"error":"u"}"#, "Wrong"), (500, #"{"error":"e","detail":"DB"}"#, "DB"),
             (200, #"{"bad":1}"#, "understand"),
@@ -92,10 +104,12 @@ final class AuthAndRemoteTests: XCTestCase {
     func testHydrateFailsClosedAndRememberForgetClearsHospital() async {
         let s = makeStore()
         await s.hydrate()
+        XCTAssertFalse(s.isHydrating)
+        XCTAssertNil(s.identity)
         s.rememberHospital("HB")
-        let kept = s.rememberedHospitalCode
+        XCTAssertEqual(s.rememberedHospitalCode, "HB")
         s.forgetHospital()
-        XCTAssertTrue(!s.isHydrating && s.identity == nil && kept == "HB")
+        XCTAssertEqual(s.rememberedHospitalCode, "")
     }
 
     func testApiClientDownloadEmptyAnd401Handler() async throws {
@@ -104,12 +118,13 @@ final class AuthAndRemoteTests: XCTestCase {
         await api.setUnauthorizedHandler { box.lock.withLock { box.flag = true } }
         MockHTTP.stub(200, "AB")
         let raw = try await api.download("/api/f")
-        let hdr = MockHTTP.last?.client
+        XCTAssertEqual(raw, Data("AB".utf8))
+        XCTAssertEqual(MockHTTP.last?.client, "mobile-patient")
         MockHTTP.stub(204, "")
         let _: Empty = try await api.request(.delete, "/api/x")
         MockHTTP.stub(401, "nope")
-        let got401 = (try? await api.request(.get, "/api/me") as Empty) == nil
-        XCTAssertTrue(got401 && raw == Data("AB".utf8) && hdr == "mobile-patient")
+        let failed = try? await api.request(.get, "/api/me") as Empty
+        XCTAssertNil(failed)
         XCTAssertTrue(box.lock.withLock { box.flag })
     }
 
@@ -131,28 +146,38 @@ final class AuthAndRemoteTests: XCTestCase {
     func testRemoteSeparates403FromOutagesAndRetainsLastGoodValue() async {
         let d = Remote<String>()
         await d.load { throw ApiError(status: 403, message: "No") }
+        XCTAssertTrue(d.isNotAvailable)
         let o = Remote<String>()
         await o.load { throw URLError(.notConnectedToInternet) }
+        XCTAssertFalse(o.isNotAvailable)
         let w = Remote<[String]>()
         await w.load { ["Alarm"] }
         await w.load { throw URLError(.timedOut) }
-        let stale = w.staleSince
-        XCTAssertTrue(d.isNotAvailable && !o.isNotAvailable && w.value == ["Alarm"])
+        XCTAssertEqual(w.value, ["Alarm"])
+        XCTAssertNotNil(w.staleSince)
         await w.load { ["Clear"] }
-        XCTAssertTrue(stale != nil && w.value == ["Clear"] && w.staleSince == nil)
+        XCTAssertEqual(w.value, ["Clear"])
+        XCTAssertNil(w.staleSince)
     }
 
     @MainActor
     func testRemotePollCancelsAndServerTimeParsesFormats() async throws {
         let r = Remote<Int>()
         let t = Task { await r.poll(every: 60) { 7 } }
-        while r.value == nil { await Task.yield() }
+        var spins = 0
+        while r.value == nil && spins < 1_000 {
+            await Task.yield()
+            spins += 1
+        }
         t.cancel()
         await t.value
+        XCTAssertEqual(r.value, 7, "poll did not publish its first value")
         let p = try XCTUnwrap(ServerTime.parse("2026-11-09T14:05:30Z"))
         let f = try XCTUnwrap(ServerTime.parse("2026-11-09T14:05:30.123Z"))
-        XCTAssertTrue(f > p && r.value == 7 && ServerTime.parse(ServerTime.format(p)) == p)
-        XCTAssertTrue(ServerTime.day(nil) == "—" && ServerTime.day("2026-11-09").contains("2026"))
+        XCTAssertGreaterThan(f, p)
+        XCTAssertEqual(ServerTime.parse(ServerTime.format(p)), p)
+        XCTAssertEqual(ServerTime.day(nil), "—")
+        XCTAssertTrue(ServerTime.day("2026-11-09").contains("2026"))
     }
 
     func testJsonValueRoundTripsPreservesKeysAndScalarIsNoOp() throws {
@@ -161,7 +186,8 @@ final class AuthAndRemoteTests: XCTestCase {
         let obj = JSONValue.object(["camelKey": .string("v"), "snake_key": .bool(false)])
         let d = try JSONEncoder.medbrains.encode(obj)
         let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [String: Any])
-        XCTAssertTrue(JSONValue(parsing: "{") == nil && rt == p)
+        XCTAssertNil(JSONValue(parsing: "{"))
+        XCTAssertEqual(rt, p)
         XCTAssertEqual(Set(dict.keys), ["camelKey", "snake_key"])
         XCTAssertEqual(obj.setting("x", to: .number(2))["x"], .number(2))
     }
@@ -193,9 +219,8 @@ final class MockHTTP: URLProtocol, @unchecked Sendable {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.protocolClasses = [MockHTTP.self]
         let s = SecretStore(service: "mb.\(UUID().uuidString)")
-        return .init(
-            baseURL: URL(string: "https://h.test")!, variant: variant, secrets: s,
-            session: .init(configuration: cfg))
+        let u = URL(string: "https://h.test")!
+        return .init(baseURL: u, variant: variant, secrets: s, session: .init(configuration: cfg))
     }
     /// Reads request body text from httpBody or httpBodyStream (up to 4 KB).
     private static func readBody(_ req: URLRequest) -> String {
