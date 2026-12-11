@@ -753,7 +753,10 @@ jobs:
           curl -fsSL --retry 3 -O "$base/osv-scanner_linux_amd64" -O "$base/osv-scanner_SHA256SUMS"
           grep ' osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -
           install -m 755 osv-scanner_linux_amd64 /usr/local/bin/osv-scanner
-          args=(); for f in "${sboms[@]}"; do args+=(-L "$f"); done
+          norm_dir="$RUNNER_TEMP/norm-sboms"; rm -rf "$norm_dir"; mkdir -p "$norm_dir"
+          cp "${sboms[@]}" "$norm_dir/"
+          python3 medbrains/scripts/normalize_os_sbom.py "$norm_dir"/medbrains-os-*.cdx.json
+          args=(); for f in "$norm_dir"/medbrains-os-*.cdx.json; do args+=(-L "$f"); done
           # Exit 1 means "found some"; anything else means the scan itself failed (the trap above).
           rc=0; osv-scanner scan source "${args[@]}" --format json --output-file osv.json || rc=$?
           if [ "$rc" -gt 1 ]; then false; fi
