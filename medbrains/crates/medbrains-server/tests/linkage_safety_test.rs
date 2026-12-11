@@ -409,28 +409,13 @@ async fn react_to_a_transfusion(app: &common::TestApp, csrf: &str) -> ReactedTra
         units.push(id);
     }
 
-    // Two different verifiers: the admin and any other user.
-    let other_user: Uuid = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND id <> $2 LIMIT 1",
-    )
-    .bind(tenant_id)
-    .bind(
-        patient["created_by"]
-            .as_str()
-            .and_then(|s| s.parse::<Uuid>().ok())
-            .unwrap_or(Uuid::nil()),
-    )
-    .fetch_one(&app.db)
-    .await
-    .expect("a second verifier");
-    let me: Uuid = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND id <> $2 LIMIT 1",
-    )
-    .bind(tenant_id)
-    .bind(other_user)
-    .fetch_one(&app.db)
-    .await
-    .expect("a first verifier");
+    // Two distinct active clinical verifiers in the admin's tenant.
+    let me = common::provision_staff(app, csrf, "doctor", &[])
+        .await
+        .user_id;
+    let other_user = common::provision_staff(app, csrf, "nurse", &[])
+        .await
+        .user_id;
     // A red-cell unit is issued only on a compatible crossmatch for this
     // patient and this unit.
     let crossmatch = post(

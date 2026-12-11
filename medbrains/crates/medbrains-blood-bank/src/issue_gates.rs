@@ -145,10 +145,30 @@ pub fn should_stamp_tested_at(next_status: Option<&str>, already_tested: bool) -
     !already_tested && matches!(next_status, Some("compatible" | "incompatible"))
 }
 
-/// Update a crossmatch request, atomically stamping `tested_at` only on the first test outcome.
-///
-/// The `AND tested_at IS NULL` guard executes under PostgreSQL's row lock so concurrent updates
-/// cannot overwrite an already-stamped timestamp and restart the 72-hour specimen clock.
+/// Clinical refusal reason for an invalid crossmatch status or result transition.
+#[must_use]
+pub fn xm_refusal(cur: &str, next: Option<&str>, res: Option<&str>) -> Option<&'static str> {
+    if matches!(cur, "incompatible" | "issued" | "cancelled") {
+        return Some("Crossmatch is final; create a new crossmatch.");
+    }
+    let ok = match next {
+        None | Some("cancelled") => true,
+        Some(t) if t == cur => true,
+        Some("testing") => cur == "requested",
+        Some("compatible" | "incompatible") => matches!(cur, "requested" | "testing"),
+        Some("issued") => cur == "compatible",
+        _ => false,
+    };
+    if !ok {
+        return Some("Invalid crossmatch status transition.");
+    }
+    let bad = res.is_some_and(|r| r.trim().eq_ignore_ascii_case("incompatible"));
+    (bad && (next == Some("compatible") || (next.is_none() && cur == "compatible")))
+        .then_some("Crossmatch 'compatible' conflicts with 'incompatible' result.")
+}
+
+/// Update a crossmatch request under row lock, rejecting terminal flips and stamping `tested_at`
+/// only on the first test outcome.
 pub(crate) async fn apply_crossmatch_update(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
@@ -156,6 +176,28 @@ pub(crate) async fn apply_crossmatch_update(
     id: Uuid,
     body: &crate::UpdateCrossmatchRequest,
 ) -> Result<CrossmatchRequest, AppError> {
+    let lq = "SELECT status::text FROM crossmatch_requests WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE";
+    let q = sqlx::query_scalar::<_, String>(lq).bind(id).bind(tenant_id);
+    let cur = q
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if let Some(m) = xm_refusal(&cur, body.status.as_deref(), body.result.as_deref()) {
+        return Err(AppError::Conflict(m.into()));
+    }
+    if let Some(cid) = body.component_id {
+        let cq = "SELECT EXISTS(SELECT 1 FROM blood_components WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL AND expiry_at>now() AND status::text=ANY($3))";
+        let q = sqlx::query_scalar::<_, bool>(cq).bind(cid).bind(tenant_id);
+        if !q
+            .bind(&crate::RELEASED_STATUSES[..])
+            .fetch_one(&mut **tx)
+            .await?
+        {
+            return Err(AppError::Conflict(
+                "Blood unit cannot be crossmatched.".into(),
+            ));
+        }
+    }
     let is_test_outcome = should_stamp_tested_at(body.status.as_deref(), false);
     sqlx::query_as::<_, CrossmatchRequest>(
         "UPDATE crossmatch_requests SET \
