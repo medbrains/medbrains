@@ -7,7 +7,8 @@ The nightly E2E run (.github/workflows/e2e.yml) calls it between the test runs a
   label  <results-dir> <app>     fill epic/feature/story where a test set none
   junit  <xml|dir> <out> <app>   turn JUnit XML (server, web, website, android, ios) into Allure
   badge  <out.json> <dir>...     the shields.io endpoint JSON for the README badge
-  trim-history <file> [runs] [mb] keep newest runs under max_mb (default 10 runs, 50 MB)
+  hydrate-history <dir> <out> [n] decompress newest n *.jsonl.gz snapshots into one JSONL
+  snapshot-history <in> <out.gz> write the newest JSONL line deterministically gzipped
   theme  <report-dir>            MedBrains colours, fonts, logo and header links; drops
                                  the report's built-in Google Analytics tag
   --self-test                    check the above, and the theme's WCAG 2.2 AA contrast
@@ -17,6 +18,7 @@ Standard library only, so the job needs nothing installed for it.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import re
@@ -514,57 +516,52 @@ def self_test() -> None:
 
 
 def self_test_surfaces() -> None:
-    """Checks website, Android and iOS labelling and JUnit conversion."""
-    website = {"labels": [{"name": "package", "value": "e2e/journeys.spec.ts"}]}
-    got = labels_of(fill_labels(website, "website"))
-    assert got["epic"] == "website" and got["feature"] == "journeys" and got["story"] == "journeys", got
-
+    """Checks Android/iOS JUnit conversion and incremental history snapshot/hydrate."""
     with tempfile.TemporaryDirectory() as tmp:
-        android_dir = Path(tmp) / "android-xml"
-        android_dir.mkdir()
-        (android_dir / "TEST-com.medbrains.kit.HomeDeliveryTest.xml").write_text(
-            '<testsuite name="com.medbrains.kit.HomeDeliveryTest" timestamp="2026-12-11T06:00:00">'
-            '<testcase classname="com.medbrains.kit.HomeDeliveryTest" name="tracksPendingDrop" time="0.02"/>'
-            "</testsuite>"
-        )
-        out_android = Path(tmp) / "android"
-        assert junit_to_allure(android_dir, out_android, "android") == 1
-        a_res = json.loads(next(out_android.glob("*-result.json")).read_text())
-        a_lbl = labels_of(a_res)
-        assert a_lbl["epic"] == "android" and a_lbl["feature"] == "kit"
-        assert a_lbl["story"] == "HomeDeliveryTest" and a_lbl["language"] == "kotlin"
-
-        ios_xml = Path(tmp) / "ios-junit.xml"
-        ios_xml.write_text(
-            '<testsuites><testsuite name="TestResults" tests="1">'
-            '<testcase classname="MedBrainsKitTests.AbhaRulesTests" name="testVerhoeff" time="0.01"/>'
-            "</testsuite></testsuites>"
-        )
-        out_ios = Path(tmp) / "ios"
-        assert junit_to_allure(ios_xml, out_ios, "ios") == 1
-        i_res = json.loads(next(out_ios.glob("*-result.json")).read_text())
-        i_lbl = labels_of(i_res)
-        assert i_lbl["epic"] == "ios" and i_lbl["feature"] == "MedBrainsKit"
-        assert i_lbl["story"] == "AbhaRulesTests" and i_lbl["language"] == "swift"
+        p = Path(tmp)
+        (p / "a.xml").write_text('<testsuite name="com.medbrains.kit.T"><testcase classname="com.medbrains.kit.T" name="ok" time="0.1"/></testsuite>')
+        assert junit_to_allure(p, p / "a_out", "android") == 1
+        assert labels_of(json.loads(next((p / "a_out").glob("*-result.json")).read_text()))["language"] == "kotlin"
+        (p / "i.xml").write_text('<testsuites><testsuite name="R"><testcase classname="MedBrainsKitTests.S" name="testOk" time="0.1"/></testsuite></testsuites>')
+        assert junit_to_allure(p / "i.xml", p / "i_out", "ios") == 1
+        assert labels_of(json.loads(next((p / "i_out").glob("*-result.json")).read_text()))["language"] == "swift"
+        (p / "h.jsonl").write_text('{"run":1}\n{"run":2}\n')
+        assert snapshot_history(p / "h.jsonl", p / "hist/2026-12/2026-12-11-1.jsonl.gz")
+        assert hydrate_history(p / "hist", p / "out.jsonl", 5) == 1
+        assert (p / "out.jsonl").read_text().strip() == '{"run":2}'
 
 
-def trim_history(path: Path, max_runs: int = 10, max_bytes: int = 50 * 1024 * 1024) -> int:
-    """Caps a JSONL history file to the newest `max_runs` lines fitting within `max_bytes`."""
-    if not path.exists():
+def hydrate_history(history_dir: Path, out_jsonl: Path, max_runs: int = 15) -> int:
+    """Decompresses the newest `max_runs` `**/*.jsonl.gz` snapshots into one JSONL file."""
+    if not history_dir.is_dir() or max_runs <= 0:
         return 0
-    lines = [
-        line if line.endswith(b"\n") else line + b"\n"
-        for line in path.read_bytes().splitlines(keepends=True)
-        if line.strip()
-    ]
-    kept = lines[-max_runs:] if max_runs > 0 else []
-    total = sum(len(line) for line in kept)
-    while kept and total > max_bytes:
-        total -= len(kept.pop(0))
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_bytes(b"".join(kept))
-    tmp.replace(path)
+    files = sorted(
+        history_dir.rglob("*.jsonl.gz"),
+        key=lambda p: p.relative_to(history_dir).as_posix(),
+    )[-max_runs:]
+    if not files:
+        return 0
+    lines: list[bytes] = []
+    for path in files:
+        with gzip.open(path, "rb") as gz:
+            lines.extend(line + b"\n" for line in gz.read().splitlines() if line.strip())
+    kept = lines[-max_runs:]
+    out_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    out_jsonl.write_bytes(b"".join(kept))
     return len(kept)
+
+
+def snapshot_history(in_jsonl: Path, out_gz: Path) -> bool:
+    """Writes the newest non-empty line of `in_jsonl` deterministically gzipped to `out_gz`."""
+    if not in_jsonl.exists():
+        return False
+    lines = [line for line in in_jsonl.read_bytes().splitlines() if line.strip()]
+    if not lines:
+        return False
+    out_gz.parent.mkdir(parents=True, exist_ok=True)
+    with out_gz.open("wb") as raw_out, gzip.GzipFile(filename="", mode="wb", fileobj=raw_out, mtime=0) as gz:
+        gz.write(lines[-1] + b"\n")
+    return True
 
 
 def main(argv: list[str]) -> int:
@@ -580,11 +577,12 @@ def main(argv: list[str]) -> int:
             body = badge_json(final_statuses([Path(d) for d in dirs]))
             Path(out).write_text(json.dumps(body))
             print(body["message"])
-        case ["trim-history", history_path, *rest] if len(rest) <= 2:
-            max_runs = int(rest[0]) if len(rest) >= 1 else 10
-            max_mb = float(rest[1]) if len(rest) == 2 else 50.0
-            kept = trim_history(Path(history_path), max_runs, int(max_mb * 1024 * 1024))
-            print(f"trimmed {history_path} to {kept} run(s)")
+        case ["hydrate-history", history_dir, out_jsonl, *rest] if len(rest) <= 1:
+            max_runs = int(rest[0]) if rest else 15
+            print(f"hydrated {hydrate_history(Path(history_dir), Path(out_jsonl), max_runs)} run(s)")
+        case ["snapshot-history", in_jsonl, out_gz]:
+            ok = snapshot_history(Path(in_jsonl), Path(out_gz))
+            print(f"snapshotted {out_gz}" if ok else "no history line to snapshot")
         case ["theme", report_dir]:
             theme_report(Path(report_dir))
         case _:

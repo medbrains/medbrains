@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for medbrains/scripts/test_report.py all-surface Allure helpers."""
+"""Unit tests for medbrains/scripts/test_report.py all-surface & incremental history helpers."""
 
 from __future__ import annotations
 
@@ -15,122 +15,77 @@ import test_report  # noqa: E402
 
 
 class TestReportAllSurfaces(unittest.TestCase):
-    """Covers website, Android, iOS, and local Playwright suiteTitle:false handling."""
+    """Covers local Playwright, website, Android, iOS, XML safety, and incremental history."""
 
-    def test_fill_labels_playwright_suite_title_false_uses_package_path(self) -> None:
-        """Local Playwright with suiteTitle:false emits package without suite."""
-        result = {"labels": [{"name": "package", "value": "mock/patient-row-opens.spec.ts"}]}
-        labels = test_report.labels_of(test_report.fill_labels(result, "web"))
-        self.assertEqual(labels["epic"], "web")
-        self.assertEqual(labels["feature"], "patient")
-        self.assertEqual(labels["story"], "patient-row-opens")
+    def test_fill_labels_local_playwright_and_website(self) -> None:
+        """Handles suiteTitle:false package labels and website epic grouping."""
+        web_lbl = test_report.labels_of(
+            test_report.fill_labels({"labels": [{"name": "package", "value": "mock/patient-row-opens.spec.ts"}]}, "web")
+        )
+        self.assertEqual((web_lbl["epic"], web_lbl["feature"], web_lbl["story"]), ("web", "patient", "patient-row-opens"))
+        site_lbl = test_report.labels_of(
+            test_report.fill_labels({"labels": [{"name": "package", "value": "journeys.spec.ts"}, {"name": "subSuite", "value": "Marketing"}]}, "website")
+        )
+        self.assertEqual((site_lbl["epic"], site_lbl["feature"], site_lbl["story"]), ("website", "journeys", "Marketing"))
 
-    def test_fill_labels_website_playwright_surface(self) -> None:
-        """Website Playwright results group under epic=website."""
-        result = {
-            "labels": [
-                {"name": "package", "value": "journeys.spec.ts"},
-                {"name": "subSuite", "value": "Marketing homepage"},
-            ]
-        }
-        labels = test_report.labels_of(test_report.fill_labels(result, "website"))
-        self.assertEqual(labels["epic"], "website")
-        self.assertEqual(labels["feature"], "journeys")
-        self.assertEqual(labels["story"], "Marketing homepage")
-
-    def test_junit_android_directory_multiple_files(self) -> None:
-        """Android Gradle JUnit XML files across modules convert into epic=android."""
+    def test_junit_android_dir_and_ios_xunit(self) -> None:
+        """Converts Android Gradle XML dirs and iOS SwiftPM xUnit XML with platform labels."""
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "android-junit"
-            (root / "kit").mkdir(parents=True)
-            (root / "kit" / "TEST-com.medbrains.kit.HomeDeliveryTest.xml").write_text(
-                '<testsuite name="com.medbrains.kit.HomeDeliveryTest" '
-                'timestamp="2026-12-11T06:00:00">'
-                '<testcase classname="com.medbrains.kit.HomeDeliveryTest" '
-                'name="tracksPendingDrop" time="0.015"/>'
-                '<testcase classname="com.medbrains.kit.HomeDeliveryTest" '
-                'name="rejectsBlankAddress" time="0.005">'
-                '<failure message="expected false">AssertionError</failure></testcase>'
-                "</testsuite>"
+            a_dir = Path(tmp) / "android" / "kit"
+            a_dir.mkdir(parents=True)
+            (a_dir / "TEST-com.medbrains.kit.HomeDeliveryTest.xml").write_text(
+                '<testsuite name="com.medbrains.kit.HomeDeliveryTest" timestamp="2026-12-11T06:00:00">'
+                '<testcase classname="com.medbrains.kit.HomeDeliveryTest" name="tracksPendingDrop" time="0.015"/>'
+                '<testcase classname="com.medbrains.kit.HomeDeliveryTest" name="rejectsBlank" time="0.005">'
+                '<failure message="bad">AssertionError</failure></testcase></testsuite>'
             )
-            (root / "kit" / "TEST-com.medbrains.kit.StepUpTest.xml").write_text(
+            (a_dir / "TEST-com.medbrains.kit.StepUpTest.xml").write_text(
                 '<testsuite name="com.medbrains.kit.StepUpTest" timestamp="2026-12-11T06:00:01Z">'
-                '<testcase classname="com.medbrains.kit.StepUpTest" '
-                'name="parsesChallenge" time="0.01"/>'
-                "</testsuite>"
+                '<testcase classname="com.medbrains.kit.StepUpTest" name="parsesChallenge" time="0.01"/></testsuite>'
             )
-            out = Path(tmp) / "allure-android"
-            self.assertEqual(test_report.junit_to_allure(root, out, "android"), 3)
-            results = [json.loads(p.read_text()) for p in out.glob("*-result.json")]
-            by_name = {r["name"]: r for r in results}
-            lbl = test_report.labels_of(by_name["tracksPendingDrop"])
-            self.assertEqual(lbl["epic"], "android")
-            self.assertEqual(lbl["feature"], "kit")
-            self.assertEqual(lbl["story"], "HomeDeliveryTest")
-            self.assertEqual(lbl["framework"], "junit")
-            self.assertEqual(lbl["language"], "kotlin")
-            self.assertEqual(by_name["rejectsBlankAddress"]["status"], "failed")
-            self.assertEqual(test_report.final_statuses([out]), Counter(passed=2, failed=1))
+            a_out = Path(tmp) / "allure-android"
+            self.assertEqual(test_report.junit_to_allure(Path(tmp) / "android", a_out, "android"), 3)
+            by_name = {r["name"]: r for r in (json.loads(p.read_text()) for p in a_out.glob("*-result.json"))}
+            a_lbl = test_report.labels_of(by_name["tracksPendingDrop"])
+            self.assertEqual((a_lbl["epic"], a_lbl["feature"], a_lbl["story"], a_lbl["framework"], a_lbl["language"]), ("android", "kit", "HomeDeliveryTest", "junit", "kotlin"))
+            self.assertEqual(test_report.final_statuses([a_out]), Counter(passed=2, failed=1))
 
-    def test_junit_ios_xctest_xunit_output(self) -> None:
-        """iOS SwiftPM xUnit XML converts into epic=ios with XCTest/Swift labels."""
-        with tempfile.TemporaryDirectory() as tmp:
-            xml = Path(tmp) / "ios-junit.xml"
-            xml.write_text(
-                '<?xml version="1.0" encoding="UTF-8"?>'
-                '<testsuites><testsuite name="TestResults" errors="0" tests="2" failures="0">'
-                '<testcase classname="MedBrainsKitTests.AbhaRulesTests" '
-                'name="testVerhoeffCatchesEveryOneDigitSlip" time="0.12"/>'
-                '<testcase classname="MedBrainsKitTests.StorefrontTests" '
-                'name="testQuantityStaysInsideTheItemsLimit" time="0.05"/>'
+            ios_xml = Path(tmp) / "ios-junit.xml"
+            ios_xml.write_text(
+                '<testsuites><testsuite name="TestResults" tests="1">'
+                '<testcase classname="MedBrainsKitTests.AbhaRulesTests" name="testVerhoeff" time="0.12"/>'
                 "</testsuite></testsuites>"
             )
-            out = Path(tmp) / "allure-ios"
-            self.assertEqual(test_report.junit_to_allure(xml, out, "ios"), 2)
-            results = [json.loads(p.read_text()) for p in out.glob("*-result.json")]
-            first = next(r for r in results if r["name"] == "testVerhoeffCatchesEveryOneDigitSlip")
-            lbl = test_report.labels_of(first)
-            self.assertEqual(lbl["epic"], "ios")
-            self.assertEqual(lbl["feature"], "MedBrainsKit")
-            self.assertEqual(lbl["story"], "AbhaRulesTests")
-            self.assertEqual(lbl["framework"], "xctest")
-            self.assertEqual(lbl["language"], "swift")
+            i_out = Path(tmp) / "allure-ios"
+            self.assertEqual(test_report.junit_to_allure(ios_xml, i_out, "ios"), 1)
+            i_lbl = test_report.labels_of(json.loads(next(i_out.glob("*-result.json")).read_text()))
+            self.assertEqual((i_lbl["epic"], i_lbl["feature"], i_lbl["story"], i_lbl["framework"], i_lbl["language"]), ("ios", "MedBrainsKit", "AbhaRulesTests", "xctest", "swift"))
 
-    def test_main_accepts_new_surface_apps(self) -> None:
-        """CLI `junit` subcommand accepts website, android, and ios."""
+    def test_cli_surfaces_and_xml_dtd_refusal(self) -> None:
+        """CLI accepts new surfaces and parse_junit_xml rejects DTD/ENTITY declarations."""
         with tempfile.TemporaryDirectory() as tmp:
-            xml = Path(tmp) / "sample.xml"
-            xml.write_text(
-                '<testsuites><testsuite name="s">'
-                '<testcase classname="MedBrainsKitTests.T" name="testOk" time="0.01"/>'
-                "</testsuite></testsuites>"
-            )
+            xml = Path(tmp) / "s.xml"
+            xml.write_text('<testsuites><testsuite name="s"><testcase classname="MedBrainsKitTests.T" name="ok" time="0.01"/></testsuite></testsuites>')
             for app in ("website", "android", "ios"):
-                rc = test_report.main(["junit", str(xml), str(Path(tmp) / app), app])
-                self.assertEqual(rc, 0)
-
-    def test_parse_junit_xml_refuses_doctype_and_entity(self) -> None:
-        """XML files carrying DTD or entity declarations are rejected before parsing."""
-        with tempfile.TemporaryDirectory() as tmp:
+                self.assertEqual(test_report.main(["junit", str(xml), str(Path(tmp) / app), app]), 0)
             bad = Path(tmp) / "xxe.xml"
             bad.write_text('<!DOCTYPE foo [<!ENTITY xxe "boom">]><testsuites/>')
             with self.assertRaises(ValueError):
                 test_report.parse_junit_xml(bad)
 
-    def test_trim_history_enforces_run_and_byte_caps(self) -> None:
-        """trim_history keeps newest runs within max_runs and max_bytes and no-ops if missing."""
+    def test_incremental_history_snapshot_and_hydrate(self) -> None:
+        """snapshot_history writes deterministic gzipped lines; hydrate_history caps newest runs."""
         with tempfile.TemporaryDirectory() as tmp:
-            missing = Path(tmp) / "none.jsonl"
-            self.assertEqual(test_report.trim_history(missing, 10, 1024), 0)
-            history = Path(tmp) / "history.jsonl"
-            lines = [f'{{"run":{i},"pad":"{"x" * 20}"}}\n' for i in range(6)]
-            history.write_text("\n" + "".join(lines) + "\n")
-            self.assertEqual(test_report.trim_history(history, max_runs=4, max_bytes=10_000), 4)
-            self.assertEqual(history.read_text().splitlines(), [l.strip() for l in lines[2:]])
-            two_bytes = len(lines[-1].encode()) * 2
-            self.assertEqual(test_report.trim_history(history, max_runs=10, max_bytes=two_bytes), 2)
-            self.assertEqual(history.read_text().splitlines(), [l.strip() for l in lines[4:]])
-            self.assertLessEqual(history.stat().st_size, two_bytes)
+            root, out, src = Path(tmp) / "history", Path(tmp) / "hydrated.jsonl", Path(tmp) / "run.jsonl"
+            self.assertEqual(test_report.hydrate_history(root, out, 15), 0)
+            for i, rel in enumerate(["2026-11/2026-11-30-100.jsonl.gz", "2026-12/2026-12-01-101.jsonl.gz", "2026-12/2026-12-02-102.jsonl.gz"]):
+                src.write_text(f'{{"run":{i - 1}}}\n{{"run":{i}}}\n')
+                self.assertTrue(test_report.snapshot_history(src, root / rel))
+            snap = (root / "2026-12/2026-12-02-102.jsonl.gz").read_bytes()
+            self.assertTrue(test_report.snapshot_history(src, root / "2026-12/2026-12-02-102.jsonl.gz"))
+            self.assertEqual(snap, (root / "2026-12/2026-12-02-102.jsonl.gz").read_bytes())
+            self.assertEqual(test_report.hydrate_history(root, out, max_runs=2), 2)
+            self.assertEqual(out.read_text().splitlines(), ['{"run":1}', '{"run":2}'])
 
 
 if __name__ == "__main__":

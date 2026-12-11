@@ -19,10 +19,10 @@ export default defineConfig({
     "./allure-results/android",
     "./allure-results/ios",
   ],
-  // Carried between nightly runs (downloaded from the published report) for trends and the
-  // flaky markers. Capped at 10 runs (~35 MB) to stay well under GitHub's 100 MB file limit.
+  // Carried between nightly runs via incremental `history/YYYY-MM/*.jsonl.gz` snapshots on
+  // medbrains/tests (hydrated before generate, snapshotted after) for trends and flaky markers.
   historyPath: "./allure-history/history.jsonl",
-  historyLimit: 10,
+  historyLimit: 15,
   // Machine names say nothing to a reader of a public page.
   hideLabels: ["host", "thread", "_fallbackTestCaseId"],
   plugins: {
