@@ -1,8 +1,8 @@
 //! Adapter: `drug_interactions`, rows joined to patients by drug name.
 //!
-//! The readers (`cds::interaction_alerts_for_drugs`, `rx_safety`) match a rule
-//! on `lower(drug name)` against a patient's medicines by their written name,
-//! generic name and INN. Impact matches the same way.
+//! The readers (`medbrains_health_services::interactions::alerts_for_drugs`,
+//! `rx_safety`) match a rule on `lower(drug name)` against a patient's medicines
+//! by their written name, generic name and INN. Impact matches the same way.
 
 use std::collections::{BTreeSet, HashMap};
 

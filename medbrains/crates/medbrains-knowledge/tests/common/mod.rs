@@ -183,9 +183,10 @@ pub(crate) async fn approved(w: &World) -> KnowledgeChangeSetDetail {
 pub(crate) async fn alerts(w: &World) -> usize {
     let mut tx = w.pool.begin().await.unwrap();
     let names = ["Warfarin".to_owned(), "Aspirin".to_owned()];
-    let found = medbrains_telehealth::cds::interaction_alerts_for_drugs(&mut tx, w.tenant, &names)
-        .await
-        .expect("reader");
+    let found =
+        medbrains_health_services::interactions::alerts_for_drugs(&mut tx, w.tenant, &names)
+            .await
+            .expect("reader");
     found.len()
 }
 

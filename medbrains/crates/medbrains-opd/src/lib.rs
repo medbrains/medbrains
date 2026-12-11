@@ -2877,13 +2877,13 @@ pub async fn create_prescription(
     // acknowledged reason (logged) — minor/moderate pairs stay advisory and the
     // pharmacist re-checks at review.
     let rx_drug_names: Vec<String> = body.items.iter().map(|i| i.drug_name.clone()).collect();
-    let interaction_alerts = medbrains_telehealth::cds::interaction_alerts_for_drugs(
+    let interaction_alerts = medbrains_health_services::interactions::alerts_for_drugs(
         &mut tx,
         claims.tenant_id,
         &rx_drug_names,
     )
     .await?;
-    let serious_interactions: Vec<&medbrains_telehealth::cds::DrugInteractionAlert> =
+    let serious_interactions: Vec<&medbrains_health_services::interactions::InteractionAlert> =
         interaction_alerts
             .iter()
             .filter(|i| matches!(i.severity.as_str(), "major" | "contraindicated"))

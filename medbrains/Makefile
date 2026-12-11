@@ -362,11 +362,15 @@ check-web-brick-imports: ## Ratchet: web imports from one brick's source into an
 check-ui-slop: ## Decorative effects in the web app only ever go down
 	python3 scripts/check_ui_slop.py
 
-.PHONY: check-icon-sizes ui-layout-ratchet ui-layout-report
-check-all: check-icon-sizes
+.PHONY: check-icon-sizes check-spacing-grid ui-layout-ratchet ui-layout-report
+check-all: check-icon-sizes check-spacing-grid
 check-icon-sizes: ## Ratchet: tabler icon size/stroke literals off the 16/20/24/32 grid only fall
 	python3 scripts/check_icon_sizes.py --self-test
 	python3 scripts/check_icon_sizes.py
+
+check-spacing-grid: ## Ratchet: SCSS/CSS padding/margin/gap literals off the 4/8px Carbon grid only fall
+	python3 scripts/check_spacing_grid.py --self-test
+	python3 scripts/check_spacing_grid.py
 
 ui-layout-ratchet: ## Overflow/reflow/target ratchet on every screen, mock API (needs vite on E2E_BASE_URL)
 	cd apps/web && pnpm exec playwright test --project mock-chromium --no-deps e2e/mock/ui-layout-ratchet.spec.ts

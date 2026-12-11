@@ -350,8 +350,8 @@ pub async fn check_drug_safety(
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
     // Check drug-drug interactions for all pairs
-    let interactions =
-        interaction_alerts_for_drugs(&mut tx, claims.tenant_id, &body.drug_names).await?;
+    let raw = interactions::alerts_for_drugs(&mut tx, claims.tenant_id, &body.drug_names).await?;
+    let interactions = raw.into_iter().map(DrugInteractionAlert::from).collect();
 
     // Check allergy conflicts
     let allergy_conflicts = if let Some(patient_id) = body.patient_id {
@@ -732,21 +732,6 @@ async fn weight_alerts_for_items(
         }
     }
     Ok(alerts)
-}
-
-/// Active drug-drug interaction alerts among the given drug names.
-///
-/// Both members of a pair must be present. Shared by the CDS safety-check
-/// endpoint and the prescribing backstop in `opd::create_prescription`; the
-/// reader is `medbrains_health_services::interactions`, which the pharmacy's
-/// dispense gate uses too.
-pub async fn interaction_alerts_for_drugs(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    tenant_id: Uuid,
-    drug_names: &[String],
-) -> Result<Vec<DrugInteractionAlert>, AppError> {
-    let alerts = interactions::alerts_for_drugs(tx, tenant_id, drug_names).await?;
-    Ok(alerts.into_iter().map(DrugInteractionAlert::from).collect())
 }
 
 /// Compute max-dose-per-day exceedances for the given prescription lines.
