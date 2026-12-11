@@ -45,7 +45,9 @@ pub struct RoomRentLimit {
 /// The figures as they will be stored (two places), or 400 unless each given
 /// figure is in range once rounded: above zero, a percentage at most 100. A
 /// figure too small to survive rounding is refused here, not by the database.
-fn validated(body: &RoomRentLimitBody) -> Result<(Option<Decimal>, Option<Decimal>), AppError> {
+pub(crate) fn validated(
+    body: &RoomRentLimitBody,
+) -> Result<(Option<Decimal>, Option<Decimal>), AppError> {
     let per_day = body.room_rent_limit_per_day.map(|v| v.round_dp(2));
     let percent = body.room_rent_limit_percent.map(|v| v.round_dp(2));
     let bad_amount = per_day.is_some_and(|v| v <= Decimal::ZERO);

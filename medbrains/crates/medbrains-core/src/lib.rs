@@ -41,6 +41,8 @@ pub mod camp;
 pub mod case_mgmt;
 pub mod cds;
 pub mod clinical_events;
+#[cfg(test)]
+mod clinical_safety_tests;
 pub mod cms;
 pub mod command_center;
 pub mod communications;
@@ -100,6 +102,8 @@ pub mod orchestration;
 pub mod order_set;
 pub mod ot;
 pub mod patient;
+#[cfg(test)]
+mod patient_compat_tests;
 pub mod payment;
 pub mod peer_sync;
 pub mod permissions;
