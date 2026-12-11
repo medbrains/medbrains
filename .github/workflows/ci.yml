@@ -244,6 +244,34 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
 
+  workflow-and-shell:
+    # No new actionlint or shellcheck (warning+) findings; existing ones are baselined (MB-176).
+    name: Workflows and shell scripts (actionlint + shellcheck)
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install actionlint (checksum-verified)
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          tgz="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tgz}"
+          echo "$ACTIONLINT_SHA256  $tgz" | sha256sum -c -
+          tar -xzf "$tgz" actionlint && install -m 755 actionlint "$HOME/.local/bin/actionlint"
+          rm -f "$tgz" actionlint
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: |
+          python3 medbrains/scripts/check_workflows_and_shell.py --self-test
+          python3 medbrains/scripts/check_workflows_and_shell.py
+
   support-dates:
     # A published end-of-support date may be extended, never cut, and a supported line never
     # vanishes from the table (COMPATIBILITY.md §4, #5499; the CentOS 8 lesson).

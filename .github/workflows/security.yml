@@ -93,7 +93,9 @@ jobs:
       # Ignores come from deny.toml so there is one list, each with a reason
       # and an expiry that check_audit_ignores.py enforces.
       - run: python3 scripts/check_audit_ignores.py
-      - run: cargo audit $(python3 scripts/check_audit_ignores.py --cargo-audit-args)
+      - run: |
+          # shellcheck disable=SC2046 # intentional word-splitting of --ignore flags
+          cargo audit $(python3 scripts/check_audit_ignores.py --cargo-audit-args)
 
   cargo-deny:
     # A draft PR spends no build; marking it ready for review runs everything.
@@ -397,6 +399,51 @@ jobs:
           sarif_file: zizmor.sarif
           category: zizmor
 
+  semgrep:
+    # SAST across Rust, TypeScript, and Python using a digest-pinned Semgrep CE image.
+    # Report-only to start: findings upload to Security > Code scanning for triage.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: "SAST, Semgrep (report-only)"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      security-events: write  # uploads the SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan (pinned Semgrep CE container digest)
+        # semgrep/semgrep:1.187.0 (published 2026-11-24, multi-arch OCI index).
+        run: |
+          mkdir -p "$RUNNER_TEMP/semgrep"
+          status=0
+          docker run --rm \
+            -v "$PWD:/src:ro" -v "$RUNNER_TEMP/semgrep:/out" -w /src \
+            semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 \
+            semgrep scan --metrics=off \
+            --config p/owasp-top-ten --config p/rust --config p/typescript --config p/python \
+            --exclude medbrains/vendor --exclude node_modules \
+            --sarif --output /out/semgrep.sarif || status=$?
+          if [ -s "$RUNNER_TEMP/semgrep/semgrep.sarif" ]; then
+            cp "$RUNNER_TEMP/semgrep/semgrep.sarif" semgrep.sarif
+          else
+            echo "::warning::Semgrep produced no SARIF output (exit $status)"
+            echo "Semgrep produced no SARIF output (exit $status)." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::Semgrep scan exited with status $status"
+            exit "$status"
+          fi
+      - name: Upload SARIF
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
   sbom:
     # The bill of materials a hospital's security team (and CERT-In) asks for,
     # kept 90 days per commit on main and nightly. Not run on PRs or merge groups.
@@ -414,7 +461,7 @@ jobs:
           base=https://github.com/anchore/syft/releases/download/v$SYFT_VERSION
           tgz=syft_${SYFT_VERSION}_linux_amd64.tar.gz
           curl -fsSLO "$base/$tgz" -fsSLO "$base/syft_${SYFT_VERSION}_checksums.txt"
-          grep " $tgz\$" syft_${SYFT_VERSION}_checksums.txt | sha256sum -c -
+          grep " $tgz\$" "syft_${SYFT_VERSION}_checksums.txt" | sha256sum -c -
           tar -xzf "$tgz" syft && install -m 755 syft /usr/local/bin/syft
       - run: syft dir:. --exclude ./medbrains/vendor --exclude '**/node_modules' -o cyclonedx-json=sbom.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
