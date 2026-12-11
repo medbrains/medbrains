@@ -123,22 +123,21 @@ def evaluate_checks(checks: list[dict], head_sha: str) -> tuple[list[str], bool]
     return reasons, sonar_failed
 
 
-def fetch_pr_data(pr_number: str) -> tuple[dict, list[dict]]:
+def fetch_pr_data(pr_number: str, repo: str = "") -> tuple[dict, list[dict]]:
     """Fetch PR metadata, files, checks, and all paginated issue comments via gh CLI."""
-    view = json.loads(subprocess.check_output(
-        ["gh", "pr", "view", pr_number, "--json", "headRefOid,files,statusCheckRollup"], text=True,
-    ))
-    pages = json.loads(subprocess.check_output(
-        ["gh", "api", "--paginate", "--slurp", f"repos/{{owner}}/{{repo}}/issues/{pr_number}/comments?per_page=100"],
-        text=True,
-    ))
+    view_cmd = ["gh", "pr", "view", pr_number, "--json", "headRefOid,files,statusCheckRollup"]
+    api_path = f"repos/{repo}/issues/{pr_number}/comments?per_page=100" if repo else f"repos/{{owner}}/{{repo}}/issues/{pr_number}/comments?per_page=100"
+    if repo:
+        view_cmd.extend(["-R", repo])
+    view = json.loads(subprocess.check_output(view_cmd, text=True))
+    pages = json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", api_path], text=True))
     comments = [item for page in pages for item in (page if isinstance(page, list) else [page])]
     return view, comments
 
 
-def check_pr(pr_number: str) -> list[str]:
+def check_pr(pr_number: str, repo: str = "") -> list[str]:
     """Run all AI review, coverage, duplication, and check gates on pr_number."""
-    view, comments = fetch_pr_data(pr_number)
+    view, comments = fetch_pr_data(pr_number, repo=repo)
     head_sha = view.get("headRefOid") or ""
     changed_files = [f.get("path", "") for f in view.get("files") or []]
     gitar_body, sonar_body = latest_bot_comments(comments)
@@ -175,14 +174,15 @@ def main(argv: list[str] | None = None) -> int:
     """Parse CLI arguments and exit 0 only when all review and quality gates pass."""
     parser = argparse.ArgumentParser(description="Strict Gitar + SonarCloud + CI pre-merge gate")
     parser.add_argument("pr", nargs="?", help="PR number to validate before merging")
+    parser.add_argument("-R", "--repo", default="", help="Optional owner/repo override")
     parser.add_argument("--self-test", action="store_true", help="Run built-in unit self-tests")
     args = parser.parse_args(argv)
     if args.self_test:
         return run_self_test()
     if not args.pr or not args.pr.isdigit():
-        print("usage: check_ai_review_gate.py <pr-number> | --self-test", file=sys.stderr)
+        print("usage: check_ai_review_gate.py <pr-number> [-R owner/repo] | --self-test", file=sys.stderr)
         return 2
-    reasons = check_pr(args.pr)
+    reasons = check_pr(args.pr, repo=args.repo)
     if reasons:
         print(f"BLOCKED PR #{args.pr} — resolve every finding before merging:", file=sys.stderr)
         for r in reasons:
