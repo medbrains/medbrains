@@ -26,7 +26,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::handler::{Handler, HandlerCtx, HandlerError};
-use crate::queue::{OutboxRow, queue_in_tx};
+use crate::queue::{OutboxRow, queue_on_event};
 
 const META_GRAPH_BASE: &str = "https://graph.facebook.com/v20.0";
 
@@ -51,22 +51,13 @@ impl WhatsAppSendHandler {
     }
 }
 
-/// Map a known `whatsapp.*` outbox event type to its static `sms.*` fallback
-/// event type without heap-leaking a new string on every fallback.
-fn sms_fallback_event_type(event_type: &str) -> Option<&'static str> {
-    match event_type {
-        "whatsapp.appointment_confirmation" => Some("sms.appointment_confirmation"),
-        "whatsapp.appointment_reminder_24h" => Some("sms.appointment_reminder_24h"),
-        "whatsapp.appointment_reminder_2h" => Some("sms.appointment_reminder_2h"),
-        "whatsapp.discharge_summary" => Some("sms.discharge_summary"),
-        "whatsapp.lab_report_ready" => Some("sms.lab_report_ready"),
-        "whatsapp.radiology_report_ready" => Some("sms.radiology_report_ready"),
-        "whatsapp.payment_link" => Some("sms.payment_link"),
-        "whatsapp.vaccination_reminder" => Some("sms.vaccination_reminder"),
-        "whatsapp.code_blue_alert" => Some("sms.code_blue_alert"),
-        "whatsapp.marketing_outreach" => Some("sms.marketing_outreach"),
-        _ => None,
-    }
+/// Derive the matching `sms.<suffix>` fallback event type for any `whatsapp.<suffix>`
+/// outbox event without heap-leaking or maintaining a hard-coded allowlist.
+fn sms_fallback_event_type(event_type: &str) -> Option<String> {
+    event_type
+        .strip_prefix("whatsapp.")
+        .filter(|suffix| !suffix.is_empty())
+        .map(|suffix| format!("sms.{suffix}"))
 }
 
 /// Enqueue the matching `sms.*` event when the payload carries a
@@ -95,16 +86,17 @@ async fn enqueue_sms_fallback(ctx: &HandlerCtx, payload: &Value, to: &str) -> bo
             return false;
         }
     };
-    let queued = queue_in_tx(
+    let queued = queue_on_event(
         &mut tx,
-        OutboxRow {
+        &OutboxRow {
             tenant_id: ctx.tenant_id,
             aggregate_type: "whatsapp_fallback",
             aggregate_id: Some(ctx.event_id),
-            event_type: sms_event,
+            event_type: "",
             payload: json!({ "to": to, "body": body }),
             idempotency_key: Some(format!("wafb:{}", ctx.event_id)),
         },
+        &sms_event,
     )
     .await;
     match queued {
@@ -281,18 +273,22 @@ mod tests {
     #[test]
     fn maps_known_whatsapp_events_to_static_sms_events() {
         assert_eq!(
-            sms_fallback_event_type("whatsapp.payment_link"),
+            sms_fallback_event_type("whatsapp.payment_link").as_deref(),
             Some("sms.payment_link")
         );
         assert_eq!(
-            sms_fallback_event_type("whatsapp.lab_report_ready"),
+            sms_fallback_event_type("whatsapp.lab_report_ready").as_deref(),
             Some("sms.lab_report_ready")
         );
         assert_eq!(
-            sms_fallback_event_type("whatsapp.code_blue_alert"),
+            sms_fallback_event_type("whatsapp.code_blue_alert").as_deref(),
             Some("sms.code_blue_alert")
         );
         assert_eq!(sms_fallback_event_type("email.invoice"), None);
-        assert_eq!(sms_fallback_event_type("whatsapp.unknown_event"), None);
+        assert_eq!(
+            sms_fallback_event_type("whatsapp.followup_reminder").as_deref(),
+            Some("sms.followup_reminder")
+        );
+        assert_eq!(sms_fallback_event_type("whatsapp."), None);
     }
 }
