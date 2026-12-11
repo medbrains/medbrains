@@ -59,7 +59,7 @@ async function expectNoRawHtmlControls(page: Page, screen: string): Promise<void
     for (const el of controls) {
       if ((el as HTMLElement).offsetParent === null) continue;
       const cls = typeof el.className === "string" ? el.className : "";
-      const hasDesignClass = cls.includes("mantine-") || cls.includes("_");
+      const hasDesignClass = cls.includes("mantine-") || /\b(mb|seam)-/.test(cls);
       if (!hasDesignClass) {
         offenders.push(`${el.tagName.toLowerCase()}: ${el.outerHTML.slice(0, 90)}`);
       }
