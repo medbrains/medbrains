@@ -49,9 +49,25 @@ pub struct ExchangeAuditRecord {
     pub outcome: ConnectorOutcome,
     pub latency_ms: u64,
 }
-/// Computes the lowercase hex SHA-256 digest of a stripped JSON payload.
+/// Recursively sorts object keys so digests are independent of `preserve_order`.
+fn canonical(value: &Value) -> Value {
+    match value {
+        Value::Object(m) => {
+            let mut ks: Vec<_> = m.iter().collect();
+            ks.sort_by(|a, b| a.0.cmp(b.0));
+            Value::Object(
+                ks.into_iter()
+                    .map(|(k, v)| (k.clone(), canonical(v)))
+                    .collect(),
+            )
+        }
+        Value::Array(xs) => Value::Array(xs.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+/// Computes the lowercase hex SHA-256 digest of a stripped canonical JSON payload.
 pub fn payload_sha256_hex(value: &Value) -> String {
-    hex::encode(Sha256::digest(value.to_string().as_bytes()))
+    hex::encode(Sha256::digest(canonical(value).to_string().as_bytes()))
 }
 #[derive(Default)]
 struct AllowNode {
@@ -108,7 +124,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::{
-        ConnectorOutcome, ConsentDecision as C, ExchangeAuditRecord, ExchangeGateReason as R,
+        ConsentDecision as C, ExchangeAuditRecord, ExchangeGateReason as R,
         ExchangeGateVerdict as V, evaluate_exchange_gate as gate, payload_sha256_hex,
         strip_to_allowlist,
     };
@@ -124,6 +140,16 @@ mod tests {
         let want = json!({"uhid":"MB-001","patient":{"name":"Asha"},"items":[{"code":"L1"},{"code":"L2"}]});
         assert_eq!(kept, want);
         assert_eq!(strip_to_allowlist(&p, &[]), json!({}));
+        assert_eq!(strip_to_allowlist(&json!("scalar"), &["uhid"]), json!(null));
+        let deep = vec!["a"; super::MAX_ALLOWLIST_DEPTH + 1].join(".");
+        assert_eq!(
+            strip_to_allowlist(&json!({"a": 1}), &[deep.as_str()]),
+            json!({})
+        );
+        assert_eq!(
+            payload_sha256_hex(&json!({"b": 1, "a": 2})),
+            payload_sha256_hex(&json!({"a": 2, "b": 1}))
+        );
         let hold = V::HoldUnknown(R::ConsentUnknown);
         let rev = V::Reject(R::ConsentRevokedMidQueue);
         assert!(gate(C::Allow, false, true) == V::Allow && gate(C::Deny, false, false) == V::Allow);
@@ -131,19 +157,9 @@ mod tests {
         assert!(gate(C::Unknown, false, true) == hold && gate(C::Unknown, false, false) == hold);
         assert_eq!(gate(C::Allow, true, false), rev);
         let (id, sha) = (Uuid::new_v4(), payload_sha256_hex(&kept));
-        let rec = ExchangeAuditRecord {
-            actor: id,
-            subject_id: id,
-            purpose: "claim".into(),
-            consent_id: Some(id),
-            legal_basis: "consent".into(),
-            partner_id: "nhcx".into(),
-            connector_id: "nhcx".into(),
-            version: "1.0.0".into(),
-            payload_sha256: sha,
-            outcome: ConnectorOutcome::Delivered("ok".into()),
-            latency_ms: 42,
-        };
-        assert_eq!(rec.payload_sha256.len(), 64);
+        let raw = json!({"actor":id,"subject_id":id,"purpose":"claim","consent_id":id,"legal_basis":"consent","partner_id":"nhcx","connector_id":"nhcx","version":"1.0.0","payload_sha256":sha,"outcome":{"delivered":"ok"},"latency_ms":42});
+        assert!(
+            matches!(serde_json::from_value::<ExchangeAuditRecord>(raw), Ok(r) if r.payload_sha256.len() == 64)
+        );
     }
 }

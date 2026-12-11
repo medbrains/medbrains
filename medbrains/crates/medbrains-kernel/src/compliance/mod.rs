@@ -126,15 +126,15 @@ impl AuditExportManifest {
     }
     /// Canonical byte payload covered by the detached export signature.
     pub fn canonical_signing_bytes(&self) -> Vec<u8> {
-        let (start, end) = (self.range_start.to_rfc3339(), self.range_end.to_rfc3339());
-        let (first, last, digest) = (
-            &self.first_chain_hash,
-            &self.last_chain_hash,
-            &self.range_digest_sha256,
-        );
         format!(
-            "{}|{start}|{end}|{}|{first}|{last}|{digest}",
-            self.tenant_id, self.entry_count
+            "{}|{}|{}|{}|{}|{}|{}",
+            self.tenant_id,
+            self.range_start.to_rfc3339(),
+            self.range_end.to_rfc3339(),
+            self.entry_count,
+            self.first_chain_hash,
+            self.last_chain_hash,
+            self.range_digest_sha256
         )
         .into_bytes()
     }
