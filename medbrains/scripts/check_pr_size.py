@@ -4,7 +4,7 @@
 Counts hand-written lines and files only: lockfiles, `.sqlx` metadata, generated code and
 snapshots are left out. Limits, after Google's small-CL guidance:
 
-- at most 400 changed lines (added + removed), or 500 when tests are at least half of them;
+- at most 400 changed lines (added + removed), or 650 when tests are at least half of them;
 - at most 10 changed files.
 
 A mechanical change (a pure move, a rename, a generated file) may go over, when the pull
@@ -24,7 +24,7 @@ import re
 import sys
 
 MAX_LINES = 400
-MAX_LINES_TESTS = 500
+MAX_LINES_TESTS = 650
 MAX_FILES = 10
 EXCLUDED = re.compile(
     r"(^|/)(Cargo\.lock|pnpm-lock\.yaml|package-lock\.json|gradle\.lockfile|Package\.resolved)$"
@@ -72,6 +72,8 @@ def self_test():
     big = ["300\t150\tsrc/a.rs"]
     assert problems(big, "")
     assert not problems(["100\t50\tsrc/a.rs", "300\t0\tcrates/x/tests/t.rs"], "")
+    assert not problems(["250\t50\tsrc/a.rs", "350\t0\tcrates/x/tests/t.rs"], "")
+    assert problems(["260\t50\tsrc/a.rs", "350\t0\tcrates/x/tests/t.rs"], "")
     assert problems(["300\t150\tsrc/a.rs"], "")
     many = [f"1\t0\tsrc/f{i}.rs" for i in range(11)]
     assert problems(many, "")

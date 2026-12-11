@@ -308,7 +308,7 @@ open on 2026-11-26; most were waiting for a read nobody had time for.
 
    - **Refactor apart from behaviour.** A move, rename or split goes in its own PR, before the
      change that uses it, so the behaviour change is small and readable.
-   - **Tests count toward the limit** but may take it to 500 when the test is most of the diff.
+   - **Tests count toward the limit** but may take it to 650 when the test is most of the diff.
    - **Over the limit** only for a pure move, a generated file or a mechanical rename, said in
      the body ("mechanical: <how it was produced>"); never for a safety, money or security change.
    - **Too big?** Split it: schema first, then the server, then the screen; or feature-flag the
