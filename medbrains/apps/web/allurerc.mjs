@@ -1,6 +1,6 @@
 // The MedBrains test report (Allure Report 3, published at https://tests.medbrains.in by the
-// nightly E2E run). One report over Playwright, Vitest, Rust, website, Android and iOS tests,
-// grouped app → module → scenario through the epic, feature and story labels that
+// nightly E2E run). One report over Playwright, Vitest, Rust, Android and iOS tests, grouped
+// app → module → scenario through the epic, feature and story labels that
 // `scripts/test_report.py label` and `junit` fill in where a test does not set them itself.
 //
 // The colours, fonts and header links are not options here: `test_report.py theme` adds
@@ -16,7 +16,6 @@ export default defineConfig({
     "./allure-results/playwright",
     "./allure-results/vitest",
     "./allure-results/rust",
-    "./allure-results/website",
     "./allure-results/android",
     "./allure-results/ios",
   ],
