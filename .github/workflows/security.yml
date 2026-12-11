@@ -18,11 +18,18 @@ on:
   # A merge queue tests each queued pull request on a temporary branch and reads the required
   # checks from this event; without it they never report and the queue stalls.
   merge_group:
-  # On demand: the os-image-cves job, after a release is published.
+  # On demand: os-image-cves, cargo-mutants, or OWASP ZAP baseline against staging.
   workflow_dispatch:
+    inputs:
+      zap_target_url:
+        description: "Optional staging/E2E URL for OWASP ZAP Baseline DAST"
+        required: false
+        type: string
   schedule:
     # Every 4 hours: new advisories land against unchanged code, and waiting a full day is too long for a hospital.
     - cron: "0 */4 * * *"
+    # Nightly (02:00 UTC): heavy mutation testing and optional staging DAST.
+    - cron: "0 2 * * *"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -473,3 +480,187 @@ jobs:
           name: sbom-${{ github.sha }}
           path: sbom.cdx.json
           retention-days: 90
+
+  cargo-machete:
+    # Unused direct Rust dependencies across the workspace (~5s). Report-only until the
+    # baseline (68 crates / 116 deps on 2026-12-11) is pruned to zero.
+    needs: changes
+    if: needs.changes.outputs.cargo == 'true'
+    name: "Cargo machete, unused deps (report-only)"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    env:
+      MACHETE_VERSION: v0.10.1
+      MACHETE_SHA256: 785d381985140ffa172246d82089adeb7f2eb9c774d961c48f77a4494023afb5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install cargo-machete (checksum-verified)
+        run: |
+          tgz="cargo-machete-${MACHETE_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSLO "https://github.com/bnjbvr/cargo-machete/releases/download/${MACHETE_VERSION}/${tgz}"
+          echo "${MACHETE_SHA256}  ${tgz}" | sha256sum -c -
+          tar -xzf "$tgz"
+          install -m 755 "cargo-machete-${MACHETE_VERSION}-x86_64-unknown-linux-musl/cargo-machete" /usr/local/bin/cargo-machete
+      - name: Scan workspace Cargo manifests
+        run: |
+          set +e
+          cargo-machete medbrains > machete.txt 2>&1
+          status=$?
+          {
+            echo "### cargo-machete (unused Rust dependencies)"
+            echo '```text'
+            cat machete.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat machete.txt
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=cargo-machete::Unused Rust dependencies found (report-only; see job summary)."
+          fi
+
+  trivy-iac:
+    # Trivy config scan for Dockerfiles (blocking: 0 HIGH/CRITICAL) and Terraform/K8s
+    # under medbrains/infra (SARIF uploaded for triage until baseline reaches zero).
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    name: "Trivy IaC & Dockerfile config scan"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install trivy (checksum-verified)
+        run: |
+          tgz="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${tgz}"
+          echo "${TRIVY_SHA256}  ${tgz}" | sha256sum -c -
+          tar -xzf "$tgz" trivy && install -m 755 trivy /usr/local/bin/trivy
+      - name: Enforce clean Dockerfiles (HIGH/CRITICAL blocking)
+        run: |
+          trivy config --severity HIGH,CRITICAL --exit-code 1 medbrains/Dockerfile
+          trivy config --severity HIGH,CRITICAL --exit-code 1 medbrains/Dockerfile.release
+      - name: Scan medbrains/infra (SARIF report-only)
+        run: |
+          trivy config --severity HIGH,CRITICAL --format sarif --output trivy-iac.sarif medbrains/infra
+          count=$(jq '[.runs[].results[]] | length' trivy-iac.sarif)
+          echo "### Trivy IaC (medbrains/infra HIGH/CRITICAL): ${count} finding(s)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Trivy IaC SARIF
+        if: hashFiles('trivy-iac.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-iac.sarif
+          category: trivy-iac
+
+  knip-web:
+    # Unused TypeScript files, exports, and dependencies across medbrains/. Report-only
+    # until the existing dead-code baseline is cleared.
+    needs: changes
+    if: needs.changes.outputs.js == 'true' || needs.changes.outputs.code == 'true'
+    name: "Knip dead-code & unused-deps audit (report-only)"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: medbrains
+    env:
+      KNIP_VERSION: 6.48.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: medbrains/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: medbrains/.nvmrc
+          # Disable cache to satisfy zizmor cache-poisoning rule on security workflows.
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run knip report
+        run: |
+          set +e
+          npm_config_ignore_scripts=true pnpm dlx "knip@${KNIP_VERSION}" --reporter compact > knip.txt 2>&1
+          status=$?
+          {
+            echo "### Knip web workspace audit (exit ${status})"
+            echo '```text'
+            head -n 120 knip.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat knip.txt
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=knip::Unused web files/exports/deps found (report-only; see job summary)."
+          fi
+
+  cargo-mutants:
+    # Nightly/on-demand bounded mutation testing on safety- and money-critical Rust crates
+    # so PRs stay fast while nightly verifies unit tests catch logic mutations.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '0 2 * * *')
+    name: "Mutation testing, cargo-mutants (nightly, report-only)"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: medbrains
+    env:
+      SQLX_OFFLINE: "true"
+      MUTANTS_VERSION: v27.1.0
+      MUTANTS_SHA256: dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Install cargo-mutants (checksum-verified)
+        run: |
+          tgz="cargo-mutants-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSLO "https://github.com/sourcefrog/cargo-mutants/releases/download/${MUTANTS_VERSION}/${tgz}"
+          echo "${MUTANTS_SHA256}  ${tgz}" | sha256sum -c -
+          tar -xzf "$tgz" && install -m 755 cargo-mutants /usr/local/bin/cargo-mutants
+      - name: Run bounded mutation suite
+        run: |
+          cargo mutants \
+            -p medbrains-authz -p medbrains-blood-bank -p medbrains-billing \
+            --timeout 60 --build-timeout 180 --jobs 2 --no-shuffle \
+            --cargo-arg=--locked --cargo-test-arg=--lib
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: cargo-mutants-${{ github.sha }}
+          path: medbrains/mutants.out
+          retention-days: 30
+          if-no-files-found: ignore
+
+  owasp-zap-baseline:
+    # Nightly/on-demand passive DAST against staging/E2E when ZAP_TARGET_URL repo variable
+    # or workflow_dispatch zap_target_url input is supplied.
+    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '0 2 * * *')) && (inputs.zap_target_url != '' || vars.ZAP_TARGET_URL != '')
+    name: "DAST, OWASP ZAP Baseline (staging, report-only)"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ inputs.zap_target_url || vars.ZAP_TARGET_URL }}
+          cmd_options: "-a -m 5"
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: owasp-zap-baseline-report
