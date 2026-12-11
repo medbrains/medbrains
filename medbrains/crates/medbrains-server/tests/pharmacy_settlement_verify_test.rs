@@ -112,37 +112,30 @@ async fn settlement_and_reconciliation_use_hospital_local_date() -> R<()> {
     } else {
         "Pacific/Niue"
     };
-    sqlx::query(upd).bind(tid).bind(tz).execute(db).await?;
-    let today = medbrains_server_core::hospital_time::tenant_local_today(db, tid)
-        .await?
-        .to_string();
-    let (s_st, s_body) = send(
-        &app,
-        &staff,
-        get.clone(),
-        "/api/pharmacy/settlements",
-        &empty,
-    )
-    .await?;
-    // Cross-midnight UTC payment (17:00 UTC prev day == 02:00+09 `day` in Asia/Tokyo).
-    let day = quiet_day();
-    sqlx::query(upd)
+    let outcome: R<(String, StatusCode, Value, StatusCode, Value)> = async {
+        sqlx::query(upd).bind(tid).bind(tz).execute(db).await?;
+        let today = medbrains_server_core::hospital_time::tenant_local_today(db, tid).await?.to_string();
+        let (s_st, s_body) = send(&app, &staff, get.clone(), "/api/pharmacy/settlements", &empty).await?;
+        // Cross-midnight UTC payment (17:00 UTC prev day == 02:00+09 `day` in Asia/Tokyo).
+        let day = quiet_day();
+        sqlx::query(upd).bind(tid).bind("Asia/Tokyo").execute(db).await?;
+        sqlx::query(
+            "INSERT INTO pharmacy_payment_transactions (id, tenant_id, payment_mode, amount, created_at) \
+             VALUES ($1, $2, 'cash', 250.00, (($3::date - 1) + time '17:00:00') AT TIME ZONE 'UTC')",
+        )
+        .bind(Uuid::new_v4())
         .bind(tid)
-        .bind("Asia/Tokyo")
+        .bind(day)
         .execute(db)
         .await?;
-    sqlx::query(
-        "INSERT INTO pharmacy_payment_transactions (id, tenant_id, payment_mode, amount, created_at) \
-         VALUES ($1, $2, 'cash', 250.00, (($3::date - 1) + time '17:00:00') AT TIME ZONE 'UTC')",
-    )
-    .bind(Uuid::new_v4())
-    .bind(tid)
-    .bind(day)
-    .execute(db)
-    .await?;
-    let p = format!("/api/pharmacy/payments/day-reconciliation?date={day}");
-    let (r_st, r_body) = send(&app, &staff, get, &p, &empty).await?;
-    let _ = sqlx::query(upd).bind(tid).bind(&prev).execute(db).await;
+        let p = format!("/api/pharmacy/payments/day-reconciliation?date={day}");
+        let (r_st, r_body) = send(&app, &staff, get, &p, &empty).await?;
+        Ok((today, s_st, s_body, r_st, r_body))
+    }
+    .await;
+    let restore = sqlx::query(upd).bind(tid).bind(&prev).execute(db).await;
+    let (today, s_st, s_body, r_st, r_body) = outcome?;
+    restore?;
     assert_eq!(s_st, StatusCode::OK);
     assert_eq!(s_body["settlement_date"], today);
     assert_eq!(r_st, StatusCode::OK);

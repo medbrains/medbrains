@@ -239,6 +239,9 @@ pub fn parse_server_watermark(
 
 /// Verifies a hybrid PQ `.mblease` strictly against server-held keys, watermark, and `now_unix`.
 ///
+/// This check is read-only (`diagnostic_only: true`): it does not activate entitlements or
+/// advance persisted watermarks.
+///
 /// # Errors
 /// Returns [`AppError::BadRequest`] on untrusted `key_ver`, invalid signature, or rollback.
 pub fn verify_lease_trusted(
@@ -259,7 +262,7 @@ pub fn verify_lease_trusted(
         revocation_epoch: signed_lease.payload.revocation_epoch,
         brick_count: signed_lease.payload.bricks.len(),
         verified_at_unix: now_unix,
-        diagnostic_only: false,
+        diagnostic_only: true,
     })
 }
 

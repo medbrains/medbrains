@@ -106,7 +106,7 @@ fn lease_verify_bundle_checks_hybrid_pq_and_bad_keys() -> Result<(), Box<dyn std
     assert_eq!(res.status, LeaseStatus::Active);
     assert_eq!(res.brick_count, 1);
     assert_eq!(res.verified_at_unix, 1_797_000_000);
-    assert!(!res.diagnostic_only);
+    assert!(res.diagnostic_only);
 
     // Regression (#6681): attacker-minted keys & zeroed watermark in JSON are ignored; server registry rejects forgery.
     let a_ed = Ed25519Signer::from_seed(&core::array::from_fn::<u8, 32, _>(|i| {

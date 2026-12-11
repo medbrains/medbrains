@@ -32,30 +32,33 @@ fn derive_scheme_type(policy: &ActivePolicyRow) -> &'static str {
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|t| !t.is_empty())
         .collect();
-    const SCHEMES: &[(&[&[&str]], &str)] = &[
-        (&[&["pmjay"], &["pm", "jay"], &["ayushman"]], "pmjay"),
-        (&[&["cghs"]], "cghs"),
-        (&[&["echs"]], "echs"),
-        (&[&["esis"], &["esic"]], "esis"),
+    // Whole-token matching for short acronyms that collide inside ordinary words
+    // ("Genesis" -> "esis", "Techs" -> "echs"); substring matching for distinctive names.
+    const SCHEMES: &[(&[&str], &[&str], &str)] = &[
+        (&[], &["pmjay", "pm-jay", "ayushman"], "pmjay"),
+        (&["cghs"], &[], "cghs"),
+        (&["echs"], &[], "echs"),
+        (&["esis", "esic"], &[], "esis"),
         (
+            &[],
             &[
-                &["state", "scheme"],
-                &["aarogyasri"],
-                &["cmchis"],
-                &["karunya"],
-                &["swasthya", "sathi"],
+                "state_scheme",
+                "state scheme",
+                "aarogyasri",
+                "cmchis",
+                "karunya",
+                "swasthya sathi",
+                "swasthyasathi",
             ],
             "state_scheme",
         ),
     ];
     SCHEMES
         .iter()
-        .find(|(phrases, _)| {
-            phrases
-                .iter()
-                .any(|p| !p.is_empty() && tokens.windows(p.len()).any(|w| w == *p))
+        .find(|(exact, substr, _)| {
+            exact.iter().any(|n| tokens.contains(n)) || substr.iter().any(|n| haystack.contains(n))
         })
-        .map_or("private", |(_, scheme)| *scheme)
+        .map_or("private", |(_, _, scheme)| *scheme)
 }
 
 #[derive(Debug, Default, sqlx::FromRow)]
@@ -258,13 +261,16 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(derive_scheme_type(&private_policy), "private");
-        // Regression (#6629): incidental substrings ("Genesis", "Techs") must not match schemes.
+        // Regression (#6629): short acronyms need whole tokens; distinctive names keep substring match.
         for (provider, expected) in [
             ("Genesis Health Insurance", "private"),
             ("Techs Care TPA", "private"),
             ("Swasthya Plus Shield", "private"),
             ("ESIC Regional", "esis"),
             ("West Bengal Swasthya Sathi", "state_scheme"),
+            ("AyushmanBharatTrust", "pmjay"),
+            ("PMJAYPlus", "pmjay"),
+            ("SwasthyaSathiTrust", "state_scheme"),
         ] {
             let p = ActivePolicyRow {
                 insurance_provider: Some(provider.into()),
