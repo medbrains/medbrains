@@ -160,7 +160,6 @@ describe("IdleLockGuard", () => {
     const peer = new MockBroadcastChannel(SESSION_CHANNEL);
     peer.onmessage = (ev) => received.push(ev.data);
     render(<IdleLockGuard idleTimeoutMs={10_000} hardWipeTimeoutMs={20_000} />);
-
     fireEvent.keyDown(window, { key: "l", altKey: true });
     expect(await screen.findByText("Workstation locked")).toBeInTheDocument();
     expect(received).toContainEqual({ type: "lock" });
@@ -173,14 +172,12 @@ describe("IdleLockGuard", () => {
   it("responds to remote lock/logout broadcasts and manual sign-out button", async () => {
     const peer = new MockBroadcastChannel(SESSION_CHANNEL);
     render(<IdleLockGuard idleTimeoutMs={60_000} hardWipeTimeoutMs={120_000} />);
-
     act(() => peer.postMessage({ type: "activity" }));
     act(() => peer.postMessage({ type: "lock" }));
     expect(await screen.findByText("Workstation locked")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /sign out & wipe screen/i }));
     expect(sessionService.logout).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().user).toBeNull();
-
     useAuthStore.getState().setAuth(DOC);
     act(() => peer.postMessage({ type: "logout" }));
     expect(useAuthStore.getState().user).toBeNull();

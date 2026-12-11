@@ -11,7 +11,6 @@ import { Button, Input, Modal } from "@/components/ui";
 import { sessionService } from "@/services/session.service";
 
 const EVENTS = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
-type SessionEvent = { type: "logout" | "lock" | "activity" };
 stores.registerSessionReset(() => ai.setState(ai.getInitialState()));
 /** Wipes client PHI stores & cache; calls server logout when initiated locally. */
 function wipeWorkstation(qc: QueryClient, broadcast: boolean) {
@@ -37,14 +36,13 @@ function useWorkstationLock(idle: number, hard: number, onLock?: (v: boolean) =>
     };
     const ch =
       typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(stores.SESSION_CHANNEL);
-    if (ch) {
-      ch.onmessage = ({ data }: MessageEvent<SessionEvent | null>) =>
+    if (ch)
+      ch.onmessage = ({ data }: MessageEvent<{ type?: string } | null>) =>
         data?.type === "logout"
           ? wipeWorkstation(qc, false)
           : data?.type === "lock"
             ? setLock(true)
             : data?.type === "activity" && !locked && arm();
-    }
     let last = 0;
     /** Resets idle countdown on throttled input or locks immediately on `Alt+L`. */
     const onAct = (ev: Event) => {

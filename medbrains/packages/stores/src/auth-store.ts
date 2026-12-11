@@ -6,11 +6,13 @@ import { createSessionStorageAdapter } from "./platform-storage.js";
 /** Stores new auth sessions in sessionStorage while reading legacy/E2E localStorage once. */
 function createAuthStorage(): StateStorage {
   const s = createSessionStorageAdapter();
-  const ls = () => (typeof window !== "undefined" ? window.localStorage : null);
   return {
-    getItem: (k) => s.getItem(k) ?? ls()?.getItem(k) ?? null,
+    getItem: (k) => s.getItem(k) ?? globalThis.localStorage?.getItem(k) ?? null,
     setItem: (k, v) => s.setItem(k, v),
-    removeItem: (k) => (s.removeItem(k), void ls()?.removeItem(k)),
+    removeItem: (k) => {
+      s.removeItem(k);
+      globalThis.localStorage?.removeItem(k);
+    },
   };
 }
 
