@@ -9,6 +9,7 @@
 //! Every refusal is audited too — a blocked attempt is the near miss the
 //! haemovigilance committee wants to see.
 
+use medbrains_core::blood_bank::CrossmatchRequest;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -135,9 +136,53 @@ pub fn regrouping_refusal(sample_group: &str, recorded_group: &str) -> Option<St
     })
 }
 
+/// Whether a crossmatch update starts the 72-hour specimen validity clock (D&C Part XII-B).
+///
+/// `tested_at` is stamped once when compatibility testing finishes (`compatible` or
+/// `incompatible`) and must never reset on later edits such as tying a unit or issuing.
+#[must_use]
+pub fn should_stamp_tested_at(next_status: Option<&str>, already_tested: bool) -> bool {
+    !already_tested && matches!(next_status, Some("compatible" | "incompatible"))
+}
+
+/// Update a crossmatch request, atomically stamping `tested_at` only on the first test outcome.
+///
+/// The `AND tested_at IS NULL` guard executes under PostgreSQL's row lock so concurrent updates
+/// cannot overwrite an already-stamped timestamp and restart the 72-hour specimen clock.
+pub(crate) async fn apply_crossmatch_update(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    id: Uuid,
+    body: &crate::UpdateCrossmatchRequest,
+) -> Result<CrossmatchRequest, AppError> {
+    let is_test_outcome = should_stamp_tested_at(body.status.as_deref(), false);
+    sqlx::query_as::<_, CrossmatchRequest>(
+        "UPDATE crossmatch_requests SET \
+           status = COALESCE($1::crossmatch_status, status), \
+           result = COALESCE($2, result), component_id = COALESCE($3, component_id), \
+           tested_by = CASE WHEN $4 AND tested_at IS NULL THEN $5 ELSE tested_by END, \
+           tested_at = CASE WHEN $4 AND tested_at IS NULL THEN now() ELSE tested_at END, \
+           updated_at = now() \
+         WHERE id = $6 AND tenant_id = $7 AND deleted_at IS NULL RETURNING *",
+    )
+    .bind(&body.status)
+    .bind(&body.result)
+    .bind(body.component_id)
+    .bind(is_test_outcome)
+    .bind(user_id)
+    .bind(id)
+    .bind(tenant_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{emergency_release_refusal, regrouping_refusal, requires_crossmatch};
+    use super::{
+        emergency_release_refusal, regrouping_refusal, requires_crossmatch, should_stamp_tested_at,
+    };
 
     #[test]
     fn emergency_release_is_o_negative_with_a_reason_only() {
@@ -152,5 +197,18 @@ mod tests {
         assert!(regrouping_refusal("a_positive", "A+").is_none());
         assert!(regrouping_refusal("b_positive", "a_positive").is_some());
         assert!(regrouping_refusal("unknown", "a_positive").is_some());
+    }
+
+    /// Proves `tested_at` stamps only when testing finishes and never resets on later edits.
+    #[test]
+    fn tested_at_stamps_only_on_first_test_result() {
+        assert!(!should_stamp_tested_at(Some("testing"), false));
+        assert!(!should_stamp_tested_at(None, false));
+        assert!(!should_stamp_tested_at(Some("cancelled"), false));
+        assert!(should_stamp_tested_at(Some("compatible"), false));
+        assert!(should_stamp_tested_at(Some("incompatible"), false));
+        assert!(!should_stamp_tested_at(None, true));
+        assert!(!should_stamp_tested_at(Some("compatible"), true));
+        assert!(!should_stamp_tested_at(Some("issued"), true));
     }
 }

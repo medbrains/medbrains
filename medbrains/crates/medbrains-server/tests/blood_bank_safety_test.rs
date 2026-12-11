@@ -792,3 +792,111 @@ async fn apheresis_needs_a_platelet_count_and_respects_the_weekly_cap() {
         "third this week"
     );
 }
+
+/// Regression for #5983: non-test updates (start testing, unit tie) never reset `tested_at`.
+#[tokio::test]
+async fn crossmatch_unit_tie_does_not_restart_the_72_hour_clock() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let (tenant, admin) = admin_tenant(&app).await;
+    let other = two_verifiers(&app, admin).await;
+    let (pt, _) = patient(&app, tenant, "o_positive").await;
+    let unit = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
+    let post = |u, v| ok(&app, &csrf, Method::POST, u, v);
+    let xm = post(
+        "/api/blood-bank/crossmatch",
+        json!({ "patient_id": pt, "blood_group": "o_positive" }),
+    )
+    .await;
+    let xm_id = xm["id"].as_str().expect("xm id");
+    let p = format!("/api/blood-bank/crossmatch/{xm_id}");
+    let put = |v| ok(&app, &csrf, Method::PUT, &p, v);
+
+    assert!(put(json!({ "status": "testing" })).await["tested_at"].is_null());
+    assert!(
+        put(json!({ "status": "compatible", "result": "compatible" })).await["tested_at"]
+            .is_string()
+    );
+    let stale: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "UPDATE crossmatch_requests SET tested_at = now() - interval '73 hours' WHERE id = $1::uuid RETURNING tested_at",
+    ).bind(xm_id).fetch_one(&app.db).await.expect("backdate");
+    let tied = put(json!({ "component_id": unit })).await;
+    let after: chrono::DateTime<chrono::Utc> =
+        serde_json::from_value(tied["tested_at"].clone()).expect("ts");
+    assert_eq!(after, stale);
+    assert_eq!(
+        put(json!({ "status": "compatible" })).await["tested_at"],
+        tied["tested_at"]
+    );
+    let req = call(
+        &app,
+        &app.client,
+        &csrf,
+        Method::POST,
+        "/api/blood-bank/transfusions",
+        issue_body(pt, &unit, admin, other),
+    );
+    assert_eq!(req.await.0, StatusCode::CONFLICT);
+}
+
+/// Regression for #5984: rescheduling re-checks blood_arranged and keeps date synced with start.
+#[tokio::test]
+async fn rescheduling_ot_booking_clears_expired_blood_arranged_and_syncs_date() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let (tenant, admin) = admin_tenant(&app).await;
+    let (pt, _) = patient(&app, tenant, "o_positive").await;
+    let unit = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
+    crossmatch(&app, &csrf, pt, "o_positive", &unit).await;
+    let t = tag();
+    let room: Uuid = sqlx::query_scalar(
+        "INSERT INTO ot_rooms (tenant_id, name, code) VALUES ($1, 'OT-' || $2, 'R' || $2) RETURNING id",
+    ).bind(tenant).bind(&t).fetch_one(&app.db).await.expect("room");
+    let booking: Uuid = sqlx::query_scalar(
+        "INSERT INTO ot_bookings (tenant_id, patient_id, ot_room_id, primary_surgeon_id, \
+         scheduled_date, scheduled_start, scheduled_end, procedure_name) \
+         VALUES ($1, $2, $3, $4, current_date, now() + interval '2 hours', now() + interval '4 hours', 'Colectomy') RETURNING id",
+    ).bind(tenant).bind(pt).bind(room).bind(admin).fetch_one(&app.db).await.expect("booking");
+    let p = format!("/api/ot/bookings/{booking}");
+    let put = |v| ok(&app, &csrf, Method::PUT, &p, v);
+    let move_to = |h| {
+        let s = chrono::Utc::now() + chrono::Duration::hours(h);
+        (
+            s,
+            json!({ "scheduled_start": s, "scheduled_end": s + chrono::Duration::hours(2) }),
+        )
+    };
+
+    assert_eq!(
+        put(json!({ "blood_arranged": true })).await["blood_arranged"],
+        true
+    );
+    let d = (chrono::Utc::now() + chrono::Duration::days(5)).date_naive();
+    let bad = call(
+        &app,
+        &app.client,
+        &csrf,
+        Method::PUT,
+        &p,
+        json!({ "scheduled_date": d }),
+    );
+    assert_eq!(bad.await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(put(move_to(24).1).await["blood_arranged"], true);
+    let (late_start, late_body) = move_to(96);
+    let late = put(late_body).await;
+    assert_eq!(late["blood_arranged"], false);
+    assert!(
+        late["notes"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Blood arranged cleared")
+    );
+    let exp_date: chrono::NaiveDate = sqlx::query_scalar(
+        "SELECT (timezone(COALESCE((SELECT timezone FROM tenants WHERE id = $1), 'UTC'), $2))::date",
+    ).bind(tenant).bind(late_start).fetch_one(&app.db).await.expect("local date");
+    assert_eq!(late["scheduled_date"], exp_date.to_string());
+    assert_eq!(
+        audited(&app, "ot.blood_arranged.cleared", &booking.to_string()).await,
+        1
+    );
+}
