@@ -6,7 +6,7 @@ use axum::{
 };
 use chrono::NaiveDate;
 use medbrains_core::inventory::{
-    AbcAnalysisRow, ComplianceCheckRow, ConsumptionAnalysisRow, DeadStockRow,
+    AbcAnalysisRow, ComplianceCheckRow, CondemnationStatus, ConsumptionAnalysisRow, DeadStockRow,
     EquipmentCondemnation, FsnAnalysisRow, ImplantRegistryEntry, InventoryValuationRow,
     PatientConsumableIssue, PurchaseConsumptionTrendRow, ReorderAlert, VedAnalysisRow,
 };
@@ -33,6 +33,9 @@ use medbrains_server_services::billing::{
 pub mod consignment;
 pub mod implants;
 mod registry_usage;
+mod safety_guards;
+#[cfg(test)]
+mod safety_guards_tests;
 
 pub use consignment::{ConsignmentUsageRequest, record_consignment_usage};
 
@@ -835,6 +838,8 @@ pub async fn reject_requisition(
 //  PUT /api/indent/requisitions/:id/issue
 // ══════════════════════════════════════════════════════════
 
+/// `PUT /api/indent/requisitions/{id}/issue`: lock requisition, items, and stock rows
+/// before validating quantities and deducting inventory.
 pub async fn issue_requisition(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -846,106 +851,52 @@ pub async fn issue_requisition(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
-    // Verify requisition is approved/partially_approved
-    let requisition = sqlx::query_as::<_, IndentRequisition>(
-        "SELECT * FROM indent_requisitions \
-         WHERE id = $1 AND tenant_id = $2 \
-         AND status IN ('approved', 'partially_approved', 'partially_issued')",
-    )
-    .bind(id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| {
-        AppError::BadRequest("Requisition not found or not in approvable status".into())
-    })?;
+    let tid = claims.tenant_id;
+    let plan = safety_guards::lock_and_plan_issue(&mut tx, tid, id, &body.items).await?;
 
-    let mut all_fully_issued = true;
-
-    for item_input in &body.items {
-        let existing = sqlx::query_as::<_, IndentItem>(
-            "SELECT * FROM indent_items \
-             WHERE id = $1 AND requisition_id = $2 AND tenant_id = $3",
-        )
-        .bind(item_input.item_id)
-        .bind(requisition.id)
-        .bind(claims.tenant_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| AppError::NotFound)?;
-
-        let max_issuable = existing.quantity_approved - existing.quantity_issued;
-        let qty = item_input.quantity_issued.min(max_issuable).max(0);
-
-        if qty > 0 {
-            // Update item issued quantity
-            sqlx::query(
-                "UPDATE indent_items \
-                 SET quantity_issued = quantity_issued + $1 WHERE id = $2",
-            )
-            .bind(qty)
-            .bind(item_input.item_id)
-            .execute(&mut *tx)
-            .await?;
-
-            // Create stock movement (issue)
-            if let Some(catalog_id) = existing.catalog_item_id {
-                sqlx::query(
-                    "INSERT INTO store_stock_movements \
-                     (tenant_id, catalog_item_id, movement_type, quantity, \
-                      reference_type, reference_id, notes, created_by) \
-                     VALUES ($1, $2, 'issue', $3, 'indent', $4, $5, $6)",
-                )
-                .bind(claims.tenant_id)
-                .bind(catalog_id)
-                .bind(-qty) // negative for issue
-                .bind(requisition.id)
-                .bind(&body.notes)
+    for &(item_id, catalog_item_id, qty) in &plan.0 {
+        let q = "UPDATE indent_items SET quantity_issued = quantity_issued + $1 \
+                 WHERE id = $2 AND requisition_id = $3 AND tenant_id = $4 AND deleted_at IS NULL \
+                 AND quantity_issued + $1 <= quantity_approved";
+        let r = sqlx::query(q).bind(qty).bind(item_id).bind(id).bind(tid);
+        if r.execute(&mut *tx).await?.rows_affected() != 1 {
+            return Err(AppError::Conflict("Item exceeded approved quantity".into()));
+        }
+        if let Some(cid) = catalog_item_id {
+            let m = "INSERT INTO store_stock_movements (tenant_id, catalog_item_id, movement_type, \
+                     quantity, reference_type, reference_id, notes, created_by) \
+                     VALUES ($1, $2, 'issue', $3, 'indent', $4, $5, $6)";
+            let mq = sqlx::query(m).bind(tid).bind(cid).bind(-qty).bind(id);
+            mq.bind(&body.notes)
                 .bind(claims.sub)
                 .execute(&mut *tx)
                 .await?;
-
-                // Decrement stock
-                sqlx::query(
-                    "UPDATE store_catalog \
-                     SET current_stock = current_stock - $1, updated_at = now() \
-                     WHERE id = $2 AND tenant_id = $3",
-                )
-                .bind(qty)
-                .bind(catalog_id)
-                .bind(claims.tenant_id)
-                .execute(&mut *tx)
-                .await?;
+            let s = "UPDATE store_catalog SET current_stock = current_stock - $1, updated_at = now() \
+                     WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL AND current_stock >= $1";
+            let sr = sqlx::query(s).bind(qty).bind(cid).bind(tid);
+            if sr.execute(&mut *tx).await?.rows_affected() != 1 {
+                return Err(AppError::Conflict("Insufficient stock".into()));
             }
         }
-
-        let updated = existing.quantity_issued + qty;
-        if updated < existing.quantity_approved {
-            all_fully_issued = false;
-        }
     }
-
-    let new_status = if all_fully_issued {
-        "issued"
-    } else {
-        "partially_issued"
-    };
 
     let requisition = sqlx::query_as::<_, IndentRequisition>(
         "UPDATE indent_requisitions SET \
          status = $3, updated_at = now() \
-         WHERE id = $1 AND tenant_id = $2 \
+         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL \
+         AND status IN ('approved', 'partially_approved', 'partially_issued') \
          RETURNING *",
     )
     .bind(id)
     .bind(claims.tenant_id)
-    .bind(new_status)
-    .fetch_one(&mut *tx)
-    .await?;
+    .bind(plan.2)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::Conflict("Requisition status changed concurrently".into()))?;
 
     let items = sqlx::query_as::<_, IndentItem>(
         "SELECT * FROM indent_items \
-         WHERE requisition_id = $1 AND tenant_id = $2 ORDER BY created_at LIMIT 5000",
+         WHERE requisition_id = $1 AND tenant_id = $2 AND deleted_at IS NULL ORDER BY created_at LIMIT 5000",
     )
     .bind(id)
     .bind(claims.tenant_id)
@@ -2411,6 +2362,8 @@ pub async fn create_condemnation(
     Ok(Json(entry))
 }
 
+/// `PUT /api/indent/condemnations/{id}/status`: lock row, enforce transition
+/// allowlist and maker-checker separation, and decrement stock once on condemnation.
 pub async fn update_condemnation_status(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -2422,32 +2375,42 @@ pub async fn update_condemnation_status(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
+    let tid = claims.tenant_id;
+    let cq = sqlx::query_as::<_, (CondemnationStatus, Uuid)>(
+        "SELECT status, initiated_by FROM equipment_condemnations \
+         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
+    );
+    let Some((cur, init)) = cq.bind(id).bind(tid).fetch_optional(&mut *tx).await? else {
+        return Err(AppError::NotFound);
+    };
+    let (target, dec) = safety_guards::check_condemnation(cur, &body.status, init, claims.sub)?;
+
     let entry = sqlx::query_as::<_, EquipmentCondemnation>(
         "UPDATE equipment_condemnations SET \
-         status = $3::condemnation_status, \
+         status = $3, \
          committee_remarks = COALESCE($4, committee_remarks), \
          disposal_method = COALESCE($5, disposal_method), \
-         approved_by = CASE WHEN $3 IN ('approved', 'condemned') THEN $6 ELSE approved_by END, \
-         approved_at = CASE WHEN $3 IN ('approved', 'condemned') THEN now() ELSE approved_at END, \
-         disposed_at = CASE WHEN $3 = 'condemned' THEN now() ELSE disposed_at END, \
+         approved_by = CASE WHEN $3 = 'approved'::condemnation_status THEN $6 WHEN $3 = 'condemned'::condemnation_status THEN COALESCE(approved_by, $6) ELSE approved_by END, \
+         approved_at = CASE WHEN $3 = 'approved'::condemnation_status THEN now() WHEN $3 = 'condemned'::condemnation_status THEN COALESCE(approved_at, now()) ELSE approved_at END, \
+         disposed_at = CASE WHEN $3 = 'condemned'::condemnation_status THEN now() ELSE disposed_at END, \
          updated_at = now() \
-         WHERE id = $1 AND tenant_id = $2 RETURNING *",
+         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND status = $7 RETURNING *",
     )
     .bind(id)
     .bind(claims.tenant_id)
-    .bind(&body.status)
+    .bind(target)
     .bind(&body.committee_remarks)
     .bind(&body.disposal_method)
     .bind(claims.sub)
+    .bind(cur)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| AppError::NotFound)?;
+    .ok_or_else(|| AppError::Conflict("Condemnation status changed concurrently".into()))?;
 
-    // On condemned: deactivate catalog item stock
-    if body.status == "condemned" {
+    if dec {
         sqlx::query(
             "UPDATE store_catalog SET current_stock = GREATEST(current_stock - 1, 0), updated_at = now() \
-             WHERE id = $1 AND tenant_id = $2",
+             WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL",
         )
         .bind(entry.catalog_item_id)
         .bind(claims.tenant_id)
