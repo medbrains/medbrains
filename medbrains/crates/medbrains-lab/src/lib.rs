@@ -1013,27 +1013,25 @@ async fn mark_order_collected(
 /// Why a status change found nothing to update. A double click, or a
 /// colleague who moved the order first, used to read as "not found" — as if
 /// the order had vanished. Only a missing order is a 404.
-async fn transition_refused(
+async fn transition_refused<T>(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
     id: Uuid,
     expected: &str,
-) -> AppError {
+) -> Result<T, AppError> {
     let status = sqlx::query_scalar::<_, String>(
         "SELECT status::text FROM lab_orders WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL",
     )
     .bind(id)
     .bind(tenant_id)
     .fetch_optional(&mut **tx)
-    .await;
-    match status {
-        Ok(Some(status)) => AppError::Conflict(format!(
+    .await?;
+    Err(status.map_or(AppError::NotFound, |status| {
+        AppError::Conflict(format!(
             "This order is {}; it must be {expected}. Refresh and try again.",
             status.replace('_', " ")
-        )),
-        Ok(None) => AppError::NotFound,
-        Err(error) => error.into(),
-    }
+        ))
+    }))
 }
 
 pub async fn collect_sample(
@@ -1061,9 +1059,7 @@ pub async fn collect_sample(
     .await?;
 
     if order.is_none() {
-        return Err(
-            transition_refused(&mut tx, claims.tenant_id, id, "waiting for collection").await,
-        );
+        return transition_refused(&mut tx, claims.tenant_id, id, "waiting for collection").await;
     }
 
     tx.commit().await?;
@@ -1096,7 +1092,7 @@ pub async fn start_processing(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(&mut tx, claims.tenant_id, id, "sample collected").await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "sample collected").await;
     }
 
     tx.commit().await?;
@@ -1147,7 +1143,7 @@ pub async fn complete_order(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(&mut tx, claims.tenant_id, id, "processing").await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "processing").await;
     }
 
     if let Some(ref o) = order {
@@ -1363,7 +1359,7 @@ pub async fn verify_results(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(&mut tx, claims.tenant_id, id, "completed").await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "completed").await;
     }
 
     if let Some(ref o) = order {
@@ -1485,13 +1481,8 @@ pub async fn cancel_order(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(
-            &mut tx,
-            claims.tenant_id,
-            id,
-            "ordered or sample collected",
-        )
-        .await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "ordered or sample collected")
+            .await;
     }
 
     if let Some(ref o) = order {

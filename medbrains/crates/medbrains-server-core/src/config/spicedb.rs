@@ -11,11 +11,11 @@ pub struct SpiceDbConfig {
 
 impl AppConfig {
     /// The `SpiceDB` sidecar from `SPICEDB_ENDPOINT` / `SPICEDB_TOKEN`, or `None` when no endpoint
-    /// is set and the Postgres backend serves. Resolved here, under the same mode rule as the JWT
-    /// pair, so the server never reads a security setting from the environment itself.
+    /// is set and the Postgres backend serves. Resolved here so the server never reads a security
+    /// setting from the environment itself.
     ///
     /// # Errors
-    /// An endpoint without a token outside development.
+    /// An endpoint without a non-blank `SPICEDB_TOKEN`.
     pub fn spicedb(&self) -> Result<Option<SpiceDbConfig>, ConfigError> {
         let Ok(endpoint) = std::env::var("SPICEDB_ENDPOINT") else {
             return Ok(None);
@@ -29,32 +29,23 @@ impl AppConfig {
     }
 }
 
-/// The local `SpiceDB`'s key (`docker-compose.yml`): public, in this repository. Development only.
-const DEV_SPICEDB_KEY: &str = "devsecret";
-
-/// `token`, or the local development key when `environment` is development and no token is set.
-/// Anywhere else (an unknown mode included) a missing or blank token refuses the boot: with the
-/// public key a production `SpiceDB` would be open to anyone, and a real one would refuse the
-/// server, which then ran on the Postgres backend without saying so.
+/// Requires a non-blank `SPICEDB_TOKEN` whenever `SPICEDB_ENDPOINT` is configured.
+/// Local development scripts and `.env.example` pass `SPICEDB_TOKEN` explicitly so the
+/// server binary never embeds a hardcoded fallback key.
 ///
 /// # Errors
-/// The token is missing or blank outside development.
+/// The token is missing or blank.
 fn spicedb_preshared_key(token: Option<String>, environment: &str) -> Result<String, ConfigError> {
-    match token.filter(|t| !t.trim().is_empty()) {
-        Some(token) => Ok(token),
-        None if environment == medbrains_core::secrets::sealing::DEVELOPMENT => {
-            tracing::warn!("SPICEDB_TOKEN unset: using the local development key");
-            Ok(DEV_SPICEDB_KEY.to_owned())
-        }
-        None => Err(ConfigError::Invalid {
+    token
+        .filter(|t| !t.trim().is_empty())
+        .ok_or_else(|| ConfigError::Invalid {
             key: "SPICEDB_TOKEN".to_owned(),
             reason: format!(
                 "SPICEDB_ENDPOINT is set but SPICEDB_TOKEN is not (MEDBRAINS_ENV={environment}). \
                  Set SPICEDB_TOKEN to the SpiceDB preshared key, or unset SPICEDB_ENDPOINT to use \
                  the Postgres backend"
             ),
-        }),
-    }
+        })
 }
 
 #[cfg(test)]
@@ -62,11 +53,13 @@ mod tests {
     use super::{ConfigError, spicedb_preshared_key};
 
     #[test]
-    fn an_endpoint_without_a_token_refuses_outside_development() {
+    fn an_endpoint_without_a_token_refuses_in_every_mode() {
         for (token, env) in [
             (None, "production"),
             (Some(String::new()), "production"),
             (Some("  ".to_owned()), "staging"),
+            (None, "development"),
+            (Some("  ".to_owned()), "development"),
         ] {
             assert!(
                 matches!(
@@ -79,12 +72,11 @@ mod tests {
     }
 
     #[test]
-    fn a_set_token_is_used_and_development_keeps_the_local_key() {
+    fn a_set_token_is_used_in_every_mode() {
         for env in ["production", "development"] {
             assert!(
                 matches!(spicedb_preshared_key(Some("k3y".to_owned()), env), Ok(k) if k == "k3y")
             );
         }
-        assert!(matches!(spicedb_preshared_key(None, "development"), Ok(k) if k == "devsecret"));
     }
 }

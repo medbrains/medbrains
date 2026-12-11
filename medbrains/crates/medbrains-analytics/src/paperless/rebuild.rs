@@ -13,6 +13,7 @@ use chrono::NaiveDate;
 use medbrains_documents::signable::SIGNABLE;
 use medbrains_kernel::Tx;
 use medbrains_server_core::error::AppError;
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 use super::{Rebuilt, clock, columns, route, sources};
@@ -39,9 +40,7 @@ async fn insert_counts(
            (tenant_id, day, department_id, doc_type, created, signed, scanned, printed) {sql}"
     );
     let (tenant, from, to, zone) = window;
-    sqlx::query("SAVEPOINT paperless_source")
-        .execute(&mut **tx)
-        .await?;
+    let mut sp = tx.begin().await?;
     let mut query = sqlx::query(&sql)
         .bind(tenant)
         .bind(from)
@@ -50,18 +49,14 @@ async fn insert_counts(
     if let Some(t) = record_type {
         query = query.bind(t);
     }
-    match query.execute(&mut **tx).await {
+    match query.execute(&mut *sp).await {
         Ok(done) => {
-            sqlx::query("RELEASE SAVEPOINT paperless_source")
-                .execute(&mut **tx)
-                .await?;
+            sp.commit().await?;
             Ok(Some(done.rows_affected()))
         }
         Err(error) => {
             tracing::warn!(%error, %tenant, record_type, "paperless meter could not count a source");
-            sqlx::query("ROLLBACK TO SAVEPOINT paperless_source")
-                .execute(&mut **tx)
-                .await?;
+            sp.rollback().await?;
             Ok(None)
         }
     }
