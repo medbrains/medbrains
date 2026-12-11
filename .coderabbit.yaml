@@ -1,6 +1,9 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: en-US
 early_access: false
+tone_instructions: >-
+  Be direct, concrete, and concise. Prioritize clinical safety, security,
+  tenant isolation, and concurrency bugs over style nitpicks.
 reviews:
   profile: assertive
   request_changes_workflow: false
@@ -8,12 +11,14 @@ reviews:
   poem: false
   review_status: true
   collapse_walkthrough: true
+  abort_on_close: true
   path_filters:
     - "!**/*.lock"
     - "!**/pnpm-lock.yaml"
     - "!**/.sqlx/**"
     - "!**/dist/**"
     - "!**/target/**"
+    - "!medbrains/vendor/**"
     - "!medbrains/apps/web/public/locales/**"
     - "!medbrains/apps/web/public/help/**"
   auto_review:
@@ -24,25 +29,56 @@ reviews:
   path_instructions:
     - path: "medbrains/crates/**/*.rs"
       instructions: |
-        Enforce MedBrains Rust safety & architecture laws (ENGINEERING.md):
-        - Zero `unsafe`, zero `.unwrap()` / `.expect()` / `panic!()` in non-test code.
-        - Every tenant-scoped SQL query must preserve PostgreSQL RLS (`tenant_id` + `set_tenant_context`).
-        - Authorization must remain three-valued (`allow` / `deny` / `unknown`); never collapse authz errors to `false` or return existence-oracle 403 vs 404 leaks.
-        - Clinical/financial/inventory state transitions (prescriptions, MAR, blood bank, NDPS pharmacy, billing, indents) must use transactional row locks (`FOR UPDATE`) and fail closed.
-        - Flag unbounded loops, O(n^2) scans, or SQL queries inside loops (N+1).
-        - Every new or changed function must have a `///` doc comment.
-    - path: "medbrains/migrations/**/*.sql"
+        Enforce MedBrains Rust & clinical safety laws (ENGINEERING.md):
+        - Zero `unsafe`; zero `.unwrap()`, `.expect()`, `panic!()`, `todo!()`, or `dbg!()` in non-test code.
+        - Every tenant-scoped SQL query must enforce PostgreSQL RLS (`tenant_id` + `set_tenant_context(&mut tx, &tenant_id)`).
+        - Authorization must remain three-valued (`allow` / `deny` / `unknown`); never collapse authz errors to `false`, return 404 on deny (no existence oracle), and never return empty clinical lists on authz outage.
+        - Clinical, pharmacy/NDPS, blood bank, billing, and indent state transitions must hold transactional row locks (`FOR UPDATE`) and validate statutory/actor rules server-side.
+        - Flag unbounded loops/allocations, O(n^2) scans, or SQL queries inside loops (N+1).
+        - Flag hardcoded country literals (`₹`, `+91`, `en-IN`, `Asia/Kolkata`, `round_dp(2)`) outside India packs/adapters.
+        - Keep `medbrains-server-core` free of vendor SDKs or PDF/HTTP clients.
+        - Require `///` doc comments on every new or changed function (including test helpers) and respect file/fn size caps (<=300 non-test lines/file, <=60 non-test lines/fn).
+    - path: "medbrains/crates/medbrains-db-migrations/src/migrations/**/*.sql"
       instructions: |
         Verify PostgreSQL 17+ migration safety:
-        - Tenant-scoped tables must include `tenant_id` and RLS policies.
-        - No `NOW()` in index predicates (use `IS NULL`).
+        - Every tenant-scoped table must have `tenant_id` and RLS policies.
+        - Never use `NOW()` in index predicates (use `IS NULL`).
         - No duplicate enum names; guard seed `INSERT`s with `IF EXISTS (SELECT 1 FROM tenants)`.
+        - Flag destructive drops or non-null column additions without defaults that break backward compatibility.
     - path: "medbrains/apps/web/src/**/*.{ts,tsx}"
       instructions: |
-        Enforce MedBrains Web UI rules:
-        - Use `@/components/ui` seam (no raw `@mantine/core` duplicates, no raw HTML `<button>`/`<input>`/`<select>`/`<table>`, no Drawers — Modal only).
-        - Colours via `--mb-*` tokens only (no hardcoded hex). Icons from `@tabler/icons-react` only (no inline `<svg>`).
-        - Forms must use React Hook Form + Zod 4 (`packages/schemas`); no raw `fetch` in page components; no `useEffect` for derived state or data fetching.
-        - Check WCAG 2.2 AA accessibility (keyboard operable, `aria-label` on icon buttons, visible focus).
+        Enforce MedBrains Web UI & WCAG 2.2 AA rules:
+        - Use `@/components/ui` seam only (no raw `@mantine/core` duplicates, no raw HTML `<button>`/`<input>`/`<select>`/`<textarea>`/`<table>`, no Drawers — Modal only).
+        - Colours via `--mb-*` tokens only (never raw hex). Icons from `@tabler/icons-react` only (no inline `<svg>`).
+        - Forms must use React Hook Form + Zod 4 (`packages/schemas`); never sync form fields or fetch server data in `useEffect`; no raw `fetch` in page components.
+        - Enforce WCAG 2.2 AA: keyboard-operable controls (no clickable `div`/`span`), `aria-label` on icon-only buttons, visible focus, no colour-only states.
+        - Never store auth tokens or PHI in `localStorage`/`sessionStorage`.
+        - Require JSDoc comments on new or changed functions.
+    - path: "medbrains/packages/**/*.{ts,tsx}"
+      instructions: |
+        Verify shared TypeScript packages stay strict (`strict: true`), avoid `as` type casts where Zod/type guards suffice, keep API contracts in `packages/api/src/modules/*` (`client.ts` transport only), and never hand-edit generated `packages/types/src/permissions.ts`.
+    - path: "website/src/**/*.{ts,tsx,scss}"
+      instructions: |
+        Enforce MedBrains public website theme & security: `--mb-*` tokens only (neutral grey dark theme, never navy), zero third-party CDN scripts, WCAG 2.2 AA contrast in both light and dark modes, and no fabricated clinical/traction claims.
+    - path: "medbrains/apps/ios/**/*.swift"
+      instructions: |
+        Enforce Swift 6 strict concurrency, SwiftUI + Apple HIG, Keychain storage for tokens/secrets (never `UserDefaults`), zero PHI in logs, bounded caches/memory (<=200 MB), >=44pt touch targets, and VoiceOver labels.
+    - path: "medbrains/apps/android/**/*.kt"
+      instructions: |
+        Enforce Kotlin + Jetpack Compose / Material 3 Expressive and Compose for TV (10-foot UI, D-pad focus, 48dp/27dp overscan), Android Keystore for secrets (never plain SharedPreferences), zero PHI in Logcat, and bounded lists/memory (TV <=120 MB, mobile <=200 MB).
+    - path: "medbrains/infra/terraform/**/*.tf"
+      instructions: |
+        Enforce IaC security (SOC 2 / ISO 27001 / Trivy): private S3 buckets with public access blocked, encryption at rest on RDS/EBS/S3, least-privilege IAM (no wildcard `*` actions/resources), no `0.0.0.0/0` SSH or database ingress, and zero hardcoded secrets.
+    - path: ".github/workflows/**/*.yml"
+      instructions: |
+        Enforce CI supply-chain security: SHA-pin all third-party GitHub Actions, set minimal explicit `permissions:`, prevent script injection by passing `${{ ... }}` expressions through `env:` instead of inline shell expansion, and never leak secrets on fork PRs.
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "ENGINEERING.md"
+      - "medbrains/docs/OS-PRINCIPLES.md"
+      - "medbrains/docs/WCAG-2.2-RULES.md"
+      - "medbrains/docs/DESIGN-RULES.md"
 chat:
   auto_reply: true
