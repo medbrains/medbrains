@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { safeMountTurnstile, turnstileSubmitAction } from "../src/lib/turnstile.js";
 
 const dist = new URL("../dist/", import.meta.url).pathname;
 const read = (path) => readFileSync(join(dist, path, "index.html"), "utf8");
@@ -121,3 +122,14 @@ for (const file of htmlFiles(dist)) {
 for (const r of results) console.log(`ok ${r.path} — ${r.types.join(", ")}`);
 console.log(`Snippet lengths ok on ${snippets} indexable pages.`);
 console.log(`SEO check passed: ${results.length} pages.`);
+
+// Turnstile script-load & render failure fallback checks (PR #6752 regression guard).
+const tSlot = /** @type {any} */ ({});
+assert.equal(turnstileSubmitAction({ sitekey: "", token: "", unavailable: false }), "submit");
+assert.equal(turnstileSubmitAction({ sitekey: "k", token: "", unavailable: false }), "block");
+assert.equal(turnstileSubmitAction({ sitekey: "k", token: "tok", unavailable: false }), "submit");
+assert.equal(turnstileSubmitAction({ sitekey: "k", token: "", unavailable: true }), "fallback");
+assert.deepEqual(safeMountTurnstile(undefined, tSlot, {}), { ok: false });
+assert.deepEqual(safeMountTurnstile({ render: () => { throw new Error("blocked"); } }, tSlot, {}), { ok: false });
+assert.deepEqual(safeMountTurnstile({ render: () => "w-1" }, tSlot, { sitekey: "k" }), { ok: true, widgetId: "w-1" });
+console.log("Turnstile fallback checks passed.");
