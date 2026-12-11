@@ -58,7 +58,9 @@ function summarizeLots(qcResults: LabQcResult[], lots: LabReagentLot[]): LotWest
       mean: Number(r.target_mean),
       sd: Number(r.target_sd),
     }));
-    const levelsTested = [...new Set(ordered.map((r) => r.level))].sort();
+    const levelsTested = [...new Set(ordered.map((r) => r.level))].sort((a, b) =>
+      a.localeCompare(b),
+    );
     summaries.push({
       lotId,
       lotLabel: lotNames.get(lotId) ?? lotId.slice(0, 8),
