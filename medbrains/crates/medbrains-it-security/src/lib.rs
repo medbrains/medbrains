@@ -99,6 +99,9 @@ use medbrains_server_core::middleware::authorization::{
     require_any_permission, require_permission,
 };
 use medbrains_server_core::state::AppState;
+use medbrains_server_core::step_up::{
+    StepUpHeader, StepUpProof, clear_step_up_header, require_step_up,
+};
 
 fn parse_uuid(s: &Option<String>) -> Option<Uuid> {
     s.as_deref().and_then(|v| v.parse::<Uuid>().ok())
@@ -231,29 +234,29 @@ async fn break_glass_access_rollup(
 // BREAK-GLASS EMERGENCY ACCESS
 // ══════════════════════════════════════════════════════════════
 
-/// Start a break-glass session
+/// Start a break-glass session (requires fresh step-up, single-use consumed on activation).
 pub async fn start_break_glass(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     client_ip: Option<Extension<medbrains_server_core::middleware::client_ip::ClientIp>>,
     headers: axum::http::HeaderMap,
-    proof: medbrains_server_core::step_up::StepUpProof,
+    proof: StepUpProof,
     Json(body): Json<CreateBreakGlassRequest>,
-) -> Result<Json<BreakGlassEvent>, AppError> {
+) -> Result<(StepUpHeader, Json<BreakGlassEvent>), AppError> {
     require_permission(&claims, permissions::audit::START)?;
     // No record check, and that is the whole point of break-glass: it exists to
     // reach a record the caller CANNOT otherwise reach. The controls are a
     // permission, fresh step-up re-authentication, a mandatory justification,
     // an expiry, and a reviewable audit event — not a prior relationship.
     // Emergency override (out-of-scope access) — require fresh re-auth.
-    medbrains_server_core::step_up::require_step_up(&state, &proof, &claims)?;
+    require_step_up(&state, &proof, &claims)?;
 
     let start = normalize_break_glass_start(body)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
     let id = Uuid::new_v4();
-    let row = sqlx::query_as!(
+    let mut row = sqlx::query_as!(
         BreakGlassEvent,
         r#"
         INSERT INTO break_glass_events (
@@ -284,9 +287,6 @@ pub async fn start_break_glass(
     .fetch_one(&mut *tx)
     .await?;
 
-    let tuple_id = Uuid::new_v4();
-    let subject_id = claims.sub.to_string();
-    let grant_reason = break_glass_grant_reason(id);
     sqlx::query!(
         "INSERT INTO relation_tuples (
              tuple_id, tenant_id, object_type, object_id, relation,
@@ -294,19 +294,18 @@ pub async fn start_break_glass(
              granted_reason, source
          )
          VALUES ($1, $2, 'patient', $3, 'viewer', 'user', $4, $5, $6, $7, 'explicit')",
-        tuple_id,
+        Uuid::new_v4(),
         claims.tenant_id,
         start.patient_id,
-        subject_id,
+        claims.sub.to_string(),
         start.expires_at,
         claims.sub,
-        grant_reason,
+        break_glass_grant_reason(id),
     )
     .execute(&mut *tx)
     .await?;
 
     // Where it came from, for the review.
-    let mut row = row;
     row.ip_address = client_ip.map(|Extension(ip)| ip.as_str());
     row.user_agent = headers
         .get(axum::http::header::USER_AGENT)
@@ -332,7 +331,7 @@ pub async fn start_break_glass(
     .await?;
 
     tx.commit().await?;
-    Ok(Json(row))
+    Ok((clear_step_up_header(&state.cookie_config), Json(row)))
 }
 
 /// End a break-glass session

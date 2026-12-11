@@ -37,7 +37,6 @@
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderValue, header},
     response::IntoResponse,
 };
 use medbrains_core::audit::{
@@ -51,6 +50,7 @@ use crate::{
     error::AppError, middleware::auth::Claims, middleware::authorization::require_permission,
     state::AppState,
 };
+use medbrains_server_core::step_up::{StepUpProof, export_download_headers, require_step_up};
 
 fn parse_uuid(s: &Option<String>) -> Option<Uuid> {
     s.as_deref().and_then(|v| v.parse::<Uuid>().ok())
@@ -418,12 +418,15 @@ pub async fn list_entity_types(
 }
 
 // ── Export audit log (CSV or JSON) ───────────────────────
+/// `GET /api/audit/export` — export audit log rows as CSV or JSON (requires fresh step-up and stamps `X-Exported-By`).
 pub async fn export_audit_log(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Query(params): Query<AuditLogQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     require_permission(&claims, permissions::audit::EXPORT)?;
+    require_step_up(&state, &proof, &claims)?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
@@ -463,15 +466,7 @@ pub async fn export_audit_log(
     if is_json {
         let body = serde_json::to_string(&rows)
             .map_err(|e| AppError::Internal(format!("JSON serialization failed: {e}")))?;
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("application/json"),
-        );
-        headers.insert(
-            header::CONTENT_DISPOSITION,
-            HeaderValue::from_static("attachment; filename=audit_log.json"),
-        );
+        let headers = export_download_headers("application/json", "audit_log.json", &claims);
         return Ok((headers, body));
     }
 
@@ -497,14 +492,10 @@ pub async fn export_audit_log(
         ));
     }
 
-    let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/csv"));
-    headers.insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=audit_log.csv"),
-    );
-
-    Ok((headers, csv))
+    Ok((
+        export_download_headers("text/csv", "audit_log.csv", &claims),
+        csv,
+    ))
 }
 
 /// Escape a value for CSV: wrap in quotes if it contains commas, quotes, or newlines.

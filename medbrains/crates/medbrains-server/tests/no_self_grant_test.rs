@@ -39,6 +39,18 @@ pub(crate) async fn send(
     (status, resp.json().await.unwrap_or(Value::Null))
 }
 
+/// Step up as `staff`, then send `body` with their session (for single-use step-up routes).
+pub(crate) async fn send_step_up(
+    app: &common::TestApp,
+    staff: &Staff,
+    req: reqwest::RequestBuilder,
+    body: Value,
+) -> (StatusCode, Value) {
+    app.step_up(&staff.client, &staff.csrf, &staff.password)
+        .await;
+    send(staff, req, body).await
+}
+
 /// A refusal that names the code the caller does not hold.
 pub(crate) fn assert_refused_naming(status: StatusCode, body: &Value, what: &str) {
     assert_eq!(status, StatusCode::FORBIDDEN, "{what}: {body}");
@@ -186,7 +198,8 @@ async fn a_user_manager_grants_only_codes_they_hold() {
     .await;
     assert_refused_naming(status, &body, "joining a wider group");
 
-    let (status, role) = send(
+    let (status, role) = send_step_up(
+        &app,
         &admin,
         admin.client.post(app.url("/api/setup/roles")),
         json!({
@@ -199,21 +212,24 @@ async fn a_user_manager_grants_only_codes_they_hold() {
         "/api/setup/roles/{}/permissions",
         role["id"].as_str().unwrap_or_default()
     ));
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &manager,
         manager.client.put(&role_perms),
         json!({ "permissions": [LACKED] }),
     )
     .await;
     assert_refused_naming(status, &body, "a role edit");
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &manager,
         manager.client.put(&role_perms),
         json!({ "permissions": [HELD] }),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "a held role edit: {body}");
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &manager,
         manager.client.post(app.url("/api/setup/roles")),
         json!({
