@@ -210,16 +210,15 @@ const fn combine_outcomes(a: Outcome, b: Outcome) -> Outcome {
 }
 
 /// Parses optional `patient_id` UUID from tool arguments without echoing raw input.
+/// Fails closed if the key is present as null, non-string, blank, or invalid UUID.
 pub fn parse_optional_patient_id(args: &Value) -> Result<Option<Uuid>, McpPolicyError> {
-    args.get("patient_id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map_or(Ok(None), |val| {
-            Uuid::parse_str(val)
-                .map(Some)
-                .map_err(|_| McpPolicyError::InvalidPatientId)
-        })
+    match args.get("patient_id") {
+        None => Ok(None),
+        Some(Value::String(s)) if !s.trim().is_empty() => Uuid::parse_str(s.trim())
+            .map(Some)
+            .map_err(|_| McpPolicyError::InvalidPatientId),
+        Some(_) => Err(McpPolicyError::InvalidPatientId),
+    }
 }
 
 /// Builds the delegated [`ActingAgent`] audit record for an MCP tool call.

@@ -90,6 +90,16 @@ fn validation_and_provenance_hold_invariants() {
     assert_eq!(parse_optional_patient_id(&good), Ok(Some(valid)));
     let bad = parse_optional_patient_id(&json!({ "patient_id": "Asha-12345" }));
     assert_eq!(bad, Err(McpPolicyError::InvalidPatientId));
+    for v in [
+        json!({"patient_id": null}),
+        json!({"patient_id": 42}),
+        json!({"patient_id": "  "}),
+    ] {
+        assert_eq!(
+            parse_optional_patient_id(&v),
+            Err(McpPolicyError::InvalidPatientId)
+        );
+    }
     let msg = McpPolicyError::InvalidPatientId.to_string();
     assert!(!msg.contains("Asha"));
     let payload = tool_result_payload("redacted", false);
