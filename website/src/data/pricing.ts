@@ -178,7 +178,7 @@ export const STEPS = [
   { title: "You decide", body: "Carry on, or stop with no obligation. If you stop, your pilot data is exported to you and deleted on request." },
   { title: "Contract", body: "An order form for the implementation, customisation and AMC in your proposal." },
   { title: "Implementation and go-live", body: "A clinic can start in days. A hospital goes live in phases, front desk and OPD first." },
-  { title: "Free updates", body: "New versions and features keep arriving, at no charge." },
+  { title: "Continuous updates", body: "Signed releases and new clinical features keep arriving under your plan, with open-source AGPL-3.0 code on GitHub." },
 ];
 
 /** "Get a quote": three questions about the hospital; the answer says how go-live would look. */
@@ -220,13 +220,13 @@ export const SUPPORT_US = {
     "Sponsor a feature that every hospital then gets, or a voluntary yearly contribution",
     "Fund implementation for a charitable or government hospital",
   ],
-  rules: "Entirely optional. It is never needed for the free software or its updates, and it does not change your support, which comes through AMC. Any payment is invoiced to MedBrains, a company, with GST as applicable: it is not a donation and is not tax-deductible. We do not accept sponsorship from pharmaceutical companies or advertisers.",
+  rules: "Entirely optional. It is never required for your hospital plan or updates, and it does not change your support SLA, which comes through your plan or AMC. Any payment is invoiced to MedBrains, a company, with GST as applicable: it is not a donation and is not tax-deductible. We do not accept sponsorship from pharmaceutical companies or advertisers.",
   cta: { label: "Talk to us about supporting MedBrains", subject: "Supporting MedBrains" },
 };
 
 /** Promises that hold for everyone. */
 export const COMMITMENTS = [
-  "Every patient-safety feature is free for everyone.",
+  "Every patient-safety feature is included in every plan — never gated behind an upgrade.",
   "No money from pharmaceutical companies or advertisers reaches the product.",
   "We never sell clinical data.",
   "Your data is yours: a full export whenever you ask.",
