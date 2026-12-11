@@ -9,6 +9,7 @@
 //! legitimate use under DPDP s.7 and is not asked here.
 
 use medbrains_kernel::{Outcome, Tx};
+use sqlx::Connection as _;
 use uuid::Uuid;
 
 /// The purposes the DPDP notice names — the only ones that can be agreed to.
@@ -32,13 +33,13 @@ pub async fn check(tx: &mut Tx, patient_id: Uuid, purpose: &str) -> Outcome {
     let tenant_id = tx.actor().tenant_id;
     // Isolate the ledger read behind a savepoint so a SQL error cannot leave
     // the caller's PostgreSQL transaction in an aborted (25P02) state.
-    if let Err(e) = sqlx::query("SAVEPOINT consent_check")
-        .execute(&mut **tx)
-        .await
-    {
-        tracing::error!(target: "health_services", error = %e, "consent savepoint failed — unknown, not refused");
-        return Outcome::Unknown;
-    }
+    let mut sp = match tx.begin().await {
+        Ok(sp) => sp,
+        Err(e) => {
+            tracing::error!(target: "health_services", error = %e, "consent savepoint failed — unknown, not refused");
+            return Outcome::Unknown;
+        }
+    };
     let newest = sqlx::query_scalar::<_, bool>(
         "SELECT $3 = ANY(purposes) FROM dpdp_consents \
           WHERE patient_id = $1 AND tenant_id = $2 AND deleted_at IS NULL \
@@ -47,20 +48,15 @@ pub async fn check(tx: &mut Tx, patient_id: Uuid, purpose: &str) -> Outcome {
     .bind(patient_id)
     .bind(tenant_id)
     .bind(purpose)
-    .fetch_optional(&mut **tx)
+    .fetch_optional(&mut *sp)
     .await;
-    if newest.is_err()
-        && let Err(e) = sqlx::query("ROLLBACK TO SAVEPOINT consent_check")
-            .execute(&mut **tx)
-            .await
-    {
-        tracing::error!(target: "health_services", error = %e, "consent savepoint rollback failed");
-    }
-    if let Err(e) = sqlx::query("RELEASE SAVEPOINT consent_check")
-        .execute(&mut **tx)
-        .await
-    {
-        tracing::error!(target: "health_services", error = %e, "consent savepoint release failed");
+    let finish = if newest.is_ok() {
+        sp.commit().await
+    } else {
+        sp.rollback().await
+    };
+    if let Err(e) = finish {
+        tracing::error!(target: "health_services", error = %e, "consent savepoint finish failed");
     }
     outcome_of(newest)
 }

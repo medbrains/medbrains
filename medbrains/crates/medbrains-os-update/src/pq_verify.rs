@@ -4,10 +4,11 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use aws_lc_rs::signature::{ED25519, ML_DSA_65, UnparsedPublicKey, VerificationAlgorithm};
+use aws_lc_rs::signature::{
+    ED25519, ML_DSA_65, ParsedPublicKey, UnparsedPublicKey, VerificationAlgorithm,
+};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use ed25519_dalek::VerifyingKey;
 
 use crate::manifest::{MAX_SIGNATURES, load_threshold};
 
@@ -72,8 +73,7 @@ impl TrustedKey {
             return None;
         }
         if alg == KeyAlg::Ed25519 {
-            let bytes: [u8; 32] = raw.as_slice().try_into().ok()?;
-            VerifyingKey::from_bytes(&bytes).ok()?;
+            ParsedPublicKey::new(&ED25519, &raw).ok()?;
         }
         Some(Self {
             id: id.to_owned(),

@@ -3,7 +3,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ed25519_dalek::{Signature as EdSignature, VerifyingKey};
+use medbrains_crypto::keys::{ed25519_public_key, verify_strict};
 use medbrains_server_core::error::AppError;
 use ring::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
 use serde::Deserialize;
@@ -56,9 +56,8 @@ pub(super) fn extract_spki_public_key(cose_alg: i32, spki: &[u8]) -> Result<Vec<
         COSE_ALG_EDDSA => {
             let key = spki
                 .strip_prefix(&ED25519_SPKI_PREFIX)
-                .and_then(|k| <[u8; 32]>::try_from(k).ok())
                 .ok_or_else(|| AppError::BadRequest("invalid Ed25519 public key".to_owned()))?;
-            VerifyingKey::from_bytes(&key)
+            ed25519_public_key(key, "passkey Ed25519 public key")
                 .map_err(|_| AppError::BadRequest("invalid Ed25519 key point".to_owned()))?;
             Ok(key.to_vec())
         }
@@ -149,14 +148,9 @@ pub(super) fn verify_assertion_signature(
                 AppError::ForbiddenReason("passkey signature verification failed".to_owned())
             }),
         COSE_ALG_EDDSA => {
-            let key_bytes: [u8; 32] = public_key
-                .try_into()
-                .map_err(|_| AppError::Internal("stored Ed25519 key length invalid".to_owned()))?;
-            let vk = VerifyingKey::from_bytes(&key_bytes)
+            let vk = ed25519_public_key(public_key, "stored Ed25519 passkey")
                 .map_err(|_| AppError::Internal("stored Ed25519 key invalid".to_owned()))?;
-            let sig = EdSignature::from_slice(signature)
-                .map_err(|_| AppError::ForbiddenReason("passkey signature invalid".to_owned()))?;
-            vk.verify_strict(&signed, &sig).map_err(|_| {
+            verify_strict(&vk, &signed, signature, "passkey Ed25519 signature").map_err(|_| {
                 AppError::ForbiddenReason("passkey signature verification failed".to_owned())
             })
         }
@@ -190,13 +184,15 @@ pub(super) fn origin_and_rp_id(origin_header: Option<&str>) -> Result<(String, S
 #[cfg(test)]
 mod tests {
     use ring::rand::SystemRandom;
-    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair as _};
+    use ring::signature::{
+        ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair as _,
+    };
     use sha2::{Digest, Sha256};
 
     use super::{
-        COSE_ALG_ES256, FLAG_UP, FLAG_UV, P256_SPKI_PREFIX, extract_spki_public_key,
-        origin_and_rp_id, verify_assertion_signature, verify_authenticator_data,
-        verify_client_data,
+        COSE_ALG_EDDSA, COSE_ALG_ES256, ED25519_SPKI_PREFIX, FLAG_UP, FLAG_UV, P256_SPKI_PREFIX,
+        extract_spki_public_key, origin_and_rp_id, verify_assertion_signature,
+        verify_authenticator_data, verify_client_data,
     };
 
     #[test]
@@ -273,6 +269,37 @@ mod tests {
                 "app.medbrains.in".to_owned()
             )
         );
+        Ok(())
+    }
+
+    #[test]
+    fn eddsa_verifies_valid_key_and_rejects_weak_point() -> Result<(), String> {
+        let rng = SystemRandom::new();
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).map_err(|e| format!("gen: {e:?}"))?;
+        let kp = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).map_err(|e| format!("load: {e:?}"))?;
+        let mut spki = Vec::from(ED25519_SPKI_PREFIX);
+        spki.extend_from_slice(kp.public_key().as_ref());
+        let pub_bytes =
+            extract_spki_public_key(COSE_ALG_EDDSA, &spki).map_err(|e| format!("spki: {e:?}"))?;
+
+        let client_data = br#"{"type":"webauthn.get","challenge":"c1","origin":"https://a.test"}"#;
+        let auth_data = Sha256::digest(b"a.test").to_vec();
+        let mut signed = auth_data.clone();
+        signed.extend_from_slice(&Sha256::digest(client_data));
+        let sig = kp.sign(&signed);
+        verify_assertion_signature(
+            COSE_ALG_EDDSA,
+            &pub_bytes,
+            &auth_data,
+            client_data,
+            sig.as_ref(),
+        )
+        .map_err(|e| format!("verify: {e:?}"))?;
+
+        let mut weak_spki = Vec::from(ED25519_SPKI_PREFIX);
+        weak_spki.push(1);
+        weak_spki.extend_from_slice(&[0u8; 31]);
+        assert!(extract_spki_public_key(COSE_ALG_EDDSA, &weak_spki).is_err());
         Ok(())
     }
 }
