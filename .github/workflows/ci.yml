@@ -91,7 +91,7 @@ jobs:
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
           rust='^medbrains/(crates/|Cargo\.(toml|lock)|\.sqlx/|rust-toolchain|rustfmt|deny\.toml|clippy\.toml|\.cargo/)'
-          kernel='^medbrains/crates/medbrains-kernel/'
+          kernel='^medbrains/(crates/medbrains-kernel/|Cargo\.(toml|lock)$)'
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
@@ -744,7 +744,6 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.no-cache != true
         with:
           path: |
             ~/.cargo/registry
@@ -1031,7 +1030,6 @@ jobs:
             medbrains/apps/android/gradle/libs.versions.toml
             medbrains/apps/android/gradle/wrapper/gradle-wrapper.properties
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.no-cache != true
         with:
           path: |
             ~/.cargo/registry
@@ -1068,7 +1066,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: inputs.no-cache != true
         with:
           path: |
             ~/.cargo/registry
