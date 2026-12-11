@@ -13,6 +13,34 @@ variable "environment" {
   default = "shared"
 }
 
+data "aws_caller_identity" "current" {}
+data "aws_partition" "current" {}
+
+# Customer-managed KMS key for Terraform state (which holds generated DB
+# passwords and keys). Account root delegates to IAM so operators with
+# state-bucket IAM policies keep working without per-user key edits.
+resource "aws_kms_key" "tf_state" {
+  description             = "MedBrains Terraform state (${var.region})"
+  enable_key_rotation     = true
+  deletion_window_in_days = 30
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "AccountAdmin"
+      Effect    = "Allow"
+      Principal = { AWS = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root" }
+      Action    = "kms:*"
+      Resource  = "*"
+    }]
+  })
+}
+
+resource "aws_kms_alias" "tf_state" {
+  name          = "alias/medbrains-tf-state-${var.region}"
+  target_key_id = aws_kms_key.tf_state.key_id
+}
+
 module "access_logs" {
   source      = "../s3-access-logs"
   bucket_name = "medbrains-tf-state-logs-${var.region}"
@@ -36,10 +64,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "tf_state" {
   bucket = aws_s3_bucket.tf_state.id
   rule {
     apply_server_side_encryption_by_default {
-      # State holds generated passwords and keys: SSE-KMS (aws/s3 key),
-      # so reading an object also needs kms:Decrypt and leaves a
-      # CloudTrail record. Existing objects keep SSE-S3 until rewritten.
-      sse_algorithm = "aws:kms"
+      # State holds generated passwords and keys: SSE-KMS with a rotating CMK
+      # so reading an object also needs kms:Decrypt and leaves a CloudTrail
+      # record. Existing objects keep their prior encryption until rewritten.
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.tf_state.arn
     }
     bucket_key_enabled = true
   }

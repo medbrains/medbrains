@@ -65,6 +65,16 @@ variable "ssh_allowed_cidrs" {
   description = "CIDRs allowed to reach SSH. Empty = auto-detect the operator's current egress IP at plan time (never 0.0.0.0/0)."
   type        = list(string)
   default     = []
+  validation {
+    condition     = !contains(var.ssh_allowed_cidrs, "0.0.0.0/0") && !contains(var.ssh_allowed_cidrs, "::/0")
+    error_message = "ssh_allowed_cidrs must not contain 0.0.0.0/0 or ::/0; leave empty to pin the operator's /32 IP or provide specific admin CIDRs."
+  }
+}
+
+variable "egress_cidrs" {
+  description = "CIDRs allowed for outbound traffic from the standalone host (packages, S3 backups, SNS, hospital-configured SMTP/HL7/DICOM/ABDM/LDAP). Narrow when routing through a hospital egress proxy."
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
 }
 
 variable "alarm_email" {
@@ -160,12 +170,13 @@ resource "aws_security_group" "this" {
     cidr_blocks = var.public_ingress_cidrs
   }
 
+  #trivy:ignore:AWS-0104 Standalone hospital host pulls packages/backups/SNS and reaches runtime-configured SMTP/HL7/DICOM/ABDM/LDAP endpoints; narrow via var.egress_cidrs where a hospital firewall/proxy is used.
   egress {
     description = "Outbound: packages, S3 backups, SNS, hospital integrations"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = var.egress_cidrs
   }
 
   tags = {

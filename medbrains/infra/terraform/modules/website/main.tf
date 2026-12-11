@@ -42,6 +42,7 @@ resource "aws_s3_bucket_public_access_block" "site" {
   restrict_public_buckets = true
 }
 
+#trivy:ignore:AWS-0132 Public marketing site bucket with no PHI, read solely by CloudFront OAC; SSE-S3 avoids per-cache-miss KMS calls (see CKV_AWS_145).
 resource "aws_s3_bucket_server_side_encryption_configuration" "site" {
   bucket = aws_s3_bucket.site.id
   rule {
@@ -153,6 +154,7 @@ resource "aws_cloudfront_response_headers_policy" "site" {
   }
 }
 
+#trivy:ignore:AWS-0011 Static marketing site (GET/HEAD only, forms post to the app API, not this origin); WAF would inspect no dynamic traffic (see CKV_AWS_68).
 resource "aws_cloudfront_distribution" "site" { # NOSONAR(S6258): public marketing pages; CloudFront metrics cover traffic
   #checkov:skip=CKV_AWS_86: public marketing pages; CloudFront metrics cover traffic, and the site has its own analytics
   #checkov:skip=CKV_AWS_68: static pages only (forms post to the app, not this origin); WAF would be cost with nothing to inspect
