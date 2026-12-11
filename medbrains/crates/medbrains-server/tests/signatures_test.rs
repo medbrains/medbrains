@@ -425,6 +425,12 @@ async fn test_co_signer_creates_separate_row() {
         .await
         .expect("primary sign");
     assert_eq!(p_resp.status(), StatusCode::OK);
+    let p_body: serde_json::Value = p_resp.json().await.expect("primary json");
+    let primary_sig_id: uuid::Uuid = p_body["signed_record"]["id"]
+        .as_str()
+        .expect("primary sig id")
+        .parse()
+        .expect("primary sig uuid");
 
     // Co-signer (same admin in this test — verifies multi-row handling
     // even if same user; in real flow it'd be a different user)
@@ -443,7 +449,36 @@ async fn test_co_signer_creates_separate_row() {
         .expect("co-sign");
     assert_eq!(c_resp.status(), StatusCode::OK);
 
-    // List signatures for the record — must be 2 rows in chronological order
+    // Witness signature must also keep the source row's primary pointer intact (#5272).
+    app.step_up(&app.client, &csrf, "admin123").await;
+    let w_resp = app
+        .client
+        .post(app.url("/api/signatures/sign"))
+        .header("x-csrf-token", &csrf)
+        .json(&json!({
+            "record_type": "prescription",
+            "record_id": record_id,
+            "signer_role": "witness",
+        }))
+        .send()
+        .await
+        .expect("witness sign");
+    assert_eq!(w_resp.status(), StatusCode::OK);
+
+    let (is_signed, pointer): (bool, Option<uuid::Uuid>) =
+        sqlx::query_as("SELECT is_signed, signed_record_id FROM prescriptions WHERE id = $1")
+            .bind(record_id.parse::<uuid::Uuid>().expect("record uuid"))
+            .fetch_one(&app.db)
+            .await
+            .expect("prescription row");
+    assert!(is_signed, "record remains marked signed");
+    assert_eq!(
+        pointer,
+        Some(primary_sig_id),
+        "co-sign and witness must not overwrite the primary signed_record_id pointer (#5272)"
+    );
+
+    // List signatures for the record — must be 3 rows in chronological order
     let list_resp = app
         .client
         .get(app.url(&format!(
@@ -455,7 +490,7 @@ async fn test_co_signer_creates_separate_row() {
     assert_eq!(list_resp.status(), StatusCode::OK);
     let list_body: serde_json::Value = list_resp.json().await.unwrap();
     let arr = list_body.as_array().expect("array");
-    assert_eq!(arr.len(), 2, "must have 2 signed_records rows");
+    assert_eq!(arr.len(), 3, "must have 3 signed_records rows");
 
     let roles: Vec<&str> = arr
         .iter()
@@ -463,6 +498,7 @@ async fn test_co_signer_creates_separate_row() {
         .collect();
     assert!(roles.contains(&"primary"));
     assert!(roles.contains(&"co_signer"));
+    assert!(roles.contains(&"witness"));
 }
 
 #[tokio::test]

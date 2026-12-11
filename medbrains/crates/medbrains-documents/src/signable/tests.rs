@@ -207,3 +207,16 @@ fn every_table_a_payload_reads_is_declared() {
         }
     }
 }
+
+/// Only the primary author signature updates `is_signed` / `signed_record_id`;
+/// co-signers, attestors, and witnesses never overwrite the pointer (#5272).
+#[test]
+fn only_primary_role_marks_source_signed() {
+    assert!(super::should_mark_source_signed("primary"));
+    for role in ["co_signer", "attestor", "witness", ""] {
+        assert!(
+            !super::should_mark_source_signed(role),
+            "{role} must not overwrite the primary signed_record_id pointer"
+        );
+    }
+}

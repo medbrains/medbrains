@@ -86,7 +86,9 @@ pub struct CreateRestraintRequest {
     /// s.97(1)(a)/(4): the only means to prevent imminent harm.
     #[serde(default)]
     pub last_resort_confirmed: bool,
-    /// s.97(1)(b): the psychiatrist in charge; the orderer when not named.
+    /// Deprecated and ignored: persisted `authorised_by` is always derived from
+    /// the authenticated session (`claims.sub`) per MHCA 2017 s.97(1)(b) (#6029).
+    /// Kept optional on the DTO for backward compatibility with legacy clients.
     pub authorised_by: Option<Uuid>,
     pub review_due_hours: Option<i32>,
     pub notes: Option<String>,
@@ -551,6 +553,12 @@ fn validated_review_hours(requested: Option<i32>) -> Result<i32, AppError> {
     }
 }
 
+/// Orders a physical or chemical restraint under MHCA 2017 s.97.
+///
+/// Both `ordered_by` and `authorised_by` are always derived from the
+/// authenticated session (`claims.sub`); any client-supplied `authorised_by`
+/// field is ignored so one user cannot attribute a statutory restraint order
+/// to another clinician (#6029).
 pub async fn create_restraint(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -602,7 +610,7 @@ pub async fn create_restraint(
     .bind(&body.notes)
     .bind(body.method.trim())
     .bind(body.last_resort_confirmed)
-    .bind(body.authorised_by.unwrap_or(claims.sub))
+    .bind(claims.sub)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -881,5 +889,16 @@ mod tests {
         assert!(validated_review_hours(Some(5)).is_err());
         assert!(validated_review_hours(Some(0)).is_err());
         assert!(validated_review_hours(Some(-1)).is_err());
+    }
+
+    /// Legacy clients may still send `authorised_by` in JSON; the DTO accepts
+    /// it without failing deserialization while the handler ignores it (#6029).
+    #[test]
+    fn deserializes_legacy_authorised_by_for_backward_compat() -> Result<(), serde_json::Error> {
+        let req: super::CreateRestraintRequest = serde_json::from_str(
+            r#"{"restraint_type":"physical","reason":"Imminent harm","method":"Soft wrist","last_resort_confirmed":true,"authorised_by":"00000000-0000-0000-0000-000000000001"}"#,
+        )?;
+        assert!(req.authorised_by.is_some());
+        Ok(())
     }
 }
