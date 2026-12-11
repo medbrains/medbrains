@@ -91,7 +91,7 @@ jobs:
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
           rust='^medbrains/(crates/|Cargo\.(toml|lock)|\.sqlx/|rust-toolchain|rustfmt|deny\.toml|clippy\.toml|\.cargo/)'
-          kernel='^medbrains/(crates/medbrains-kernel/|Cargo\.(toml|lock)$)'
+          kernel='^medbrains/(crates/(medbrains-kernel|medbrains-core|medbrains-authz|medbrains-db)/|Cargo\.(toml|lock)$)'
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
