@@ -10,20 +10,18 @@ const LUT_SZ: usize = 1 << MAX_LEN;
 
 /// Build length-limited (<= 12 bits) Huffman code lengths from symbol frequencies.
 fn build_lengths(counts: &[u32; 256]) -> [u8; 256] {
-    let mut syms: Vec<(u64, u16)> = (0..256u16)
-        .filter_map(|s| {
-            let c = counts[usize::from(s)];
-            (c > 0).then_some((u64::from(c), s))
-        })
+    let mut syms: Vec<(u64, u16)> = counts
+        .iter()
+        .enumerate()
+        .filter_map(|(s, &c)| (c > 0).then_some((u64::from(c), s as u16)))
         .collect();
     let mut lens = [0u8; 256];
     if syms.len() <= 1 {
         lens[syms.first().map_or(0, |x| usize::from(x.1))] = 1;
         return lens;
     }
-    let mut parent = [0u16; 512];
+    let (mut parent, mut next) = ([0u16; 512], 256u16);
     let mut heap: BinaryHeap<Reverse<(u64, u16)>> = syms.iter().map(|&x| Reverse(x)).collect();
-    let mut next = 256u16;
     while let (Some(Reverse((c1, n1))), Some(Reverse((c2, n2)))) = (heap.pop(), heap.pop()) {
         parent[usize::from(n1)] = next;
         parent[usize::from(n2)] = next;
@@ -33,8 +31,7 @@ fn build_lengths(counts: &[u32; 256]) -> [u8; 256] {
             break;
         }
     }
-    let root = heap.pop().map_or(0, |r| r.0.1);
-    let mut kraft = 0i64;
+    let (root, mut kraft) = (heap.pop().map_or(0, |r| r.0.1), 0i64);
     for &(_, s) in &syms {
         let (mut d, mut cur) = (0usize, s);
         while cur != root {
@@ -140,9 +137,9 @@ pub fn encode_bytes(src: &[u8]) -> Vec<u8> {
 pub fn decode_bytes(
     data: &[u8],
     expected_len: usize,
-    max_output_bytes: usize,
+    max_bytes: usize,
 ) -> Result<Vec<u8>, MbzError> {
-    if expected_len > max_output_bytes {
+    if expected_len > max_bytes {
         return Err(MbzError::LimitExceeded("output exceeds safety limit"));
     }
     if data.len() < 128 {
@@ -150,11 +147,9 @@ pub fn decode_bytes(
     }
     let mut lens = [0u8; 256];
     for i in 0..128 {
-        lens[i * 2] = data[i] & 0x0F;
-        lens[i * 2 + 1] = data[i] >> 4;
+        (lens[i * 2], lens[i * 2 + 1]) = (data[i] & 0x0F, data[i] >> 4);
     }
-    let codes = canonical_codes(&lens);
-    let mut lut = [0u16; LUT_SZ];
+    let (codes, mut lut) = (canonical_codes(&lens), [0u16; LUT_SZ]);
     for s in 0..256 {
         let l = usize::from(lens[s]);
         if l > MAX_LEN {
@@ -162,10 +157,10 @@ pub fn decode_bytes(
         }
         if l > 0 {
             let base = usize::from(codes[s]) << (MAX_LEN - l);
-            let slice = lut
-                .get_mut(base..base + (1usize << (MAX_LEN - l)))
-                .ok_or(MbzError::CorruptStream("huffman overflow"))?;
-            slice.fill(((s as u16) << 8) | (l as u16));
+            let end = base + (1usize << (MAX_LEN - l));
+            lut.get_mut(base..end)
+                .ok_or(MbzError::CorruptStream("huffman overflow"))?
+                .fill(((s as u16) << 8) | (l as u16));
         }
     }
     decode_bits(&data[128..], expected_len, &lut)

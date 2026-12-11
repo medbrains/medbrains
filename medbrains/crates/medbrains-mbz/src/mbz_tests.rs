@@ -31,12 +31,11 @@ fn empty_constant_and_full_alphabet_round_trip() -> Result<(), MbzError> {
 /// Verify realistic Laplace residual bytes compress cleanly and decode bit-exactly.
 #[test]
 fn laplace_residual_stream_compresses_and_round_trips() -> Result<(), MbzError> {
-    let mut data = Vec::with_capacity(8192);
-    let mut state = 0xDEAD_BEEFu32;
+    let (mut data, mut st) = (Vec::with_capacity(8192), 0xDEAD_BEEFu32);
     for _ in 0..8192 {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let r = (state >> 24) as u8;
-        let sym = if r < 140 {
+        st = st.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let r = (st >> 24) as u8;
+        data.push(if r < 140 {
             0
         } else if r < 200 {
             1 + (r & 3)
@@ -44,14 +43,10 @@ fn laplace_residual_stream_compresses_and_round_trips() -> Result<(), MbzError> 
             5 + (r & 15)
         } else {
             r
-        };
-        data.push(sym);
+        });
     }
     let encoded = encode_bytes(&data);
-    assert!(
-        encoded.len() < data.len() / 2,
-        "Laplace residuals should compress >2x"
-    );
+    assert!(encoded.len() < data.len() / 2);
     assert_eq!(decode_bytes(&encoded, data.len(), 16384)?, data);
     Ok(())
 }
@@ -88,24 +83,22 @@ async fn tokio_async_round_trip_succeeds() -> Result<(), MbzError> {
 /// Verify NASA Power-of-Ten anti-bomb limit and malformed Huffman table rejections.
 #[test]
 fn rejects_bomb_limits_and_corrupt_huffman_tables() {
-    let encoded = encode_bytes(&[1u8; 256]);
+    let mut bad = encode_bytes(&[1u8; 256]);
     assert_eq!(
-        decode_bytes(&encoded, 256, 128),
+        decode_bytes(&bad, 256, 128),
         Err(MbzError::LimitExceeded("output exceeds safety limit"))
     );
     assert_eq!(
         decode_bytes(&[0u8; 32], 16, 1024),
         Err(MbzError::CorruptStream("truncated huffman table"))
     );
-    let mut bad_len = encoded;
-    bad_len[0] = 0xFF;
+    bad[0] = 0xFF;
     assert_eq!(
-        decode_bytes(&bad_len, 256, 1024),
+        decode_bytes(&bad, 256, 1024),
         Err(MbzError::CorruptStream("invalid huffman length"))
     );
-    let all_zero_table = vec![0u8; 136];
     assert_eq!(
-        decode_bytes(&all_zero_table, 8, 1024),
+        decode_bytes(&[0u8; 136], 8, 1024),
         Err(MbzError::CorruptStream("invalid huffman code"))
     );
 }
