@@ -76,7 +76,5 @@
   "medbrains-telehealth/src/doctor_dashboard.rs:239",
   "medbrains-telehealth/src/doctor_dashboard.rs:268",
   "medbrains-telehealth/src/doctor_dashboard.rs:298",
-  "medbrains-telehealth/src/doctor_dashboard.rs:329",
-  "medbrains-workflow/src/orchestration/default_pipelines.rs:167",
-  "medbrains-workflow/src/orchestration/default_pipelines.rs:242"
+  "medbrains-telehealth/src/doctor_dashboard.rs:329"
 ]
