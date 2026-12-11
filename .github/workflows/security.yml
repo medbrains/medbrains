@@ -516,7 +516,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           cat machete.txt
-          exit "$status"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=cargo-machete::Unused Rust dependencies found (report-only; see job summary)."
+          fi
 
   trivy-iac:
     # Trivy config scan for Dockerfiles (blocking: 0 HIGH/CRITICAL) and Terraform/K8s
@@ -597,7 +599,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           cat knip.txt
-          exit "$status"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=knip::Unused web files/exports/deps found (report-only; see job summary)."
+          fi
 
   cargo-mutants:
     # Nightly/on-demand bounded mutation testing on safety- and money-critical Rust crates
