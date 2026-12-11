@@ -20,9 +20,7 @@ use serde::{Deserialize, Serialize};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
-use medbrains_core::ai_drug_check::DrugCheck;
-use medbrains_core::ai_redact::Redacted;
-use medbrains_core::permissions;
+use medbrains_core::{ai_drug_check::DrugCheck, ai_redact::Redacted, permissions};
 
 mod action_tools;
 mod aggregate;
@@ -30,12 +28,15 @@ mod aggregate_tool;
 mod agui;
 mod catalog;
 mod clinical_drafts;
+pub mod coding_helper;
 mod contact_access;
 mod conversations;
 mod dates;
 mod emit;
+pub mod forecasting;
 mod intake;
 mod kept;
+pub mod lab_explainer;
 mod query;
 mod query_check;
 mod redaction;
@@ -50,6 +51,8 @@ mod wave2_drafts_tests;
 mod wave2_heuristics;
 mod wave2_pcpndt;
 mod wave2_types;
+#[cfg(test)]
+mod wave_d2_tests;
 pub use action_tools::{ACTION_RUNNER, ActionFuture, ActionRunner};
 pub use conversations::{
     ConversationMessage, ConversationSummary, conversation_messages, list_conversations,
