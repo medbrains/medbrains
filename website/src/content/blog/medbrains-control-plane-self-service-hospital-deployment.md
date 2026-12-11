@@ -12,19 +12,17 @@ sources:
     url: "https://csrc.nist.gov/pubs/fips/204/final"
   - title: "RFC 8032. Edwards-Curve Digital Signature Algorithm (EdDSA / Ed25519)"
     url: "https://datatracker.ietf.org/doc/html/rfc8032"
-  - title: "Shopify Engineering. Rewriting Shopify's Storefront Renderer in Rust (Dec 2026)"
-    url: "https://shopify.engineering/rust"
   - title: "PostgreSQL 17 Documentation. Row Security Policies"
     url: "https://www.postgresql.org/docs/17/ddl-rowsecurity.html"
 faq:
   - q: "Can a clinic start with Patient Registration only without buying a full HIS?"
     a: "Yes. In MedBrains Control Plane, Patient Registration & UHID has zero dependencies and starts at INR 499/month (USD 9/month) on shared Rust cloud after a 14-day free trial. You can switch on OPD, Billing, Pharmacy, or Lab anytime with zero migration."
   - q: "How can MedBrains offer Clinic Foundation at INR 1,000/month without cutting corners on reliability?"
-    a: "MedBrains is written in compiled Rust with PostgreSQL 17 row-level security (RLS). One shared Rust cluster safely serves hundreds of small clinics with low CPU overhead, delivering the exact same clinical safety engine used by large multi-specialty hospitals."
+    a: "MedBrains is written in compiled Rust with PostgreSQL 17 row-level security (RLS). A shared multi-tenant cluster can serve multiple small clinics with low infrastructure overhead while running the same MedBrains codebase and clinical safety checks used by larger hospitals."
   - q: "How does pricing work for 1,000-bed hospitals or multi-hospital chains?"
     a: "Hospitals use transparent progressive per-bed tiers that drop automatically at 100, 500, 1,000, and 5,000+ beds, plus 10-20% chain discounts and 15% annual savings. A 1,000-bed tertiary hospital averages roughly INR 6.30 per bed per day, with 99.99% SLA options and AWS Marketplace, MedBrains OS, or turnkey hardware deployment."
   - q: "How do I test the live MedBrains HIS demo right now?"
-    a: "Open https://app.medbrains.in/login and sign in with Hospital Code DEFAULT, Username admin, and Password medbrains123 — or configure your own 14-day free trial directly at https://control.medbrains.in/."
+    a: "Open https://app.medbrains.in/login and select the public sandbox (Hospital Code DEFAULT, synthetic data only) using the sandbox sign-in option shown on the login screen — or configure your own 14-day free trial directly at https://control.medbrains.in/."
 cover:
   src: ./images/medbrains-control-plane-self-service-hospital-deployment.png
   alt: "Miniature architectural diorama of a dark Control Plane console clicking glowing blue modular clinical bricks into place, linked to a neighborhood clinic, a sealed edge hardware server with a purple cryptographic shield, and a modern hospital campus"
@@ -45,10 +43,7 @@ It is a standalone public platform — completely separate from every hospital H
 You have two instant ways to explore MedBrains today:
 
 - **Self-Onboard & Price Your Setup:** Open **[control.medbrains.in](https://control.medbrains.in/)** — configure as a guest with zero login, see live monthly math, and finish creating your account only at the end.
-- **Try the Live HIS Sandbox Immediately:** Open **[app.medbrains.in/login](https://app.medbrains.in/login)** and sign in with:
-  - **Hospital Code:** `DEFAULT`
-  - **Username:** `admin`
-  - **Password:** `medbrains123`
+- **Try the Live HIS Sandbox Immediately:** Open **[app.medbrains.in/login](https://app.medbrains.in/login)**, enter Hospital Code `DEFAULT`, and use the public sandbox sign-in option shown on the login screen (synthetic data only; no PHI).
 
 ---
 
@@ -59,7 +54,7 @@ Healthcare teams do not all buy the same way, and a 1,000-bed medical center sho
 1. **Clinics & Diagnostics (Shared Rust Cloud, 99.5% SLA):**
    - **Front-Desk Only (`registration` brick):** **INR 499/mo** (USD 9/mo) — UHID, walk-in queue, DPDP consent, thermal/A4 receipts.
    - **MedBrains Clinic Foundation (`registration`, `opd`, `billing`, `pharmacy`, `lab`):** **INR 1,000/mo** (USD 19/mo) for up to 10 staff.
-   - Because Rust + PostgreSQL 17 RLS runs lean (half the CPU and 2–3× lower latency than legacy stacks), one shared multi-tenant cluster safely hosts hundreds of clinics without sacrificing clinical safety or margins.
+   - Because Rust + PostgreSQL 17 RLS is resource-efficient, one shared multi-tenant cluster can host many clinics without sacrificing clinical safety or margins.
 
 2. **Hospitals & Chains (10 to 10,000+ Beds per Campus & up to 250 Campuses):**
    - **Hospital Growth (10–100 beds):** INR 8,000/mo base + progressive bed tiers + **99.95% Clinical Priority SLA** (24×7 clinical hotline, named onboarding lead).
@@ -96,4 +91,4 @@ Every on-prem server and hardware appliance activates 100% offline using our dua
 
 If your hospital needs internal sign-off, Control Plane includes a **3-Stage Approval Workflow**: prepare your software and hardware cart, send a 1-click approval link to your CFO or Medical Director, and move straight into provisioning — with our **AI Setup Helper** and real MedBrains onboarding specialists available right beside every step.
 
-Ready to try it? Start at **[control.medbrains.in](https://control.medbrains.in/)** or jump straight into the live demo at **[app.medbrains.in/login](https://app.medbrains.in/login)** (`DEFAULT` / `admin` / `medbrains123`).
+Ready to try it? Start at **[control.medbrains.in](https://control.medbrains.in/)** or explore the public sandbox at **[app.medbrains.in/login](https://app.medbrains.in/login)** (Hospital Code `DEFAULT`, synthetic data only).

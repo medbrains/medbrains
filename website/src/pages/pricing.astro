@@ -1,6 +1,6 @@
 ---
-// Pricing: the product and updates are free; implementation, customisation and AMC are charged.
-// Every line comes from src/data/pricing.ts.
+// Pricing: predictable per-bed Self-Hosted Support & Managed Cloud plans, plus quoted
+// implementation, customisation and AMC. Every line comes from src/data/pricing.ts.
 import chibi from "../assets/mascot/crab-chibi.svg?raw";
 import Demo from "../components/Demo.astro";
 import Footer from "../components/Footer.astro";
@@ -152,12 +152,12 @@ const schema = [
 
       <section class="section" aria-labelledby="free-title">
         <div class="wrap">
-          <p class="eyebrow tag">Free, for everyone</p>
+          <p class="eyebrow tag">Included in every plan</p>
           <h2 id="free-title" class="title">What every hospital gets</h2>
           <div class="grid">
             {FREE.map((d) => (
               <article class="feature">
-                <p class="price"><span aria-hidden="true"><span class="sym">₹</span>0</span><span class="sr-only">Zero rupees</span></p>
+                <p class="price quoted">Included</p>
                 <h3>{d.title}</h3><p>{d.body}</p>
               </article>
             ))}
@@ -215,7 +215,7 @@ const schema = [
               <p class="eyebrow tag">What to expect</p>
               <p class="big" data-out="title">{QUOTE_ANSWERS.acute.title}</p>
               <p data-out="body">{QUOTE_ANSWERS.acute.body}</p>
-              <p class="small">The software is free. Your written quote covers implementation, any customisation and AMC.</p>
+              <p class="small">Every core clinical module is included with no per-seat fees. Your written quote covers your per-bed plan, implementation, any customisation and ongoing support.</p>
               <a class="btn btn-primary" href="?from=quote#demo">Ask for my quote <span aria-hidden="true">→</span></a>
               <p class="small">See our <a href="/terms">commercial terms</a>.</p>
             </div>
