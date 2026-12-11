@@ -1,3 +1,5 @@
+mod invoice_payment;
+
 use axum::routing::{get, post, put};
 use axum::{
     Extension, Json,
@@ -169,15 +171,15 @@ pub async fn create_payment(
     Json(body): Json<CreatePaymentRequest>,
 ) -> Result<Json<PharmacyPaymentTransaction>, AppError> {
     require_permission(&claims, permissions::pharmacy::pos::CREATE)?;
+    invoice_payment::check_access(&state, &claims, &body).await?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let now = Utc::now();
-    let ts = now.format("%Y%m%d%H%M%S");
-    let uid = Uuid::new_v4();
-    let transaction_number = format!("PTXN-{ts}-{}", &uid.to_string()[..8]);
+    let ts = Utc::now().format("%Y%m%d%H%M%S");
+    let transaction_number = format!("PTXN-{ts}-{}", &Uuid::new_v4().to_string()[..8]);
+    invoice_payment::lock_invoice(&mut tx, &claims, &body).await?;
 
     let row = sqlx::query_as::<_, PharmacyPaymentTransaction>(
         "INSERT INTO pharmacy_payment_transactions \
@@ -427,7 +429,7 @@ pub async fn get_settlement(
         // Naming (tenant_id, settlement_date) alone matched no unique index at
         // all, and adding counter_id would not have helped: this settlement is
         // tenant-wide, counter_id is NULL, and NULLs do not conflict.
-        "INSERT INTO pharmacy_day_settlements \
+        "WITH up AS (INSERT INTO pharmacy_day_settlements \
          (tenant_id, settlement_date, \
           cash_system, card_system, upi_system, insurance_system, \
           credit_system, total_sales, transactions_count) \
@@ -455,7 +457,12 @@ pub async fn get_settlement(
            credit_system = EXCLUDED.credit_system, \
            total_sales = EXCLUDED.total_sales, \
            transactions_count = EXCLUDED.transactions_count \
-         RETURNING *",
+         WHERE pharmacy_day_settlements.status = 'open' \
+         RETURNING *) \
+         SELECT * FROM up UNION ALL \
+         SELECT * FROM pharmacy_day_settlements \
+         WHERE tenant_id = $1 AND settlement_date = COALESCE($2, CURRENT_DATE) \
+           AND counter_id IS NULL AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM up)",
     )
     .bind(claims.tenant_id)
     .bind(target_date)

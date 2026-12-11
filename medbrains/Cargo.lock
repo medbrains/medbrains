@@ -7947,6 +7947,7 @@ dependencies = [
  "chrono",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-server-core",
  "rust_decimal",
  "serde",

@@ -37,6 +37,9 @@ pub use catalog::*;
 
 // Discounts, refunds and credit notes — money going back the other way.
 mod adjustments;
+mod guards;
+#[cfg(test)]
+mod guards_tests;
 pub use adjustments::*;
 pub mod posting;
 
@@ -1055,10 +1058,6 @@ pub async fn update_invoice(
     .fetch_optional(&mut *tx)
     .await?;
 
-    if let Some(ref i) = inv {
-        queue_invoice_finalized(&mut tx, &claims, i).await?;
-    }
-
     tx.commit().await?;
     inv.map_or_else(|| Err(AppError::NotFound), |i| Ok(Json(i)))
 }
@@ -1094,6 +1093,7 @@ pub async fn add_invoice_item(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    guards::add_item_guard(&mut tx, claims.tenant_id, invoice_id, &body).await?;
 
     let item = sqlx::query_as::<_, InvoiceItem>(
         "INSERT INTO invoice_items \
@@ -1147,6 +1147,7 @@ pub async fn remove_invoice_item(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    guards::lock_draft(&mut tx, claims.tenant_id, invoice_id).await?;
 
     let belongs_to_invoice = sqlx::query_scalar!(
         "SELECT id FROM invoice_items
