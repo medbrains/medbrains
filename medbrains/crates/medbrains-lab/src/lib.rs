@@ -35,6 +35,7 @@ mod analyser_review;
 pub mod antibiogram;
 mod catalog_search;
 pub mod critical_call;
+mod critical_guards;
 pub mod critical_rule;
 pub mod direct;
 mod hl7_flag;
@@ -2518,7 +2519,9 @@ pub async fn amend_result(
 
     // Check report not locked
     let order =
-        sqlx::query_as::<_, LabOrder>("SELECT * FROM lab_orders WHERE id = $1 AND tenant_id = $2")
+        sqlx::query_as::<_, LabOrder>(
+            "SELECT * FROM lab_orders WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
+        )
             .bind(order_id)
             .bind(claims.tenant_id)
             .fetch_optional(&mut *tx)
@@ -2532,11 +2535,7 @@ pub async fn amend_result(
     // A cancelled order's results are void and must not be amended — mirrors the guard on
     // result entry (add_results). A verified result IS the expected amendment target, so it
     // stays allowed.
-    if matches!(order.status, medbrains_core::lab::LabOrderStatus::Cancelled) {
-        return Err(AppError::Conflict(
-            "This lab order is cancelled — its results are void and cannot be amended.".to_owned(),
-        ));
-    }
+    critical_guards::check_amend_status(order.status)?;
 
     // Get original result
     let original = sqlx::query_as::<_, LabResult>(
@@ -2548,6 +2547,8 @@ pub async fn amend_result(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+
+    let effective_flag = critical_guards::eff_flag(&mut tx, &order, &original, &body).await?;
 
     // Create amendment record
     let amendment = sqlx::query_as::<_, LabResultAmendment>(
@@ -2568,7 +2569,7 @@ pub async fn amend_result(
             .as_ref()
             .map(|f| format!("{f:?}").to_lowercase()),
     )
-    .bind(&body.amended_flag)
+    .bind(&effective_flag)
     .bind(&body.reason)
     .bind(claims.sub)
     .fetch_one(&mut *tx)
@@ -2580,7 +2581,7 @@ pub async fn amend_result(
          WHERE id = $3 AND tenant_id = $4",
     )
     .bind(&body.amended_value)
-    .bind(&body.amended_flag)
+    .bind(&effective_flag)
     .bind(body.result_id)
     .bind(claims.tenant_id)
     .execute(&mut *tx)
@@ -2633,8 +2634,7 @@ pub async fn amend_result(
     // If the amendment makes the value critical, re-fire the critical-results loop so the corrected
     // critical value is acknowledged/escalated like any other — an amendment must not let a critical
     // value slip through unacknowledged.
-    let amended_is_critical = body
-        .amended_flag
+    let amended_is_critical = effective_flag
         .as_deref()
         .is_some_and(|f| f == "critical_low" || f == "critical_high");
     if amended_is_critical {
@@ -2650,7 +2650,7 @@ pub async fn amend_result(
         .bind(order.patient_id)
         .bind(&original.parameter_name)
         .bind(&body.amended_value)
-        .bind(body.amended_flag.as_deref())
+        .bind(effective_flag.as_deref())
         .bind(recipient)
         .execute(&mut *tx)
         .await?;
@@ -2754,22 +2754,14 @@ pub async fn acknowledge_critical_alert(
     Path(alert_id): Path<Uuid>,
     Json(body): Json<AcknowledgeCriticalAlertRequest>,
 ) -> Result<Json<LabCriticalAlert>, AppError> {
-    require_permission(&claims, permissions::lab::results::UPDATE)?;
+    critical_guards::require_clinician_ack(&claims)?;
 
     gate::require_access_via(&state, &claims, gate::links::LAB_CRITICAL_ALERT, alert_id).await?;
 
     let actor = medbrains_kernel::Actor::from_claims(&claims);
     let mut tx = medbrains_kernel::begin(&state.db, actor).await?;
 
-    let existing = sqlx::query_as::<_, LabCriticalAlert>(
-        "SELECT * FROM lab_critical_alerts \
-         WHERE id = $1 AND tenant_id = $2 AND acknowledged_at IS NULL FOR UPDATE",
-    )
-    .bind(alert_id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let existing_value = critical_guards::lock_and_guard_ack(&mut tx, &claims, alert_id).await?;
 
     // NABL read-back: the acknowledging clinician must re-state the exact reported value.
     let readback = body.readback_value.trim();
@@ -2778,11 +2770,11 @@ pub async fn acknowledge_critical_alert(
             "Read-back value is required to acknowledge a critical result.".to_owned(),
         ));
     }
-    if !readback.eq_ignore_ascii_case(existing.value.trim()) {
+    if !readback.eq_ignore_ascii_case(existing_value.trim()) {
         return Err(AppError::BadRequest(format!(
             "Read-back mismatch — you entered '{readback}' but the reported result is '{}'. \
              Confirm the value before acknowledging.",
-            existing.value.trim()
+            existing_value.trim()
         )));
     }
 

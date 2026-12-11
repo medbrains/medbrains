@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT 1 FROM doctor_profiles dp JOIN users u ON u.id = dp.user_id AND u.tenant_id = dp.tenant_id WHERE dp.tenant_id = $1 AND dp.user_id = $2 AND dp.is_active AND dp.deleted_at IS NULL AND u.is_active AND u.deleted_at IS NULL) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f9ef2edf053873a9fa10e065db6a1b6411a8ae47cd05f130a9fa4c747f40ecea"
+}
