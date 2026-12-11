@@ -66,6 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
+      kernel: ${{ steps.diff.outputs.kernel }}
       web: ${{ steps.diff.outputs.web }}
       docker: ${{ steps.diff.outputs.docker }}
       os: ${{ steps.diff.outputs.os }}
@@ -85,11 +86,12 @@ jobs:
           set -u
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
              || ! files=$(git diff --name-only "$BASE" "$HEAD"); then
-            printf 'rust=true\nweb=true\ndocker=true\nos=true\nai=true\nandroid=true\nios=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'rust=true\nkernel=true\nweb=true\ndocker=true\nos=true\nai=true\nandroid=true\nios=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
           rust='^medbrains/(crates/|Cargo\.(toml|lock)|\.sqlx/|rust-toolchain|rustfmt|deny\.toml|clippy\.toml|\.cargo/)'
+          kernel='^medbrains/crates/medbrains-kernel/'
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
@@ -101,6 +103,7 @@ jobs:
           ios='^medbrains/(apps/ios/|scripts/app_version\.sh$)'
           {
             echo "rust=$(grep -qE "$rust|$ci" <<<"$files" && echo true || echo false)"
+            echo "kernel=$(grep -qE "$kernel|$ci" <<<"$files" && echo true || echo false)"
             echo "web=$(grep -qE "$web|$ci" <<<"$files" && echo true || echo false)"
             echo "docker=$(grep -qE "$docker|$ci" <<<"$files" && echo true || echo false)"
             echo "os=$(grep -qE "$os|$ci" <<<"$files" && echo true || echo false)"
@@ -716,6 +719,70 @@ jobs:
           { cargo clippy --locked --workspace --exclude medbrains-desktop --all-targets \
               --keep-going --message-format=json || true; } |
             python3 scripts/check_clippy_tests.py
+
+  # Public API compatibility check for medbrains-kernel (MB-174). Catches accidental
+  # breaking changes to the kernel facade against the PR base branch (or the latest
+  # v* release tag on push). Report-only until observed across kernel PRs; remove
+  # continue-on-error to make it blocking.
+  kernel-semver:
+    needs: changes
+    if: needs.changes.outputs.kernel == 'true'
+    name: "Kernel semver API check (report-only)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.no-cache != true
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-cargo-semver-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/crates/medbrains-kernel/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-semver-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      # Pinned binary + sha256, as the squawk and nextest steps pin theirs.
+      - name: Install cargo-semver-checks
+        env:
+          SEMVER_CHECKS_VERSION: 0.52.0
+          # sha256 of cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz, from the v0.52.0 release.
+          SEMVER_CHECKS_SHA256: 3240d156a489369b42e17dddced9cb4bb3e976dc4a84ab1d93e46e47115e0e4b
+        run: |
+          tgz="cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz"
+          tmp=$(mktemp -d)
+          curl -fsSLo "$tmp/$tgz" \
+            "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v$SEMVER_CHECKS_VERSION/$tgz"
+          (cd "$tmp" && echo "$SEMVER_CHECKS_SHA256  $tgz" | sha256sum -c -)
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$tmp/$tgz" -C "$HOME/.local/bin" cargo-semver-checks
+          chmod 755 "$HOME/.local/bin/cargo-semver-checks"
+          rm -rf "$tmp"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check medbrains-kernel public API
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            baseline="origin/$BASE_REF"
+          elif [ -n "$MERGE_BASE" ]; then
+            baseline="$MERGE_BASE"
+          else
+            baseline=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || git rev-parse HEAD^)
+          fi
+          echo "Checking medbrains-kernel against baseline: $baseline"
+          cargo-semver-checks semver-checks -p medbrains-kernel --baseline-rev "$baseline" --release-type minor
 
   schema-and-tenancy:
     # A draft PR spends no build; marking it ready for review runs everything.

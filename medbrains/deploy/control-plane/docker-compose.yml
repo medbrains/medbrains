@@ -9,7 +9,7 @@ name: medbrains-control-plane
 
 services:
   control-plane:
-    image: debian:bookworm-slim
+    image: debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
     restart: unless-stopped
     working_dir: /opt/medbrains-cp
     command: ["/opt/medbrains-cp/medbrains-control-plane-server"]
@@ -36,7 +36,7 @@ services:
       retries: 3
 
   caddy:
-    image: caddy:2.9-alpine
+    image: caddy:2.9-alpine@sha256:b4e3952384eb9524a887633ce65c752dd7c71314d2c2acf98cd5c715aaa534f0
     restart: unless-stopped
     depends_on:
       - control-plane
