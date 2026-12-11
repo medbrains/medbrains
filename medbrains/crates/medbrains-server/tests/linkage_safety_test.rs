@@ -146,21 +146,57 @@ async fn ndps_movement_without_second_witness_raises_one_incident_however_often_
         1
     );
 
-    // The negative: a witnessed movement raises nothing.
-    let witness: Uuid = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND username <> 'admin' LIMIT 1",
+    // The negative: a witnessed movement raises nothing, and the witness MUST
+    // authenticate with their own password rather than trusting a body UUID (#6029).
+    let tag = crate::dispense_world::tag().to_uppercase();
+    let department: Uuid = sqlx::query_scalar(
+        "INSERT INTO departments (tenant_id, code, name, department_type) \
+         VALUES ($1, $2, $3, 'clinical') RETURNING id",
     )
     .bind(tenant_id)
+    .bind(format!("ND{tag}"))
+    .bind(format!("NDPS Pharmacy {tag}"))
     .fetch_one(&app.db)
     .await
-    .expect("a witness");
-    let witnessed = post(
-        &app,
-        &csrf,
-        "/api/pharmacy/ndps-register",
-        json!({ "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1, "witnessed_by": witness }),
-    )
-    .await;
+    .expect("department");
+    let pharmacist =
+        crate::dispense_world::staff(&app, &csrf, ("pharmacist", department), &[]).await;
+    let witness = crate::dispense_world::staff(&app, &csrf, ("pharmacist", department), &[]).await;
+    app.step_up(&pharmacist.client, &pharmacist.csrf, &pharmacist.password)
+        .await;
+
+    let send_ndps = |body: Value| {
+        pharmacist
+            .client
+            .post(app.url("/api/pharmacy/ndps-register"))
+            .header("x-csrf-token", &pharmacist.csrf)
+            .json(&body)
+            .send()
+    };
+    let no_pw = send_ndps(json!({
+        "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1,
+        "witnessed_by": witness.user_id,
+    }))
+    .await
+    .expect("ndps without witness password");
+    assert_eq!(no_pw.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    let wrong_pw = send_ndps(json!({
+        "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1,
+        "witnessed_by": witness.user_id, "witness_password": "wrong-password",
+    }))
+    .await
+    .expect("ndps wrong witness password");
+    assert_eq!(wrong_pw.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    let witnessed_resp = send_ndps(json!({
+        "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1,
+        "witnessed_by": witness.user_id, "witness_password": witness.password,
+    }))
+    .await
+    .expect("ndps witnessed");
+    assert_eq!(witnessed_resp.status(), reqwest::StatusCode::OK);
+    let witnessed: Value = witnessed_resp.json().await.expect("witnessed json");
     let witnessed_id = witnessed["id"].as_str().expect("entry id").to_owned();
     let emitted = app
         .outbox_rows("pharmacy.ndps.movement.created", &witnessed_id)

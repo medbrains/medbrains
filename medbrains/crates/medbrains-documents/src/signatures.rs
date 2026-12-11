@@ -504,10 +504,11 @@ async fn write_signature(
 
     crate::signature_verify::issue_link_in_tx(&mut *tx, claims, row.id).await?;
 
-    // Every signable table carries `is_signed` and `signed_record_id`. A
-    // failure here aborts the transaction, so it is returned, never swallowed:
-    // swallowed, the commit below would roll the signature back in silence.
-    signable::mark_source_signed(&mut *tx, &claims.tenant_id, spec, record_id, row.id).await?;
+    // Every signable table carries `is_signed` and `signed_record_id` for its
+    // primary author signature. Co-signatures and witness signatures stay in
+    // `signed_records` without overwriting the primary pointer (#5272). A
+    // failure here aborts the transaction, so it is returned, never swallowed.
+    signable::mark_source_signed(tx, spec, &row).await?;
 
     Ok((row, signed))
 }

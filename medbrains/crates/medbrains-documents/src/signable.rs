@@ -419,12 +419,9 @@ pub(crate) async fn require_reviewed(
     .bind(REVIEW_WINDOW_MINUTES)
     .fetch_one(&mut *tx)
     .await?;
-    if reviewed {
-        return Ok(());
-    }
-    Err(AppError::Conflict(
-        "Open the document and review it before signing.".to_owned(),
-    ))
+    reviewed.then_some(()).ok_or_else(|| {
+        AppError::Conflict("Open the document and review it before signing.".to_owned())
+    })
 }
 
 /// The refusal of a second author signature on a signed record (409).
@@ -435,28 +432,38 @@ pub(crate) fn already_signed(spec: &SignableType) -> AppError {
     ))
 }
 
-/// Flag the source row as signed and point it at its signature.
+/// True only for the primary author signature; co-signatures, attestations, and
+/// witness signatures stay in `signed_records` without overwriting the source
+/// row's `signed_record_id` pointer (#5272).
+pub(crate) fn should_mark_source_signed(signer_role: &str) -> bool {
+    signer_role == "primary"
+}
+
+/// Flag the source row as signed and point it at its primary signature.
+///
+/// Non-primary roles (`co_signer`, `attestor`, `witness`) are no-ops so they
+/// never overwrite the author's `signed_record_id` pointer (#5272).
 ///
 /// # Errors
 /// A database error, which aborts the signing transaction.
 pub(crate) async fn mark_source_signed(
     tx: &mut sqlx::PgConnection,
-    tenant_id: &Uuid,
     spec: &SignableType,
-    record_id: Uuid,
-    signed_record_id: Uuid,
+    row: &crate::signatures::SignedRecord,
 ) -> Result<(), AppError> {
-    // Dynamic only in the table name, which comes from the fixed table above.
-    let sql = format!(
-        "UPDATE {} SET is_signed = TRUE, signed_record_id = $1 WHERE id = $2 AND tenant_id = $3",
-        spec.table
-    );
-    sqlx::query(&sql)
-        .bind(signed_record_id)
-        .bind(record_id)
-        .bind(tenant_id)
-        .execute(&mut *tx)
-        .await?;
+    if should_mark_source_signed(&row.signer_role) {
+        // Dynamic only in the table name, which comes from the fixed table above.
+        let sql = format!(
+            "UPDATE {} SET is_signed = TRUE, signed_record_id = $1 WHERE id = $2 AND tenant_id = $3",
+            spec.table
+        );
+        sqlx::query(&sql)
+            .bind(row.id)
+            .bind(row.record_id)
+            .bind(row.tenant_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     Ok(())
 }
 

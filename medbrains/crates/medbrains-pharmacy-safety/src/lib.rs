@@ -92,6 +92,9 @@ pub struct CreateDestructionRequest {
     pub total_value: rust_decimal::Decimal,
     pub reason: String,
     pub witness_name: String,
+    /// Deprecated and ignored: persisted `authorized_by` is always derived from
+    /// the authenticated session (`claims.sub`) (#6029). Kept optional for
+    /// backward compatibility with legacy clients.
     pub authorized_by: Option<Uuid>,
     pub notes: Option<String>,
 }
@@ -363,6 +366,11 @@ pub async fn list_destructions(
     Ok(Json(rows))
 }
 
+/// Records a controlled or expired drug destruction certificate.
+///
+/// Both `authorized_by` and `created_by` are derived strictly from the
+/// authenticated session (`claims.sub`); any legacy `authorized_by` field in
+/// the request body is ignored (#6029).
 pub async fn create_destruction(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -396,7 +404,7 @@ pub async fn create_destruction(
     .bind(body.total_value)
     .bind(&body.reason)
     .bind(&body.witness_name)
-    .bind(body.authorized_by)
+    .bind(claims.sub)
     .bind(&body.notes)
     .bind(claims.sub)
     .fetch_one(&mut *tx)
@@ -670,4 +678,20 @@ pub fn router() -> axum::Router<AppState> {
             "/api/pharmacy/emergency-kits/{id}/restock",
             put(restock_kit),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CreateDestructionRequest;
+
+    /// Legacy clients may still send `authorized_by` in JSON; the DTO accepts
+    /// it for backward compatibility while the handler binds `claims.sub` (#6029).
+    #[test]
+    fn deserializes_legacy_authorized_by_for_backward_compat() -> Result<(), serde_json::Error> {
+        let req: CreateDestructionRequest = serde_json::from_str(
+            r#"{"destruction_date":"2026-12-11T00:00:00Z","method":"incineration","items":[],"total_quantity":1,"total_value":"10.00","reason":"expired","witness_name":"Nurse A","authorized_by":"00000000-0000-0000-0000-000000000001"}"#,
+        )?;
+        assert!(req.authorized_by.is_some());
+        Ok(())
+    }
 }

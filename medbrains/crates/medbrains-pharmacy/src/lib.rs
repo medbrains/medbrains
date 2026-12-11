@@ -1574,6 +1574,9 @@ pub struct CreateNdpsEntryRequest {
     pub quantity: i32,
     pub notes: Option<String>,
     pub witnessed_by: Option<Uuid>,
+    /// The witness's own password, verified on the server whenever `witnessed_by`
+    /// is supplied so a caller cannot forge witness identity from the body (#6029).
+    pub witness_password: Option<witnesses::WitnessPassword>,
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -4835,11 +4838,30 @@ pub async fn create_ndps_entry(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     proof: medbrains_server_core::step_up::StepUpProof,
+    client_ip: Option<Extension<medbrains_server_core::middleware::client_ip::ClientIp>>,
     Json(body): Json<CreateNdpsEntryRequest>,
 ) -> Result<Json<NdpsRegisterEntry>, AppError> {
     require_permission(&claims, permissions::pharmacy::ndps::MANAGE)?;
     // Controlled-substance (NDPS) register entry — require fresh re-auth.
     medbrains_server_core::step_up::require_step_up(&state, &proof, &claims)?;
+    let delta = match body.action.as_str() {
+        "receipt" | "adjustment" => i64::from(body.quantity),
+        "dispensed" | "destroyed" | "transferred" => -i64::from(body.quantity),
+        _ => return Err(AppError::BadRequest("Invalid NDPS action".to_owned())),
+    };
+    let ip = client_ip.map(|Extension(ip)| ip.as_str());
+    let verified_witness = witnesses::verify_ndps_witness(
+        &state,
+        &claims,
+        &witnesses::NdpsWitnessInput {
+            action: &body.action,
+            catalog_item_id: body.catalog_item_id,
+            witnessed_by: body.witnessed_by,
+            password: body.witness_password.as_ref(),
+            ip: ip.as_deref(),
+        },
+    )
+    .await?;
     let restricted_fields = resolve_pharmacy_restricted_fields(&state, &claims).await?;
 
     let mut tx = state.db.begin().await?;
@@ -4877,40 +4899,11 @@ pub async fn create_ndps_entry(
     .await?
     .unwrap_or(0);
 
-    let delta = match body.action.as_str() {
-        "receipt" | "adjustment" => i64::from(body.quantity),
-        "dispensed" | "destroyed" | "transferred" => -i64::from(body.quantity),
-        _ => return Err(AppError::BadRequest("Invalid NDPS action".to_owned())),
-    };
     let new_balance = current_balance + delta;
     if new_balance < 0 {
         return Err(AppError::Conflict(
             "Insufficient NDPS balance for this register action".to_owned(),
         ));
-    }
-
-    // NDPS dual-control: a controlled-substance dispense/destruction/transfer must be witnessed by a
-    // second, different person (NDPS Act 1985 — witnessed dual-lock).
-    if matches!(
-        body.action.as_str(),
-        "dispensed" | "destroyed" | "transferred"
-    ) {
-        match body.witnessed_by {
-            None => {
-                return Err(AppError::BadRequest(
-                    "A witness is required to dispense, destroy, or transfer a controlled substance \
-                     (NDPS dual-control)."
-                        .to_owned(),
-                ));
-            }
-            Some(w) if w == claims.sub => {
-                return Err(AppError::BadRequest(
-                    "The witness must be a different person from the one recording the entry."
-                        .to_owned(),
-                ));
-            }
-            Some(_) => {}
-        }
     }
 
     let entry = sqlx::query_as::<_, NdpsRegisterEntry>(
@@ -4929,7 +4922,7 @@ pub async fn create_ndps_entry(
     .bind(body.quantity)
     .bind(i32::try_from(new_balance).unwrap_or(0))
     .bind(claims.sub)
-    .bind(body.witnessed_by)
+    .bind(verified_witness)
     .bind(&body.notes)
     .fetch_one(&mut *tx)
     .await?;
