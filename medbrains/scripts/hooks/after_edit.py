@@ -67,6 +67,8 @@ def checks_for(path: str) -> dict[str, list[str]]:
                                   "--configuration", "apps/ios/.swift-format", rel]
     elif rel.startswith("apps/android/") and rel.endswith((".kt", ".kts")) and shutil.which("ktlint"):
         checks["ktlint"] = ["ktlint", "--format", "--relative", rel]
+    elif rel.startswith("docs/decisions/") and rel.endswith(".md"):
+        checks["decisions"] = py("scripts/check_decisions.py")
     return checks
 
 
@@ -90,7 +92,7 @@ def main() -> int:
     except json.JSONDecodeError:
         return 0
     path = (event.get("tool_input") or {}).get("file_path") or ""
-    if not path.endswith((".rs", ".sql", ".ts", ".tsx")) or not os.path.exists(path):
+    if not path.endswith((".rs", ".sql", ".ts", ".tsx", ".swift", ".kt", ".kts", ".md")) or not os.path.exists(path):
         return 0
     checks = checks_for(os.path.abspath(path))
     if not checks:

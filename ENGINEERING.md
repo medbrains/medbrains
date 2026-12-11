@@ -438,7 +438,8 @@ over 20 lines, 593 are over 80, the longest is 1,615 lines, and 204 files are ov
 5. **Safety-class changes wait for the owner's read** even when CI is green: medication, patient
    identity, money, authorization and migrations.
 6. **AI-written PRs carry the `ai-authored` label.**
-7. **One job per function.** Aim for 20 lines; 40 is the cap for new or changed functions. Name the
+7. **Zero open AI review findings & coverage gate before merge (enforced by `before_bash.py`).** Never merge a PR while Gitar reports `Changes requested`, `Approved with suggestions`, or any unclosed finding (`X closed / Y findings` with `X < Y`), or while SonarCloud reports new issues, >3% duplication, or <80% new-code coverage on Web/Android/iOS. Every merge must pass `python3 medbrains/scripts/check_ai_review_gate.py <PR>` (and `--admin` is forbidden).
+8. **One job per function.** Aim for 20 lines; 40 is the cap for new or changed functions. Name the
    steps so the top-level function reads like the hospital's procedure. Types, not strings, for
    rules (an `OrderMode` enum, not `"verbal"`). Delete before adding, reuse before writing, and add
    no dependency a few lines can replace.
