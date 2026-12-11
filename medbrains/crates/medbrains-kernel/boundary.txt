@@ -7,7 +7,7 @@ medbrains-abdm-fake-gateway not_yet 0 -
 medbrains-adapter-sdk not_yet 0 -
 medbrains-admin partial 78 medbrains-db,medbrains-authz
 medbrains-agent not_yet 0 -
-medbrains-ai partial 49 medbrains-db,medbrains-authz-gate
+medbrains-ai partial 47 medbrains-db,medbrains-authz-gate
 medbrains-ai-eval not_yet 0 -
 medbrains-ambulance not_yet 37 medbrains-db
 medbrains-analytics partial 115 medbrains-db,medbrains-authz,medbrains-authz-gate
@@ -22,8 +22,8 @@ medbrains-approvals-core not_yet 0 -
 medbrains-approvals-store not_yet 0 -
 medbrains-assets not_yet 36 medbrains-db
 medbrains-auth not_yet 44 medbrains-db
-medbrains-billing partial 381 medbrains-db,medbrains-authz,medbrains-authz-gate
-medbrains-blood-bank not_yet 102 medbrains-db,medbrains-authz-gate
+medbrains-billing partial 378 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-blood-bank not_yet 99 medbrains-db,medbrains-authz-gate
 medbrains-bme not_yet 55 medbrains-db
 medbrains-bridge not_yet 0 -
 medbrains-camp partial 111 medbrains-db,medbrains-authz,medbrains-authz-gate
@@ -61,7 +61,7 @@ medbrains-edge not_yet 0 -
 medbrains-edge-rn not_yet 0 -
 medbrains-emergency not_yet 112 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-error-tracking on_facade 0 -
-medbrains-facilities not_yet 189 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-facilities not_yet 188 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-fastdb not_yet 0 -
 medbrains-fhir not_yet 0 -
 medbrains-fhir-api not_yet 15 medbrains-db,medbrains-authz-gate
@@ -74,7 +74,7 @@ medbrains-home-health not_yet 101 medbrains-db,medbrains-authz,medbrains-authz-g
 medbrains-hr not_yet 111 medbrains-db
 medbrains-hrms-gateway not_yet 5 medbrains-db
 medbrains-identity partial 27 medbrains-db,medbrains-authz
-medbrains-indent partial 79 medbrains-db,medbrains-authz-gate
+medbrains-indent partial 77 medbrains-db,medbrains-authz-gate
 medbrains-infection-control not_yet 77 medbrains-db
 medbrains-infra-settings not_yet 18 medbrains-db
 medbrains-infra-utils not_yet 26 medbrains-db
@@ -88,9 +88,9 @@ medbrains-lab on_facade 0 -
 medbrains-lms not_yet 75 medbrains-db
 medbrains-loadtest not_yet 0 -
 medbrains-mail-provisioning on_facade 0 -
-medbrains-marketing not_yet 131 medbrains-db
+medbrains-marketing partial 131 medbrains-db
 medbrains-materials partial 154 medbrains-db,medbrains-authz
-medbrains-mfa not_yet 10 medbrains-db
+medbrains-mfa partial 10 medbrains-db
 medbrains-microsite not_yet 32 medbrains-db,medbrains-authz-gate
 medbrains-mrd partial 78 medbrains-db,medbrains-authz-gate
 medbrains-nabh not_yet 0 -
@@ -121,7 +121,7 @@ medbrains-pharmacy-dispense-ops not_yet 13 medbrains-db
 medbrains-pharmacy-finance not_yet 27 medbrains-db,medbrains-authz-gate
 medbrains-pharmacy-free-dispensing not_yet 16 medbrains-db
 medbrains-pharmacy-fulfilment partial 12 medbrains-db,medbrains-authz-gate
-medbrains-pharmacy-payments not_yet 17 medbrains-db
+medbrains-pharmacy-payments partial 17 medbrains-db
 medbrains-pharmacy-petty-cash not_yet 11 medbrains-db
 medbrains-pharmacy-repeats not_yet 9 medbrains-db
 medbrains-pharmacy-safety not_yet 27 medbrains-db
@@ -131,7 +131,7 @@ medbrains-print-data on_facade 0 -
 medbrains-printing not_yet 0 -
 medbrains-proxy not_yet 0 -
 medbrains-quality not_yet 89 medbrains-db
-medbrains-radiology not_yet 130 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-radiology partial 127 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-regulatory not_yet 124 medbrains-db,medbrains-authz-gate
 medbrains-reports not_yet 5 medbrains-db
 medbrains-research on_facade 0 -
