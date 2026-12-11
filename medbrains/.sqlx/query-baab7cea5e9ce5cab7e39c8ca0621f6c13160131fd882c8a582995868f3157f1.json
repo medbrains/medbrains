@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lower(COALESCE(NULLIF(p.generic_name, ''), NULLIF(p.inn_name, ''), p.name)) AS \"ing!\" FROM unnest($2::uuid[]) AS u(cid) JOIN pharmacy_catalog p ON p.id = u.cid AND p.tenant_id = $1 GROUP BY 1 HAVING COUNT(*) > 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ing!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "baab7cea5e9ce5cab7e39c8ca0621f6c13160131fd882c8a582995868f3157f1"
+}

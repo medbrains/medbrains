@@ -16,6 +16,7 @@ pub mod referral_lifecycle;
 pub mod reports;
 mod routes;
 pub mod rx_policy;
+mod rx_safety_guards;
 pub mod rx_terms;
 pub mod transfer;
 mod visit_number;
@@ -357,6 +358,12 @@ pub struct UpdatePrescriptionRequest {
     pub stewardship_indication: Option<String>,
     /// As on create: the reason for a non-formulary medicine.
     pub non_formulary_reason: Option<String>,
+    /// Override reasons for dose, allergy, DDI, duplication, and expired credential.
+    pub dose_override_reason: Option<String>,
+    pub allergy_override_reason: Option<String>,
+    pub interaction_override_reason: Option<String>,
+    pub duplicate_override_reason: Option<String>,
+    pub credential_override_reason: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2776,6 +2783,7 @@ pub async fn create_prescription(
     };
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
+    rx_safety_guards::verify_prescriber(&mut tx, &claims, order_mode, doctor_id).await?;
 
     // Credential gate — a prescriber whose medical registration is REVOKED can't prescribe
     // (hard block); an EXPIRED one is a soft gate (override reason, logged). Shared with OT.
@@ -3275,12 +3283,7 @@ pub async fn update_prescription(
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    sqlx::query("SELECT id FROM prescriptions WHERE id = $1 AND tenant_id = $2 FOR UPDATE")
-        .bind(id)
-        .bind(claims.tenant_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(AppError::NotFound)?;
+    rx_safety_guards::guard_rx_update(&mut tx, &claims, id, &body).await?;
 
     let pharmacy_state = sqlx::query_as::<_, (Uuid, String, Option<Uuid>)>(
         "SELECT id, status::text, pharmacy_order_id \
@@ -6077,14 +6080,9 @@ pub async fn admit_from_opd(
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    // 1. Validate OPD encounter exists
+    // 1. Validate OPD encounter exists (lock encounter + patient admission lock)
     let opd_encounter =
-        sqlx::query_as::<_, Encounter>("SELECT * FROM encounters WHERE id = $1 AND tenant_id = $2")
-            .bind(encounter_id)
-            .bind(claims.tenant_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| AppError::NotFound)?;
+        rx_safety_guards::lock_opd_admission(&mut tx, claims.tenant_id, encounter_id).await?;
 
     if opd_encounter.encounter_type != EncounterType::Opd {
         return Err(AppError::BadRequest(
@@ -6182,18 +6180,9 @@ pub async fn admit_from_opd(
     .fetch_one(&mut *tx)
     .await?;
 
-    // 4. Update bed_states if bed assigned
+    // 4. Atomically claim and occupy bed_states if bed assigned
     if let Some(bid) = body.bed_id {
-        sqlx::query(
-            "UPDATE bed_states SET ward_id = $3, admission_id = $4 \
-             WHERE location_id = $1 AND tenant_id = $2",
-        )
-        .bind(bid)
-        .bind(claims.tenant_id)
-        .bind(body.ward_id)
-        .bind(admission.id)
-        .execute(&mut *tx)
-        .await?;
+        rx_safety_guards::occupy_bed(&mut tx, &claims, (bid, body.ward_id), &admission).await?;
     }
 
     // 5. Copy vitals from OPD encounter to IPD encounter
@@ -6316,6 +6305,7 @@ pub async fn admit_from_opd(
     .bind(claims.tenant_id)
     .execute(&mut *tx)
     .await?;
+    rx_safety_guards::close_opd_queues(&mut tx, claims.tenant_id, encounter_id).await?;
 
     tx.commit().await?;
 
