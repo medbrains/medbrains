@@ -16,6 +16,12 @@ MAX_FAILED=6
 LOG_LINES=10
 LINE_WIDTH=160
 REDRAW_S=5
+DISK_PROTECTION="${BOOT_HEALTH_DISK_PROTECTION:-/var/lib/medbrains/config/disk-protection}"
+
+# True when the data disk is in unencrypted debug mode (kanidmd refuses unencrypted disks by design).
+is_unencrypted_debug_mode() {
+    [[ "$(cat "$DISK_PROTECTION" 2>/dev/null)" == "unencrypted-chosen" ]]
+}
 
 # The reason a person at the hospital can repeat on the phone, for a failed unit.
 reason() {
@@ -75,15 +81,22 @@ view() {
 
     printf '\nWhat failed\n'
     failed="$(systemctl list-units --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | head -n "$MAX_FAILED")"
-    if [[ -z "$failed" ]]; then
-        printf '  nothing\n'
-        return
-    fi
+    local shown=0 off_by_design=()
     for unit in $failed; do
+        if [[ "$unit" == kanidmd.* ]] && is_unencrypted_debug_mode; then
+            off_by_design+=("$unit")
+            continue
+        fi
+        shown=1
         printf '\n  %s\n    %s\n' "$(reason "$unit")" "$unit"
         journalctl -b -u "$unit" -n "$LOG_LINES" --no-pager -o short-monotonic -q 2>/dev/null |
             redact | sed 's/^/      /' | bounded "$LOG_LINES"
     done
+    [[ "$shown" -eq 0 ]] && printf '  nothing\n'
+    if [[ ${#off_by_design[@]} -gt 0 ]]; then
+        printf '\nOff by design\n'
+        printf '  %s  (off by design: data disk is unencrypted debug mode)\n' "${off_by_design[@]}"
+    fi
 }
 
 if [[ "${1:-}" == --once ]]; then
