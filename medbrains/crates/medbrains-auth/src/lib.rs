@@ -20,7 +20,7 @@ use medbrains_server_core::{
         field_access,
     },
     os_identity::{KANIDM_CODE, SETUP_ADMIN_SQL},
-    state::AppState,
+    state::{AppState, CookieConfig},
 };
 
 mod hospital;
@@ -883,14 +883,20 @@ pub async fn logout(
 
     tx.commit().await?;
 
-    // Clear all cookies
-    let cfg = &state.cookie_config;
-    let response_jar = CookieJar::new()
-        .add(clear_cookie("access_token", "/api", cfg))
-        .add(clear_cookie("refresh_token", "/api/auth", cfg))
-        .add(clear_cookie("csrf_token", "/", cfg));
+    Ok(logout_response(&state.cookie_config, true))
+}
 
-    Ok((response_jar, Json(serde_json::json!({ "status": "ok" }))))
+/// Clears auth cookies (including `step_up`) and emits `Clear-Site-Data` on self-logout.
+fn logout_response(cfg: &CookieConfig, is_self: bool) -> impl IntoResponse + use<> {
+    let hdr = is_self.then_some([("clear-site-data", "\"cache\", \"cookies\", \"storage\"")]);
+    let jar = is_self.then(|| {
+        CookieJar::new()
+            .add(clear_cookie("access_token", "/api", cfg))
+            .add(clear_cookie("refresh_token", "/api/auth", cfg))
+            .add(clear_cookie("csrf_token", "/", cfg))
+            .add(clear_cookie("step_up", "/api", cfg))
+    });
+    (jar, hdr, Json(serde_json::json!({ "status": "ok" })))
 }
 
 // ── Logout-all (every device) ───────────────────────────────
@@ -985,17 +991,8 @@ pub async fn logout_all(
     }
 
     // Clear cookies on the calling response only when self-logout.
-    let cfg = &state.cookie_config;
-    let response_jar = if target_user == claims.sub {
-        CookieJar::new()
-            .add(clear_cookie("access_token", "/api", cfg))
-            .add(clear_cookie("refresh_token", "/api/auth", cfg))
-            .add(clear_cookie("csrf_token", "/", cfg))
-    } else {
-        CookieJar::new()
-    };
-
-    Ok((response_jar, Json(serde_json::json!({ "status": "ok" }))))
+    let is_self = target_user == claims.sub;
+    Ok(logout_response(&state.cookie_config, is_self))
 }
 
 // ── Me ──────────────────────────────────────────────────────
@@ -1775,3 +1772,6 @@ mod password_hash_compat_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod logout_tests;

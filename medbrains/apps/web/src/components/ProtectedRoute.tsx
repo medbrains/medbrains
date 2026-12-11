@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Navigate } from "react-router";
 import { sessionService } from "@/services/session.service";
 import { PageSkeleton } from "./PageSkeleton";
+import { IdleLockGuard } from "./PhiGuard/IdleLockGuard";
 import { QueryError } from "./QueryError";
 
 /** Subscribe to Zustand persist hydration state without polling */
@@ -56,6 +57,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const [accessUnknown, setAccessUnknown] = useState<unknown>(null);
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [mfaEnrollmentRequired, setMfaEnrollmentRequired] = useState(false);
+  const [locked, setLocked] = useState(false);
   const refreshTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const queryClient = useQueryClient();
 
@@ -142,7 +144,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
   // ── Proactive token refresh — keeps session alive during continuous work ──
   useEffect(() => {
-    if (!verified || !user) return;
+    if (!verified || !user || locked) return;
 
     // Silently refresh the access token every 13 minutes
     // (access token lasts 15 min, so this refreshes 2 min before expiry)
@@ -160,10 +162,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
         refreshTimer.current = null;
       }
     };
-  }, [
-    verified,
-    user, // Refresh failed — session expired, force re-login
-  ]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [verified, user, locked, queryClient]);
 
   // Wait for store hydration + the /auth/me verification (which also hydrates the
   // store from the cookie on a cold SSO load) before deciding.
@@ -189,5 +188,10 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/mfa-enroll" replace />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <IdleLockGuard onLockChange={setLocked} />
+    </>
+  );
 }
