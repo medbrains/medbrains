@@ -1,15 +1,17 @@
 import { useEffect, useRef } from "react";
 
 /** Bloomberg/Linear-style `G+<key>` workspace chords. */
-export const NAV_CHORDS = [
-  ["p", "/patients", "Patients"],
-  ["o", "/opd", "OPD"],
-  ["i", "/ipd", "IPD"],
-  ["l", "/lab", "Laboratory"],
-  ["m", "/pharmacy", "Pharmacy"],
-  ["b", "/billing", "Billing"],
-  ["s", "/settings", "Settings"],
-].map(([key, path, label]) => ({ key, path, label }));
+export const NAV_CHORDS = (
+  [
+    ["p", "/patients", "Patients"],
+    ["o", "/opd", "OPD"],
+    ["i", "/ipd", "IPD"],
+    ["l", "/lab", "Laboratory"],
+    ["m", "/pharmacy", "Pharmacy"],
+    ["b", "/billing", "Billing"],
+    ["s", "/settings", "Settings"],
+  ] satisfies readonly (readonly [string, string, string])[]
+).map(([key, path, label]) => ({ key, path, label }));
 
 const CHORD_PATHS = new Map<string, string>(NAV_CHORDS.map((c) => [c.key, c.path]));
 const INTERACTIVE =
