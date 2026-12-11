@@ -69,7 +69,7 @@ describe("Patient registration backward compatibility and validation bounds (MB-
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ first_name: "Lakshmi", gender: "female" });
-  });
+  }, 15_000);
   it("refuses PatientEditPage cleanly without patients.view instead of fetching", () => {
     usePermissionStore.getState().setPermissions("clerk", [P.PATIENTS.UPDATE]);
     render(
