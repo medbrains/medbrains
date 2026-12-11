@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 mod config;
 mod listeners;
 mod robots;
+mod security_headers;
 use config::{EdgePolicyConfig, ProxyConfig, RouteConfig, default_edge_policy_configs};
 
 #[derive(Clone)]
@@ -600,14 +601,8 @@ impl ProxyHttp for MedBrainsProxy {
         // A passthrough application keeps its own policy: ours would block
         // the scripts its dashboard needs.
         if !passthrough {
-            let ct = resp
-                .headers
-                .get("content-type")
-                .and_then(|v| v.to_str().ok());
             let path = session.req_header().uri.path();
-            let policy = config::csp_for_response(path, ct, &self.content_security_policy);
-            resp.remove_header("content-security-policy");
-            resp.insert_header("Content-Security-Policy", policy)?;
+            security_headers::apply_isolation_and_csp(resp, path, &self.content_security_policy)?;
         }
         resp.insert_header(
             "Strict-Transport-Security",
