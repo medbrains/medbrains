@@ -124,20 +124,38 @@ fn field_note(form: &gtk::Box) -> gtk::Label {
     note
 }
 
-/// Shows the service's words: as plain rules on an empty form, as problems on a filled one.
-fn show_rules(failure: &Failure, notes: &[(&str, gtk::Label)], as_problems: bool) {
+/// Plain-language banner text for a non-field setup failure, including a next step.
+fn non_field_error_text(message: &str) -> String {
+    const HINT: &str = "Try again in a moment, or press Ctrl+Alt+F2 for details.";
+    match message.trim() {
+        "" => format!("Could not check these details. {HINT}"),
+        t if t.to_ascii_lowercase().contains("try again") => t.to_owned(),
+        t => format!("{t} {HINT}"),
+    }
+}
+
+/// Shows the service's words: as plain rules on an empty form, as problems on a filled one,
+/// or in the page banner when the service returns a non-field failure.
+fn show_rules(failure: &Failure, notes: &[(&str, gtk::Label)], banner: &gtk::Label, bad: bool) {
     let Failure::Problems(problems) = failure else {
+        let message = non_field_error_text(&failure.text());
+        gtk::glib::g_warning!("medbrains-shell", "setup check failed: {message}");
+        for (_, note) in notes {
+            note.remove_css_class("problem");
+        }
+        banner.set_label(&message);
         return;
     };
+    banner.set_label("");
     for (name, note) in notes {
         let words = problems
             .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, words)| words.as_str());
+            .find(|(k, _)| k == name)
+            .map(|(_, w)| w.as_str());
         if let Some(words) = words {
             note.set_label(words);
         }
-        if as_problems && words.is_some() {
+        if bad && words.is_some() {
             note.add_css_class("problem");
         } else {
             note.remove_css_class("problem");
@@ -157,18 +175,19 @@ fn details_page(flow: &Flow, review: Rc<dyn Fn()>) -> gtk::Widget {
     password.update_relation(&[gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()])]);
     form.append(&title);
     form.append(&password);
-    let password_note = field_note(&form);
     let notes = Rc::new([
         ("hospital", hospital_note),
         ("username", username_note),
-        ("password", password_note),
+        ("password", field_note(&form)),
     ]);
+    let banner = ui::label("", "problem");
+    form.append(&banner);
 
-    let hint_notes = Rc::clone(&notes);
+    let (hint_notes, hint_banner) = (Rc::clone(&notes), banner.clone());
     let empty = json!({ "hospital": "", "username": "", "password": "" });
     api::post("/hospital/check", &empty, move |result| {
         if let Err(failure) = result {
-            show_rules(&failure, &*hint_notes, false);
+            show_rules(&failure, &*hint_notes, &hint_banner, false);
         }
     });
 
@@ -182,14 +201,16 @@ fn details_page(flow: &Flow, review: Rc<dyn Fn()>) -> gtk::Widget {
             password.text().to_string(),
         );
         let body = json!({ "hospital": fields.0, "username": fields.1, "password": fields.2 });
-        let (flow, notes, review) = (target.clone(), Rc::clone(&notes), Rc::clone(&review));
+        let (flow, notes) = (target.clone(), Rc::clone(&notes));
+        let (banner, review) = (banner.clone(), Rc::clone(&review));
         api::post("/hospital/check", &body, move |result| match result {
             Ok(_) => {
+                banner.set_label("");
                 *flow.draft.borrow_mut() = fields;
                 review();
                 flow.go(Step::Review);
             }
-            Err(failure) => show_rules(&failure, &*notes, true),
+            Err(failure) => show_rules(&failure, &*notes, &banner, true),
         });
     });
     ui::page(
@@ -322,4 +343,20 @@ pub(crate) fn build(finished: impl Fn() + 'static) -> gtk::Box {
     root.append(&strip(&stack));
     root.append(&stack);
     root
+}
+
+#[cfg(test)]
+mod tests {
+    use super::non_field_error_text;
+
+    /// Non-field failures always explain what failed and give a plain-language next step.
+    #[test]
+    fn non_field_errors_include_actionable_guidance() {
+        assert!(non_field_error_text("").contains("Try again"));
+        assert_eq!(
+            non_field_error_text("Offline. Try again soon."),
+            "Offline. Try again soon."
+        );
+        assert!(non_field_error_text("Already set up.").contains("Ctrl+Alt+F2"));
+    }
 }

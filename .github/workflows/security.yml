@@ -325,6 +325,10 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           # A missing SBOM fails here (the glob stays literal), never passes as "no CVEs".
           for f in medbrains-os-*.cdx.json; do grep " $f\$" SHA256SUMS | sha256sum -c -; done
+      - name: Normalize Debian signed kernel packages for OSV matching
+        run: |
+          python3 medbrains/scripts/normalize_os_sbom.py --self-test
+          python3 medbrains/scripts/normalize_os_sbom.py sboms/medbrains-os-*.cdx.json
       - name: Scan
         run: |
           args=(); for f in sboms/medbrains-os-*.cdx.json; do args+=(-L "$f"); done
