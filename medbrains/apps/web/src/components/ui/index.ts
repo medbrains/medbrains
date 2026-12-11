@@ -31,6 +31,7 @@ export { Crab, type CrabProps, type CrabState, type CrabVariant } from "./Crab";
 export { Divider } from "./Divider";
 export type { FloorMapProps, FloorMapZone } from "./FloorMap";
 export { FloorMapTable, type FloorMapTableProps } from "./FloorMapTable";
+export * from "./FreshnessBanner";
 export { IconButton, type IconButtonProps, type IconButtonTone } from "./IconButton";
 export { Image, type ImageProps } from "./Image";
 export { Input, NewPasswordField, NumberField, PasswordField, TextArea } from "./Input";
