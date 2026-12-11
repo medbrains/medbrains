@@ -4,6 +4,8 @@
 // Re-exported flat so `medbrains_billing::<handler>` paths stay unchanged.
 mod accounting;
 pub use accounting::*;
+#[cfg(test)]
+mod billing_invariants_tests;
 pub mod journal_rules;
 
 // Insurance, TPA and co-pay — money that arrives from someone other than the
