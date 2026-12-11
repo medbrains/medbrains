@@ -158,7 +158,7 @@ function SignoffHeaderActions({
         <Button
           size="xs"
           tone={hasPasskey ? "secondary" : "ghost"}
-          leftSection={<IconKey size={14} />}
+          leftSection={<IconKey size={16} />}
           onClick={() => navigate("/doctor/profile")}
         >
           {hasPasskey ? "Passkey ready" : "Set up passkey"}
@@ -168,7 +168,7 @@ function SignoffHeaderActions({
         size="xs"
         tone="secondary"
         loading={refreshing}
-        leftSection={<IconRefresh size={14} />}
+        leftSection={<IconRefresh size={16} />}
         onClick={onRefresh}
       >
         Refresh
