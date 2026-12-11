@@ -129,6 +129,8 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 </section>
 
 <script>
+  import { safeMountTurnstile, turnstileSubmitAction } from "../lib/turnstile.js";
+
   // 1-click Copy buttons for the public live demo credentials.
   const copyStatus = document.querySelector<HTMLElement>("[data-copy-status]");
   for (const btn of document.querySelectorAll<HTMLButtonElement>(".demo [data-copy]")) {
@@ -174,14 +176,25 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
   const sitekey = turnstileSlot?.dataset.turnstileSitekey ?? "";
   let turnstileWidgetId: string | undefined;
   let turnstileToken = "";
+  let turnstileUnavailable = false;
 
+  const failTurnstile = () => {
+    turnstileUnavailable = true;
+    turnstileToken = "";
+    turnstileWidgetId = undefined;
+    turnstileSlot?.remove();
+    if (status) {
+      status.textContent =
+        "Verification check could not load — submitting will open WhatsApp instead.";
+    }
+  };
   const mountTurnstile = () => {
-    if (!turnstileSlot || !sitekey || !cfWin.turnstile) return;
-    turnstileWidgetId = cfWin.turnstile.render(turnstileSlot, {
+    if (!turnstileSlot || !sitekey) return;
+    const mounted = safeMountTurnstile(cfWin.turnstile, turnstileSlot, {
       sitekey,
       action: "enquiry",
       theme: "light",
-      callback: (tok) => {
+      callback: (tok: string) => {
         turnstileToken = tok;
       },
       "expired-callback": () => {
@@ -191,6 +204,8 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
         turnstileToken = "";
       },
     });
+    if (mounted.ok) turnstileWidgetId = mounted.widgetId;
+    else failTurnstile();
   };
   if (turnstileSlot && sitekey) {
     if (cfWin.turnstile) {
@@ -201,16 +216,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
       script.async = true;
       script.defer = true;
       script.addEventListener("load", mountTurnstile, { once: true });
-      script.addEventListener(
-        "error",
-        () => {
-          if (status) {
-            status.textContent =
-              "Verification check could not load (try disabling ad-blockers or use WhatsApp below).";
-          }
-        },
-        { once: true },
-      );
+      script.addEventListener("error", failTurnstile, { once: true });
       document.head.appendChild(script);
     }
   }
@@ -235,11 +241,16 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (sitekey && !turnstileToken) {
+    const action = turnstileSubmitAction({ sitekey, token: turnstileToken, unavailable: turnstileUnavailable });
+    if (action === "block") {
       if (status) status.textContent = "Please complete the human verification check first.";
       return;
     }
     const data = new FormData(form);
+    if (action === "fallback") {
+      if (status) status.textContent = "Verification check could not load, so we've opened WhatsApp instead.";
+      return toWhatsApp(data);
+    }
     const { enquiry, tenant } = form.dataset;
     const token = turnstileToken;
     const resetTurnstile = () => {

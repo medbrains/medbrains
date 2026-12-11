@@ -37,9 +37,15 @@
     - name: Atomic binary swap with health check and automatic rollback
       when: not current_bin.stat.exists or current_bin.stat.checksum != medbrains_binary_sha256
       block:
-        - name: Snapshot previous binary and atomically swap new release
-          ansible.builtin.shell: "set -eu; test ! -f {{ medbrains_bin }} || cp -p {{ medbrains_bin }} {{ medbrains_prev }}; cp -p {{ medbrains_release_dir }}/medbrains-server-{{ medbrains_version }} {{ medbrains_bin }}.new; mv -Tf {{ medbrains_bin }}.new {{ medbrains_bin }}"
+        - name: Atomically snapshot previous binary before swap
+          ansible.builtin.shell: "set -eu; cp -p {{ medbrains_bin }} {{ medbrains_prev }}.tmp; mv -Tf {{ medbrains_prev }}.tmp {{ medbrains_prev }}"
           args: { executable: /bin/sh }
+          when: current_bin.stat.exists
+          register: prev_snapshot
+        - name: Stage and atomically swap new release binary
+          ansible.builtin.shell: "set -eu; cp -p {{ medbrains_release_dir }}/medbrains-server-{{ medbrains_version }} {{ medbrains_bin }}.new; mv -Tf {{ medbrains_bin }}.new {{ medbrains_bin }}"
+          args: { executable: /bin/sh }
+          register: binary_swap
         - name: Restart and enable medbrains-server.service
           ansible.builtin.systemd: { name: medbrains-server.service, state: restarted, enabled: true }
         - name: Wait for medbrains-server health check
@@ -49,14 +55,15 @@
           delay: 2
           until: health.status == 200
       rescue:
-        - name: Check whether a previous binary backup exists
-          ansible.builtin.stat: { path: "{{ medbrains_prev }}" }
-          register: rollback_stat
-        - name: Restore previous binary or stop and remove failed first install
-          ansible.builtin.shell: "{% if rollback_stat.stat.exists %}mv -Tf {{ medbrains_prev }} {{ medbrains_bin }} && systemctl restart medbrains-server.service{% else %}systemctl stop medbrains-server.service || true; rm -f {{ medbrains_bin }}{% endif %}"
+        - name: Clean up incomplete staging artifacts
+          ansible.builtin.shell: "rm -f {{ medbrains_prev }}.tmp {{ medbrains_bin }}.new"
           args: { executable: /bin/sh }
-        - name: Fail play after rollback
-          ansible.builtin.fail: { msg: "Health check failed for {{ medbrains_version }}; rolled back." }
+        - name: Roll back swapped binary or remove failed first install
+          when: binary_swap is defined and binary_swap is succeeded and binary_swap is not skipped
+          ansible.builtin.shell: "{% if current_bin.stat.exists and prev_snapshot is defined and prev_snapshot is succeeded and prev_snapshot is not skipped %}mv -Tf {{ medbrains_prev }} {{ medbrains_bin }} && systemctl restart medbrains-server.service{% else %}systemctl stop medbrains-server.service || true; rm -f {{ medbrains_bin }}{% endif %}"
+          args: { executable: /bin/sh }
+        - name: Fail play after rollback or pre-swap abort
+          ansible.builtin.fail: { msg: "Deploy failed for {{ medbrains_version }}; {% if binary_swap is defined and binary_swap is succeeded and binary_swap is not skipped %}rolled back swapped binary{% else %}aborted before swap, live binary untouched{% endif %}." }
     - name: Validate and reload Caddy TLS proxy when configured
       ansible.builtin.shell: "test ! -f {{ medbrains_caddyfile }} || (caddy validate --config {{ medbrains_caddyfile }} && systemctl reload caddy)"
       args: { executable: /bin/sh }

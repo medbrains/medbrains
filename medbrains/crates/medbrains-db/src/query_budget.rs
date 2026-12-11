@@ -1,8 +1,9 @@
-//! Shopify-style SQL round-trip IO budget ratchet for hot API endpoints.
+//! Manual SQL round-trip budget checker for instrumented operations and tests.
 //!
-//! Callers and test harnesses increment [`QueryBudget::record`] for each SQL round trip
-//! executed during an operation and call [`QueryBudget::check`] to fail fast when a
-//! handler regresses past its budgeted query ceiling.
+//! This module does not hook into `SQLx` or query Postgres automatically. Callers or
+//! test harnesses must call [`QueryBudget::record`] at each SQL round trip (or pass a
+//! count collected by tracing/instrumentation to [`assert_sql_budget`]) and then call
+//! [`QueryBudget::check`] to enforce the configured ceiling.
 
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -74,8 +75,11 @@ impl QueryBudget {
     }
 }
 
-/// Counts top-level SQL round trips in a Postgres connection using `pg_stat_xact_user_tables`
-/// or checks an observed count directly against a strict budget ceiling.
+/// Checks a caller-supplied SQL round-trip count against a ceiling.
+///
+/// This helper does not query Postgres or intercept `SQLx` calls; the caller is
+/// responsible for counting round trips (for example via [`QueryBudget::record`]
+/// or tracing instrumentation) and passing the total as `observed`.
 ///
 /// # Errors
 /// Returns [`QueryBudgetExceeded`] when `observed > max_allowed`.
@@ -118,6 +122,20 @@ mod tests {
             expected
                 .to_string()
                 .contains("GET /api/patients/{id}/context")
+        );
+    }
+
+    /// Proves `assert_sql_budget` compares caller-supplied counts against the ceiling directly.
+    #[test]
+    fn assert_sql_budget_enforces_ceiling() {
+        assert_eq!(assert_sql_budget("opd_queue", 3, 3), Ok(()));
+        assert_eq!(
+            assert_sql_budget("opd_queue", 4, 3),
+            Err(QueryBudgetExceeded {
+                operation: "opd_queue".to_owned(),
+                observed: 4,
+                max_allowed: 3,
+            })
         );
     }
 }
