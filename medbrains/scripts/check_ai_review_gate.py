@@ -8,9 +8,10 @@ unless EVERY condition holds:
      with `X < Y` all fail).
   2. SonarCloud reports zero new bugs/vulnerabilities/hotspots/smells, `<= 3%`
      new-code duplication, and `>= 80%` new-code coverage on PRs touching Web,
-     Android, or iOS (pure Rust PRs must include Rust test changes when adding
-     non-test `.rs` code, because SonarCloud runs Rust `llvm-cov` nightly).
-  3. Zero failing required CI or CodeQL/secrets checks.
+     Android, or iOS (fails closed when SonarCloud is pending or missing on code
+     PRs; pure Rust PRs tolerate SonarCloud's nightly-only Rust LCOV rule only
+     when `Coverage on New Code` is the sole failed condition).
+  3. Zero failing non-Sonar CI or security checks.
 
 Usage:
   python3 medbrains/scripts/check_ai_review_gate.py <pr-number>
@@ -30,11 +31,29 @@ OPEN_SUMMARY_RE = re.compile(r"<summary>([⚠️💡].*?)</summary>")
 TAG_RE = re.compile(r"<[^>]+>")
 SONAR_FAIL_RE = re.compile(r"\[([^\]]+)\]\(https://sonarcloud\.io/component_measures[^)]+\)")
 COVERED_UI_PREFIXES = ("medbrains/apps/web/src/", "medbrains/apps/android/", "medbrains/apps/ios/")
+SONAR_CODE_PREFIXES = (
+    "medbrains/crates/", "medbrains/apps/web/src/", "medbrains/packages/",
+    "medbrains/apps/ios/", "medbrains/apps/android/", "medbrains/scripts/", "website/src/",
+)
 
 
 def strip_tags(text: str) -> str:
     """Remove HTML tags and collapse whitespace to single spaces."""
     return re.sub(r"\s+", " ", TAG_RE.sub(" ", text)).strip()
+
+
+def latest_bot_comments(comments: list[dict]) -> tuple[str, str]:
+    """Select the newest Gitar Code Review and SonarCloud comments by created_at."""
+    ordered = sorted(comments, key=lambda c: c.get("created_at") or "")
+    gitar_body, sonar_body = "", ""
+    for m in ordered:
+        login = ((m.get("user") or {}).get("login") or "").lower()
+        body = m.get("body") or ""
+        if "gitar" in login and "Code Review" in body:
+            gitar_body = body
+        elif "sonar" in login:
+            sonar_body = body
+    return gitar_body, sonar_body
 
 
 def evaluate_gitar_comment(body: str) -> list[str]:
@@ -58,56 +77,62 @@ def evaluate_gitar_comment(body: str) -> list[str]:
     return reasons
 
 
-def evaluate_sonar_comment(body: str, changed_files: list[str]) -> list[str]:
-    """Return blocking reasons from a SonarCloud PR comment given changed paths."""
-    if not body or "Quality Gate Passed" in body:
+def evaluate_sonar_comment(body: str, changed_files: list[str], sonar_check_failed: bool) -> list[str]:
+    """Fail closed on missing/failed SonarCloud quality gate, duplication, or UI coverage."""
+    touches_code = any(f.startswith(SONAR_CODE_PREFIXES) for f in changed_files)
+    touches_ui = any(f.startswith(COVERED_UI_PREFIXES) for f in changed_files)
+    if not body:
+        if sonar_check_failed or touches_code:
+            return ["SonarCloud quality gate result is missing (fail closed)"]
+        return []
+    if "Quality Gate Passed" in body:
         return []
     reasons: list[str] = []
-    touches_pr_covered_surface = any(f.startswith(COVERED_UI_PREFIXES) for f in changed_files)
-    if "Quality Gate Failed" in body or "Quality Gate failed" in body:
-        conds = SONAR_FAIL_RE.findall(body)
-        if not conds:
-            reasons.append("SonarCloud Quality Gate failed (inspect dashboard before merging)")
-        for cond in conds:
-            low = cond.lower()
-            if "coverage on new code" in low and not touches_pr_covered_surface:
-                # Rust llvm-cov runs on nightly/main, not PRs (see .github/workflows/sonarqube.yml).
-                continue
-            reasons.append(f"SonarCloud failed condition: {cond}")
+    conds = SONAR_FAIL_RE.findall(body)
+    if not conds:
+        return ["SonarCloud Quality Gate failed (inspect dashboard before merging)"]
+    for cond in conds:
+        if "coverage on new code" in cond.lower() and not touches_ui:
+            continue  # Rust llvm-cov runs nightly/main (.github/workflows/sonarqube.yml).
+        reasons.append(f"SonarCloud failed condition: {cond}")
     return reasons
 
 
-def evaluate_checks(checks: list[dict], head_sha: str) -> list[str]:
-    """Return blocking reasons for failing checks or incomplete Gitar check runs."""
+def evaluate_checks(checks: list[dict], head_sha: str) -> tuple[list[str], bool]:
+    """Return (blocking reasons, sonar_check_failed) from GitHub status checks."""
     reasons: list[str] = []
-    gitar_seen = False
+    gitar_seen, sonar_failed = False, False
     for c in checks:
         name = c.get("name") or c.get("context") or ""
         status = (c.get("status") or c.get("state") or "").upper()
         conc = (c.get("conclusion") or "").upper()
-        if "gitar" in name.lower():
+        low = name.lower()
+        if "gitar" in low:
             gitar_seen = True
             if status != "COMPLETED" or conc != "SUCCESS":
                 reasons.append(f"Gitar check is not completed/success ({status}/{conc})")
+        elif "sonar" in low:
+            if status in ("QUEUED", "IN_PROGRESS", "PENDING"):
+                reasons.append(f"Sonar check still running: {name} ({status})")
+            elif conc in ("FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED"):
+                sonar_failed = True
         elif conc in ("FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED"):
-            if "sonar" in name.lower():
-                continue  # Evaluated with precise condition rules in evaluate_sonar_comment.
             reasons.append(f"Check failed: {name} ({conc})")
     if not gitar_seen and head_sha:
         reasons.append("No Gitar check-run found on current HEAD commit")
-    return reasons
+    return reasons, sonar_failed
 
 
 def fetch_pr_data(pr_number: str) -> tuple[dict, list[dict]]:
-    """Fetch PR metadata, files, checks, and issue comments via gh CLI."""
+    """Fetch PR metadata, files, checks, and all paginated issue comments via gh CLI."""
     view = json.loads(subprocess.check_output(
-        ["gh", "pr", "view", pr_number, "--json", "headRefOid,files,statusCheckRollup"],
+        ["gh", "pr", "view", pr_number, "--json", "headRefOid,files,statusCheckRollup"], text=True,
+    ))
+    pages = json.loads(subprocess.check_output(
+        ["gh", "api", "--paginate", "--slurp", f"repos/{{owner}}/{{repo}}/issues/{pr_number}/comments?per_page=100"],
         text=True,
     ))
-    comments = json.loads(subprocess.check_output(
-        ["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{pr_number}/comments"],
-        text=True,
-    ))
+    comments = [item for page in pages for item in (page if isinstance(page, list) else [page])]
     return view, comments
 
 
@@ -116,34 +141,32 @@ def check_pr(pr_number: str) -> list[str]:
     view, comments = fetch_pr_data(pr_number)
     head_sha = view.get("headRefOid") or ""
     changed_files = [f.get("path", "") for f in view.get("files") or []]
-    gitar_body, sonar_body = "", ""
-    for m in comments:
-        login = ((m.get("user") or {}).get("login") or "").lower()
-        body = m.get("body") or ""
-        if "gitar" in login and "Code Review" in body:
-            gitar_body = body
-        elif "sonar" in login:
-            sonar_body = body
-    reasons: list[str] = []
-    reasons.extend(evaluate_checks(view.get("statusCheckRollup") or [], head_sha))
+    gitar_body, sonar_body = latest_bot_comments(comments)
+    reasons, sonar_failed = evaluate_checks(view.get("statusCheckRollup") or [], head_sha)
     reasons.extend(evaluate_gitar_comment(gitar_body))
-    reasons.extend(evaluate_sonar_comment(sonar_body, changed_files))
+    reasons.extend(evaluate_sonar_comment(sonar_body, changed_files, sonar_failed))
     return reasons
 
 
 def run_self_test() -> int:
-    """Verify gate logic against synthetic passing and failing review fixtures."""
-    ok_gitar = "<summary><b>Code Review</b> <kbd>✅ Approved</kbd> <kbd>2 closed / 2 findings</kbd></summary>"
-    assert evaluate_gitar_comment(ok_gitar) == [], "expected clean approval"
-    bad_sug = "<summary><b>Code Review</b> <kbd>👍 Approved with suggestions</kbd> <kbd>1 closed / 2 findings</kbd></summary><summary>💡 Bug: real issue</summary>"
-    assert len(evaluate_gitar_comment(bad_sug)) >= 2, "must block Approved with suggestions"
-    bad_chg = "<summary><b>Code Review</b> <kbd>⚠️ Changes requested</kbd> <kbd>0 closed / 1 findings</kbd></summary>"
-    assert evaluate_gitar_comment(bad_chg), "must block Changes requested"
-    sonar_cov = "**Quality Gate failed** [42.9% Coverage on New Code](https://sonarcloud.io/component_measures?id=x&metric=new_coverage)"
-    assert evaluate_sonar_comment(sonar_cov, ["medbrains/apps/web/src/a.tsx"]), "must block web coverage < 80%"
-    assert evaluate_sonar_comment(sonar_cov, ["medbrains/crates/medbrains-core/src/a.rs"]) == [], "rust nightly cov allowed"
-    sonar_dup = "**Quality Gate failed** [18.4% Duplication on New Code](https://sonarcloud.io/component_measures?id=x&metric=new_duplicated_lines_density)"
-    assert evaluate_sonar_comment(sonar_dup, ["medbrains/crates/medbrains-core/src/a.rs"]), "must block duplication > 3%"
+    """Verify gate logic against passing, failing, paginated, and missing-Sonar fixtures."""
+    ok_g = "<summary><b>Code Review</b> <kbd>✅ Approved</kbd> <kbd>2 closed / 2 findings</kbd></summary>"
+    bad_g = "<summary><b>Code Review</b> <kbd>⚠️ Changes requested</kbd> <kbd>0 closed / 1 findings</kbd></summary><summary>⚠️ Bug: x</summary>"
+    assert evaluate_gitar_comment(ok_g) == []
+    assert evaluate_gitar_comment(bad_g)
+    g, _ = latest_bot_comments([
+        {"user": {"login": "gitar-bot[bot]"}, "created_at": "2026-12-11T02:00:00Z", "body": bad_g},
+        {"user": {"login": "gitar-bot[bot]"}, "created_at": "2026-12-11T01:00:00Z", "body": ok_g},
+    ])
+    assert evaluate_gitar_comment(g), "must pick newest Gitar comment by created_at"
+    assert evaluate_sonar_comment("", ["medbrains/apps/web/src/a.tsx"], False), "missing Sonar on code must block"
+    assert evaluate_sonar_comment("", ["medbrains/docs/a.md"], True), "failed Sonar without comment must block"
+    assert evaluate_sonar_comment("", ["medbrains/docs/a.md"], False) == []
+    cov = "**Quality Gate failed** [42.9% Coverage on New Code](https://sonarcloud.io/component_measures?id=x&metric=new_coverage)"
+    assert evaluate_sonar_comment(cov, ["medbrains/apps/web/src/a.tsx"], True)
+    assert evaluate_sonar_comment(cov, ["medbrains/crates/medbrains-core/src/a.rs"], True) == []
+    dup = "**Quality Gate failed** [18.4% Duplication on New Code](https://sonarcloud.io/component_measures?id=x&metric=new_duplicated_lines_density)"
+    assert evaluate_sonar_comment(dup, ["medbrains/crates/medbrains-core/src/a.rs"], True)
     print("check-ai-review-gate: self-test OK")
     return 0
 

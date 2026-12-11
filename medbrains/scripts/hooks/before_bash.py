@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook (Bash): never start a build while one runs.
+"""Claude Code PreToolUse hook (Bash): enforce build_guard and AI review merge gate.
 
-ENGINEERING.md makes `scripts/build_guard.sh` mandatory before any cargo build,
-check, test or clippy: two builds on this workspace thrash, and on a laptop
-can take the machine down. This turns the rule into a gate. A command that
-already waits on the guard (`build_guard.sh --wait && cargo …`) passes, and
-so does anything that is not a build.
+1. Never start a Cargo/Make build while another build runs (`scripts/build_guard.sh`).
+2. Never merge a PR (`gh ... pr merge` or REST `/pulls/<n>/merge`) with `--admin`
+   or while `scripts/check_ai_review_gate.py` reports open Gitar findings, SonarCloud
+   bugs/duplication/coverage failures, or failing CI checks.
 """
 
 from __future__ import annotations
@@ -13,13 +12,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# Only where a command starts — the head of the line, after `&&`/`;`/`|`/`(`,
-# behind `timeout N` or env assignments — so a cargo command that is merely
-# mentioned (a grep pattern, a pgrep) is not mistaken for one being run.
 COMMAND_START = r"(?:^|[;&|(]\s*)(?:(?:timeout\s+\d+|[A-Z_][A-Z0-9_]*=\S*)\s+)*"
 BUILD = re.compile(
     COMMAND_START
@@ -28,30 +25,66 @@ BUILD = re.compile(
     re.M,
 )
 WAITS = re.compile(r"build_guard\.sh\s+--wait")
-GH_MERGE = re.compile(COMMAND_START + r"gh\s+pr\s+merge\b([^\n;&|]*)", re.M)
-ADMIN_FLAG = re.compile(r"(?:^|\s)--admin(?:\s|$)")
-PR_NUM = re.compile(r"(?:^|\s)#?(\d+)(?:\s|$)")
+GH_MERGE_CMD = re.compile(COMMAND_START + r"gh\b(?:\s+(?:-R|--repo)(?:=|\s+)\S+)?[^\n;&|]*?\bpr\s+merge\b([^\n;&|]*)", re.M)
+GH_API_MERGE = re.compile(COMMAND_START + r"gh\b[^\n;&|]*?\bapi\b[^\n;&|]*/pulls/(\d+)/merge\b", re.M)
+VALUE_FLAGS = {"-R", "--repo", "-b", "--body", "-F", "--body-file", "-t", "--subject", "--match-head-commit", "--author-email"}
+
+
+def extract_merge_target(args_str: str) -> tuple[bool, str, str]:
+    """Parse `gh pr merge` args into (has_admin, repo_override, positional_target)."""
+    try:
+        tokens = shlex.split(args_str)
+    except ValueError:
+        return True, "", ""  # Fail closed on malformed shell quoting.
+    has_admin, repo, target = False, "", ""
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok == "--admin":
+            has_admin = True
+        elif tok in VALUE_FLAGS and i + 1 < len(tokens):
+            if tok in ("-R", "--repo"):
+                repo = tokens[i + 1]
+            i += 1
+        elif tok.startswith(("--repo=", "-R=")):
+            repo = tok.split("=", 1)[1]
+        elif tok.startswith("-"):
+            pass
+        elif not target:
+            target = tok
+        i += 1
+    return has_admin, repo, target
+
+
+def resolve_pr_number(target: str, repo: str) -> str:
+    """Resolve a PR number, URL, branch, or current-branch PR via `gh pr view`."""
+    cmd = ["gh", "pr", "view"]
+    if target:
+        cmd.append(target)
+    if repo:
+        cmd.extend(["-R", repo])
+    cmd.extend(["--json", "number", "-q", ".number"])
+    res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
+    num = res.stdout.strip()
+    return num if num.isdigit() else ""
 
 
 def check_gh_pr_merge(command: str) -> int:
-    """Block `gh pr merge` with `--admin` or any open Gitar/SonarCloud/CI finding."""
-    match = GH_MERGE.search(command)
-    if not match:
-        return 0
-    args = match.group(1) or ""
-    if ADMIN_FLAG.search(args):
-        print("Blocked: `gh pr merge --admin` is forbidden.", file=sys.stderr)
-        return 2
-    num_match = PR_NUM.search(args)
-    pr_num = num_match.group(1) if num_match else ""
+    """Block `gh ... pr merge` or REST `/pulls/<n>/merge` unless review gate passes."""
+    api_match = GH_API_MERGE.search(command)
+    if api_match:
+        pr_num = api_match.group(1)
+    else:
+        match = GH_MERGE_CMD.search(command)
+        if not match:
+            return 0
+        has_admin, repo, target = extract_merge_target(match.group(1) or "")
+        if has_admin:
+            print("Blocked: `gh pr merge --admin` is forbidden.", file=sys.stderr)
+            return 2
+        pr_num = resolve_pr_number(target, repo)
     if not pr_num:
-        resolved = subprocess.run(
-            ["gh", "pr", "view", "--json", "number", "-q", ".number"],
-            cwd=ROOT, capture_output=True, text=True, check=False,
-        )
-        pr_num = resolved.stdout.strip()
-    if not pr_num.isdigit():
-        print("Blocked: specify the PR number (`gh pr merge <number>`) so check_ai_review_gate.py can audit it.", file=sys.stderr)
+        print("Blocked: could not resolve PR number for merge gate (`check_ai_review_gate.py`).", file=sys.stderr)
         return 2
     gate = subprocess.run(
         ["python3", "scripts/check_ai_review_gate.py", pr_num],

@@ -11,9 +11,9 @@ area: ci
   1. Gitar finished on the current HEAD commit with `✅ Approved` and zero open findings (`Changes requested`, `Approved with suggestions`, and `X closed / Y findings` with `X < Y` all fail).
   2. SonarCloud reports zero new bugs/vulnerabilities/hotspots/smells, `<= 3%` new-code duplication, and `>= 80%` new-code coverage on PRs touching Web, Android, or iOS (Rust coverage runs nightly via `cargo llvm-cov`).
   3. Zero non-Sonar required/security CI checks failed.
-- Extends the Claude/agent PreToolUse hook (`medbrains/scripts/hooks/before_bash.py`) to intercept `gh pr merge`, forbid `--admin`, and run `check_ai_review_gate.py` automatically (exit 2 hard block on any failure).
+- Extends the Claude/agent PreToolUse hook (`medbrains/scripts/hooks/before_bash.py`) to intercept `gh ... pr merge` (numbers, URLs, branches, `-R/--repo`) and REST `gh api .../pulls/<n>/merge`, forbid `--admin`, and run `check_ai_review_gate.py` automatically (exit 2 hard block on any failure).
 - Fixes `medbrains/scripts/hooks/after_edit.py` so `.swift`, `.kt`/`.kts`, and `docs/decisions/*.md` edits actually execute their configured checks.
-- Codifies the zero-open-findings and coverage/duplication gate in `AGENTS.md` and `ENGINEERING.md`.
+- Codifies the zero-open-findings and all-surface coverage/duplication gate in `ENGINEERING.md`.
 
 ## Why
 
