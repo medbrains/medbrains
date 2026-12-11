@@ -29,7 +29,7 @@
  },
  "crates/medbrains-ai/src/lib.rs": {
   "function_lines": 46,
-  "file_lines": 1317
+  "file_lines": 1257
  },
  "crates/medbrains-ai/src/query.rs": {
   "function_lines": 17,
@@ -40,7 +40,7 @@
   "file_lines": 0
  },
  "crates/medbrains-ai/src/turn.rs": {
-  "function_lines": 18,
+  "function_lines": 17,
   "file_lines": 0
  },
  "crates/medbrains-ambulance/src/lib.rs": {
@@ -133,11 +133,11 @@
  },
  "crates/medbrains-billing/src/accounting.rs": {
   "function_lines": 1,
-  "file_lines": 1147
+  "file_lines": 1129
  },
  "crates/medbrains-billing/src/adjustments.rs": {
   "function_lines": 20,
-  "file_lines": 434
+  "file_lines": 426
  },
  "crates/medbrains-billing/src/advances.rs": {
   "function_lines": 123,
@@ -261,7 +261,7 @@
  },
  "crates/medbrains-clinical-notes/src/lib.rs": {
   "function_lines": 34,
-  "file_lines": 350
+  "file_lines": 345
  },
  "crates/medbrains-clinical-offline/src/lib.rs": {
   "function_lines": 0,
@@ -305,7 +305,7 @@
  },
  "crates/medbrains-core/src/access/roles.rs": {
   "function_lines": 0,
-  "file_lines": 2150
+  "file_lines": 2119
  },
  "crates/medbrains-core/src/ai_redact/mod.rs": {
   "function_lines": 0,
@@ -456,8 +456,8 @@
   "file_lines": 326
  },
  "crates/medbrains-devices/src/lib.rs": {
-  "function_lines": 83,
-  "file_lines": 848
+  "function_lines": 60,
+  "file_lines": 803
  },
  "crates/medbrains-devices/src/vitals.rs": {
   "function_lines": 0,
@@ -500,8 +500,8 @@
   "file_lines": 317
  },
  "crates/medbrains-documents-render/src/lib.rs": {
-  "function_lines": 7,
-  "file_lines": 526
+  "function_lines": 6,
+  "file_lines": 515
  },
  "crates/medbrains-documents-render/src/templates.rs": {
   "function_lines": 126,
@@ -513,7 +513,7 @@
  },
  "crates/medbrains-documents/src/documents.rs": {
   "function_lines": 0,
-  "file_lines": 1085
+  "file_lines": 1034
  },
  "crates/medbrains-documents/src/lib.rs": {
   "function_lines": 107,
@@ -553,7 +553,7 @@
  },
  "crates/medbrains-facilities/src/insurance.rs": {
   "function_lines": 31,
-  "file_lines": 959
+  "file_lines": 918
  },
  "crates/medbrains-facilities/src/lib.rs": {
   "function_lines": 165,
@@ -597,7 +597,7 @@
  },
  "crates/medbrains-fhir/src/mapper.rs": {
   "function_lines": 2,
-  "file_lines": 376
+  "file_lines": 369
  },
  "crates/medbrains-fhir/src/nrces/conformance.rs": {
   "function_lines": 0,
@@ -637,7 +637,7 @@
  },
  "crates/medbrains-history-import/src/lib.rs": {
   "function_lines": 23,
-  "file_lines": 310
+  "file_lines": 308
  },
  "crates/medbrains-history-import/src/money.rs": {
   "function_lines": 26,
@@ -757,7 +757,7 @@
  },
  "crates/medbrains-loadtest/src/main.rs": {
   "function_lines": 74,
-  "file_lines": 1035
+  "file_lines": 1033
  },
  "crates/medbrains-marketing/src/consent.rs": {
   "function_lines": 0,
@@ -780,7 +780,7 @@
   "file_lines": 0
  },
  "crates/medbrains-marketing/src/lib.rs": {
-  "function_lines": 110,
+  "function_lines": 103,
   "file_lines": 0
  },
  "crates/medbrains-materials/src/catalog_merge.rs": {
@@ -888,16 +888,16 @@
   "file_lines": 1246
  },
  "crates/medbrains-opd/src/lib.rs": {
-  "function_lines": 1090,
-  "file_lines": 4911
+  "function_lines": 1082,
+  "file_lines": 4867
  },
  "crates/medbrains-opd/src/transfer.rs": {
   "function_lines": 4,
   "file_lines": 0
  },
  "crates/medbrains-order-basket/src/lib.rs": {
-  "function_lines": 262,
-  "file_lines": 1173
+  "function_lines": 256,
+  "file_lines": 1168
  },
  "crates/medbrains-order-sets/src/lib.rs": {
   "function_lines": 126,
@@ -933,7 +933,7 @@
  },
  "crates/medbrains-os-update/src/install.rs": {
   "function_lines": 0,
-  "file_lines": 318
+  "file_lines": 314
  },
  "crates/medbrains-ot/src/emergency_consent.rs": {
   "function_lines": 13,
@@ -1073,7 +1073,7 @@
  },
  "crates/medbrains-pharmacy-payments/src/lib.rs": {
   "function_lines": 0,
-  "file_lines": 390
+  "file_lines": 388
  },
  "crates/medbrains-pharmacy-repeats/src/requests.rs": {
   "function_lines": 25,
@@ -1084,8 +1084,8 @@
   "file_lines": 482
  },
  "crates/medbrains-pharmacy/src/lib.rs": {
-  "function_lines": 2118,
-  "file_lines": 6942
+  "function_lines": 2116,
+  "file_lines": 6941
  },
  "crates/medbrains-pharmacy/src/pos_counter.rs": {
   "function_lines": 29,
@@ -1168,8 +1168,8 @@
   "file_lines": 0
  },
  "crates/medbrains-print-data/src/admin.rs": {
-  "function_lines": 37,
-  "file_lines": 1122
+  "function_lines": 34,
+  "file_lines": 1034
  },
  "crates/medbrains-print-data/src/billing.rs": {
   "function_lines": 212,
@@ -1232,16 +1232,16 @@
   "file_lines": 313
  },
  "crates/medbrains-proxy/src/main.rs": {
-  "function_lines": 117,
-  "file_lines": 1048
+  "function_lines": 112,
+  "file_lines": 1019
  },
  "crates/medbrains-quality/src/lib.rs": {
   "function_lines": 40,
-  "file_lines": 1888
+  "file_lines": 1852
  },
  "crates/medbrains-radiology/src/lib.rs": {
-  "function_lines": 264,
-  "file_lines": 1677
+  "function_lines": 262,
+  "file_lines": 1540
  },
  "crates/medbrains-radiology/src/radiation_safety.rs": {
   "function_lines": 0,
@@ -1352,7 +1352,7 @@
   "file_lines": 807
  },
  "crates/medbrains-seed/src/lib.rs": {
-  "function_lines": 11,
+  "function_lines": 9,
   "file_lines": 0
  },
  "crates/medbrains-seed/src/locations.rs": {
@@ -1384,7 +1384,7 @@
   "file_lines": 445
  },
  "crates/medbrains-server-core/src/config.rs": {
-  "function_lines": 36,
+  "function_lines": 5,
   "file_lines": 0
  },
  "crates/medbrains-server-core/src/error.rs": {
@@ -1420,8 +1420,8 @@
   "file_lines": 0
  },
  "crates/medbrains-server/src/main.rs": {
-  "function_lines": 446,
-  "file_lines": 785
+  "function_lines": 436,
+  "file_lines": 776
  },
  "crates/medbrains-server/src/preflight.rs": {
   "function_lines": 0,
@@ -1512,8 +1512,8 @@
   "file_lines": 358
  },
  "crates/medbrains-server/src/routes/mod.rs": {
-  "function_lines": 663,
-  "file_lines": 783
+  "function_lines": 577,
+  "file_lines": 698
  },
  "crates/medbrains-server/src/routes/portal.rs": {
   "function_lines": 0,
@@ -1609,7 +1609,7 @@
  },
  "crates/medbrains-sharing/src/lib.rs": {
   "function_lines": 10,
-  "file_lines": 354
+  "file_lines": 353
  },
  "crates/medbrains-shell/src/authenticator.rs": {
   "function_lines": 9,
@@ -1632,7 +1632,7 @@
   "file_lines": 0
  },
  "crates/medbrains-shell/src/topbar.rs": {
-  "function_lines": 52,
+  "function_lines": 31,
   "file_lines": 0
  },
  "crates/medbrains-shell/src/updates.rs": {
@@ -1677,7 +1677,7 @@
  },
  "crates/medbrains-specialty-interventional/src/lib.rs": {
   "function_lines": 0,
-  "file_lines": 963
+  "file_lines": 929
  },
  "crates/medbrains-specialty-other/src/lib.rs": {
   "function_lines": 75,
@@ -1717,7 +1717,7 @@
  },
  "crates/medbrains-telehealth/src/cds.rs": {
   "function_lines": 44,
-  "file_lines": 1279
+  "file_lines": 1271
  },
  "crates/medbrains-telehealth/src/lib.rs": {
   "function_lines": 57,
@@ -1741,7 +1741,7 @@
  },
  "crates/medbrains-tokens/src/lib.rs": {
   "function_lines": 36,
-  "file_lines": 1368
+  "file_lines": 1367
  },
  "crates/medbrains-tokens/src/queue_admin.rs": {
   "function_lines": 13,
