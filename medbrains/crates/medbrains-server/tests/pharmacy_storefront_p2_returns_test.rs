@@ -242,15 +242,21 @@ async fn opened_cold_chain_and_expired_packs_are_quarantined_then_destroyed_on_r
     .fetch_one(&app.db)
     .await
     .expect("controlled pack");
-    let witness = common::provision_staff(&app, &setup.csrf, "pharmacist", &[]).await;
-    sqlx::query(
-        "UPDATE users SET department_ids = ARRAY['11111111-1111-1111-1111-111111111111'::uuid]",
-    )
-    .execute(&app.db)
-    .await
-    .expect("dept");
-    setup.csrf = app.login_admin().await;
-    app.step_up(&app.client, &setup.csrf, "admin123").await;
+    let dept = Uuid::new_v4();
+    let a = crate::dispense_world::staff(&app, &setup.csrf, ("pharmacist", dept), &[]).await;
+    let witness = crate::dispense_world::staff(&app, &setup.csrf, ("pharmacist", dept), &[]).await;
+    let lg: Value = app
+        .post_json(
+            &app.client,
+            "/api/auth/login",
+            &json!({"username": a.username, "password": a.password}),
+        )
+        .await
+        .json()
+        .await
+        .expect("login");
+    setup.csrf = lg["csrf_token"].as_str().unwrap_or_default().to_owned();
+    app.step_up(&app.client, &setup.csrf, &a.password).await;
     let body = json!({ "ids": [controlled], "witness_name": "S. Witness" });
     let (status, _) = staff(
         &app,

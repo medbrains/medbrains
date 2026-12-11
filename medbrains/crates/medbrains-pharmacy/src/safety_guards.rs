@@ -27,14 +27,12 @@ pub(crate) fn ensure_rx_reviewable(
         .then_some(())
         .ok_or_else(|| AppError::Conflict("Prescription already reviewed or ordered".into()))
 }
-
 /// Rejects zero or negative quantities (`M2-6`).
 pub(crate) fn ensure_positive_qty(qty: i32, label: &str) -> Result<(), AppError> {
     (qty > 0)
         .then_some(())
         .ok_or_else(|| AppError::BadRequest(format!("{label} quantity must be > 0")))
 }
-
 /// Rejects an empty list or any non-positive quantity (`M2-6`).
 pub(crate) fn ensure_positive_quantities(
     quantities: impl IntoIterator<Item = i32>,
@@ -46,7 +44,6 @@ pub(crate) fn ensure_positive_quantities(
     }
     iter.try_for_each(|qty| ensure_positive_qty(qty, label))
 }
-
 /// Computes the signed NDPS balance delta, rejecting invalid actions or quantities (`M2-6`).
 pub(crate) fn ndps_register_delta(action: &str, qty: i32) -> Result<i64, AppError> {
     match action {
@@ -58,7 +55,6 @@ pub(crate) fn ndps_register_delta(action: &str, qty: i32) -> Result<i64, AppErro
         )),
     }
 }
-
 /// Computes the signed delta for a manual pharmacy stock transaction (`M2-6`).
 pub(crate) fn stock_transaction_delta(tx_type: &str, qty: i32) -> Result<i32, AppError> {
     match tx_type {
@@ -68,7 +64,6 @@ pub(crate) fn stock_transaction_delta(tx_type: &str, qty: i32) -> Result<i32, Ap
         _ => Err(AppError::BadRequest("Invalid stock transaction".into())),
     }
 }
-
 /// Locks a catalog row `FOR UPDATE` and rejects controlled/NDPS drugs on manual stock tx (`M2-6`).
 pub(crate) async fn ensure_non_controlled_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -91,7 +86,6 @@ pub(crate) async fn ensure_non_controlled_in_tx(
     }
     Ok(())
 }
-
 /// Locks the dispensed order item `FOR UPDATE` and sums prior non-rejected returns (`M2-2`).
 pub(crate) async fn lock_return_item_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -118,7 +112,6 @@ pub(crate) async fn lock_return_item_in_tx(
     .await?;
     Ok((item.patient_id, item.status, item.quantity, returned))
 }
-
 /// Blocks requester self-approval or self-restock on pharmacy returns (`M2-2`).
 pub(crate) fn ensure_return_not_self_approved(
     requested_by: Option<Uuid>,
@@ -132,7 +125,6 @@ pub(crate) fn ensure_return_not_self_approved(
     }
     Ok(())
 }
-
 /// Verifies NDPS step-up and authenticated witness before controlled quarantine destruction (`M2-3`).
 pub(crate) async fn verify_ndps(
     state: &AppState,
