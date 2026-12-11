@@ -1,3 +1,4 @@
+import { registerSessionReset } from "@medbrains/stores";
 import type { CollectResult, CollectTender } from "@medbrains/types";
 import { create } from "zustand";
 import type { CollectFocus } from "./collect-math";
@@ -36,3 +37,5 @@ export const useCollect = create<CollectState>((set) => ({
   open: (target) => set((s) => ({ target, session: s.session + 1 })),
   close: () => set({ target: null }),
 }));
+
+registerSessionReset(() => useCollect.setState(useCollect.getInitialState()));

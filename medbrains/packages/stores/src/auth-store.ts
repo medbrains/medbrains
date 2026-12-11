@@ -1,6 +1,7 @@
 import type { User } from "@medbrains/types";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { createSessionStorageAdapter } from "./platform-storage.js";
 
 interface AuthState {
   user: User | null;
@@ -19,6 +20,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "auth-storage",
+      storage: createJSONStorage(createSessionStorageAdapter),
     },
   ),
 );
