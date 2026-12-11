@@ -116,6 +116,17 @@ describe("BookAppointmentModal NHCX eligibility (MB-26)", () => {
     expect(mocks.listNhcxEligibility).not.toHaveBeenCalled();
   });
 
+  it("hides eligibility strip for SUBMIT-only staff without VIEW permission", async () => {
+    usePermissionStore.getState().setPermissions("front_office", [P.INSURANCE.NHCX.SUBMIT]);
+
+    render(<BookAppointmentModal opened onClose={vi.fn()} />);
+    await selectPatient();
+
+    expect(screen.queryByText("Coverage (NHCX)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check eligibility" })).not.toBeInTheDocument();
+    expect(mocks.listNhcxEligibility).not.toHaveBeenCalled();
+  });
+
   it("hides eligibility strip when the billing brick is disabled", async () => {
     usePermissionStore
       .getState()
