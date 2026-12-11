@@ -72,9 +72,12 @@ pub fn build_router(state: AppState) -> Router {
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
 
-    // Rate-limited login route
+    // Rate-limited login route (outermost: rate limit, then Turnstile for POST /api/auth/login)
     let login_route = Router::new()
         .merge(medbrains_auth::router())
+        .layer(from_fn(
+            medbrains_server_core::middleware::turnstile::require_his_login,
+        ))
         .layer(from_fn_with_state(login_limiter, rate_limit_middleware));
 
     // Password reset — public, shares the login limiter shape (per-IP)

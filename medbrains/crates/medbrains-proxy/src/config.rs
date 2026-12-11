@@ -224,15 +224,31 @@ fn edge_policy(prefix: &str, class: &str) -> EdgePolicyConfig {
 
 const PDF_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; object-src 'self' blob:; style-src 'unsafe-inline'; frame-ancestors 'self'";
 
+/// Returns true for public HIS routes whose HTML embeds the Cloudflare Turnstile widget.
+fn is_turnstile_path(path: &str) -> bool {
+    let p = path.split('?').next().unwrap_or(path);
+    p == "/"
+        || ["/login", "/enquire", "/book"].iter().any(|r| {
+            p.strip_prefix(r)
+                .is_some_and(|s| s.is_empty() || s.starts_with('/'))
+        })
+}
+
 /// Choose the Content-Security-Policy for a proxied response. Inline PDFs
 /// render via Chrome's internal `<embed>`, which `object-src 'none'` aborts
 /// with `ERR_FILE_NOT_FOUND`; keep scripts blocked while allowing the viewer.
-pub(crate) fn csp_for_response<'a>(content_type: Option<&str>, default_csp: &'a str) -> &'a str {
+pub(crate) fn csp_for_response<'a>(
+    path: &str,
+    content_type: Option<&str>,
+    default_csp: &'a str,
+) -> &'a str {
     let is_pdf = content_type
         .map(str::trim)
         .is_some_and(|ct| ct.to_ascii_lowercase().starts_with("application/pdf"));
     if is_pdf {
         PDF_CONTENT_SECURITY_POLICY
+    } else if default_csp == DEFAULT_CONTENT_SECURITY_POLICY && is_turnstile_path(path) {
+        TURNSTILE_CONTENT_SECURITY_POLICY
     } else {
         default_csp
     }
@@ -243,38 +259,54 @@ const DEFAULT_CONTENT_SECURITY_POLICY: &str = concat!(
     "base-uri 'self'; ",
     "object-src 'none'; ",
     "frame-ancestors 'self'; ",
-    "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; ",
-    "script-src-elem 'self' https://challenges.cloudflare.com; ",
+    "script-src 'self' 'wasm-unsafe-eval'; ",
+    "script-src-elem 'self'; ",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; ",
     "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; ",
     "img-src 'self' data: blob: https:; ",
     "font-src 'self' data: https://fonts.gstatic.com; ",
     "connect-src 'self' https: wss:; ",
     "worker-src 'self' blob:; ",
-    "frame-src 'self' https://challenges.cloudflare.com; ",
+    "frame-src 'self'; ",
     "form-action 'self'; ",
     "upgrade-insecure-requests"
 );
 
+const TURNSTILE_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; script-src-elem 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; form-action 'self'; upgrade-insecure-requests";
+
 #[cfg(test)]
 mod csp_tests {
-    use super::{PDF_CONTENT_SECURITY_POLICY, csp_for_response};
+    use super::{
+        DEFAULT_CONTENT_SECURITY_POLICY as DEF, PDF_CONTENT_SECURITY_POLICY as PDF,
+        TURNSTILE_CONTENT_SECURITY_POLICY as TS, csp_for_response,
+    };
 
     #[test]
     fn pdf_responses_allow_inline_viewer_without_scripts() {
         let default_csp = "default-src 'self'; object-src 'none'";
         assert_eq!(
-            csp_for_response(Some("application/pdf"), default_csp),
-            PDF_CONTENT_SECURITY_POLICY
+            csp_for_response("/a", Some("application/pdf"), default_csp),
+            PDF
         );
         assert_eq!(
-            csp_for_response(Some("Application/PDF; charset=binary"), default_csp),
-            PDF_CONTENT_SECURITY_POLICY
+            csp_for_response("/book/h", Some("Application/PDF; charset=binary"), DEF),
+            PDF
         );
         assert_eq!(
-            csp_for_response(Some("application/json"), default_csp),
+            csp_for_response("/a", Some("application/json"), default_csp),
             default_csp
         );
-        assert_eq!(csp_for_response(None, default_csp), default_csp);
+        assert_eq!(csp_for_response("/a", None, default_csp), default_csp);
+        assert!(!DEF.contains("challenges.cloudflare.com"));
+        for p in ["/", "/login", "/login?x=1", "/enquire/h", "/book/h"] {
+            assert_eq!(csp_for_response(p, Some("text/html"), DEF), TS);
+        }
+        for p in ["/dashboard", "/patients/1", "/api/billing", "/login-admin"] {
+            assert_eq!(csp_for_response(p, Some("text/html"), DEF), DEF);
+        }
+        assert_eq!(
+            csp_for_response("/login", Some("text/html"), default_csp),
+            default_csp
+        );
     }
 }
