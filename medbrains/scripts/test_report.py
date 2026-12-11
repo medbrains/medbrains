@@ -196,13 +196,28 @@ def junit_case_to_allure(case: ET.Element, suite_name: str, start_ms: int, app: 
     }
 
 
+def parse_junit_xml(path: Path) -> ET.Element:
+    """Parses a local CI-generated JUnit XML file, using defusedxml when installed and refusing
+    DTD/entity declarations on stdlib-only runners."""
+    raw = path.read_text(encoding="utf-8")
+    upper = raw.upper()
+    if "<!DOCTYPE" in upper or "<!ENTITY" in upper:
+        raise ValueError(f"refusing XML with DTD or ENTITY declarations: {path}")
+    try:
+        from defusedxml import ElementTree as safe_et  # type: ignore[import-not-found]
+    except ImportError:
+        # Standard-library-only CI runner; local JUnit XML only and DTD/ENTITY rejected above.
+        return ET.fromstring(raw)  # nosemgrep: python.lang.security.use-defused-xml-parse,python.lang.security.use-defused-xml-parse.use-defused-xml-parse
+    return safe_et.fromstring(raw)
+
+
 def junit_to_allure(junit: Path, out_dir: Path, app: str) -> int:
     """Writes one Allure result file per JUnit testcase from a file or directory; returns how many."""
     out_dir.mkdir(parents=True, exist_ok=True)
     files = sorted(junit.rglob("*.xml")) if junit.is_dir() else [junit]
     count = 0
     for path in files:
-        root = ET.parse(path).getroot()
+        root = parse_junit_xml(path)
         for suite in root.iter("testsuite"):
             start_ms = timestamp_ms(suite.get("timestamp") or root.get("timestamp"))
             for case in suite.iter("testcase"):

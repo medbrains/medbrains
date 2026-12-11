@@ -109,6 +109,14 @@ class TestReportAllSurfaces(unittest.TestCase):
                 rc = test_report.main(["junit", str(xml), str(Path(tmp) / app), app])
                 self.assertEqual(rc, 0)
 
+    def test_parse_junit_xml_refuses_doctype_and_entity(self) -> None:
+        """XML files carrying DTD or entity declarations are rejected before parsing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "xxe.xml"
+            bad.write_text('<!DOCTYPE foo [<!ENTITY xxe "boom">]><testsuites/>')
+            with self.assertRaises(ValueError):
+                test_report.parse_junit_xml(bad)
+
 
 if __name__ == "__main__":
     unittest.main()
