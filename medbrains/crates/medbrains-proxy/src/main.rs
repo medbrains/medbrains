@@ -976,7 +976,7 @@ fn apply_cors_headers(
     )?;
     resp.insert_header(
         "Access-Control-Allow-Headers",
-        "Authorization, Content-Type, X-CSRF-Token, X-MedBrains-Client, X-Requested-With, API-Version, Accept-Language",
+        "Authorization, Content-Type, Content-Encoding, If-None-Match, X-CSRF-Token, X-MedBrains-Client, X-Requested-With, API-Version, Accept-Language",
     )?;
     resp.insert_header("Access-Control-Max-Age", "600")?;
     Ok(())

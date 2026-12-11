@@ -1,9 +1,8 @@
-use std::sync::Arc;
-use std::{net::SocketAddr, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     Router,
-    http::{HeaderName, HeaderValue, Method, header::CONTENT_TYPE},
+    http::{HeaderName, HeaderValue, Method},
 };
 use tower_http::{
     compression::CompressionLayer,
@@ -516,12 +515,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Method::PATCH,
             Method::OPTIONS,
         ])
-        .allow_headers([
-            CONTENT_TYPE,
-            axum::http::header::AUTHORIZATION,
-            HeaderName::from_static("x-csrf-token"),
-            HeaderName::from_static("x-medbrains-client"),
-        ])
+        .allow_headers(medbrains_server_core::middleware::etag_304::api_cors_headers())
         .allow_credentials(true);
 
     // Security response headers

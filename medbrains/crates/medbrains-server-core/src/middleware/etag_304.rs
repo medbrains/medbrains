@@ -38,13 +38,40 @@ fn weak_etag_for(bytes: &[u8]) -> String {
     out
 }
 
-/// Return true if any comma-separated tag in `if_none_match` matches `etag` (weak comparison).
+/// Return true if any RFC 9110 entity-tag in `if_none_match` matches `etag` (weak comparison).
 fn matches_if_none_match(if_none_match: &str, etag: &str) -> bool {
+    let trimmed_all = if_none_match.trim();
+    if trimmed_all == "*" {
+        return true;
+    }
     let target = etag.strip_prefix("W/").unwrap_or(etag);
-    if_none_match.split(',').any(|raw| {
-        let trimmed = raw.trim();
-        trimmed == "*" || trimmed.strip_prefix("W/").unwrap_or(trimmed) == target
-    })
+    let (mut start, mut in_quotes, bytes) = (0usize, false, trimmed_all.as_bytes());
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'"' {
+            in_quotes = !in_quotes;
+        } else if b == b',' && !in_quotes {
+            let tok = trimmed_all[start..i].trim();
+            if tok.strip_prefix("W/").unwrap_or(tok) == target {
+                return true;
+            }
+            start = i + 1;
+        }
+    }
+    let last = trimmed_all[start..].trim();
+    last.strip_prefix("W/").unwrap_or(last) == target
+}
+
+/// Standard API CORS allow-headers including `Content-Encoding` and `If-None-Match`.
+#[must_use]
+pub fn api_cors_headers() -> [axum::http::HeaderName; 6] {
+    [
+        CONTENT_TYPE,
+        axum::http::header::CONTENT_ENCODING,
+        IF_NONE_MATCH,
+        axum::http::header::AUTHORIZATION,
+        axum::http::HeaderName::from_static("x-csrf-token"),
+        axum::http::HeaderName::from_static("x-medbrains-client"),
+    ]
 }
 
 /// Emit weak `ETag` and answer `304 Not Modified` on unchanged `GET /api/*` JSON responses.

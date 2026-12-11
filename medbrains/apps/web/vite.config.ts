@@ -159,34 +159,37 @@ function websiteAtRoot(): PluginOption {
 /** Precompress static `dist/help` and `dist/locales` assets so `ServeDir` serves `.br`/`.gz` with zero runtime CPU. */
 function precompressStaticDirs(): PluginOption {
   const TEXT_EXT = /\.(json|html|js|css|svg)$/i;
+  const MAX_DIRS = 512;
+  const MAX_FILES = 4096;
+  const MAX_FILE_BYTES = 16 * 1024 * 1024;
   let outDir = "dist";
-  /** Recursively precompress eligible text files >= 1 KiB inside `dir` into `.br` and `.gz`. */
-  const walk = (dir: string) => {
-    if (!fs.existsSync(dir)) return;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (TEXT_EXT.test(entry.name)) {
-        const raw = fs.readFileSync(full);
-        if (raw.length < 1024) continue;
-        if (!fs.existsSync(`${full}.br`)) {
-          fs.writeFileSync(`${full}.br`, zlib.brotliCompressSync(raw));
-        }
-        if (!fs.existsSync(`${full}.gz`)) {
-          fs.writeFileSync(`${full}.gz`, zlib.gzipSync(raw, { level: 9 }));
-        }
-      }
-    }
-  };
   return {
     name: "precompress-static-dirs",
     configResolved(cfg) {
       outDir = path.resolve(cfg.root, cfg.build.outDir);
     },
     closeBundle() {
-      walk(path.join(outDir, "help"));
-      walk(path.join(outDir, "locales"));
+      const queue = [path.join(outDir, "locales"), path.join(outDir, "help")];
+      let dirs = 0;
+      let files = 0;
+      while (queue.length > 0 && dirs < MAX_DIRS) {
+        const dir = queue.pop();
+        if (!dir || !fs.existsSync(dir)) continue;
+        dirs += 1;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (dirs + queue.length >= MAX_DIRS) throw new Error("precompress directory limit exceeded");
+            queue.push(full);
+          } else if (TEXT_EXT.test(entry.name)) {
+            if (++files > MAX_FILES) throw new Error("precompress file limit exceeded");
+            const raw = fs.readFileSync(full);
+            if (raw.length < 1024 || raw.length > MAX_FILE_BYTES) continue;
+            if (!fs.existsSync(`${full}.br`)) fs.writeFileSync(`${full}.br`, zlib.brotliCompressSync(raw));
+            if (!fs.existsSync(`${full}.gz`)) fs.writeFileSync(`${full}.gz`, zlib.gzipSync(raw, { level: 9 }));
+          }
+        }
+      }
     },
   };
 }

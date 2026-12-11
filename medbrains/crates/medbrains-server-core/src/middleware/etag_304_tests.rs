@@ -71,6 +71,16 @@ async fn get_api_json_returns_etag_and_304_on_if_none_match() -> TestResult {
         .to_owned();
     assert!(etag.starts_with("W/\""), "expected weak etag, got {etag}");
 
+    let req_quoted = Request::builder()
+        .method(Method::GET)
+        .uri("/api/catalog")
+        .header(IF_NONE_MATCH, "\"a,*,b\"")
+        .body(Body::empty())?;
+    assert_eq!(
+        app.clone().oneshot(req_quoted).await?.status(),
+        StatusCode::OK
+    );
+
     let req2 = Request::builder()
         .method(Method::GET)
         .uri("/api/catalog")
