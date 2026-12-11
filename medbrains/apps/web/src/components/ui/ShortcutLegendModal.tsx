@@ -1,6 +1,6 @@
 import { Group, Kbd, Stack, Text } from "@mantine/core";
-import { Modal } from "@/components/ui";
 import { NAV_CHORDS } from "@/hooks/useNavChords";
+import { Modal } from "./Modal";
 
 /** Compact keyboard shortcut legend modal opened by pressing `?`. */
 export function ShortcutLegendModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {

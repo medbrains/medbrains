@@ -24,10 +24,10 @@ import { useNavigate } from "react-router";
 import { useAiAssistantStore } from "@/components/ai/assistant-store";
 import { useAddProductStore } from "@/components/Materials/add-product-store";
 import { AiOrb } from "@/components/ui";
+import { ShortcutLegendModal } from "@/components/ui/ShortcutLegendModal";
 import { NAV_GROUPS, type NavItemConfig, resolveIcon } from "@/config/navigation";
 import { useAiEnabled } from "@/hooks/useAiEnabled";
 import { useNavChords } from "@/hooks/useNavChords";
-import { ShortcutLegendModal } from "./ShortcutLegendModal";
 import styles from "./SpotlightProvider.module.scss";
 
 export interface SpotlightEntry {
