@@ -35,6 +35,7 @@ pub mod audit;
 pub mod authz;
 pub mod bounds;
 mod claims;
+pub mod compliance;
 pub mod config;
 mod error;
 pub mod events;
