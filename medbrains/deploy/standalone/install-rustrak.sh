@@ -91,25 +91,28 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 chmod 700 "$WORK"
 
-# Bodies and the bearer header go through files, so no secret is in argv.
+# Bodies and the bearer header go through files, so no secret is in argv. Responses land in a
+# file before python3 reads them on stdin: a download is never piped straight into an
+# interpreter (Scorecard PinnedDependencies, downloadThenRun).
 LOGIN_EMAIL="$LOGIN_EMAIL" LOGIN_PASSWORD="$LOGIN_PASSWORD" python3 -c \
     'import json, os; print(json.dumps({"email": os.environ["LOGIN_EMAIL"], "password": os.environ["LOGIN_PASSWORD"]}))' \
     > "$WORK/login.json"
 curl -fsS -c "$WORK/jar" -H 'Content-Type: application/json' \
     --data-binary "@$WORK/login.json" "$API/auth/login" >/dev/null
-curl -fsS -b "$WORK/jar" -H 'Content-Type: application/json' \
-    -d '{"description":"medbrains-server (admin screen + source maps)"}' "$API/api/tokens" \
-    | python3 -c 'import json, sys; print("Authorization: Bearer " + json.load(sys.stdin)["token"])' \
-    > "$WORK/auth"
+curl -fsS -b "$WORK/jar" -H 'Content-Type: application/json' -o "$WORK/token.json" \
+    -d '{"description":"medbrains-server (admin screen + source maps)"}' "$API/api/tokens"
+python3 -c 'import json, sys; print("Authorization: Bearer " + json.load(sys.stdin)["token"])' \
+    < "$WORK/token.json" > "$WORK/auth"
 
-DSN="$(curl -fsS -H "@$WORK/auth" "$API/api/projects?per_page=100" | python3 -c '
+curl -fsS -H "@$WORK/auth" -o "$WORK/projects.json" "$API/api/projects?per_page=100"
+DSN="$(python3 -c '
 import json, sys
 items = json.load(sys.stdin)["items"]
-print(next((p["dsn"] for p in items if p["slug"] == "medbrains"), ""))')"
+print(next((p["dsn"] for p in items if p["slug"] == "medbrains"), ""))' < "$WORK/projects.json")"
 if [[ -z "$DSN" ]]; then
-    DSN="$(curl -fsS -H "@$WORK/auth" -H 'Content-Type: application/json' \
-        -d '{"name":"MedBrains","slug":"medbrains"}' "$API/api/projects" \
-        | python3 -c 'import json, sys; print(json.load(sys.stdin)["dsn"])')"
+    curl -fsS -H "@$WORK/auth" -H 'Content-Type: application/json' -o "$WORK/project.json" \
+        -d '{"name":"MedBrains","slug":"medbrains"}' "$API/api/projects"
+    DSN="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["dsn"])' < "$WORK/project.json")"
 fi
 
 curl -fsS -X PUT -H "@$WORK/auth" -H 'Content-Type: application/json' \
