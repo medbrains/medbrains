@@ -880,3 +880,91 @@ async fn escalated_critical_alert_shows_in_target_doctors_inbox_and_launcher_cou
         );
     }
 }
+
+/// #6016 F1/F2/F3: release survives retries & re-records, `source_ref` unique
+/// index blocks duplicate incidents, and haemovigilance DLQ alerts staff on screen.
+#[tokio::test]
+async fn transfusion_reaction_safety_f1_dlq_alert_f2_dedup_f3_release_preserved() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let r = react_to_a_transfusion(&app, &csrf).await;
+    let event = "blood.transfusion_reaction.reported";
+
+    app.dispatch(r.tenant_id, event, &r.event).await;
+    assert_eq!(component_status(&app, r.sibling).await, "quarantined");
+
+    // F3: release sibling; outbox retry must not re-quarantine it.
+    for (path, body) in [
+        (
+            format!("/api/blood-bank/components/{}/status", r.sibling),
+            json!({ "status": "available" }),
+        ),
+        (
+            format!("/api/blood-bank/transfusions/{}/reaction", r.reaction_id),
+            json!({ "reaction_type": "allergic", "reaction_severity": "mild" }),
+        ),
+    ] {
+        let res = app
+            .client
+            .put(app.url(&path))
+            .header("x-csrf-token", &csrf)
+            .json(&body)
+            .send()
+            .await
+            .expect("put");
+        assert!(res.status().is_success(), "{path}: {}", res.status());
+        app.dispatch(r.tenant_id, event, &r.event).await;
+    }
+    let mut updated = r.event.clone();
+    updated["payload"]["reaction_type"] = json!("allergic");
+    updated["payload"]["reaction_severity"] = json!("mild");
+    app.dispatch(r.tenant_id, event, &updated).await;
+    assert_eq!(component_status(&app, r.sibling).await, "available");
+    assert_eq!(
+        incidents(&app, r.tenant_id, "transfusion_reaction", &r.reaction_id).await,
+        1
+    );
+
+    let dup_num = format!("INC-DUP-{}", &Uuid::new_v4().to_string()[..8]);
+    let dup = sqlx::query(
+        "INSERT INTO quality_incidents (tenant_id, incident_number, title, incident_type, severity, source_ref) \
+         VALUES ($1, $2, 'Dup', 'transfusion_reaction', 'major', $3)",
+    )
+    .bind(r.tenant_id).bind(dup_num).bind(&r.reaction_id).execute(&app.db).await;
+    assert!(
+        dup.is_err(),
+        "partial unique index must reject duplicate source_ref"
+    );
+
+    // F1: haemovigilance DLQ creates on-screen error alert; non-clinical DLQ stays silent.
+    let mut alerts = Vec::new();
+    for ev in [event, "sms.appointment_confirmation"] {
+        let oid: Uuid = sqlx::query_scalar(
+            "INSERT INTO outbox_events (tenant_id, aggregate_type, event_type, payload) \
+             VALUES ($1, 'test', $2, '{}'::jsonb) RETURNING id",
+        )
+        .bind(r.tenant_id)
+        .bind(ev)
+        .fetch_one(&app.db)
+        .await
+        .expect("outbox row");
+        let did = medbrains_outbox::worker::dlq_alert::move_to_dlq(&app.db, oid, 10, "exhausted")
+            .await
+            .expect("move_to_dlq")
+            .expect("dlq id");
+        let n: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM notifications WHERE tenant_id = $1 AND entity_type = 'outbox_dlq' \
+                AND entity_id = $2 AND kind = 'error' AND action_url = '/admin/integration-hub'",
+        )
+        .bind(r.tenant_id).bind(did).fetch_one(&app.db).await.expect("alert count");
+        alerts.push(n);
+    }
+    assert!(
+        alerts[0] >= 1,
+        "haemovigilance DLQ must alert staff on screen"
+    );
+    assert_eq!(
+        alerts[1], 0,
+        "non-clinical DLQ must not spam clinical staff"
+    );
+}

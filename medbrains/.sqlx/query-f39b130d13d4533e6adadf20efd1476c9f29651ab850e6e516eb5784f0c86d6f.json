@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH a AS (INSERT INTO outbox_dlq (original_event_id, tenant_id, event_type, payload, attempts, last_error) SELECT id, tenant_id, event_type, payload, $2, $3 FROM outbox_events WHERE id = $1 AND status <> 'dlq' RETURNING id, tenant_id, event_type), m AS (UPDATE outbox_events SET status = 'dlq', dlq_at = now(), last_error = $3, claimed_at = NULL, claimed_by = NULL WHERE id = $1) SELECT id, tenant_id, event_type FROM a",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "tenant_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "event_type",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f39b130d13d4533e6adadf20efd1476c9f29651ab850e6e516eb5784f0c86d6f"
+}

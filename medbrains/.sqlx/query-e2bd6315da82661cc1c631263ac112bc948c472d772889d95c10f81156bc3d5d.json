@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, entity_type, entity_id, action_url) SELECT $1, u.id, 'error', $3, $4, $5, 'outbox_dlq', $2, '/admin/integration-hub' FROM users u WHERE u.tenant_id = $1 AND u.is_active AND u.deleted_at IS NULL AND u.role::text = ANY($6) AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.tenant_id = $1 AND n.user_id = u.id AND n.entity_type = 'outbox_dlq' AND n.entity_id = $2) LIMIT 200",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2bd6315da82661cc1c631263ac112bc948c472d772889d95c10f81156bc3d5d"
+}
