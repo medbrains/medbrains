@@ -33,6 +33,6 @@ workspace = true
 [dev-dependencies]
 medbrains-authz = { path = "../medbrains-authz" }
 medbrains-db-topology = { path = "../medbrains-db-topology" }
-medbrains-telehealth = { path = "../medbrains-telehealth" }
+medbrains-health-services = { path = "../medbrains-health-services" }
 jsonwebtoken = { workspace = true }
 tokio = { workspace = true }
