@@ -3,41 +3,36 @@
 use axum::Extension;
 use medbrains_core::pharmacy_phase3::PharmacyRxStatus;
 use medbrains_kernel::Claims;
-use medbrains_server_core::error::AppError;
-use medbrains_server_core::middleware::client_ip::ClientIp;
-use medbrains_server_core::state::AppState;
-use medbrains_server_core::step_up::{StepUpProof, require_step_up};
+use medbrains_server_core::{
+    error::AppError,
+    middleware::client_ip::ClientIp,
+    state::AppState,
+    step_up::{StepUpProof, require_step_up},
+};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::quarantine::DestroyRequest;
 use crate::witnesses::{NdpsWitnessInput, verify_ndps_witness};
-
 /// Rejects prescriptions already reviewed or linked to a pharmacy order (`M2-1`).
 pub(crate) fn ensure_rx_reviewable(
     status: &PharmacyRxStatus,
     order_id: Option<Uuid>,
 ) -> Result<(), AppError> {
-    if !matches!(
+    let ok = matches!(
         status,
         PharmacyRxStatus::PendingReview | PharmacyRxStatus::OnHold
-    ) || order_id.is_some()
-    {
-        return Err(AppError::Conflict(
-            "Prescription already reviewed or ordered".into(),
-        ));
-    }
-    Ok(())
+    );
+    (ok && order_id.is_none())
+        .then_some(())
+        .ok_or_else(|| AppError::Conflict("Prescription already reviewed or ordered".into()))
 }
 
 /// Rejects zero or negative quantities (`M2-6`).
 pub(crate) fn ensure_positive_qty(qty: i32, label: &str) -> Result<(), AppError> {
-    if qty <= 0 {
-        return Err(AppError::BadRequest(format!(
-            "{label} quantity must be > 0"
-        )));
-    }
-    Ok(())
+    (qty > 0)
+        .then_some(())
+        .ok_or_else(|| AppError::BadRequest(format!("{label} quantity must be > 0")))
 }
 
 /// Rejects an empty list or any non-positive quantity (`M2-6`).
@@ -45,15 +40,11 @@ pub(crate) fn ensure_positive_quantities(
     quantities: impl IntoIterator<Item = i32>,
     label: &str,
 ) -> Result<(), AppError> {
-    let mut empty = true;
-    for qty in quantities {
-        empty = false;
-        ensure_positive_qty(qty, label)?;
-    }
-    if empty {
+    let mut iter = quantities.into_iter().peekable();
+    if iter.peek().is_none() {
         return Err(AppError::BadRequest("At least one item is required".into()));
     }
-    Ok(())
+    iter.try_for_each(|qty| ensure_positive_qty(qty, label))
 }
 
 /// Computes the signed NDPS balance delta, rejecting invalid actions or quantities (`M2-6`).
@@ -62,10 +53,9 @@ pub(crate) fn ndps_register_delta(action: &str, qty: i32) -> Result<i64, AppErro
         "adjustment" if qty != 0 => Ok(i64::from(qty)),
         "receipt" if qty > 0 => Ok(i64::from(qty)),
         "dispensed" | "destroyed" | "transferred" if qty > 0 => Ok(-i64::from(qty)),
-        "adjustment" | "receipt" | "dispensed" | "destroyed" | "transferred" => {
-            Err(AppError::BadRequest("Invalid NDPS quantity".into()))
-        }
-        _ => Err(AppError::BadRequest("Invalid NDPS action".into())),
+        _ => Err(AppError::BadRequest(
+            "Invalid NDPS action or quantity".into(),
+        )),
     }
 }
 
@@ -75,10 +65,7 @@ pub(crate) fn stock_transaction_delta(tx_type: &str, qty: i32) -> Result<i32, Ap
         "adjustment" if qty != 0 => Ok(qty),
         "receipt" | "return" if qty > 0 => Ok(qty),
         "issue" if qty > 0 => Ok(-qty),
-        "adjustment" | "receipt" | "return" | "issue" => Err(AppError::BadRequest(
-            "Invalid stock transaction quantity".into(),
-        )),
-        _ => Err(AppError::BadRequest("Invalid transaction_type".into())),
+        _ => Err(AppError::BadRequest("Invalid stock transaction".into())),
     }
 }
 
@@ -161,14 +148,18 @@ pub(crate) async fn verify_ndps(
     }
     require_step_up(state, proof, claims)?;
     let ip = client_ip.map(|Extension(ip)| ip.as_str());
-    let input = NdpsWitnessInput {
-        action: "destroyed",
-        catalog_item_id,
-        witnessed_by: body.witness_user_id,
-        password: body.witness_password.as_ref(),
-        ip: ip.as_deref(),
-    };
-    verify_ndps_witness(state, claims, &input).await?;
+    verify_ndps_witness(
+        state,
+        claims,
+        &NdpsWitnessInput {
+            action: "destroyed",
+            catalog_item_id,
+            witnessed_by: body.witness_user_id,
+            password: body.witness_password.as_ref(),
+            ip: ip.as_deref(),
+        },
+    )
+    .await?;
     Ok(())
 }
 
