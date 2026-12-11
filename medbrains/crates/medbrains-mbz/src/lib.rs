@@ -4,12 +4,16 @@
 //! magic header, exhaustive `MbzError`, a length-limited 12-bit canonical Huffman entropy coder,
 //! and `tokio::task::spawn_blocking` async wrappers so CPU-bound work never stalls Axum reactors.
 
+mod codec;
+#[cfg(test)]
+mod codec_tests;
 mod huff;
 #[cfg(test)]
 mod mbz_tests;
 
 use thiserror::Error;
 
+pub use codec::{decode_chunk, encode_chunk};
 pub use huff::{decode_bytes, encode_bytes};
 
 /// Magic bytes identifying the `.mbz` version 1 format family.
@@ -43,6 +47,33 @@ pub async fn decode_bytes_async(
     max_output_bytes: usize,
 ) -> Result<Vec<u8>, MbzError> {
     tokio::task::spawn_blocking(move || decode_bytes(&data, expected_len, max_output_bytes))
+        .await
+        .map_err(|_| MbzError::TaskFailed)?
+}
+
+/// Asynchronously encode a 3D `i16` medical chunk on Tokio's blocking pool without stalling Axum.
+pub async fn encode_chunk_async(
+    slices: Vec<Vec<i16>>,
+    w: usize,
+    h: usize,
+    max_error: u8,
+) -> Result<Vec<u8>, MbzError> {
+    tokio::task::spawn_blocking(move || {
+        let refs: Vec<&[i16]> = slices.iter().map(Vec::as_slice).collect();
+        encode_chunk(&refs, w, h, max_error)
+    })
+    .await
+    .map_err(|_| MbzError::TaskFailed)?
+}
+
+/// Asynchronously decode a 3D `i16` medical chunk on Tokio's blocking pool with strict voxel caps.
+pub async fn decode_chunk_async(
+    data: Vec<u8>,
+    w: usize,
+    h: usize,
+    max_chunk_voxels: usize,
+) -> Result<Vec<i16>, MbzError> {
+    tokio::task::spawn_blocking(move || decode_chunk(&data, w, h, max_chunk_voxels))
         .await
         .map_err(|_| MbzError::TaskFailed)?
 }
