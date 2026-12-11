@@ -3,10 +3,12 @@
 mod infra_adapters;
 mod infra_cloud_adapters;
 
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
     Extension, Json, Router,
+    extract::State,
     routing::{get, post},
 };
 use base64::Engine as _;
@@ -25,7 +27,7 @@ use medbrains_control_plane::{
     sop::{GoLiveReadiness, SopChecklist, StepStatus, generate_setup_checklist},
 };
 use medbrains_core::permissions::control_plane::{intake, lease, pricing, studio};
-use medbrains_kernel::{Claims, require_permission};
+use medbrains_kernel::{Actor, Claims, require_permission};
 use medbrains_server_core::{error::AppError, state::AppState};
 use serde::{Deserialize, Serialize};
 
@@ -76,18 +78,18 @@ pub struct InfraEstimateResponse {
     pub estimates: Vec<InfraProviderEstimate>,
 }
 
-/// Request body for stateless diagnostic inspection of a hybrid PQ `.mblease`.
-///
-/// This endpoint performs a read-only cryptographic self-consistency check against a caller-supplied
-/// release public key and watermark without mutating server watermarks or activating entitlements;
-/// evaluation always uses the server's authoritative wall clock.
+/// Secret key holding the server's trusted JSON array of `.mblease` release public keys.
+pub const LEASE_VERIFY_KEYS_SECRET: &str = "CONTROL_PLANE_LEASE_VERIFY_KEYS_JSON";
+/// `tenant_settings` path holding the tenant's persisted anti-rollback lease watermark.
+pub const LEASE_WATERMARK_SETTING: &str = "control_plane/lease_watermark";
+/// Server-held registry of trusted `.mblease` public keys indexed by `key_ver`.
+pub type LeaseKeyRegistry = BTreeMap<u32, LeaseVerifyKey>;
+
+/// Request body for server-anchored verification of a hybrid PQ `.mblease`.
+/// Keys, watermarks, and wall clock come solely from server state; caller fields are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeaseVerifyRequest {
     pub signed_lease: SignedLease,
-    pub key_ver: u32,
-    pub ed25519_pub_b64: String,
-    pub ml_dsa_65_pub_b64: String,
-    pub watermark: LeaseWatermark,
 }
 
 /// Diagnostic verification summary returned when a hybrid `.mblease` passes both signatures.
@@ -177,34 +179,87 @@ fn current_unix_secs() -> Result<u64, AppError> {
         .map_err(|_| AppError::Internal("server clock predates Unix epoch".to_owned()))
 }
 
-/// Pure helper decoding verification keys and checking a hybrid PQ `.mblease` at `now_unix`.
+#[derive(Debug, Deserialize)]
+struct TrustedKeyEntry {
+    key_ver: u32,
+    ed25519_pub_b64: String,
+    ml_dsa_65_pub_b64: String,
+}
+
+/// Decodes a JSON array of server-trusted `.mblease` public keys, failing closed on errors.
 ///
 /// # Errors
-/// Returns [`AppError::BadRequest`] on invalid key encoding, signature mismatch, or rollback.
-pub fn verify_lease_bundle(
-    req: &LeaseVerifyRequest,
+/// Returns [`AppError::ServiceUnavailable`] if empty, or [`AppError::Internal`] on corrupt entries.
+pub fn parse_key_registry(raw_json: &str) -> Result<LeaseKeyRegistry, AppError> {
+    let bad = |m: &str| AppError::Internal(m.to_owned());
+    let raw = raw_json.trim();
+    let entries: Vec<TrustedKeyEntry> = if raw.is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(raw).map_err(|_| bad("invalid lease key registry"))?
+    };
+    if entries.is_empty() {
+        return Err(AppError::ServiceUnavailable(
+            "lease key registry unset".into(),
+        ));
+    }
+    let dec = |s: &str| {
+        B64.decode(s.trim())
+            .ok()
+            .filter(|b| !b.is_empty())
+            .ok_or_else(|| bad("bad key"))
+    };
+    let mut keys = BTreeMap::new();
+    for e in entries {
+        let vk = LeaseVerifyKey {
+            key_ver: e.key_ver,
+            ed25519_pub: dec(&e.ed25519_pub_b64)?,
+            ml_dsa_65_pub: dec(&e.ml_dsa_65_pub_b64)?,
+        };
+        if vk.key_ver == 0 || keys.insert(vk.key_ver, vk).is_some() {
+            return Err(bad("invalid or duplicate key_ver"));
+        }
+    }
+    Ok(keys)
+}
+
+/// Parses an optional persisted watermark JSON document, failing closed on corruption.
+///
+/// # Errors
+/// Returns [`AppError::Internal`] if a stored watermark cannot be deserialized.
+pub fn parse_server_watermark(
+    stored: Option<serde_json::Value>,
+) -> Result<LeaseWatermark, AppError> {
+    stored
+        .map(serde_json::from_value)
+        .transpose()
+        .map(Option::unwrap_or_default)
+        .map_err(|_| AppError::Internal("corrupt lease watermark".into()))
+}
+
+/// Verifies a hybrid PQ `.mblease` strictly against server-held keys, watermark, and `now_unix`.
+///
+/// # Errors
+/// Returns [`AppError::BadRequest`] on untrusted `key_ver`, invalid signature, or rollback.
+pub fn verify_lease_trusted(
+    signed_lease: &SignedLease,
+    registry: &LeaseKeyRegistry,
+    watermark: &LeaseWatermark,
     now_unix: u64,
 ) -> Result<LeaseVerifyResponse, AppError> {
-    let ed25519_pub = B64
-        .decode(req.ed25519_pub_b64.trim())
-        .map_err(|_| AppError::BadRequest("invalid ed25519 public key base64".to_owned()))?;
-    let ml_dsa_65_pub = B64
-        .decode(req.ml_dsa_65_pub_b64.trim())
-        .map_err(|_| AppError::BadRequest("invalid ml-dsa-65 public key base64".to_owned()))?;
-    let vk = LeaseVerifyKey {
-        key_ver: req.key_ver,
-        ed25519_pub,
-        ml_dsa_65_pub,
-    };
-    let status = verify_lease(&req.signed_lease, &vk, &req.watermark, now_unix)
+    let ver = signed_lease.signatures.key_ver;
+    let vk = registry
+        .get(&ver)
+        .ok_or_else(|| AppError::BadRequest(format!("untrusted lease key version: {ver}")))?;
+    let status = verify_lease(signed_lease, vk, watermark, now_unix)
         .map_err(|e| AppError::BadRequest(e.to_string()))?;
     Ok(LeaseVerifyResponse {
         status,
-        lease_seq: req.signed_lease.payload.lease_seq,
-        revocation_epoch: req.signed_lease.payload.revocation_epoch,
-        brick_count: req.signed_lease.payload.bricks.len(),
+        lease_seq: signed_lease.payload.lease_seq,
+        revocation_epoch: signed_lease.payload.revocation_epoch,
+        brick_count: signed_lease.payload.bricks.len(),
         verified_at_unix: now_unix,
-        diagnostic_only: true,
+        diagnostic_only: false,
     })
 }
 
@@ -288,14 +343,28 @@ async fn handle_infra_estimate(
     Ok(Json(InfraEstimateResponse { sizing, estimates }))
 }
 
-/// `POST /api/control-plane/lease/verify` — diagnostic PQ `.mblease` check using server wall clock.
+/// `POST /api/control-plane/lease/verify` — verifies a hybrid PQ `.mblease` against
+/// server-held release keys, persisted tenant watermark, and the server wall clock.
 async fn handle_lease_verify(
+    State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Json(req): Json<LeaseVerifyRequest>,
 ) -> Result<Json<LeaseVerifyResponse>, AppError> {
     require_permission(&claims, lease::VERIFY)?;
-    let now_unix = current_unix_secs()?;
-    Ok(Json(verify_lease_bundle(&req, now_unix)?))
+    let Ok(raw) = state.secret_resolver.get(LEASE_VERIFY_KEYS_SECRET).await else {
+        return Err(AppError::ServiceUnavailable(
+            "lease key registry unset".into(),
+        ));
+    };
+    let registry = parse_key_registry(&raw)?;
+    let actor = Actor::from_claims(&claims);
+    let stored = medbrains_kernel::work::<_, AppError, _>(&state.db, actor, async |tx| {
+        Ok(medbrains_kernel::config::get(tx, LEASE_WATERMARK_SETTING).await?)
+    })
+    .await?;
+    let wm = parse_server_watermark(stored)?;
+    let res = verify_lease_trusted(&req.signed_lease, &registry, &wm, current_unix_secs()?)?;
+    Ok(Json(res))
 }
 
 #[cfg(test)]

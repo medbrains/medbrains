@@ -28,26 +28,33 @@ fn derive_scheme_type(policy: &ActivePolicyRow) -> &'static str {
     ]
     .join(" ")
     .to_ascii_lowercase();
-    const SCHEMES: &[(&[&str], &str)] = &[
-        (&["pmjay", "pm-jay", "ayushman"], "pmjay"),
-        (&["cghs"], "cghs"),
-        (&["echs"], "echs"),
-        (&["esis", "esic"], "esis"),
+    let tokens: Vec<&str> = haystack
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    const SCHEMES: &[(&[&[&str]], &str)] = &[
+        (&[&["pmjay"], &["pm", "jay"], &["ayushman"]], "pmjay"),
+        (&[&["cghs"]], "cghs"),
+        (&[&["echs"]], "echs"),
+        (&[&["esis"], &["esic"]], "esis"),
         (
             &[
-                "state_scheme",
-                "state scheme",
-                "aarogyasri",
-                "cmchis",
-                "karunya",
-                "swasthya sathi",
+                &["state", "scheme"],
+                &["aarogyasri"],
+                &["cmchis"],
+                &["karunya"],
+                &["swasthya", "sathi"],
             ],
             "state_scheme",
         ),
     ];
     SCHEMES
         .iter()
-        .find(|(needles, _)| needles.iter().any(|n| haystack.contains(n)))
+        .find(|(phrases, _)| {
+            phrases
+                .iter()
+                .any(|p| !p.is_empty() && tokens.windows(p.len()).any(|w| w == *p))
+        })
         .map_or("private", |(_, scheme)| *scheme)
 }
 
@@ -251,6 +258,20 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(derive_scheme_type(&private_policy), "private");
+        // Regression (#6629): incidental substrings ("Genesis", "Techs") must not match schemes.
+        for (provider, expected) in [
+            ("Genesis Health Insurance", "private"),
+            ("Techs Care TPA", "private"),
+            ("Swasthya Plus Shield", "private"),
+            ("ESIC Regional", "esis"),
+            ("West Bengal Swasthya Sathi", "state_scheme"),
+        ] {
+            let p = ActivePolicyRow {
+                insurance_provider: Some(provider.into()),
+                ..Default::default()
+            };
+            assert_eq!(derive_scheme_type(&p), expected, "{provider}");
+        }
     }
 
     #[test]

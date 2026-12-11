@@ -34,6 +34,16 @@ pub async fn queue_in_tx(
 /// (`medbrains_kernel::Tx`) derefs to one. Call it inside a transaction, so
 /// the row commits or rolls back with the work.
 pub async fn queue_on(tx: &mut PgConnection, row: OutboxRow) -> Result<Uuid, OutboxError> {
+    queue_on_event(tx, &row, row.event_type).await
+}
+
+/// Internal write helper accepting a borrowed `event_type` so runtime-derived
+/// fallback events (`whatsapp.<suffix>` -> `sms.<suffix>`) need not leak `'static` strings.
+pub(crate) async fn queue_on_event(
+    tx: &mut PgConnection,
+    row: &OutboxRow,
+    event_type: &str,
+) -> Result<Uuid, OutboxError> {
     let inserted: Option<(Uuid,)> = sqlx::query_as(
         "INSERT INTO outbox_events ( \
              tenant_id, aggregate_type, aggregate_id, event_type, payload, \
@@ -47,7 +57,7 @@ pub async fn queue_on(tx: &mut PgConnection, row: OutboxRow) -> Result<Uuid, Out
     .bind(row.tenant_id)
     .bind(row.aggregate_type)
     .bind(row.aggregate_id)
-    .bind(row.event_type)
+    .bind(event_type)
     .bind(&row.payload)
     .bind(row.idempotency_key.as_deref())
     .fetch_optional(&mut *tx)
@@ -64,7 +74,7 @@ pub async fn queue_on(tx: &mut PgConnection, row: OutboxRow) -> Result<Uuid, Out
          WHERE tenant_id = $1 AND event_type = $2 AND idempotency_key = $3",
     )
     .bind(row.tenant_id)
-    .bind(row.event_type)
+    .bind(event_type)
     .bind(row.idempotency_key.as_deref())
     .fetch_one(&mut *tx)
     .await?;
