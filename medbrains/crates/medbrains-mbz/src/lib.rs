@@ -2,11 +2,15 @@
 //!
 //! Zero external C compression libraries. This core foundation provides the `.mbz` version 1
 //! magic header, exhaustive `MbzError`, a length-limited 12-bit canonical Huffman entropy coder,
+//! 3D-MED medical chunk compression, FIPS `AES-256-GCM` AEAD + SHA-256 Merkle primitives,
 //! and `tokio::task::spawn_blocking` async wrappers so CPU-bound work never stalls Axum reactors.
 
 mod codec;
 #[cfg(test)]
 mod codec_tests;
+mod crypto;
+#[cfg(test)]
+mod crypto_tests;
 mod huff;
 #[cfg(test)]
 mod mbz_tests;
@@ -14,6 +18,7 @@ mod mbz_tests;
 use thiserror::Error;
 
 pub use codec::{decode_chunk, encode_chunk};
+pub use crypto::{MbzSecurity, NONCE_LEN, chunk_aad, merkle_root, open_chunk, seal_chunk, sha256};
 pub use huff::{decode_bytes, encode_bytes};
 
 /// Magic bytes identifying the `.mbz` version 1 format family.
@@ -28,6 +33,9 @@ pub enum MbzError {
     /// Compressed stream or Huffman table is truncated or corrupt.
     #[error("corrupt mbz stream: {0}")]
     CorruptStream(&'static str),
+    /// AEAD tag, key, tenant/study AAD, or SHA-256 Merkle root verification failed.
+    #[error("mbz authentication failed: {0}")]
+    AuthFailed(&'static str),
     /// Blocking worker task panicked or was cancelled on the Tokio runtime.
     #[error("mbz async worker failed")]
     TaskFailed,
