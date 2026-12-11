@@ -7314,6 +7314,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-mbz"
+version = "3.36.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "medbrains-mfa"
 version = "0.1.0"
 dependencies = [

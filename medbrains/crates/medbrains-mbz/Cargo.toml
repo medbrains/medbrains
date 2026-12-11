@@ -1,0 +1,15 @@
+[package]
+name = "medbrains-mbz"
+publish = false
+description = "MedBrains .mbz pure-Rust Tokio-compatible 3D medical volume compression codec."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
