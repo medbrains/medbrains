@@ -160,6 +160,7 @@ function websiteAtRoot(): PluginOption {
 function precompressStaticDirs(): PluginOption {
   const TEXT_EXT = /\.(json|html|js|css|svg)$/i;
   let outDir = "dist";
+  /** Recursively precompress eligible text files >= 1 KiB inside `dir` into `.br` and `.gz`. */
   const walk = (dir: string) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
