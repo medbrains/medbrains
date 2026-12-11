@@ -9,7 +9,6 @@
 //! Every refusal is audited too — a blocked attempt is the near miss the
 //! haemovigilance committee wants to see.
 
-use chrono::{DateTime, Utc};
 use medbrains_core::blood_bank::CrossmatchRequest;
 use serde_json::json;
 use uuid::Uuid;
@@ -146,7 +145,10 @@ pub fn should_stamp_tested_at(next_status: Option<&str>, already_tested: bool) -
     !already_tested && matches!(next_status, Some("compatible" | "incompatible"))
 }
 
-/// Update a crossmatch request while preserving the 72-hour test clock on non-test edits.
+/// Update a crossmatch request, atomically stamping `tested_at` only on the first test outcome.
+///
+/// The `AND tested_at IS NULL` guard executes under PostgreSQL's row lock so concurrent updates
+/// cannot overwrite an already-stamped timestamp and restart the 72-hour specimen clock.
 pub(crate) async fn apply_crossmatch_update(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
@@ -154,29 +156,20 @@ pub(crate) async fn apply_crossmatch_update(
     id: Uuid,
     body: &crate::UpdateCrossmatchRequest,
 ) -> Result<CrossmatchRequest, AppError> {
-    let existing_tested_at: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT tested_at FROM crossmatch_requests \
-          WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL",
-    )
-    .bind(id)
-    .bind(tenant_id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
-
-    let stamp_tested = should_stamp_tested_at(body.status.as_deref(), existing_tested_at.is_some());
+    let is_test_outcome = should_stamp_tested_at(body.status.as_deref(), false);
     sqlx::query_as::<_, CrossmatchRequest>(
         "UPDATE crossmatch_requests SET \
            status = COALESCE($1::crossmatch_status, status), \
            result = COALESCE($2, result), component_id = COALESCE($3, component_id), \
-           tested_by = CASE WHEN $4 THEN $5 ELSE tested_by END, \
-           tested_at = CASE WHEN $4 THEN now() ELSE tested_at END, updated_at = now() \
+           tested_by = CASE WHEN $4 AND tested_at IS NULL THEN $5 ELSE tested_by END, \
+           tested_at = CASE WHEN $4 AND tested_at IS NULL THEN now() ELSE tested_at END, \
+           updated_at = now() \
          WHERE id = $6 AND tenant_id = $7 AND deleted_at IS NULL RETURNING *",
     )
     .bind(&body.status)
     .bind(&body.result)
     .bind(body.component_id)
-    .bind(stamp_tested)
+    .bind(is_test_outcome)
     .bind(user_id)
     .bind(id)
     .bind(tenant_id)

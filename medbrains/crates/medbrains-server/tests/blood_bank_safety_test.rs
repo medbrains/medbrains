@@ -824,6 +824,10 @@ async fn crossmatch_unit_tie_does_not_restart_the_72_hour_clock() {
     let after: chrono::DateTime<chrono::Utc> =
         serde_json::from_value(tied["tested_at"].clone()).expect("ts");
     assert_eq!(after, stale);
+    assert_eq!(
+        put(json!({ "status": "compatible" })).await["tested_at"],
+        tied["tested_at"]
+    );
     let req = call(
         &app,
         &app.client,
