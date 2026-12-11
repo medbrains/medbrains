@@ -25,9 +25,25 @@ variable "vpc_id" {
   type = string
 }
 
+variable "package_egress_cidrs" {
+  type        = list(string)
+  default     = []
+  description = "Optional HTTPS CIDRs (private APT mirror or proxy) for OS package updates. Empty = VPC + regional S3 prefix list only."
+  validation {
+    condition     = !contains(var.package_egress_cidrs, "0.0.0.0/0") && !contains(var.package_egress_cidrs, "::/0")
+    error_message = "package_egress_cidrs must not allow unrestricted internet egress (0.0.0.0/0 or ::/0) from database nodes."
+  }
+}
+
 # The VPC's own range, so replication and the DCS link keep working whatever CIDR the VPC uses.
 data "aws_vpc" "this" {
   id = var.vpc_id
+}
+
+data "aws_region" "current" {}
+
+data "aws_prefix_list" "s3" {
+  name = "com.amazonaws.${data.aws_region.current.name}.s3"
 }
 
 resource "aws_security_group" "patroni" {
@@ -44,7 +60,8 @@ resource "aws_security_group" "patroni" {
   }
 
   # Replication, Patroni REST and DCS traffic stay on the private network;
-  # the internet is reached only for packages and S3 backups over TLS.
+  # backups reach regional S3 via its AWS managed prefix list (no open 0.0.0.0/0
+  # or plaintext HTTP egress from database replicas).
   egress {
     description = "Replication, Patroni API and DCS on the private network"
     from_port   = 0
@@ -53,18 +70,21 @@ resource "aws_security_group" "patroni" {
     cidr_blocks = [data.aws_vpc.this.cidr_block]
   }
   egress {
-    description = "HTTPS - packages and S3 backups"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    description     = "HTTPS - WAL archiving and pgBackRest backups to regional S3"
+    from_port       = 443
+    to_port         = 443
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_prefix_list.s3.id]
   }
-  egress {
-    description = "HTTP - Ubuntu package mirrors"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+  dynamic "egress" {
+    for_each = length(var.package_egress_cidrs) > 0 ? [1] : []
+    content {
+      description = "HTTPS - scoped package mirror or proxy"
+      from_port   = 443
+      to_port     = 443
+      protocol    = "tcp"
+      cidr_blocks = var.package_egress_cidrs
+    }
   }
 
   tags = {

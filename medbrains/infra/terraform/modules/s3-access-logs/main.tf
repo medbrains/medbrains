@@ -78,6 +78,7 @@ resource "aws_s3_bucket_public_access_block" "this" {
   restrict_public_buckets = true
 }
 
+#trivy:ignore:AWS-0132 AWS S3 server access logging does not support SSE-KMS destination buckets; SSE-S3 (AES256) is required by AWS (see CKV_AWS_145 above).
 resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
   bucket = aws_s3_bucket.this.id
   rule {

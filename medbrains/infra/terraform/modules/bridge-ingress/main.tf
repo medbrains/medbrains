@@ -93,6 +93,7 @@ resource "aws_security_group" "alb" {
   }
 }
 
+#trivy:ignore:AWS-0053 Intentionally internet-facing TLS 1.3 ALB for hospital WSS fallback bridges; aws_security_group.alb defaults to empty allowed_cidrs and rejects 0.0.0.0/0 and ::/0.
 resource "aws_lb" "bridge" { # NOSONAR(S6258): each bridge session is logged by medbrains-server; ALB logs would be a second copy
   #checkov:skip=CKV_AWS_91: each bridge session is logged by medbrains-server; ALB logs would be a second copy behind a regional ELB-account bucket policy
   #checkov:skip=CKV2_AWS_28: ingress is already limited to hospital WAN CIDRs and carries a long-lived authenticated WSS stream WAF rules cannot inspect
