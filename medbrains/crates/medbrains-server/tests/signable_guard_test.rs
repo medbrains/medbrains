@@ -321,6 +321,22 @@ async fn only_the_author_column_signs_as_primary_and_others_co_sign() {
 
     let co_sign =
         json!({ "record_type": "mlc_report", "record_id": case, "signer_role": "co_signer" });
+    let (pre, _) = post(
+        &registrar.client,
+        &app,
+        &registrar.csrf,
+        "/api/signatures/review",
+        co_sign.clone(),
+    )
+    .await;
+    assert_eq!(pre, StatusCode::CONFLICT, "co-sign before primary refused");
+    assert_eq!(
+        review_and_sign(&app.client, &app, &csrf, "mlc_report", case)
+            .await
+            .0,
+        StatusCode::OK
+    );
+
     let (status, _) = post(
         &registrar.client,
         &app,

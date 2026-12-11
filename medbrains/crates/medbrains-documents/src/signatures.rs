@@ -284,6 +284,7 @@ pub async fn review_record(
     let spec = signable::find(&body.record_type)?;
     let signer_role = validate_signer_role(body.signer_role.as_deref())?;
     signable::require_sign_permission(&claims, spec, signer_role)?;
+    signable::require_role_allowed(spec, signer_role)?;
     let legal_class = validate_legal_class(body.legal_class.as_deref().or(Some(spec.legal_class)))?;
 
     let mut tx = state.db.begin().await?;
@@ -335,6 +336,7 @@ pub async fn sign_record(
     let spec = signable::find(&body.record_type)?;
     let signer_role = validate_signer_role(body.signer_role.as_deref())?;
     signable::require_sign_permission(&claims, spec, signer_role)?;
+    signable::require_role_allowed(spec, signer_role)?;
     medbrains_server_core::step_up::require_step_up(&state, &proof, &claims)?;
     let legal_class = validate_legal_class(body.legal_class.as_deref().or(Some(spec.legal_class)))?;
     let mut tx = state.db.begin().await?;
@@ -343,9 +345,6 @@ pub async fn sign_record(
     let opened =
         signable::open_for_signing(&state, &mut tx, &claims, spec, signer_role, body.record_id)
             .await?;
-    if signer_role == "primary" && opened.already_signed {
-        return Err(signable::already_signed(spec));
-    }
     // The signer must have opened this exact content on the review screen.
     signable::require_reviewed(&mut tx, &claims, spec, body.record_id, &opened.hash).await?;
     let with = SignWith {

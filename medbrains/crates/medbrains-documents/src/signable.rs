@@ -110,7 +110,9 @@ pub struct Related {
     pub key: &'static str,
 }
 
+pub mod policy;
 pub mod table;
+pub use policy::{SigningPolicy, require_role_allowed, signing_policy};
 pub use table::SIGNABLE;
 
 /// The signable type named `record_type`.
@@ -175,18 +177,13 @@ pub async fn require_signer_profile(
     if signer_role == "witness" {
         return Ok(());
     }
-    let licence = if signer_role == "primary" {
-        spec.licence
-    } else {
-        Licence::None
-    };
-    let doctor = doctor_registered(tx, claims, licence).await?;
+    let doctor = doctor_registered(tx, claims, spec.licence).await?;
     let registered =
         doctor || (spec.signer == Signer::Nurse && nurse_registered(tx, claims).await?);
     if registered {
         return Ok(());
     }
-    Err(AppError::ForbiddenReason(refusal(spec, licence)))
+    Err(AppError::ForbiddenReason(refusal(spec, spec.licence)))
 }
 
 /// Whether the caller has a signing doctor profile with `licence`.
@@ -267,10 +264,11 @@ pub(crate) async fn resolve_signable_payload(
 
 /// The locked record's authorship and signed state, before anything is
 /// told to the caller.
-struct Locked {
+pub(super) struct Locked {
     is_author: bool,
     unnamed: bool,
-    signed: bool,
+    pub(super) signed: bool,
+    pub(super) signed_record_id: Option<Uuid>,
 }
 
 /// Lock the record for signing. The row stays locked until the signature
@@ -288,26 +286,27 @@ async fn lock_record(
     // Dynamic only in the table name and author expression, both from the
     // fixed table; every value is bound.
     let sql = format!(
-        "SELECT ({author}) IS NOT DISTINCT FROM $3, ({author}) IS NULL, r.is_signed \
+        "SELECT ({author}) IS NOT DISTINCT FROM $3, ({author}) IS NULL, r.is_signed, r.signed_record_id \
            FROM {table} r WHERE r.id = $1 AND r.tenant_id = $2 FOR UPDATE OF r",
         author = spec.author,
         table = spec.table
     );
-    let row: Option<(bool, bool, bool)> = sqlx::query_as(&sql)
+    let row: Option<(bool, bool, bool, Option<Uuid>)> = sqlx::query_as(&sql)
         .bind(record_id)
         .bind(claims.tenant_id)
         .bind(claims.sub)
         .fetch_optional(&mut *tx)
         .await?;
-    let (is_author, unnamed, signed) = row.ok_or(AppError::NotFound)?;
+    let (is_author, unnamed, signed, signed_record_id) = row.ok_or(AppError::NotFound)?;
     Ok(Locked {
         is_author,
         unnamed,
         signed,
+        signed_record_id,
     })
 }
 
-/// Whether this signer may sign the locked record, and whether it is signed.
+/// Whether this signer may sign the locked record.
 ///
 /// A record whose author is not yet named and whose type says why (an
 /// unvalidated lab result) is refused to every role with that reason (409).
@@ -320,12 +319,12 @@ fn authorise_signer(
     locked: &Locked,
     spec: &SignableType,
     signer_role: &str,
-) -> Result<bool, AppError> {
+) -> Result<(), AppError> {
     if let (true, Some(reason)) = (locked.unnamed, spec.unassigned) {
         return Err(AppError::Conflict(reason.to_owned()));
     }
     if locked.is_author || signer_role != "primary" {
-        Ok(locked.signed)
+        Ok(())
     } else {
         Err(AppError::NotFound)
     }
@@ -344,12 +343,10 @@ pub(crate) fn patient_of(payload: &Value) -> Result<Uuid, AppError> {
         .ok_or_else(|| AppError::Internal("signable payload names no patient".to_owned()))
 }
 
-/// A record opened for signing: its payload, the payload's hash, and
-/// whether it already carries a signature.
+/// A record opened for signing: its payload and canonical payload hash.
 pub(crate) struct Opened {
     pub payload: Value,
     pub hash: [u8; 32],
-    pub already_signed: bool,
 }
 
 /// Everything the review screen and the signature check before the record
@@ -357,12 +354,11 @@ pub(crate) struct Opened {
 /// access to the patient (every role) is checked before anything else is
 /// said, so someone who may not see the patient learns nothing about the
 /// record; then authorship (an unvalidated report is 409, a non-author 404),
-/// then the signer's registration. The record stays locked until the
-/// caller's transaction ends.
+/// then the signer's registration and active-signature policy. The record
+/// stays locked until the caller's transaction ends.
 ///
 /// # Errors
-/// `ForbiddenReason`, `NotFound`, the patient gate's refusal, or a database
-/// error.
+/// `ForbiddenReason`, `Conflict`, `NotFound`, patient gate refusal, or DB error.
 pub(crate) async fn open_for_signing(
     state: &AppState,
     tx: &mut sqlx::PgConnection,
@@ -375,15 +371,14 @@ pub(crate) async fn open_for_signing(
     let payload =
         resolve_signable_payload(tx, &claims.tenant_id, spec.record_type, record_id).await?;
     require_patient_access(state, claims, patient_of(&payload)?).await?;
-    let already_signed = authorise_signer(&locked, spec, signer_role)?;
+    authorise_signer(&locked, spec, signer_role)?;
     require_signer_profile(tx, claims, spec, signer_role).await?;
+    policy::enforce_signing_state(tx, claims, spec, signer_role, record_id, &locked).await?;
     let canonical = signing::canonicalize(&payload)
         .map_err(|e| AppError::BadRequest(format!("canonicalize: {e}")))?;
-    let hash = signing::payload_hash(&canonical);
     Ok(Opened {
         payload,
-        hash,
-        already_signed,
+        hash: signing::payload_hash(&canonical),
     })
 }
 
