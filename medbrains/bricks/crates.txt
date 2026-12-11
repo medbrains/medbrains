@@ -109,6 +109,7 @@ medbrains-loadtest                  tooling
 medbrains-mail-provisioning         base
 medbrains-marketing                 not-yet-brick:marketing
 medbrains-materials                 brick:inventory
+medbrains-mbz                       base
 medbrains-mfa                       base
 medbrains-microsite                 multi-brick:palliative,pmr,specialty_other
 medbrains-mrd                       brick:ipd
