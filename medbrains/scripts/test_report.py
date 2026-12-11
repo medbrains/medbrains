@@ -7,6 +7,7 @@ The nightly E2E run (.github/workflows/e2e.yml) calls it between the test runs a
   label  <results-dir> <app>     fill epic/feature/story where a test set none
   junit  <xml|dir> <out> <app>   turn JUnit XML (server, web, website, android, ios) into Allure
   badge  <out.json> <dir>...     the shields.io endpoint JSON for the README badge
+  trim-history <file> [runs] [mb] keep newest runs under max_mb (default 10 runs, 50 MB)
   theme  <report-dir>            MedBrains colours, fonts, logo and header links; drops
                                  the report's built-in Google Analytics tag
   --self-test                    check the above, and the theme's WCAG 2.2 AA contrast
@@ -547,6 +548,25 @@ def self_test_surfaces() -> None:
         assert i_lbl["story"] == "AbhaRulesTests" and i_lbl["language"] == "swift"
 
 
+def trim_history(path: Path, max_runs: int = 10, max_bytes: int = 50 * 1024 * 1024) -> int:
+    """Caps a JSONL history file to the newest `max_runs` lines fitting within `max_bytes`."""
+    if not path.exists():
+        return 0
+    lines = [
+        line if line.endswith(b"\n") else line + b"\n"
+        for line in path.read_bytes().splitlines(keepends=True)
+        if line.strip()
+    ]
+    kept = lines[-max_runs:] if max_runs > 0 else []
+    total = sum(len(line) for line in kept)
+    while kept and total > max_bytes:
+        total -= len(kept.pop(0))
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_bytes(b"".join(kept))
+    tmp.replace(path)
+    return len(kept)
+
+
 def main(argv: list[str]) -> int:
     """Runs one subcommand; see the module docstring."""
     match argv:
@@ -560,6 +580,11 @@ def main(argv: list[str]) -> int:
             body = badge_json(final_statuses([Path(d) for d in dirs]))
             Path(out).write_text(json.dumps(body))
             print(body["message"])
+        case ["trim-history", history_path, *rest] if len(rest) <= 2:
+            max_runs = int(rest[0]) if len(rest) >= 1 else 10
+            max_mb = float(rest[1]) if len(rest) == 2 else 50.0
+            kept = trim_history(Path(history_path), max_runs, int(max_mb * 1024 * 1024))
+            print(f"trimmed {history_path} to {kept} run(s)")
         case ["theme", report_dir]:
             theme_report(Path(report_dir))
         case _:

@@ -445,10 +445,12 @@ jobs:
           # Trends and flaky markers carry over from the published report (none on its first run).
           curl -fsSL https://raw.githubusercontent.com/medbrains/tests/main/history.jsonl \
             -o allure-history/history.jsonl || rm -f allure-history/history.jsonl
+          python3 ../../scripts/test_report.py trim-history allure-history/history.jsonl 10 50
       - name: Build the test report
         run: |
           pnpm exec allure generate --config allurerc.mjs
           python3 ../../scripts/test_report.py theme allure-report
+          python3 ../../scripts/test_report.py trim-history allure-history/history.jsonl 10 50
           cp allure-history/history.jsonl allure-report/
           # The README's test-count badge (shields.io endpoint at tests.medbrains.in/badge.json).
           python3 ../../scripts/test_report.py badge allure-report/badge.json \

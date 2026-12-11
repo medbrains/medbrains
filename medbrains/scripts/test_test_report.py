@@ -117,6 +117,21 @@ class TestReportAllSurfaces(unittest.TestCase):
             with self.assertRaises(ValueError):
                 test_report.parse_junit_xml(bad)
 
+    def test_trim_history_enforces_run_and_byte_caps(self) -> None:
+        """trim_history keeps newest runs within max_runs and max_bytes and no-ops if missing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "none.jsonl"
+            self.assertEqual(test_report.trim_history(missing, 10, 1024), 0)
+            history = Path(tmp) / "history.jsonl"
+            lines = [f'{{"run":{i},"pad":"{"x" * 20}"}}\n' for i in range(6)]
+            history.write_text("\n" + "".join(lines) + "\n")
+            self.assertEqual(test_report.trim_history(history, max_runs=4, max_bytes=10_000), 4)
+            self.assertEqual(history.read_text().splitlines(), [l.strip() for l in lines[2:]])
+            two_bytes = len(lines[-1].encode()) * 2
+            self.assertEqual(test_report.trim_history(history, max_runs=10, max_bytes=two_bytes), 2)
+            self.assertEqual(history.read_text().splitlines(), [l.strip() for l in lines[4:]])
+            self.assertLessEqual(history.stat().st_size, two_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()
