@@ -27,6 +27,7 @@ export { Button, type ButtonProps, type ButtonTone } from "./Button";
 export { Card, type CardProps } from "./Card";
 export { Checkbox } from "./Checkbox";
 export { Chip, ChipGroup, type ChipProps } from "./Chip";
+export * from "./ClinicalAlert";
 export { Crab, type CrabProps, type CrabState, type CrabVariant } from "./Crab";
 export { Divider } from "./Divider";
 export type { FloorMapProps, FloorMapZone } from "./FloorMap";
