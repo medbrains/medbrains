@@ -156,6 +156,40 @@ function websiteAtRoot(): PluginOption {
   };
 }
 
+/** Precompress static `dist/help` and `dist/locales` assets so `ServeDir` serves `.br`/`.gz` with zero runtime CPU. */
+function precompressStaticDirs(): PluginOption {
+  const TEXT_EXT = /\.(json|html|js|css|svg)$/i;
+  let outDir = "dist";
+  const walk = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (TEXT_EXT.test(entry.name)) {
+        const raw = fs.readFileSync(full);
+        if (raw.length < 1024) continue;
+        if (!fs.existsSync(`${full}.br`)) {
+          fs.writeFileSync(`${full}.br`, zlib.brotliCompressSync(raw));
+        }
+        if (!fs.existsSync(`${full}.gz`)) {
+          fs.writeFileSync(`${full}.gz`, zlib.gzipSync(raw, { level: 9 }));
+        }
+      }
+    }
+  };
+  return {
+    name: "precompress-static-dirs",
+    configResolved(cfg) {
+      outDir = path.resolve(cfg.root, cfg.build.outDir);
+    },
+    closeBundle() {
+      walk(path.join(outDir, "help"));
+      walk(path.join(outDir, "locales"));
+    },
+  };
+}
+
 export default defineConfig(async () => {
   const plugins: PluginOption[] = [
     react(),
@@ -165,6 +199,7 @@ export default defineConfig(async () => {
     keepSourceMapsPrivate(),
     anatomyOnlyWhenSameOrigin(),
     websiteAtRoot(),
+    precompressStaticDirs(),
     sriPlugin(),
     // Precompress hashed, immutable build assets once (brotli-max + gzip).
     // The server serves these directly (ServeDir precompressed_*), so the
