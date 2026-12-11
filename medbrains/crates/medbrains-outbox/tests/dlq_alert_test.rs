@@ -1,4 +1,5 @@
 //! Unit tests for clinical dead-letter alert routing (#6016 F1).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use medbrains_outbox::worker::dlq_alert::alert_plan_for_event;
 
