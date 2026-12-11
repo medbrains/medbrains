@@ -903,6 +903,7 @@ export interface PortalPrescriptionItem {
   dosage: string;
   frequency: string;
   duration: string;
+  buy_outside: boolean;
   prescribed_at: string;
 }
 

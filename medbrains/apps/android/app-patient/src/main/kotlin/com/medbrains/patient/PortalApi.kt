@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class PortalAppointment(val id: String, val appointment_date: String, val status: String, val department_name: String? = null)
 @Serializable data class PortalLabReport(val order_id: String, val test_name: String, val parameter_name: String, val value: String, val unit: String? = null, val normal_range: String? = null, val flag: String? = null, val reported_at: String)
-@Serializable data class PortalPrescriptionItem(val prescription_id: String, val drug_name: String, val dosage: String, val frequency: String, val duration: String, val prescribed_at: String)
+@Serializable data class PortalPrescriptionItem(val prescription_id: String, val drug_name: String, val dosage: String, val frequency: String, val duration: String, val prescribed_at: String, val buy_outside: Boolean = false)
 @Serializable data class PortalInvoice(val id: String, val invoice_number: String, val status: String, val total_amount: String, val paid_amount: String = "0", val balance_due: String, val created_at: String)
 @Serializable data class PortalEntitlements(val companion: Boolean = false)
 /** A refill the patient asked for; the doctor's note shows when declined. */
