@@ -7,11 +7,16 @@
 
 use std::fmt;
 
+use medbrains_core::onboarding::TenantSettings;
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::{KernelError, Tx};
+use crate::audit::AuditEntry;
+use crate::config_schema::{
+    CURRENT_SCHEMA_VERSION, build_setting_audit_payload, prepare_setting_write, upcast_value,
+};
+use crate::{Actor, KernelError, Tx};
 
 /// Scopes the resolver consults today, most specific first.
 pub const RESOLVED_SCOPES: [&str; 1] = ["hospital"];
@@ -79,6 +84,64 @@ pub async fn setting_in(
     .bind(key)
     .fetch_optional(conn)
     .await
+}
+
+/// List active settings for `category` and upcast object values to [`CURRENT_SCHEMA_VERSION`].
+pub async fn list_category_settings(
+    conn: &mut PgConnection,
+    tenant_id: &Uuid,
+    category: &str,
+) -> Result<Vec<TenantSettings>, sqlx::Error> {
+    let mut rows = sqlx::query_as::<_, TenantSettings>(
+        "SELECT * FROM tenant_settings WHERE tenant_id = $1 AND category = $2 \
+         AND deleted_at IS NULL ORDER BY key LIMIT 5000",
+    )
+    .bind(*tenant_id)
+    .bind(category)
+    .fetch_all(conn)
+    .await?;
+    for r in &mut rows {
+        r.value = upcast_value(&r.value, CURRENT_SCHEMA_VERSION, &[], None);
+    }
+    Ok(rows)
+}
+
+/// Upsert a tenant setting with recursive additive JSONB merge, monotonic
+/// `schema_version` stamping, and an immutable secret-redacted `settings.updated` audit entry.
+pub async fn upsert_setting_audited(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: Actor,
+    cat_key: (&str, &str),
+    incoming: &Value,
+    reason: Option<&str>,
+) -> Result<TenantSettings, sqlx::Error> {
+    let (cat, key) = cat_key;
+    let before = setting_in(tx, &actor.tenant_id, cat, key).await?;
+    let next = prepare_setting_write(before.as_ref(), incoming, CURRENT_SCHEMA_VERSION, &[]);
+    let row = sqlx::query_as::<_, TenantSettings>(
+        "INSERT INTO tenant_settings (tenant_id, category, key, value) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (tenant_id, category, key) DO UPDATE SET value = EXCLUDED.value, \
+         updated_at = now(), deleted_at = NULL, deleted_by = NULL, delete_reason = NULL RETURNING *",
+    )
+    .bind(actor.tenant_id)
+    .bind(cat)
+    .bind(key)
+    .bind(&next)
+    .fetch_one(&mut **tx)
+    .await?;
+    let (old_v, new_v) = build_setting_audit_payload(cat, key, before.as_ref(), &row.value, reason);
+    let entry = AuditEntry {
+        tenant_id: actor.tenant_id,
+        user_id: Some(actor.user_id),
+        action: "settings.updated",
+        entity_type: "tenant_setting",
+        entity_id: Some(row.id),
+        old_values: old_v.as_ref(),
+        new_values: Some(&new_v),
+        ip_address: None,
+    };
+    crate::audit::append(tx, &entry).await?;
+    Ok(row)
 }
 
 #[cfg(test)]

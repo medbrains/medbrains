@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use uuid::Uuid;
 
+use medbrains_kernel::{Actor, config as kcfg};
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::{
@@ -2993,15 +2994,7 @@ pub async fn get_settings(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let rows = sqlx::query_as::<_, TenantSettings>(
-        "SELECT * FROM tenant_settings WHERE tenant_id = $1 AND category = $2 \
-           AND deleted_at IS NULL \
-         ORDER BY key LIMIT 5000",
-    )
-    .bind(claims.tenant_id)
-    .bind(&params.category)
-    .fetch_all(&mut *tx)
-    .await?;
+    let rows = kcfg::list_category_settings(&mut tx, &claims.tenant_id, &params.category).await?;
 
     tx.commit().await?;
 
@@ -3013,8 +3006,11 @@ pub struct UpdateSettingRequest {
     pub category: String,
     pub key: String,
     pub value: Value,
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
+/// Upsert a tenant setting with schema versioning, additive merge, and audit logging.
 pub async fn update_setting(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -3026,24 +3022,10 @@ pub async fn update_setting(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
-
-    let row = sqlx::query_as::<_, TenantSettings>(
-        "INSERT INTO tenant_settings (tenant_id, category, key, value) \
-         VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (tenant_id, category, key) \
-         DO UPDATE SET value = EXCLUDED.value, \
-                       deleted_at = NULL, deleted_by = NULL, delete_reason = NULL \
-         RETURNING *",
-    )
-    .bind(claims.tenant_id)
-    .bind(&body.category)
-    .bind(&body.key)
-    .bind(&body.value)
-    .fetch_one(&mut *tx)
-    .await?;
-
+    let (a, ck) = (Actor::from_claims(&claims), (&*body.category, &*body.key));
+    let row =
+        kcfg::upsert_setting_audited(&mut tx, a, ck, &body.value, body.reason.as_deref()).await?;
     tx.commit().await?;
-
     Ok(Json(row))
 }
 

@@ -37,6 +37,7 @@ pub mod bounds;
 mod claims;
 pub mod compliance;
 pub mod config;
+pub mod config_schema;
 mod error;
 pub mod events;
 pub mod health;
