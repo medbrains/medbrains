@@ -237,7 +237,7 @@ pub async fn start_bedside_transfusion(
            FROM blood_components c \
           WHERE c.tenant_id = $1 AND upper(c.bag_number) = upper($2) \
             AND c.deleted_at IS NULL \
-          LIMIT 1",
+          LIMIT 1 FOR UPDATE",
     )
     .bind(claims.tenant_id)
     .bind(body.bag_number.trim())
@@ -324,12 +324,7 @@ pub async fn start_bedside_transfusion(
         ));
     }
 
-    if unit.status == "discarded" || unit.status == "quarantined" {
-        return Err(AppError::BadRequest(format!(
-            "This unit is {} in the blood bank's record. Do not transfuse it.",
-            unit.status
-        )));
-    }
+    crate::safety_gates::check_bedside(&mut tx, claims.tenant_id, &unit.status, &body).await?;
 
     // ABO/Rh, against the patient's recorded group and the unit's — the same
     // matrix the blood bank's own issue path uses.
@@ -361,19 +356,6 @@ pub async fn start_bedside_transfusion(
         }
     }
 
-    let verifier_active = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND tenant_id = $2 AND is_active = true)",
-    )
-    .bind(body.product_verified_by_id)
-    .bind(claims.tenant_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !verifier_active {
-        return Err(AppError::BadRequest(
-            "The second checker must be an active member of staff for this hospital.".to_owned(),
-        ));
-    }
-
     let row = sqlx::query_as::<_, BedsideTransfusion>(
         "INSERT INTO transfusions \
          (tenant_id, admission_id, transfusion_date, product_type, bag_number, blood_group, \
@@ -391,7 +373,7 @@ pub async fn start_bedside_transfusion(
     .bind(claims.tenant_id)
     .bind(admission_id)
     .bind(&body.product_type)
-    .bind(&body.bag_number)
+    .bind(body.bag_number.trim())
     .bind(&body.blood_group)
     .bind(&body.rh_factor)
     .bind(body.volume_ml)

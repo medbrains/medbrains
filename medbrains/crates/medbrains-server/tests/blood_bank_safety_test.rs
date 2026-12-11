@@ -179,20 +179,28 @@ async fn patient(app: &common::TestApp, tenant: Uuid, group: &str) -> (Uuid, Str
     (id, uhid)
 }
 
-/// A second verifier made for this test, in the admin's tenant. Borrowing "any other
-/// active user" made the test depend on which tests ran first on the shared database.
-async fn two_verifiers(app: &common::TestApp, admin: Uuid) -> Uuid {
+/// Create an active staff user of the given role in the admin's tenant.
+async fn staff_user(app: &common::TestApp, admin: Uuid, role: &str) -> Uuid {
     let t = tag();
     sqlx::query_scalar(
         "INSERT INTO users (tenant_id, username, email, password_hash, full_name, role) \
          SELECT tenant_id, 'bbs_' || $2, 'bbs_' || $2 || '@e2e.medbrains.localhost', password_hash, \
-                'Second Verifier', 'doctor' FROM users WHERE id = $1 RETURNING id",
+                'Verifier ' || $2, $3::user_role FROM users WHERE id = $1 RETURNING id",
     )
     .bind(admin)
     .bind(&t)
+    .bind(role)
     .fetch_one(&app.db)
     .await
-    .expect("a second verifier")
+    .expect("staff user")
+}
+
+/// Two distinct active clinical verifiers (`doctor`, `nurse`) in the admin's tenant.
+async fn two_verifiers(app: &common::TestApp, admin: Uuid) -> (Uuid, Uuid) {
+    (
+        staff_user(app, admin, "doctor").await,
+        staff_user(app, admin, "nurse").await,
+    )
 }
 
 fn issue_body(patient: Uuid, unit: &str, a: Uuid, b: Uuid) -> Value {
@@ -390,7 +398,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, admin).await;
+    let (a, b) = two_verifiers(&app, admin).await;
     let (pt, _) = patient(&app, tenant, "a_positive").await;
 
     let o_pos = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
@@ -400,13 +408,13 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
         &csrf,
         Method::POST,
         "/api/blood-bank/transfusions",
-        issue_body(pt, &o_pos, admin, other),
+        issue_body(pt, &o_pos, a, b),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "no crossmatch: {body}");
     assert_eq!(audited(&app, "blood_bank.issue_refused", &o_pos).await, 1);
 
-    let mut emergency = issue_body(pt, &o_pos, admin, other);
+    let mut emergency = issue_body(pt, &o_pos, a, b);
     emergency["emergency_release"] = json!(true);
     emergency["emergency_reason"] = json!("Massive PPH, Dr Rao, group pending");
     let (status, _) = call(
@@ -425,7 +433,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
     );
 
     let o_neg = cleared_unit(&app, &csrf, "o_negative", "prbc").await;
-    let mut no_reason = issue_body(pt, &o_neg, admin, other);
+    let mut no_reason = issue_body(pt, &o_neg, a, b);
     no_reason["emergency_release"] = json!(true);
     let (status, _) = call(
         &app,
@@ -438,7 +446,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "a reason is mandatory");
 
-    let mut released = issue_body(pt, &o_neg, admin, other);
+    let mut released = issue_body(pt, &o_neg, a, b);
     released["emergency_release"] = json!(true);
     released["emergency_reason"] = json!("Massive PPH, Dr Rao, group pending");
     let record = ok(
@@ -468,7 +476,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
         &csrf,
         Method::POST,
         "/api/blood-bank/transfusions",
-        issue_body(pt, &o_pos, admin, other),
+        issue_body(pt, &o_pos, a, b),
     )
     .await;
     assert!(
@@ -483,7 +491,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
         &csrf,
         Method::POST,
         "/api/blood-bank/transfusions",
-        issue_body(pt, &ffp, admin, other),
+        issue_body(pt, &ffp, a, b),
     )
     .await;
 
@@ -529,7 +537,7 @@ async fn issue_needs_a_crossmatch_or_an_audited_emergency_o_negative_release() {
         .expect("login json");
     let tech_csrf = login["csrf_token"].as_str().unwrap_or("").to_owned();
     let o_neg2 = cleared_unit(&app, &csrf, "o_negative", "prbc").await;
-    let mut asked = issue_body(pt, &o_neg2, admin, other);
+    let mut asked = issue_body(pt, &o_neg2, a, b);
     asked["emergency_release"] = json!(true);
     asked["emergency_reason"] = json!("trauma bay");
     let (status, _) = call(
@@ -549,7 +557,7 @@ async fn the_wristband_must_be_the_unit_patients_before_the_unit_is_hung() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, admin).await;
+    let (a, other) = two_verifiers(&app, admin).await;
     let (pt, uhid) = patient(&app, tenant, "a_positive").await;
     let encounter: Uuid = sqlx::query_scalar(
         "INSERT INTO encounters (tenant_id, patient_id, encounter_type) VALUES ($1, $2, 'ipd') RETURNING id",
@@ -600,7 +608,7 @@ async fn the_wristband_must_be_the_unit_patients_before_the_unit_is_hung() {
         &csrf,
         Method::POST,
         "/api/blood-bank/transfusions",
-        issue_body(pt, &unit, admin, other),
+        issue_body(pt, &unit, a, other),
     )
     .await;
 
@@ -715,7 +723,7 @@ async fn red_cells_are_not_issued_on_a_group_discrepancy() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, admin).await;
+    let (a, other) = two_verifiers(&app, admin).await;
     let (pt, _) = patient(&app, tenant, "a_positive").await;
     let unit = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
     // The sample groups as B+, the record says A+.
@@ -726,7 +734,7 @@ async fn red_cells_are_not_issued_on_a_group_discrepancy() {
         &csrf,
         Method::POST,
         "/api/blood-bank/transfusions",
-        issue_body(pt, &unit, admin, other),
+        issue_body(pt, &unit, a, other),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "discrepancy: {body}");
@@ -799,7 +807,7 @@ async fn crossmatch_unit_tie_does_not_restart_the_72_hour_clock() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let (tenant, admin) = admin_tenant(&app).await;
-    let other = two_verifiers(&app, admin).await;
+    let (a, other) = two_verifiers(&app, admin).await;
     let (pt, _) = patient(&app, tenant, "o_positive").await;
     let unit = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
     let post = |u, v| ok(&app, &csrf, Method::POST, u, v);
@@ -834,7 +842,7 @@ async fn crossmatch_unit_tie_does_not_restart_the_72_hour_clock() {
         &csrf,
         Method::POST,
         "/api/blood-bank/transfusions",
-        issue_body(pt, &unit, admin, other),
+        issue_body(pt, &unit, a, other),
     );
     assert_eq!(req.await.0, StatusCode::CONFLICT);
 }
@@ -899,4 +907,124 @@ async fn rescheduling_ot_booking_clears_expired_blood_arranged_and_syncs_date() 
         audited(&app, "ot.blood_arranged.cleared", &booking.to_string()).await,
         1
     );
+}
+
+/// Create a blood return request and return its inspection endpoint path.
+async fn mk_ret(app: &common::TestApp, csrf: &str, unit: &str, mins: i32) -> String {
+    let b = json!({"component_id": unit, "time_out_minutes": mins});
+    let r = ok(app, csrf, Method::POST, "/api/blood-bank/returns", b).await;
+    format!("/api/blood-bank/returns/{}", r["id"].as_str().expect("id"))
+}
+
+/// Send a PUT as `staff` and return its HTTP status code.
+async fn put_s(app: &common::TestApp, s: &common::Staff, p: &str, b: Value) -> StatusCode {
+    call(app, &s.client, &s.csrf, Method::PUT, p, b).await.0
+}
+
+/// Send an admin request and return its HTTP status code.
+async fn adm_s(app: &common::TestApp, csrf: &str, m: Method, p: &str, b: Value) -> StatusCode {
+    call(app, &app.client, csrf, m, p, b).await.0
+}
+
+/// Regression for BB-1..BB-4: return restock, single bag hang, terminal crossmatch, clinical verifiers.
+#[tokio::test]
+async fn bb_p0_return_bedside_crossmatch_and_verifier_safety() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let (tenant, admin) = admin_tenant(&app).await;
+    let (doc, nurse) = two_verifiers(&app, admin).await;
+    let clerk = staff_user(&app, admin, "billing_clerk").await;
+    let dead = staff_user(&app, admin, "doctor").await;
+    let db = &app.db;
+    let q = sqlx::query("UPDATE users SET is_active=false WHERE id=$1").bind(dead);
+    let _ = q.execute(db).await;
+    let (pt, uhid) = patient(&app, tenant, "o_positive").await;
+    let tb = common::provision_staff(&app, &csrf, "blood_bank_tech", &[]).await;
+    let tc = common::provision_staff(&app, &csrf, "blood_bank_tech", &[]).await;
+    let (ct, post, put) = (csrf.as_str(), Method::POST, Method::PUT);
+    let (ok_s, bad) = (StatusCode::OK, StatusCode::BAD_REQUEST);
+    let (forb, conf) = (StatusCode::FORBIDDEN, StatusCode::CONFLICT);
+
+    // BB-3: incompatible crossmatch is terminal and cannot flip back to compatible or testing.
+    let u1 = cleared_unit(&app, ct, "o_positive", "prbc").await;
+    let xb = json!({"patient_id": pt, "blood_group": "o_positive"});
+    let xm = ok(&app, ct, post.clone(), "/api/blood-bank/crossmatch", xb).await;
+    let xp = format!(
+        "/api/blood-bank/crossmatch/{}",
+        xm["id"].as_str().unwrap_or("")
+    );
+    let inc = json!({"status": "incompatible"});
+    ok(&app, ct, put.clone(), &xp, inc).await;
+    let flip = json!({"status": "compatible", "component_id": u1});
+    assert_eq!(adm_s(&app, ct, put.clone(), &xp, flip).await, conf);
+    let tst = json!({"status": "testing"});
+    assert_eq!(adm_s(&app, ct, put.clone(), &xp, tst).await, conf);
+
+    // BB-4: blood-bank issue rejects fabricated, self, inactive, and non-clinical verifiers.
+    crossmatch(&app, ct, pt, "o_positive", &u1).await;
+    let tf = "/api/blood-bank/transfusions";
+    let bads = [
+        (Uuid::new_v4(), Uuid::new_v4()),
+        (doc, doc),
+        (doc, dead),
+        (doc, clerk),
+    ];
+    for (a, b) in bads {
+        let body = issue_body(pt, &u1, a, b);
+        assert_eq!(adm_s(&app, ct, post.clone(), tf, body).await, bad);
+    }
+    ok(&app, ct, post.clone(), tf, issue_body(pt, &u1, doc, nurse)).await;
+
+    // BB-1: block self-approval, transfused/warm/bad-temp/expired restock, and replay; allow clean restock.
+    let acc = json!({"status": "accepted", "temperature_acceptable": true});
+    let p1 = mk_ret(&app, ct, &u1, 10).await;
+    assert_eq!(adm_s(&app, ct, put.clone(), &p1, acc.clone()).await, forb);
+    assert_eq!(put_s(&app, &tb, &p1, acc.clone()).await, conf);
+    let u2 = cleared_unit(&app, ct, "o_positive", "prbc").await;
+    let iq = "UPDATE blood_components SET status='issued',issued_to_patient=$2,issued_by=$3 WHERE id=$1::uuid";
+    let q = sqlx::query(iq).bind(&u2).bind(pt).bind(tb.user_id);
+    let _ = q.execute(db).await;
+    let pw = mk_ret(&app, ct, &u2, 45).await;
+    assert_eq!(put_s(&app, &tc, &pw, acc.clone()).await, conf);
+    let p2 = mk_ret(&app, ct, &u2, 15).await;
+    let bad_t = json!({"status": "accepted", "temperature_acceptable": false});
+    assert_eq!(put_s(&app, &tc, &p2, bad_t).await, conf);
+    assert_eq!(put_s(&app, &tb, &p2, acc.clone()).await, forb);
+    let eq =
+        "UPDATE blood_components SET expiry_at=now()+make_interval(hours=>$2) WHERE id=$1::uuid";
+    let _ = sqlx::query(eq).bind(&u2).bind(-1_i32).execute(db).await;
+    assert_eq!(put_s(&app, &tc, &p2, acc.clone()).await, conf);
+    let _ = sqlx::query(eq).bind(&u2).bind(240_i32).execute(db).await;
+    assert_eq!(put_s(&app, &tc, &p2, acc.clone()).await, ok_s);
+    let sq = "SELECT status::text, issued_to_patient FROM blood_components WHERE id=$1::uuid";
+    let r: (String, Option<Uuid>) = sqlx::query_as(sq).bind(&u2).fetch_one(db).await.expect("r");
+    assert_eq!((r.0.as_str(), r.1), ("available", None));
+    assert_eq!(put_s(&app, &tc, &p2, acc).await, conf);
+
+    // BB-2 & BB-4: bedside hang rejects bad verifiers and hanging the same bag twice.
+    let aq = "WITH e AS (INSERT INTO encounters (tenant_id,patient_id,encounter_type) VALUES ($1,$2,'ipd') RETURNING id) INSERT INTO admissions (tenant_id,encounter_id,patient_id,admitting_doctor) SELECT $1,id,$2,$3 FROM e RETURNING id";
+    let q = sqlx::query_scalar::<_, Uuid>(aq)
+        .bind(tenant)
+        .bind(pt)
+        .bind(doc);
+    let adm = q.fetch_one(db).await.expect("a");
+    let bq = "SELECT bag_number FROM blood_components WHERE id=$1::uuid";
+    let bag: String = sqlx::query_scalar(bq)
+        .bind(&u1)
+        .fetch_one(db)
+        .await
+        .expect("b");
+    let exp = (chrono::Utc::now() + chrono::Duration::days(15)).date_naive();
+    let hang = |b: &str, v: Uuid| json!({"product_type":"prbc","bag_number":b,"blood_group":"O+","volume_ml":250,"expiry_date":exp.to_string(),"crossmatch_compatible":true,"consent_on_file":true,"product_verified_by_id":v,"wristband_uhid":uhid});
+    let bp = format!("/api/ipd/admissions/{adm}/transfusions");
+    for v in [Uuid::new_v4(), clerk, dead, admin] {
+        assert_eq!(adm_s(&app, ct, post.clone(), &bp, hang(&bag, v)).await, bad);
+    }
+    let first = ok(&app, ct, post.clone(), &bp, hang(&bag, nurse)).await;
+    let dup = hang(&format!(" {} ", bag.to_lowercase()), doc);
+    assert_eq!(adm_s(&app, ct, post.clone(), &bp, dup).await, conf);
+    let tid = first["id"].as_str().unwrap_or("");
+    let cp = format!("/api/ipd/transfusions/{tid}/complete");
+    ok(&app, ct, put, &cp, json!({"total_volume_infused_ml": 250})).await;
+    assert_eq!(adm_s(&app, ct, post, &bp, hang(&bag, doc)).await, conf);
 }

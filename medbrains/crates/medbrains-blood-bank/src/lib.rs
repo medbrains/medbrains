@@ -4,6 +4,9 @@ pub mod bedside_transfusion;
 pub mod deferral;
 pub mod donor_eligibility;
 pub mod issue_gates;
+pub mod safety_gates;
+#[cfg(test)]
+mod safety_gates_tests;
 pub mod tti;
 
 use axum::{
@@ -773,7 +776,9 @@ pub async fn update_crossmatch(
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateCrossmatchRequest>,
 ) -> Result<Json<CrossmatchRequest>, AppError> {
+    use medbrains_authz_gate::{links::CROSSMATCH_REQUEST, require_access_via};
     require_permission(&claims, permissions::blood_bank::crossmatch::CREATE)?;
+    require_access_via(&state, &claims, CROSSMATCH_REQUEST, id).await?;
     medbrains_server_core::middleware::entitlement::require_module_enabled(
         &state.db,
         claims.tenant_id,
@@ -781,8 +786,7 @@ pub async fn update_crossmatch(
     )
     .await?;
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let mut tx = safety_gates::begin_tx(&state, &claims.tenant_id, &[]).await?;
     let request =
         issue_gates::apply_crossmatch_update(&mut tx, claims.tenant_id, claims.sub, id, &body)
             .await?;
@@ -795,6 +799,7 @@ pub async fn update_crossmatch(
 //  Transfusion Records
 // ══════════════════════════════════════════════════════════
 
+/// Issue a blood component after two-person clinical, ABO, TTI, and crossmatch checks.
 pub async fn create_transfusion(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -828,8 +833,8 @@ pub async fn create_transfusion(
         ));
     }
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let v = [body.patient_verified_by, body.product_verified_by];
+    let mut tx = safety_gates::begin_tx(&state, &claims.tenant_id, &v).await?;
 
     // ABO/Rh compatibility check
     let patient_blood_group = sqlx::query_scalar::<_, Option<String>>(
@@ -1757,6 +1762,7 @@ pub async fn create_return(
     Ok(Json(row))
 }
 
+/// Inspect a blood return and restock only when maker-checker, cold-chain, and TTI pass.
 pub async fn inspect_return(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -1771,8 +1777,12 @@ pub async fn inspect_return(
     )
     .await?;
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let mut tx = safety_gates::begin_tx(&state, &claims.tenant_id, &[]).await?;
+    if let Err(e) = safety_gates::guard_return(&mut tx, &claims, id, &body).await {
+        drop(tx);
+        let a = "blood_bank.release_refused";
+        return Err(issue_gates::audited(&state, &claims, a, Some(id), e).await);
+    }
 
     let row = sqlx::query_as::<_, BbBloodReturn>(
         "UPDATE bb_blood_returns SET \
@@ -1792,38 +1802,6 @@ pub async fn inspect_return(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
-
-    // If accepted, mark the component available again — only if its donation
-    // is still TTI-cleared (a lookback may have found it reactive since).
-    if body.status == "accepted" {
-        let donation_id = sqlx::query_scalar::<_, Uuid>(
-            "SELECT donation_id FROM blood_components WHERE id = $1 AND tenant_id = $2",
-        )
-        .bind(row.component_id)
-        .bind(claims.tenant_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        let tti_gate = tti::require_tti_cleared(&mut tx, claims.tenant_id, donation_id).await;
-        if let Err(e) = tti_gate {
-            drop(tx);
-            return Err(issue_gates::audited(
-                &state,
-                &claims,
-                "blood_bank.release_refused",
-                Some(row.component_id),
-                e,
-            )
-            .await);
-        }
-        sqlx::query(
-            "UPDATE blood_components SET status = 'available'::blood_bag_status, \
-             updated_at = now() WHERE id = $1 AND tenant_id = $2",
-        )
-        .bind(row.component_id)
-        .bind(claims.tenant_id)
-        .execute(&mut *tx)
-        .await?;
-    }
 
     tx.commit().await?;
     Ok(Json(row))
