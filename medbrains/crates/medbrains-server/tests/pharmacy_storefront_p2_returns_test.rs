@@ -243,6 +243,7 @@ async fn opened_cold_chain_and_expired_packs_are_quarantined_then_destroyed_on_r
     .await
     .expect("controlled pack");
     let body = json!({ "ids": [controlled], "witness_name": "S. Witness" });
+    app.step_up(&app.client, &setup.csrf, "admin123").await;
     let (status, _) = staff(
         &app,
         &setup,
@@ -258,7 +259,7 @@ async fn opened_cold_chain_and_expired_packs_are_quarantined_then_destroyed_on_r
     );
     let witness = common::provision_staff(&app, &setup.csrf, "pharmacist", &[]).await;
     let body = json!({ "ids": [controlled], "witness_name": "Test pharmacist",
-                       "witness_user_id": witness.user_id });
+                       "witness_user_id": witness.user_id, "witness_password": witness.password });
     let (status, done) = staff(
         &app,
         &setup,

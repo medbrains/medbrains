@@ -18,11 +18,11 @@ pub(crate) fn ensure_rx_reviewable(
     status: &PharmacyRxStatus,
     order_id: Option<Uuid>,
 ) -> Result<(), AppError> {
-    let open = matches!(
+    if !matches!(
         status,
         PharmacyRxStatus::PendingReview | PharmacyRxStatus::OnHold
-    );
-    if !open || order_id.is_some() {
+    ) || order_id.is_some()
+    {
         return Err(AppError::Conflict(
             "Prescription already reviewed or ordered".into(),
         ));
