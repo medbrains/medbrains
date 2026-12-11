@@ -78,6 +78,9 @@ assert.ok(pricing.types.includes("FAQPage"), "/pricing: FAQPage");
 const terms = checkPage("terms");
 const aiSafety = checkPage("ai-and-data-safety");
 assert.ok(aiSafety.types.includes("FAQPage"), "/ai-and-data-safety: FAQPage");
+const trust = checkPage("trust");
+assert.ok(trust.types.includes("WebPage"), "/trust: WebPage");
+assert.ok(trust.types.includes("FAQPage"), "/trust: FAQPage");
 const os = checkPage("os");
 assert.ok(os.types.includes("FAQPage"), "/os: FAQPage");
 const readiness = checkPage("readiness");
@@ -95,7 +98,7 @@ const seoCluster = [
   "patient-app-and-devices",
 ].map(checkPage);
 for (const p of seoCluster) assert.ok(p.types.includes("FAQPage"), `${p.path}: FAQPage`);
-results.push(pricing, terms, aiSafety, os, readiness, download, benchmarks, compareHub, ...seoCluster, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
+results.push(pricing, terms, aiSafety, trust, os, readiness, download, benchmarks, compareHub, ...seoCluster, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
 for (const f of ["llms.txt", "robots.txt"]) assert.ok(existsSync(join(dist, f)), `/${f} built`);
 assert.ok(existsSync(join(dist, "pagefind", "pagefind.js")), "Pagefind index built");
 assert.ok(existsSync(join(dist, "blog", "rss.xml")), "RSS feed built");
