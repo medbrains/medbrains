@@ -1713,32 +1713,18 @@ pub async fn create_admission(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
-    tx.commit().await?;
-
-    gate::grant_admission_care_team(
-        &state,
-        &claims,
-        gate::AdmissionCareTeam {
-            encounter_id: encounter.id,
-            admission_id: admission.id,
-            department_id: Some(body.department_id),
-            admitting_doctor_id: admission.admitting_doctor,
-            ward_id: effective_ward_id,
-        },
-    )
-    .await?;
-
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
+    // Read event enrichment inside the transaction so a DB error rolls back
+    // cleanly rather than failing an already-committed admission.
     let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
         .bind(admission.admitting_doctor)
-        .fetch_optional(&mut *conn)
+        .fetch_optional(&mut *tx)
         .await?
         .unwrap_or_else(|| "Unknown".to_owned());
 
     let department_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(body.department_id)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(&mut *tx)
             .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
@@ -1754,12 +1740,27 @@ pub async fn create_admission(
              WHERE l.id = $1",
         )
         .bind(bid)
-        .fetch_optional(&mut *conn)
+        .fetch_optional(&mut *tx)
         .await?
         .unwrap_or((None, None))
     } else {
         (None, None)
     };
+
+    tx.commit().await?;
+
+    gate::grant_admission_care_team(
+        &state,
+        &claims,
+        gate::AdmissionCareTeam {
+            encounter_id: encounter.id,
+            admission_id: admission.id,
+            department_id: Some(body.department_id),
+            admitting_doctor_id: admission.admitting_doctor,
+            ward_id: effective_ward_id,
+        },
+    )
+    .await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,

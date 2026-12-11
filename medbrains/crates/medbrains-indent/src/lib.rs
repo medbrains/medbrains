@@ -518,29 +518,29 @@ pub async fn submit_requisition(
     .with_department(req.department_id);
     medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
 
-    tx.commit().await?;
-
-    // Enrich payload with names for orchestration
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?;
+    // Enrich payload with names inside the transaction so a DB failure rolls
+    // back cleanly instead of failing an already-committed requisition.
     let department_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(req.department_id)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(&mut *tx)
             .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let requested_by_name =
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(req.requested_by)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(&mut *tx)
             .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let items_count =
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM indent_items WHERE requisition_id = $1")
             .bind(req.id)
-            .fetch_one(&mut *conn)
+            .fetch_one(&mut *tx)
             .await?;
+
+    tx.commit().await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,
@@ -754,17 +754,15 @@ pub async fn approve_requisition(
     .with_department(requisition.department_id);
     medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
 
-    tx.commit().await?;
-
-    // Enrich payload with department name for orchestration
+    // Enrich payload with department name before commit so a DB error rolls back.
     let department_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(requisition.department_id)
-            .fetch_optional(
-                &mut *medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?,
-            )
+            .fetch_optional(&mut *tx)
             .await?
             .unwrap_or_else(|| "Unknown".to_owned());
+
+    tx.commit().await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,

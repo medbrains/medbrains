@@ -741,6 +741,19 @@ pub async fn update_order_status(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
+    // Enrich before commit so a DB failure rolls back cleanly.
+    let patient_name = if is_completed {
+        sqlx::query_scalar::<_, String>(
+            "SELECT first_name || ' ' || last_name FROM patients WHERE id = $1",
+        )
+        .bind(order.patient_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or_else(|| "Unknown".to_owned())
+    } else {
+        String::new()
+    };
+
     tx.commit().await?;
 
     if is_completed {
@@ -754,15 +767,6 @@ pub async fn update_order_status(
             "radiology_order",
             order.id,
         );
-
-        // Enrich payload with patient name for orchestration
-        let patient_name = sqlx::query_scalar::<_, String>(
-            "SELECT first_name || ' ' || last_name FROM patients WHERE id = $1",
-        )
-        .bind(order.patient_id)
-        .fetch_optional(&mut *medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?)
-        .await?
-        .unwrap_or_else(|| "Unknown".to_owned());
 
         let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
             &state.db,

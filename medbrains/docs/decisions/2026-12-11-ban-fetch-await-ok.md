@@ -7,7 +7,7 @@ area: safety
 
 ## What
 
-Extend `medbrains/scripts/check_query_collapse.py` to flag `.fetch_(all|optional|one)(..).await.ok()` (single-line, line-split, and nested-paren executor forms) and convert all 18 clinical sites across `medbrains-indent`, `medbrains-ipd`, `medbrains-lab`, `medbrains-opd`, `medbrains-order-basket`, and `medbrains-radiology` to propagate database errors with `.await?`. Four reviewed non-clinical fallback sites (`dlt.rs::lookup_template_for_send`, `email_stub.rs::load_email_config`, `ws.rs::tenant_of_scope`, `medbrains-tv/src/lib.rs::estimate_wait_minutes`) are explicitly recorded in `ACCEPTED` with their degradation rationales.
+Extend `medbrains/scripts/check_query_collapse.py` to flag `.fetch_(all|optional|one)(..).await.ok()` (single-line, line-split, and nested-paren executor forms) and eliminate all 18 clinical sites across `medbrains-indent`, `medbrains-ipd`, `medbrains-lab`, `medbrains-opd`, `medbrains-order-basket`, and `medbrains-radiology`. Write-path event enrichment reads now run inside the transaction before `tx.commit().await?` so a DB failure rolls back cleanly rather than returning an error for an already-committed operation; `medbrains-opd`'s post-commit `announce_visit_closed` logs `tracing::warn!` on enrichment error instead of failing a committed visit close. Four reviewed non-clinical fallback sites (`dlt.rs::lookup_template_for_send`, `email_stub.rs::load_email_config`, `ws.rs::tenant_of_scope`, `medbrains-tv/src/lib.rs::estimate_wait_minutes`) are explicitly recorded in `ACCEPTED` with their degradation rationales.
 
 ## Why
 
