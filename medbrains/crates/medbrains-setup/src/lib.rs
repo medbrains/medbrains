@@ -3010,7 +3010,8 @@ pub struct UpdateSettingRequest {
     pub reason: Option<String>,
 }
 
-/// Upsert a tenant setting with schema versioning, additive merge, and audit logging.
+/// Upsert a tenant setting with schema versioning, additive object merge (pass explicit `null`
+/// to clear a field; omitted keys persist), and immutable `settings.updated` audit logging.
 pub async fn update_setting(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,

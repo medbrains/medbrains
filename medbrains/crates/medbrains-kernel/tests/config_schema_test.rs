@@ -15,7 +15,6 @@ fn v0_to_v1(m: &mut Map<String, Value>) {
         m.insert("timeout_secs".to_owned(), old);
     }
 }
-
 /// Add default `retry` on v1 -> v2 when absent.
 fn v1_to_v2(m: &mut Map<String, Value>) {
     m.entry("retry".to_owned()).or_insert_with(|| json!("exp"));
@@ -37,14 +36,13 @@ fn legacy_v0_upcasts_with_defaults_and_multi_version_chain() {
         json!({"schema_version": 2, "timeout": 15, "timeout_secs": 15, "retry": "exp", "ext": "k"});
     assert_eq!(mv, e2);
 }
-
-/// Unknown future/custom keys survive read-modify-write, version is monotonic, scalars stay raw.
+/// Unknown future/custom keys survive read-modify-write, explicit `null` clears fields, scalars pass through.
 #[test]
 fn unknown_keys_monotonic_version_and_scalars_preserved() {
-    let old = json!({"schema_version": 3, "future": true, "n": {"a": 1, "ext": "k"}});
-    let patch = json!({"schema_version": 1, "n": {"a": 2}});
+    let old = json!({"schema_version": 3, "future": true, "n": {"a": 1, "ext": "k", "drop": "x"}});
+    let patch = json!({"schema_version": 1, "n": {"a": 2, "drop": null}});
     let merged = prepare_setting_write(Some(&old), &patch, CURRENT_SCHEMA_VERSION, &[]);
-    let exp = json!({"schema_version": 3, "future": true, "n": {"a": 2, "ext": "k"}});
+    let exp = json!({"schema_version": 3, "future": true, "n": {"a": 2, "ext": "k", "drop": null}});
     assert_eq!(merged, exp);
     let v0 = json!({"assistant_enabled": false, "api_key_secret": "main"});
     let next = prepare_setting_write(Some(&v0), &json!({"model": "m1"}), 1, &[]);
@@ -53,21 +51,22 @@ fn unknown_keys_monotonic_version_and_scalars_preserved() {
     let sc = prepare_setting_write(Some(&json!("a")), &json!("b"), 1, &[]);
     assert_eq!(sc, json!("b"));
 }
-
-/// Audit payloads record versions + changed keys, redact secrets, and snapshots pin policy.
+/// Audit payloads track versions + changed keys, redact all credential variants, and pin snapshots.
 #[test]
 fn audit_payload_redacts_secrets_and_policy_snapshot_pins_rules() -> Result<(), &'static str> {
-    let old = json!({"m": "v1", "api_key": "s1", "n": {"smtp_password": "p1", "h": "x"}});
-    let new = json!({"schema_version": 1, "m": "v2", "api_key": "s2", "n": {"smtp_password": "p2", "h": "x"}});
+    let old = json!({"m": "v1", "api_key": "s1", "smtp_pass": "p1", "pwd": "w1", "aws_access_key_id": "a1", "private-key": "k1", "n": {"smtp_password": "x1", "h": "x"}});
+    let new = json!({"schema_version": 1, "m": "v2", "api_key": "s2", "smtp_pass": "p2", "pwd": "w2", "aws_access_key_id": "a2", "private-key": "k2", "n": {"smtp_password": "x2", "h": "x"}});
     let (oe, ne) = build_setting_audit_payload("ai", "config", Some(&old), &new, Some("rot"));
     let oe = oe.ok_or("expected old_values")?;
-    let exp_old = json!({"category": "ai", "key": "config", "schema_version": 0, "value": {"m": "v1", "api_key": "[REDACTED]", "n": {"smtp_password": "[REDACTED]", "h": "x"}}});
-    let exp_new = json!({"category": "ai", "key": "config", "old_schema_version": 0, "schema_version": 1, "changed_keys": ["api_key", "m", "n.smtp_password"], "effective_from": "forward_only", "reason": "rot", "value": {"schema_version": 1, "m": "v2", "api_key": "[REDACTED]", "n": {"smtp_password": "[REDACTED]", "h": "x"}}});
+    let exp_old = json!({"category": "ai", "key": "config", "schema_version": 0, "value": {"m": "v1", "api_key": "[REDACTED]", "smtp_pass": "[REDACTED]", "pwd": "[REDACTED]", "aws_access_key_id": "[REDACTED]", "private-key": "[REDACTED]", "n": {"smtp_password": "[REDACTED]", "h": "x"}}});
+    let exp_new = json!({"category": "ai", "key": "config", "old_schema_version": 0, "schema_version": 1, "changed_keys": ["api_key", "aws_access_key_id", "m", "n.smtp_password", "private-key", "pwd", "smtp_pass"], "effective_from": "forward_only", "reason": "rot", "value": {"schema_version": 1, "m": "v2", "api_key": "[REDACTED]", "smtp_pass": "[REDACTED]", "pwd": "[REDACTED]", "aws_access_key_id": "[REDACTED]", "private-key": "[REDACTED]", "n": {"smtp_password": "[REDACTED]", "h": "x"}}});
     assert_eq!(oe, exp_old);
     assert_eq!(ne, exp_new);
     let (_, sec) = build_setting_audit_payload("wh", "signing_secret", None, &json!("raw"), None);
     assert_eq!(sec["value"], "[REDACTED]");
     assert_eq!(sec["changed_keys"], json!(["$value"]));
+    let (_, ok) = build_setting_audit_payload("ops", "visitor_pass_hours", None, &json!(4), None);
+    assert_eq!(ok["value"], 4);
     let v1 = json!({"tax_rate": 5});
     let v2 = json!({"schema_version": 1, "tax_rate": 12});
     let v1_up = json!({"schema_version": 1, "tax_rate": 5});

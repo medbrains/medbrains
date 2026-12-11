@@ -105,9 +105,8 @@ pub async fn list_category_settings(
     }
     Ok(rows)
 }
-
-/// Upsert a tenant setting with recursive additive JSONB merge, monotonic
-/// `schema_version` stamping, and an immutable secret-redacted `settings.updated` audit entry.
+/// Upsert a tenant setting under a per-key advisory lock + `FOR UPDATE` row lock
+/// with additive JSONB merge, monotonic `schema_version`, and `settings.updated` audit log.
 pub async fn upsert_setting_audited(
     tx: &mut Transaction<'_, Postgres>,
     actor: Actor,
@@ -116,7 +115,19 @@ pub async fn upsert_setting_audited(
     reason: Option<&str>,
 ) -> Result<TenantSettings, sqlx::Error> {
     let (cat, key) = cat_key;
-    let before = setting_in(tx, &actor.tenant_id, cat, key).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("tenant_settings:{}:{cat}:{key}", actor.tenant_id))
+        .execute(&mut **tx)
+        .await?;
+    let before = sqlx::query_scalar::<_, Value>(
+        "SELECT value FROM tenant_settings \
+         WHERE tenant_id = $1 AND category = $2 AND key = $3 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(actor.tenant_id)
+    .bind(cat)
+    .bind(key)
+    .fetch_optional(&mut **tx)
+    .await?;
     let next = prepare_setting_write(before.as_ref(), incoming, CURRENT_SCHEMA_VERSION, &[]);
     let row = sqlx::query_as::<_, TenantSettings>(
         "INSERT INTO tenant_settings (tenant_id, category, key, value) VALUES ($1, $2, $3, $4) \

@@ -9,21 +9,16 @@ use serde_json::{Map, Value, json};
 pub const SCHEMA_VERSION_KEY: &str = "schema_version";
 /// Current schema version stamped on object setting blobs.
 pub const CURRENT_SCHEMA_VERSION: u32 = 1;
-
 const MAX_DEPTH: usize = 32;
 const MAX_UPCAST_STEPS: u32 = 64;
 const REDACTED: &str = "[REDACTED]";
-const SECRET_MARKERS: &str =
-    "secret,password,passwd,token,api_key,apikey,private_key,credential,auth_key,signing_key";
-
+const SECRET_MARKERS: &str = "secret,password,passwd,passphrase,pwd,token,api_key,apikey,access_key,private_key,credential,auth_key,signing_key,encryption_key";
 /// Deterministic pure forward upcaster step `(from_version, transform)`.
 pub type Upcaster = (u32, fn(&mut Map<String, Value>));
-
 /// Prefer a `pinned` transition snapshot when present; fall back to `live` for new records.
 pub fn resolve_effective_policy<'a>(pinned: Option<&'a Value>, live: &'a Value) -> &'a Value {
     pinned.unwrap_or(live)
 }
-
 /// True when `live` matches a `pinned` policy snapshot after upcasting both to current schema.
 pub fn policy_matches_snapshot(pinned: &Value, live: &Value) -> bool {
     let up = |v| upcast_value(v, CURRENT_SCHEMA_VERSION, &[], None);
@@ -35,7 +30,6 @@ pub fn read_schema_version(value: &Value) -> u32 {
     raw.and_then(Value::as_u64)
         .map_or(0, |v| u32::try_from(v).unwrap_or(u32::MAX))
 }
-
 /// Bounded recursive object merge: fills missing keys (`overwrite = false`) or overlays (`true`).
 fn merge_maps(dst: &mut Map<String, Value>, src: &Map<String, Value>, overwrite: bool, d: usize) {
     if d >= MAX_DEPTH {
@@ -50,7 +44,6 @@ fn merge_maps(dst: &mut Map<String, Value>, src: &Map<String, Value>, overwrite:
         }
     }
 }
-
 /// Pure, idempotent forward upcaster: legacy blobs start at `0`, run `steps`
 /// monotonically to `target`, fill missing `defs`, and preserve unknown keys.
 pub fn upcast_value(raw: &Value, target: u32, steps: &[Upcaster], defs: Option<&Value>) -> Value {
@@ -74,9 +67,8 @@ pub fn upcast_value(raw: &Value, target: u32, steps: &[Upcaster], defs: Option<&
     map.insert(SCHEMA_VERSION_KEY.to_owned(), final_ver.into());
     Value::Object(map)
 }
-
-/// Prepare a setting for write: pass scalars unchanged; upcast `old`, deep-merge
-/// `new` preserving sibling keys, and stamp a monotonic `schema_version`.
+/// Prepare a setting for write: pass scalars unchanged; upcast `old`, deep-merge `new`
+/// preserving omitted sibling keys (pass explicit `null` to clear a field), monotonic `schema_version`.
 pub fn prepare_setting_write(
     old: Option<&Value>,
     new: &Value,
@@ -99,11 +91,10 @@ pub fn prepare_setting_write(
     }
     out
 }
-
-/// Return `true` when `key` looks like a secret or credential field name.
+/// Return `true` when `key` looks like a secret or credential field name (`-`/`.` normalized).
 pub fn is_secret_key(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
-    SECRET_MARKERS.split(',').any(|m| lower.contains(m))
+    let norm = key.to_ascii_lowercase().replace(['-', '.'], "_");
+    norm == "pass" || norm.ends_with("_pass") || SECRET_MARKERS.split(',').any(|m| norm.contains(m))
 }
 /// Return a copy of `value` with secret object keys replaced by `[REDACTED]`.
 pub fn redact_secrets(value: &Value) -> Value {
@@ -156,7 +147,6 @@ pub fn setting_changed_keys(before: Option<&Value>, after: &Value) -> Vec<String
     walk(before, after, "", 0, &mut changed);
     changed.into_iter().collect()
 }
-
 /// Build secret-redacted `(old_values, new_values)` audit envelopes for a setting change.
 pub fn build_setting_audit_payload(
     cat: &str,
