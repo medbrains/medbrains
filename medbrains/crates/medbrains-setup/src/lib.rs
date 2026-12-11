@@ -31,6 +31,9 @@ use medbrains_server_core::settings_guard::{
     refuse_admin_only_category, refuse_own_endpoint_category,
 };
 use medbrains_server_core::state::AppState;
+use medbrains_server_core::step_up::{
+    StepUpHeader, StepUpProof, clear_step_up_header, require_step_up,
+};
 use medbrains_server_core::validation::{self, ValidationErrors, validate_password};
 
 // ── PUT /api/setup/tenant ───────────────────────────────────
@@ -1126,12 +1129,15 @@ pub struct CreateRoleRequest {
     pub permissions: Option<Value>,
 }
 
+/// `POST /api/setup/roles` — create a custom role (requires fresh step-up, single-use).
 pub async fn create_role(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Json(body): Json<CreateRoleRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::CREATE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut errors = ValidationErrors::new();
     validation::validate_username(&mut errors, "code", &body.code);
     validation::validate_name(&mut errors, "name", &body.name);
@@ -1160,7 +1166,7 @@ pub async fn create_role(
 
     tx.commit().await?;
 
-    Ok(Json(row))
+    Ok((clear_step_up_header(&state.cookie_config), Json(row)))
 }
 
 // ── Setup Users CRUD ────────────────────────────────────────
@@ -1803,10 +1809,12 @@ pub async fn delete_user(
 pub async fn update_role(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<CreateRoleRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::UPDATE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -1851,7 +1859,8 @@ pub async fn update_role(
 
     tx.commit().await?;
 
-    row.map_or_else(|| Err(AppError::NotFound), |r| Ok(Json(r)))
+    let r = row.ok_or(AppError::NotFound)?;
+    Ok((clear_step_up_header(&state.cookie_config), Json(r)))
 }
 
 /// Make every account holding role `code` re-resolve its permissions: a
@@ -1880,9 +1889,11 @@ async fn bump_role_holders(
 pub async fn delete_role(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
-) -> Result<Json<Value>, AppError> {
+) -> Result<(StepUpHeader, Json<Value>), AppError> {
     require_permission(&claims, permissions::admin::roles::DELETE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -1899,7 +1910,10 @@ pub async fn delete_role(
 
     tx.commit().await?;
 
-    Ok(Json(serde_json::json!({ "status": "ok" })))
+    Ok((
+        clear_step_up_header(&state.cookie_config),
+        Json(serde_json::json!({ "status": "ok" })),
+    ))
 }
 
 // ── Role Permissions ────────────────────────────────────────
@@ -1914,10 +1928,12 @@ pub struct UpdateRolePermissionsRequest {
 pub async fn update_role_permissions(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateRolePermissionsRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::UPDATE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -1950,14 +1966,7 @@ pub async fn update_role_permissions(
 
     // Bump perm_version for all users with this role + audit the privilege change.
     if let Some(ref role) = row {
-        sqlx::query(
-            "UPDATE users SET perm_version = perm_version + 1 \
-             WHERE tenant_id = $1 AND role::text = $2",
-        )
-        .bind(claims.tenant_id)
-        .bind(&role.code)
-        .execute(&mut *tx)
-        .await?;
+        bump_role_holders(&mut tx, claims.tenant_id, &role.code).await?;
         medbrains_db::audit::AuditLogger::log(
             &mut tx,
             &medbrains_db::audit::AuditEntry {
@@ -1977,7 +1986,8 @@ pub async fn update_role_permissions(
 
     tx.commit().await?;
 
-    row.map_or_else(|| Err(AppError::NotFound), |r| Ok(Json(r)))
+    let r = row.ok_or(AppError::NotFound)?;
+    Ok((clear_step_up_header(&state.cookie_config), Json(r)))
 }
 
 // ── User Access Matrix ─────────────────────────────────────
@@ -2111,10 +2121,12 @@ async fn refuse_fields_beyond_own(
 pub async fn update_role_field_access(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateRoleFieldAccessRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::UPDATE)?;
+    require_step_up(&state, &proof, &claims)?;
     validate_field_access_map(&body.field_access)?;
 
     let mut tx = state.db.begin().await?;
@@ -2146,19 +2158,13 @@ pub async fn update_role_field_access(
 
     // Bump perm_version for all users with this role
     if let Some(ref role) = row {
-        sqlx::query(
-            "UPDATE users SET perm_version = perm_version + 1 \
-             WHERE tenant_id = $1 AND role::text = $2",
-        )
-        .bind(claims.tenant_id)
-        .bind(&role.code)
-        .execute(&mut *tx)
-        .await?;
+        bump_role_holders(&mut tx, claims.tenant_id, &role.code).await?;
     }
 
     tx.commit().await?;
 
-    row.map_or_else(|| Err(AppError::NotFound), |r| Ok(Json(r)))
+    let r = row.ok_or(AppError::NotFound)?;
+    Ok((clear_step_up_header(&state.cookie_config), Json(r)))
 }
 
 // ── Role Widget Access Defaults ─────────────────────────────

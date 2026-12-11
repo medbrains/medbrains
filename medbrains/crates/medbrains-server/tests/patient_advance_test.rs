@@ -187,6 +187,21 @@ async fn a_deposit_is_spent_on_the_patients_bill_and_the_rest_refunded() -> R<()
     assert_eq!(status, StatusCode::BAD_REQUEST, "a paid bill takes no more");
 
     let refund = format!("/api/billing/advances/{adv}/refund");
+    let (status, body) = post(
+        &app,
+        &desk,
+        &refund,
+        &json!({ "amount": "2000", "reason": "Discharged" }),
+    )
+    .await?;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "refund requires step-up: {body}"
+    );
+    assert_eq!(body["error"], "step_up_required");
+
+    app.step_up(&desk.client, &desk.csrf, &desk.password).await;
     let (status, _) = post(
         &app,
         &desk,
@@ -219,6 +234,18 @@ async fn a_deposit_is_spent_on_the_patients_bill_and_the_rest_refunded() -> R<()
     assert_eq!(money(&closed["balance"])?, 0);
     assert_eq!(closed["status"], "refunded");
 
+    // Step-up is single-use: the next refund attempt must re-authenticate.
+    let (status, body) = post(
+        &app,
+        &desk,
+        &refund,
+        &json!({ "amount": "1", "reason": "again" }),
+    )
+    .await?;
+    assert_eq!(status, StatusCode::FORBIDDEN, "step-up consumed: {body}");
+    assert_eq!(body["error"], "step_up_required");
+
+    app.step_up(&desk.client, &desk.csrf, &desk.password).await;
     let (status, _) = post(
         &app,
         &desk,

@@ -285,3 +285,178 @@ async fn a_visit_whose_only_prescription_was_deleted_admits_without_step_up() {
             .expect("count");
     assert_eq!(copied, 0, "the deleted prescription is not copied");
 }
+
+/// Send an authenticated request with CSRF and return `(status, clears_step_up, json_body)`.
+async fn send_csrf(req: reqwest::RequestBuilder, csrf: &str) -> (StatusCode, bool, Value) {
+    let resp = req.header("x-csrf-token", csrf).send().await.expect("req");
+    let cleared = resp
+        .headers()
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .any(|v| v.starts_with("step_up=;") && v.contains("Max-Age=0"));
+    (
+        resp.status(),
+        cleared,
+        resp.json().await.unwrap_or_default(),
+    )
+}
+
+#[tokio::test]
+async fn role_mutations_require_single_use_step_up() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let tag = &Uuid::new_v4().simple().to_string()[..8];
+    let create = json!({ "code": format!("su{tag}"), "name": format!("StepUp {tag}") });
+    let roles_url = app.url("/api/setup/roles");
+
+    let (st, _, b) = send_csrf(app.client.post(&roles_url).json(&create), &csrf).await;
+    assert!(is_step_up(st, &b), "create_role refused: {st} {b}");
+
+    app.step_up(&app.client, &csrf, "admin123").await;
+    let (st, cleared, created) = send_csrf(app.client.post(&roles_url).json(&create), &csrf).await;
+    assert_eq!(st, StatusCode::OK, "create_role: {created}");
+    assert!(cleared, "create_role must clear step_up cookie");
+    let base = app.url(&format!(
+        "/api/setup/roles/{}",
+        created["id"].as_str().expect("id")
+    ));
+
+    // Single-use: every subsequent role mutation without fresh step-up is refused.
+    for (label, req) in [
+        (
+            "update",
+            app.client
+                .put(&base)
+                .json(&json!({ "code": format!("su{tag}"), "name": "R" })),
+        ),
+        (
+            "perms",
+            app.client
+                .put(format!("{base}/permissions"))
+                .json(&json!({ "permissions": [] })),
+        ),
+        (
+            "fields",
+            app.client
+                .put(format!("{base}/field-access"))
+                .json(&json!({ "field_access": {} })),
+        ),
+        ("delete", app.client.delete(&base)),
+    ] {
+        let (st, _, b) = send_csrf(req, &csrf).await;
+        assert!(is_step_up(st, &b), "{label} refused: {st} {b}");
+    }
+
+    app.step_up(&app.client, &csrf, "admin123").await;
+    let perms_req = app
+        .client
+        .put(format!("{base}/permissions"))
+        .json(&json!({ "permissions": [] }));
+    let (st, cleared, b) = send_csrf(perms_req, &csrf).await;
+    assert_eq!(st, StatusCode::OK, "update_role_permissions: {b}");
+    assert!(cleared, "update_role_permissions must clear step_up cookie");
+
+    app.step_up(&app.client, &csrf, "admin123").await;
+    let (st, cleared, b) = send_csrf(app.client.delete(&base), &csrf).await;
+    assert_eq!(st, StatusCode::OK, "delete_role: {b}");
+    assert!(cleared, "delete_role must clear step_up cookie");
+}
+
+#[tokio::test]
+async fn break_glass_activation_consumes_step_up_cookie() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let (_, _, patient, _) = opd_visit(&app).await;
+    let url = app.url("/api/break-glass");
+    let body = json!({
+        "patient_id": patient, "reason": "Emergency trauma review",
+        "expires_in_minutes": 15, "requested_modules": []
+    });
+
+    let (st, _, b) = send_csrf(app.client.post(&url).json(&body), &csrf).await;
+    assert!(is_step_up(st, &b), "break-glass refused: {st} {b}");
+
+    app.step_up(&app.client, &csrf, "admin123").await;
+    let (st, cleared, b) = send_csrf(app.client.post(&url).json(&body), &csrf).await;
+    assert_eq!(st, StatusCode::OK, "break-glass ok: {b}");
+    assert!(cleared, "start_break_glass must clear step_up cookie");
+
+    let (st, _, b) = send_csrf(app.client.post(&url).json(&body), &csrf).await;
+    assert!(is_step_up(st, &b), "second break-glass refused: {st} {b}");
+}
+
+#[tokio::test]
+async fn bulk_exports_require_step_up_and_stamp_viewer_attribution() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let (tenant, admin_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT tenant_id, id FROM users WHERE username = 'admin'")
+            .fetch_one(&app.db)
+            .await
+            .expect("admin");
+
+    let paths = [
+        "/api/analytics/export?report=bed_occupancy",
+        "/api/audit/export?format=csv",
+        "/api/audit/export?format=json",
+    ];
+    for path in paths {
+        let resp = app.client.get(app.url(path)).send().await.expect("export");
+        let st = resp.status();
+        let b: Value = resp.json().await.unwrap_or_default();
+        assert!(is_step_up(st, &b), "{path} refused: {st} {b}");
+    }
+
+    app.step_up(&app.client, &csrf, "admin123").await;
+    let (want_u, want_t) = (format!("user={admin_id}"), format!("tenant={tenant}"));
+    for path in paths {
+        let resp = app.client.get(app.url(path)).send().await.expect("export");
+        assert_eq!(resp.status(), StatusCode::OK, "{path} ok");
+        let attr = resp
+            .headers()
+            .get("x-exported-by")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(
+            attr.contains(&want_u) && attr.contains(&want_t) && attr.contains("at="),
+            "{attr}"
+        );
+    }
+}
+
+#[test]
+fn export_download_headers_and_clear_cookie_unit_contract() {
+    use medbrains_server_core::state::CookieConfig;
+    use medbrains_server_core::step_up::{
+        EXPORTED_BY_HEADER, clear_step_up_header, export_download_headers,
+    };
+
+    let [(name, val)] = clear_step_up_header(&CookieConfig {
+        secure: true,
+        domain: None,
+        cors_origin: String::new(),
+    });
+    assert_eq!(name, "set-cookie");
+    assert!(val.starts_with("step_up=;") && val.contains("Max-Age=0"));
+
+    let claims = medbrains_kernel::Claims {
+        sub: Uuid::new_v4(),
+        tenant_id: Uuid::new_v4(),
+        role: "hospital_admin".to_owned(),
+        permissions: vec![],
+        department_ids: vec![],
+        perm_version: 1,
+        paired_device_id: None,
+        act: None,
+        exp: usize::MAX,
+    };
+    let hdrs = export_download_headers("text/csv", "audit_log.csv", &claims);
+    assert_eq!(
+        (hdrs[0].1.as_str(), hdrs[1].1.as_str()),
+        ("text/csv", "attachment; filename=audit_log.csv")
+    );
+    assert_eq!(hdrs[2].0, EXPORTED_BY_HEADER);
+    assert!(hdrs[2].1.contains(&claims.sub.to_string()));
+    assert!(hdrs[2].1.contains(&claims.tenant_id.to_string()));
+}

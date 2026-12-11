@@ -8,7 +8,7 @@
 
 use crate::common::{self, Staff};
 use crate::no_self_grant_test::{
-    HELD, LACKED, MANAGER, admin, assert_refused_naming, send, sign_in_again,
+    HELD, LACKED, MANAGER, admin, assert_refused_naming, send, send_step_up, sign_in_again,
 };
 
 use reqwest::StatusCode;
@@ -67,7 +67,8 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     .expect("an unheld built-in role");
     let rename = |code: &str| json!({ "code": code, "name": "Front desk renamed" });
     let url = |id: &str| app.url(&format!("/api/setup/roles/{id}"));
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &admin,
         admin.client.put(url(&system)),
         rename(&format!("x{t}")),
@@ -75,7 +76,8 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "a built-in role: {body}");
 
-    let (status, role) = send(
+    let (status, role) = send_step_up(
+        &app,
         &admin,
         admin.client.post(app.url("/api/setup/roles")),
         json!({ "code": format!("c{t}"), "name": format!("Custom {t}"), "permissions": [HELD] }),
@@ -94,9 +96,16 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = send(&admin, admin.client.put(url(&custom)), rename(&pending)).await;
+    let (status, body) = send_step_up(
+        &app,
+        &admin,
+        admin.client.put(url(&custom)),
+        rename(&pending),
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT, "to a code given out: {body}");
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &admin,
         admin.client.put(url(&custom)),
         rename(&format!("d{t}")),
@@ -105,14 +114,16 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     assert_eq!(status, StatusCode::OK, "an unused custom role: {body}");
 
     let with = |codes: &[&str]| json!({ "code": format!("d{t}"), "name": "Custom renamed", "permissions": codes });
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &manager,
         manager.client.put(url(&custom)),
         with(&[HELD, LACKED]),
     )
     .await;
     assert_refused_naming(status, &body, "update_role with codes");
-    let (status, body) = send(&manager, manager.client.put(url(&custom)), with(&[])).await;
+    let (status, body) =
+        send_step_up(&app, &manager, manager.client.put(url(&custom)), with(&[])).await;
     assert_eq!(status, StatusCode::OK, "dropping codes: {body}");
 }
 
