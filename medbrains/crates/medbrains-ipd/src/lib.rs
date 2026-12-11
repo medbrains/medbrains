@@ -1713,8 +1713,45 @@ pub async fn create_admission(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
+    // Read event enrichment inside the tx so enrichment queries run atomically
+    // with the admission write instead of opening a second post-commit session.
+    let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+        .bind(admission.admitting_doctor)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or_else(|| "Unknown".to_owned());
+
+    let department_name =
+        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
+            .bind(body.department_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned());
+
+    let (ward_name, bed_number) = if let Some(bid) = admission.bed_id {
+        sqlx::query_as::<_, (Option<String>, Option<String>)>(
+            // `locations` has no ward_id — a bed location reaches its ward
+            // through `ward_bed_mappings`, which is what the bed board reads.
+            "SELECT w.name, l.name \
+             FROM locations l \
+             LEFT JOIN ward_bed_mappings wbm ON wbm.bed_location_id = l.id \
+               AND wbm.is_active = true \
+             LEFT JOIN wards w ON w.id = wbm.ward_id \
+             WHERE l.id = $1",
+        )
+        .bind(bid)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or((None, None))
+    } else {
+        (None, None)
+    };
+
     tx.commit().await?;
 
+    // Post-commit ReBAC grant is required by `medbrains-authz-gate::grant_admission_care_team`
+    // and must propagate errors: swallowing it would leave the admitting doctor and ward
+    // silently unable to open the admission.
     gate::grant_admission_care_team(
         &state,
         &claims,
@@ -1727,47 +1764,6 @@ pub async fn create_admission(
         },
     )
     .await?;
-
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
-    let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-        .bind(admission.admitting_doctor)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| "Unknown".to_owned());
-
-    let department_name =
-        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
-            .bind(body.department_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned());
-
-    let (ward_name, bed_number) = if let Some(bid) = admission.bed_id {
-        sqlx::query_as::<_, (Option<String>, Option<String>)>(
-            // `locations` has no ward_id — a bed location reaches its ward
-            // through `ward_bed_mappings`, which is what the bed board reads.
-            // The result feeds the admission event's ward and bed name, and
-            // the error was swallowed, so both have always been blank.
-            "SELECT w.name, l.name \
-             FROM locations l \
-             LEFT JOIN ward_bed_mappings wbm ON wbm.bed_location_id = l.id \
-               AND wbm.is_active = true \
-             LEFT JOIN wards w ON w.id = wbm.ward_id \
-             WHERE l.id = $1",
-        )
-        .bind(bid)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or((None, None))
-    } else {
-        (None, None)
-    };
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,

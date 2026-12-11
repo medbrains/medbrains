@@ -1070,6 +1070,26 @@ pub async fn create_encounter(
         Err(reason) => (None, Some(reason)),
     };
 
+    let doctor_name = if let Some(did) = encounter.doctor_id {
+        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+            .bind(did)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned())
+    } else {
+        "N/A".to_owned()
+    };
+
+    let department_name = if let Some(did) = encounter.department_id {
+        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
+            .bind(did)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned())
+    } else {
+        "N/A".to_owned()
+    };
+
     tx.commit().await?;
 
     // Link the encounter's care team so per-encounter reads resolve (ReBAC).
@@ -1113,31 +1133,6 @@ pub async fn create_encounter(
                 AppError::Internal(format!("encounter attending authz grant failed: {e}"))
             })?;
     }
-
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
-    let doctor_name = if let Some(did) = encounter.doctor_id {
-        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-            .bind(did)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned())
-    } else {
-        "N/A".to_owned()
-    };
-
-    let department_name = if let Some(did) = encounter.department_id {
-        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
-            .bind(did)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned())
-    } else {
-        "N/A".to_owned()
-    };
 
     // Emit integration event
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
@@ -1805,8 +1800,8 @@ pub(crate) async fn close_visit_in_tx(
 
 /// After a close commits: tell the board, queue the `opd.consultation.completed`
 /// event (pipelines, follow-ups) as `actor`, and nudge the department's screens.
-/// Errs only when it cannot open a connection for the event's names; the close
-/// itself has already committed by then.
+/// Errs when it cannot load the event's names; the close itself has already
+/// committed by then.
 pub(crate) async fn announce_visit_closed(
     state: &AppState,
     permit: &kernel::Permit,
@@ -1825,18 +1820,14 @@ pub(crate) async fn announce_visit_closed(
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(q.department_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let doctor_name = if let Some(did) = q.doctor_id {
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(did)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned())
     } else {
         "N/A".to_owned()
@@ -3201,6 +3192,13 @@ pub async fn create_prescription(
         .await?;
     }
 
+    let rx_doctor_name =
+        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+            .bind(rx.doctor_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned());
+
     tx.commit().await?;
 
     // The prescription reached the pharmacy's queue. The queue is scoped by
@@ -3208,15 +3206,6 @@ pub async fn create_prescription(
     // goes through `require_patient_pharmacy_access`. The visit is NOT handed
     // to the Pharmacy department: that tuple opened the patient's whole
     // record to the department, with no end (migration 1413 revokes them).
-
-    let rx_doctor_name =
-        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-            .bind(rx.doctor_id)
-            .fetch_optional(&mut *kernel::tenant_session(&state.db, &permit).await?)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned());
 
     // Emit integration event (non-blocking — failures logged, not propagated)
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
@@ -6317,30 +6306,26 @@ pub async fn admit_from_opd(
     .execute(&mut *tx)
     .await?;
 
-    tx.commit().await?;
-
-    // The ward clerk or doctor who admitted them owns the IPD encounter they
-    // created, the same as the desk owns a walk-in's.
-    gate::grant_encounter_owner(&state, &claims, ipd_encounter.id).await?;
-
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
     let admit_doctor_name =
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(doctor_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .fetch_optional(&mut *tx)
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let admit_dept_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(body.department_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .fetch_optional(&mut *tx)
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
+
+    tx.commit().await?;
+
+    // The ward clerk or doctor who admitted them owns the IPD encounter they
+    // created, the same as the desk owns a walk-in's. Must stay post-commit
+    // and fail loud (see `medbrains-authz-gate::grant_encounter_owner`).
+    gate::grant_encounter_owner(&state, &claims, ipd_encounter.id).await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,

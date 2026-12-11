@@ -1168,20 +1168,14 @@ pub async fn complete_order(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
-    tx.commit().await?;
-
-    // Emit integration event
-    if let Some(ref o) = order {
-        // Enrich payload with names for orchestration
-        let mut conn = kernel::tenant_session(&state.db, &permit).await?;
+    // Enrich payload before commit so a DB failure rolls back cleanly.
+    let event_enrichment = if let Some(ref o) = order {
         let patient_info = sqlx::query_as::<_, (String, String)>(
             "SELECT first_name || ' ' || last_name, uhid FROM patients WHERE id = $1",
         )
         .bind(o.patient_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten();
+        .fetch_optional(&mut *tx)
+        .await?;
 
         let (patient_name, uhid) =
             patient_info.unwrap_or_else(|| ("Unknown".to_owned(), "N/A".to_owned()));
@@ -1189,10 +1183,8 @@ pub async fn complete_order(
         let doctor_name =
             sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
                 .bind(o.ordered_by)
-                .fetch_optional(&mut *conn)
-                .await
-                .ok()
-                .flatten()
+                .fetch_optional(&mut *tx)
+                .await?
                 .unwrap_or_else(|| "Unknown".to_owned());
 
         let tests_count = sqlx::query_scalar::<_, i64>(
@@ -1200,12 +1192,20 @@ pub async fn complete_order(
         )
         .bind(o.id)
         .bind(claims.tenant_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(0);
+        .fetch_one(&mut *tx)
+        .await?;
 
+        Some((patient_name, uhid, doctor_name, tests_count))
+    } else {
+        None
+    };
+
+    tx.commit().await?;
+
+    // Emit integration event
+    if let (Some(o), Some((patient_name, uhid, doctor_name, tests_count))) =
+        (&order, event_enrichment)
+    {
         let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
             &state.db,
             claims.tenant_id,
