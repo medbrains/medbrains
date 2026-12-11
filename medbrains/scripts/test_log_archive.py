@@ -33,6 +33,8 @@ class LogArchiveTests(unittest.TestCase):
         self.assertEqual(run_cli("verify", "--root", str(self.root)).returncode, 0)
         ms = [json.loads((self.root / d / "manifest.json").read_text()) for d in days]
         self.assertEqual([ms[0]["prev_day_sha256"], ms[1]["prev_day_sha256"], ms[2]["prev_day_sha256"]], ["0" * 64, ms[0]["chain_sha256"], ms[1]["chain_sha256"]])
+        self.assertEqual(run_cli("verify", "--root", str(self.root), "--expected-head", ms[2]["chain_sha256"]).returncode, 0)
+        self.assertNotEqual(run_cli("verify", "--root", str(self.root), "--expected-head", "f" * 64).returncode, 0)
 
     def test_one_byte_tamper_and_missing_link_fail_verify(self) -> None:
         """Flipping a single byte or deleting a middle day causes verify to fail non-zero."""

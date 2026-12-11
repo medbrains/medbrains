@@ -31,9 +31,13 @@ FILES="${LOG_ARCHIVE_FILES:-/var/log/medbrains-proxy/*.log* /var/log/medbrains/*
 RECIPIENTS="${AGE_RECIPIENTS_FILE:-${MEDBRAINS_LOG_AGE_RECIPIENTS:-}}"
 STATE_DIR="${LOG_ARCHIVE_STATE_DIR:-/var/lib/medbrains/log-archive}"
 CHAIN_FILE="${STATE_DIR}/last-chain.sha256"
+LAST_DATE_FILE="${STATE_DIR}/last-date"
 
 DAY="${1:-$(date -d yesterday +%F)}"
 NEXT="$(date -d "$DAY + 1 day" +%F)" || { echo "ERROR: bad date '$DAY'" >&2; exit 1; }
+if [[ -f "$LAST_DATE_FILE" ]] && [[ ! "$DAY" > "$(cat "$LAST_DATE_FILE")" ]]; then
+    echo "ERROR: $DAY is not strictly after last archived day; refusing to fork chain" >&2; exit 1
+fi
 DEST="s3://${LOG_ARCHIVE_BUCKET}/${PREFIX}/$(hostname)/${DAY//-//}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -74,19 +78,21 @@ mapfile -t files < <(
     # shellcheck disable=SC2086  # FILES is a list of globs, split on purpose
     find $FILES -maxdepth 0 -type f -newermt "${DAY} 00:00:00" 2>/dev/null || true
 )
+FILES_SHA=""
 if (( ${#files[@]} )); then
     echo "==> ${#files[@]} log files → ${DEST}/files.tar.gz"
     # GNU tar exits 1 for "file changed as we read it" — normal for a live
     # log, and the bytes it did read are still a valid archive. 2 is fatal.
     { tar -czf "${WORK}/files.tar.gz" --ignore-failed-read "${files[@]}" 2>/dev/null || [[ $? -eq 1 ]]; }
-    seal_and_upload "${WORK}/files.tar.gz" "files.tar.gz" >/dev/null
+    FILES_SHA="$(seal_and_upload "${WORK}/files.tar.gz" "files.tar.gz")"
 else
     echo "==> no plain-file logs touched since ${DAY}"
 fi
-CHAIN_SHA="$(printf '%s:%s:%s' "$PREV_SHA" "$DAY" "$ARCHIVE_SHA" | sha256sum | awk '{print $1}')"
-printf '{"date":"%s","archive_sha256":"%s","prev_day_sha256":"%s","chain_sha256":"%s","sealed":%s}\n' \
-    "$DAY" "$ARCHIVE_SHA" "$PREV_SHA" "$CHAIN_SHA" "$SEALED" > "${WORK}/manifest.json"
+CHAIN_SHA="$(printf '%s:%s:%s:%s' "$PREV_SHA" "$DAY" "$ARCHIVE_SHA" "$FILES_SHA" | sha256sum | awk '{print $1}')"
+printf '{"date":"%s","archive_sha256":"%s","files_sha256":"%s","prev_day_sha256":"%s","chain_sha256":"%s","sealed":%s}\n' \
+    "$DAY" "$ARCHIVE_SHA" "$FILES_SHA" "$PREV_SHA" "$CHAIN_SHA" "$SEALED" > "${WORK}/manifest.json"
 aws s3 cp "${WORK}/manifest.json" "${DEST}/manifest.json" --only-show-errors --content-type application/json
-mkdir -p "$STATE_DIR" && printf '%s\n' "$CHAIN_SHA" > "${STATE_DIR}/.last-chain.tmp"
-mv -f "${STATE_DIR}/.last-chain.tmp" "$CHAIN_FILE"
+mkdir -p "$STATE_DIR"
+printf '%s\n' "$CHAIN_SHA" > "${STATE_DIR}/.last-chain.tmp" && mv -f "${STATE_DIR}/.last-chain.tmp" "$CHAIN_FILE"
+printf '%s\n' "$DAY" > "${STATE_DIR}/.last-date.tmp" && mv -f "${STATE_DIR}/.last-date.tmp" "$LAST_DATE_FILE"
 echo "==> log archive complete: ${DEST}/"
