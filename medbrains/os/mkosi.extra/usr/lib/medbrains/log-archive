@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""CERT-In 180-day tamper-evident daily log archive, verification, pruning, and export."""
+from __future__ import annotations
+import argparse, datetime, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+
+GENESIS, MAX_DAYS, DEFAULT_ROOT = "0" * 64, 10_000, "/var/lib/medbrains/log-archive"
+DATE_RE, HEX64_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$"), re.compile(r"^[0-9a-f]{64}$")
+
+def parse_date(raw: str) -> datetime.date:
+    """Parse a strict YYYY-MM-DD date string or raise ValueError."""
+    if not DATE_RE.match(raw):
+        raise ValueError(f"invalid date (expected YYYY-MM-DD): {raw}")
+    return datetime.date.fromisoformat(raw)
+
+def sha256_file(path: Path) -> str:
+    """Return the lowercase SHA-256 hex digest of a regular file."""
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
+
+def chain_hash(prev_sha: str, day: str, archive_sha: str) -> str:
+    """Compute SHA-256 chain link binding prev_day_sha256, date, and archive_sha256."""
+    return hashlib.sha256(f"{prev_sha}:{day}:{archive_sha}".encode("utf-8")).hexdigest()
+
+def write_json_atomic(path: Path, data: dict) -> None:
+    """Atomically write formatted JSON to path via a sibling temp file."""
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write((json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+        os.replace(tmp, path)
+    except Exception:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+def load_anchor(root: Path) -> tuple[str | None, str]:
+    """Load chain-anchor.json if present, returning (pruned_through, expected_prev_sha)."""
+    ap = root / "chain-anchor.json"
+    if not ap.exists():
+        return None, GENESIS
+    a = json.loads(ap.read_text(encoding="utf-8"))
+    pruned, sha = a.get("pruned_through"), a.get("anchor_chain_sha256")
+    if not isinstance(pruned, str) or not isinstance(sha, str) or not HEX64_RE.match(sha):
+        raise ValueError("corrupt chain-anchor.json")
+    parse_date(pruned)
+    return pruned, sha
+
+def list_day_dirs(root: Path) -> list[Path]:
+    """Return sorted YYYY-MM-DD day directories under root, bounded by MAX_DAYS."""
+    if not root.exists():
+        return []
+    days = [p for p in root.iterdir() if p.is_dir() and DATE_RE.match(p.name)]
+    if len(days) > MAX_DAYS:
+        raise ValueError(f"archive exceeds bounded day count ({MAX_DAYS})")
+    return sorted(days, key=lambda p: p.name)
+
+def verify_archive(root: Path) -> list[tuple[str, dict]]:
+    """Verify every archived day's SHA-256 digest and hash-chain continuity."""
+    pruned_through, expected_prev = load_anchor(root)
+    verified: list[tuple[str, dict]] = []
+    for day_dir in list_day_dirs(root):
+        day = day_dir.name
+        parse_date(day)
+        mpath = day_dir / "manifest.json"
+        if (pruned_through and day <= pruned_through) or not mpath.is_file() or mpath.is_symlink():
+            raise ValueError(f"{day}: predates anchor or missing manifest.json")
+        m = json.loads(mpath.read_text(encoding="utf-8"))
+        afile = m.get("archive_file", "")
+        apath = day_dir / afile if isinstance(afile, str) and Path(afile).name == afile and afile not in ("", ".", "..") else None
+        if m.get("date") != day or apath is None or not apath.is_file() or apath.is_symlink():
+            raise ValueError(f"{day}: invalid manifest or missing archive file")
+        actual_sha = sha256_file(apath)
+        expected_chain = chain_hash(expected_prev, day, actual_sha)
+        if actual_sha != m.get("archive_sha256") or m.get("prev_day_sha256") != expected_prev or m.get("chain_sha256") != expected_chain:
+            raise ValueError(f"{day}: hash or chain verification failed")
+        expected_prev = expected_chain
+        verified.append((day, m))
+    return verified
+
+def read_log_source(day: datetime.date, input_file: str | None) -> bytes:
+    """Read raw daily logs from input_file or systemd journalctl for the given day."""
+    if input_file is not None:
+        return Path(input_file).read_bytes()
+    nxt = day + datetime.timedelta(days=1)
+    return subprocess.run(["journalctl", "--since", f"{day} 00:00:00", "--until", f"{nxt} 00:00:00", "-o", "json", "--no-pager"], capture_output=True, check=True).stdout
+
+def seal_with_age(src: Path, recipients_file: str) -> Path:
+    """Seal src into src.age with age -R recipients_file and remove plaintext src."""
+    if not os.access(recipients_file, os.R_OK):
+        raise ValueError(f"unreadable age recipients file: {recipients_file}")
+    dst = src.with_name(src.name + ".age")
+    subprocess.run(["age", "-R", recipients_file, "-o", str(dst), str(src)], capture_output=True, check=True)
+    src.unlink()
+    return dst
+
+def cmd_archive(args: argparse.Namespace) -> int:
+    """Write a gzipped (optionally age-sealed) daily log bundle and hash-chained manifest."""
+    day = parse_date(args.date) if args.date else (datetime.date.today() - datetime.timedelta(days=1))
+    day_str, root = day.isoformat(), Path(args.root)
+    root.mkdir(parents=True, exist_ok=True)
+    pruned_through, prev_sha = load_anchor(root)
+    existing = list_day_dirs(root)
+    if (root / day_str).exists() or (pruned_through and day_str <= pruned_through) or (existing and day_str <= existing[-1].name):
+        raise ValueError(f"{day_str}: date already archived or out of chronological order")
+    prev_sha = json.loads((existing[-1] / "manifest.json").read_text(encoding="utf-8"))["chain_sha256"] if existing else prev_sha
+    recipients = args.age_recipients or os.environ.get("AGE_RECIPIENTS_FILE") or os.environ.get("MEDBRAINS_LOG_AGE_RECIPIENTS") or ""
+    raw, stage = read_log_source(day, args.input_file), Path(tempfile.mkdtemp(prefix=f".stage-{day_str}-", dir=root))
+    try:
+        apath = stage / "logs.gz"
+        apath.write_bytes(gzip.compress(raw, compresslevel=6, mtime=0))
+        if recipients:
+            apath = seal_with_age(apath, recipients)
+        asha = sha256_file(apath)
+        manifest = {"date": day_str, "archive_file": apath.name, "archive_sha256": asha, "prev_day_sha256": prev_sha, "chain_sha256": chain_hash(prev_sha, day_str, asha), "sealed": bool(recipients)}
+        write_json_atomic(stage / "manifest.json", manifest)
+        os.replace(stage, root / day_str)
+    except Exception:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    print(f"archived {day_str} chain={manifest['chain_sha256'][:16]}")
+    return 0
+
+def cmd_prune(args: argparse.Namespace) -> int:
+    """Prune days strictly older than retention_days while updating chain-anchor.json."""
+    if args.retention_days < 1:
+        raise ValueError("retention-days must be >= 1")
+    today, root = (parse_date(args.today) if args.today else datetime.date.today()), Path(args.root)
+    pruned = [(d, m) for d, m in verify_archive(root) if (today - parse_date(d)).days > args.retention_days]
+    if not pruned:
+        print("prune: nothing to remove")
+        return 0
+    write_json_atomic(root / "chain-anchor.json", {"pruned_through": pruned[-1][0], "anchor_chain_sha256": pruned[-1][1]["chain_sha256"], "updated_at": today.isoformat()})
+    for day_str, _ in pruned:
+        shutil.rmtree(root / day_str)
+    print(f"pruned {len(pruned)} day(s) through {pruned[-1][0]}")
+    return 0
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    """Verify archive integrity and hash chain, exiting non-zero on any tamper."""
+    print(f"verify: ok ({len(verify_archive(Path(args.root)))} day(s))")
+    return 0
+
+def cmd_export(args: argparse.Namespace) -> int:
+    """Verify integrity and export a CERT-In incident bundle with chain-proof.json and SHA256SUMS."""
+    start, end, root = parse_date(args.from_date), parse_date(args.to_date), Path(args.root)
+    selected = [(d, m) for d, m in verify_archive(root) if start <= parse_date(d) <= end]
+    if start > end or not selected:
+        raise ValueError(f"invalid or empty export range {start}..{end}")
+    proof = (json.dumps({"from": start.isoformat(), "to": end.isoformat(), "anchor_prev_sha256": selected[0][1]["prev_day_sha256"], "head_chain_sha256": selected[-1][1]["chain_sha256"], "days": [m for _, m in selected]}, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    sums: list[tuple[str, str]] = [("chain-proof.json", hashlib.sha256(proof).hexdigest())]
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{out_path.name}.", dir=out_path.parent)
+    try:
+        os.close(fd)
+        with tarfile.open(tmp, "w:gz") as tf:
+            for day_str, m in selected:
+                for rel in ("manifest.json", m["archive_file"]):
+                    fpath, arcname = root / day_str / rel, f"{day_str}/{rel}"
+                    tf.add(fpath, arcname=arcname)
+                    sums.append((arcname, sha256_file(fpath)))
+            for name, data in (("chain-proof.json", proof), ("SHA256SUMS", "".join(f"{s}  {n}\n" for n, s in sorted(sums)).encode("utf-8"))):
+                info = tarfile.TarInfo(name=name)
+                info.size, info.mode = len(data), 0o644
+                tf.addfile(info, io.BytesIO(data))
+        os.replace(tmp, out_path)
+    except Exception:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    print(f"exported {len(selected)} day(s) to {out_path}")
+    return 0
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI parser for archive, prune, verify, and export subcommands."""
+    p = argparse.ArgumentParser(prog="log-archive", description="CERT-In 180-day tamper-evident log archiver")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name, fn, opts in [
+        ("archive", cmd_archive, [("--date", {}), ("--input-file", {}), ("--age-recipients", {})]),
+        ("prune", cmd_prune, [("--retention-days", {"type": int, "default": 180}), ("--today", {})]),
+        ("verify", cmd_verify, []),
+        ("export", cmd_export, [("--from", {"dest": "from_date", "required": True}), ("--to", {"dest": "to_date", "required": True}), ("--out", {"required": True})]),
+    ]:
+        sp = sub.add_parser(name)
+        sp.add_argument("--root", default=DEFAULT_ROOT)
+        for flag, kw in opts:
+            sp.add_argument(flag, **kw)
+        sp.set_defaults(func=fn)
+    return p
+
+def main(argv: list[str] | None = None) -> int:
+    """Dispatch CLI subcommands and return process exit code."""
+    try:
+        args = build_parser().parse_args(argv)
+        return args.func(args)
+    except Exception as exc:
+        print(f"log-archive error: {exc}", file=sys.stderr)
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())
