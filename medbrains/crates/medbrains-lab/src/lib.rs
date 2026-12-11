@@ -1179,9 +1179,7 @@ pub async fn complete_order(
         )
         .bind(o.patient_id)
         .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten();
+        .await?;
 
         let (patient_name, uhid) =
             patient_info.unwrap_or_else(|| ("Unknown".to_owned(), "N/A".to_owned()));
@@ -1190,9 +1188,7 @@ pub async fn complete_order(
             sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
                 .bind(o.ordered_by)
                 .fetch_optional(&mut *conn)
-                .await
-                .ok()
-                .flatten()
+                .await?
                 .unwrap_or_else(|| "Unknown".to_owned());
 
         let tests_count = sqlx::query_scalar::<_, i64>(
@@ -1200,11 +1196,8 @@ pub async fn complete_order(
         )
         .bind(o.id)
         .bind(claims.tenant_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(0);
+        .fetch_one(&mut *conn)
+        .await?;
 
         let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
             &state.db,

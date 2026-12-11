@@ -1119,9 +1119,7 @@ pub async fn create_encounter(
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(did)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned())
     } else {
         "N/A".to_owned()
@@ -1131,9 +1129,7 @@ pub async fn create_encounter(
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(did)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned())
     } else {
         "N/A".to_owned()
@@ -1825,18 +1821,14 @@ pub(crate) async fn announce_visit_closed(
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(q.department_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let doctor_name = if let Some(did) = q.doctor_id {
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(did)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned())
     } else {
         "N/A".to_owned()
@@ -3213,9 +3205,7 @@ pub async fn create_prescription(
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(rx.doctor_id)
             .fetch_optional(&mut *kernel::tenant_session(&state.db, &permit).await?)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     // Emit integration event (non-blocking — failures logged, not propagated)
@@ -6328,18 +6318,14 @@ pub async fn admit_from_opd(
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(doctor_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let admit_dept_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(body.department_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(

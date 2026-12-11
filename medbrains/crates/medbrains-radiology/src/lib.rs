@@ -761,9 +761,7 @@ pub async fn update_order_status(
         )
         .bind(order.patient_id)
         .fetch_optional(&mut *medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?)
-        .await
-        .ok()
-        .flatten()
+        .await?
         .unwrap_or_else(|| "Unknown".to_owned());
 
         let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(

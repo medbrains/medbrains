@@ -526,18 +526,14 @@ pub async fn submit_requisition(
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(req.department_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let requested_by_name =
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(req.requested_by)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let items_count =
@@ -767,9 +763,7 @@ pub async fn approve_requisition(
             .fetch_optional(
                 &mut *medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?,
             )
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(

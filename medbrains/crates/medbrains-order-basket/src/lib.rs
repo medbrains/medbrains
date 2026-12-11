@@ -589,13 +589,13 @@ pub async fn preview_cost(
     tx.commit().await?;
 
     // Tax + pre-auth threshold come from tenant_settings; fall back to
-    // sensible defaults so the preview always renders something useful.
+    // sensible defaults only when no row is configured, never on DB failure.
     let tax_pct: Decimal = lookup_setting_decimal(&state, &claims.tenant_id, "billing.tax_pct")
-        .await
+        .await?
         .unwrap_or_else(|| Decimal::new(0, 0));
     let preauth_threshold: Decimal =
         lookup_setting_decimal(&state, &claims.tenant_id, "insurance.preauth_threshold")
-            .await
+            .await?
             .unwrap_or_else(|| Decimal::new(50_000, 0));
 
     let estimated_tax = subtotal * tax_pct / Decimal::new(100, 0);
@@ -611,12 +611,13 @@ pub async fn preview_cost(
     }))
 }
 
-async fn lookup_setting_decimal(state: &AppState, tenant_id: &Uuid, key: &str) -> Option<Decimal> {
-    // Returns Option: no connection is the same as no setting, which is what
-    // every caller already handles.
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, tenant_id)
-        .await
-        .ok()?;
+/// Look up a decimal tenant setting by key, propagating database errors.
+async fn lookup_setting_decimal(
+    state: &AppState,
+    tenant_id: &Uuid,
+    key: &str,
+) -> Result<Option<Decimal>, AppError> {
+    let mut conn = medbrains_db::pool::tenant_conn(&state.db, tenant_id).await?;
     let val: Option<Value> = sqlx::query_scalar(
         "SELECT value FROM tenant_settings \
          WHERE tenant_id = $1 AND key = $2 LIMIT 1",
@@ -624,15 +625,13 @@ async fn lookup_setting_decimal(state: &AppState, tenant_id: &Uuid, key: &str) -
     .bind(tenant_id)
     .bind(key)
     .fetch_optional(&mut *conn)
-    .await
-    .ok()
-    .flatten();
+    .await?;
 
-    val.and_then(|v| match v {
+    Ok(val.and_then(|v| match v {
         Value::Number(n) => n.as_f64().and_then(|f| Decimal::try_from(f).ok()),
         Value::String(s) => s.parse::<Decimal>().ok(),
         _ => None,
-    })
+    }))
 }
 
 // ══════════════════════════════════════════════════════════

@@ -1732,26 +1732,20 @@ pub async fn create_admission(
     let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
         .bind(admission.admitting_doctor)
         .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
+        .await?
         .unwrap_or_else(|| "Unknown".to_owned());
 
     let department_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(body.department_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let (ward_name, bed_number) = if let Some(bid) = admission.bed_id {
         sqlx::query_as::<_, (Option<String>, Option<String>)>(
             // `locations` has no ward_id — a bed location reaches its ward
             // through `ward_bed_mappings`, which is what the bed board reads.
-            // The result feeds the admission event's ward and bed name, and
-            // the error was swallowed, so both have always been blank.
             "SELECT w.name, l.name \
              FROM locations l \
              LEFT JOIN ward_bed_mappings wbm ON wbm.bed_location_id = l.id \
@@ -1761,9 +1755,7 @@ pub async fn create_admission(
         )
         .bind(bid)
         .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
+        .await?
         .unwrap_or((None, None))
     } else {
         (None, None)
