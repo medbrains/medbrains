@@ -16,8 +16,21 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: E2E_WORKERS,
   // CI (e2e.yml) runs in shards; each writes a blob that playwright.merge.config.ts turns
-  // into one HTML report and one JUnit file.
-  reporter: process.env.CI ? [["github"], ["blob"]] : [["html"]],
+  // into one HTML report, one JUnit file and Allure results. Locally, write Allure results
+  // alongside the HTML report so `pnpm run report:allure` works after any mock or live run.
+  reporter: process.env.CI
+    ? [["github"], ["blob"]]
+    : [
+        ["html"],
+        [
+          "allure-playwright",
+          {
+            resultsDir: "allure-results/playwright",
+            detail: true,
+            suiteTitle: false,
+          },
+        ],
+      ],
   timeout: 30_000,
   expect: { timeout: 10_000 },
 

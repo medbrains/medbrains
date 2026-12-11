@@ -5,7 +5,7 @@ The nightly E2E run (.github/workflows/e2e.yml) calls it between the test runs a
 `allure generate` (config: apps/web/allurerc.mjs):
 
   label  <results-dir> <app>     fill epic/feature/story where a test set none
-  junit  <xml> <out-dir> <app>   turn nextest (server) or Vitest (web) JUnit into Allure results
+  junit  <xml|dir> <out> <app>   turn JUnit XML (server, web, website, android, ios) into Allure
   badge  <out.json> <dir>...     the shields.io endpoint JSON for the README badge
   theme  <report-dir>            MedBrains colours, fonts, logo and header links; drops
                                  the report's built-in Google Analytics tag
@@ -37,6 +37,7 @@ SOURCE_URL = "https://github.com/medbrains/medbrains"
 BADGE_BUCKET = {"passed": "passed", "failed": "failed", "broken": "failed"}
 BADGE_GREEN = "24A148"
 BADGE_RED = "DA1E28"
+JUNIT_APPS = ("server", "web", "website", "android", "ios")
 
 def labels_of(result: dict) -> dict[str, str]:
     """The first value of each label name on an Allure result."""
@@ -55,10 +56,13 @@ def module_of(file_path: str) -> str:
 
 def source_file_of(labels: dict[str, str]) -> str:
     """The test file, from the reporter's `suite` label (Playwright) or `package`
-    (`@medbrains/web.src.pages.x.test.tsx`, Vitest)."""
+    (`@medbrains/web.src.pages.x.test.tsx`, Vitest; `mock/foo.spec.ts`, Playwright)."""
     if labels.get("suite", "").endswith((".ts", ".tsx")):
         return labels["suite"]
-    package = labels.get("package", "").split(".", 1)[-1]
+    raw_package = labels.get("package", "")
+    if raw_package.endswith((".spec.ts", ".spec.tsx")) and not raw_package.startswith("@"):
+        return raw_package
+    package = raw_package.split(".", 1)[-1]
     parts = package.split(".")
     return "/".join(parts[:-3]) + "/" + ".".join(parts[-3:]) if len(parts) > 3 else package
 
@@ -110,11 +114,12 @@ def label_dir(results_dir: Path, app: str) -> int:
 
 
 def junit_grouping(case: ET.Element, suite_name: str, app: str) -> tuple[str, str, list[dict]]:
-    """Full name, display name and grouping labels of a JUnit testcase.
+    """Full name, display name and grouping labels of a JUnit testcase across product surfaces.
 
-    server (nextest): the crate is the module, the test's module path the scenario
-    (`medbrains-pharmacy::dispense` `tests::refuses_x`). web (Vitest): the module comes from
-    the file name, the scenario is the describe block (`Describe > test`)."""
+    server (nextest): crate is module, test module path is scenario. android (Gradle JUnit):
+    module is package under `com.medbrains.`, scenario is class name. ios (SwiftPM XCTest):
+    module is test target without `Tests`, scenario is class name. web/website: file stem is
+    module, describe block is scenario."""
     owner = case.get("classname") or suite_name
     name = case.get("name", "")
     if app == "server":
@@ -122,11 +127,23 @@ def junit_grouping(case: ET.Element, suite_name: str, app: str) -> tuple[str, st
         scenario = name.rsplit("::", 1)[0] if "::" in name else owner
         title, framework, language = name.rsplit("::", 1)[-1], "cargo-nextest", "rust"
         full_name = f"{owner}::{name}"
+    elif app == "android":
+        cls = owner.rsplit(".", 1)[-1]
+        pkg = owner.rsplit(".", 1)[0] if "." in owner else ""
+        module = pkg.removeprefix("com.medbrains.").split(".")[0] if pkg else cls
+        scenario, title, framework, language = cls, name, "junit", "kotlin"
+        full_name = f"{owner}#{name}"
+    elif app == "ios":
+        target, _, cls = owner.partition(".")
+        module = target.removesuffix("Tests") or target
+        scenario, title, framework, language = cls or owner, name, "xctest", "swift"
+        full_name = f"{owner}.{name}"
     else:
         parts = name.split(" > ")
         module = module_of(owner)
         scenario = parts[0] if len(parts) > 1 else Path(owner).name.split(".")[0]
-        title, framework, language = parts[-1], "vitest", "javascript"
+        framework = "playwright" if app == "website" else "vitest"
+        title, language = parts[-1], "javascript"
         full_name = f"{owner}#{name}"
     labels = [
         {"name": "epic", "value": app},
@@ -136,6 +153,16 @@ def junit_grouping(case: ET.Element, suite_name: str, app: str) -> tuple[str, st
         {"name": "language", "value": language},
     ]
     return full_name, title, labels
+
+
+def timestamp_ms(stamp: str | None) -> int:
+    """Parses an ISO-8601 JUnit timestamp to UTC epoch milliseconds, defaulting to now."""
+    if not stamp:
+        return int(datetime.now(UTC).timestamp() * 1000)
+    dt = datetime.fromisoformat(stamp)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return int(dt.timestamp() * 1000)
 
 
 def junit_case_to_allure(case: ET.Element, suite_name: str, start_ms: int, app: str) -> dict:
@@ -170,17 +197,18 @@ def junit_case_to_allure(case: ET.Element, suite_name: str, start_ms: int, app: 
 
 
 def junit_to_allure(junit: Path, out_dir: Path, app: str) -> int:
-    """Writes one Allure result file per JUnit testcase; returns how many."""
+    """Writes one Allure result file per JUnit testcase from a file or directory; returns how many."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    files = sorted(junit.rglob("*.xml")) if junit.is_dir() else [junit]
     count = 0
-    root = ET.parse(junit).getroot()
-    for suite in root.iter("testsuite"):
-        stamp = suite.get("timestamp") or root.get("timestamp")
-        start_ms = int((datetime.fromisoformat(stamp) if stamp else datetime.now(UTC)).timestamp() * 1000)
-        for case in suite.iter("testcase"):
-            result = junit_case_to_allure(case, suite.get("name", ""), start_ms, app)
-            (out_dir / f"{result['uuid']}-result.json").write_text(json.dumps(result))
-            count += 1
+    for path in files:
+        root = ET.parse(path).getroot()
+        for suite in root.iter("testsuite"):
+            start_ms = timestamp_ms(suite.get("timestamp") or root.get("timestamp"))
+            for case in suite.iter("testcase"):
+                result = junit_case_to_allure(case, suite.get("name", ""), start_ms, app)
+                (out_dir / f"{result['uuid']}-result.json").write_text(json.dumps(result))
+                count += 1
     return count
 
 
@@ -465,7 +493,43 @@ def self_test() -> None:
         theme_report(Path(tmp))
         html = (Path(tmp) / "index.html").read_text()
         assert "googletagmanager" not in html and "medbrains.css" in html and "Source code" in html
+    self_test_surfaces()
     print("test_report.py self-test: ok")
+
+
+def self_test_surfaces() -> None:
+    """Checks website, Android and iOS labelling and JUnit conversion."""
+    website = {"labels": [{"name": "package", "value": "e2e/journeys.spec.ts"}]}
+    got = labels_of(fill_labels(website, "website"))
+    assert got["epic"] == "website" and got["feature"] == "journeys" and got["story"] == "journeys", got
+
+    with tempfile.TemporaryDirectory() as tmp:
+        android_dir = Path(tmp) / "android-xml"
+        android_dir.mkdir()
+        (android_dir / "TEST-com.medbrains.kit.HomeDeliveryTest.xml").write_text(
+            '<testsuite name="com.medbrains.kit.HomeDeliveryTest" timestamp="2026-12-11T06:00:00">'
+            '<testcase classname="com.medbrains.kit.HomeDeliveryTest" name="tracksPendingDrop" time="0.02"/>'
+            "</testsuite>"
+        )
+        out_android = Path(tmp) / "android"
+        assert junit_to_allure(android_dir, out_android, "android") == 1
+        a_res = json.loads(next(out_android.glob("*-result.json")).read_text())
+        a_lbl = labels_of(a_res)
+        assert a_lbl["epic"] == "android" and a_lbl["feature"] == "kit"
+        assert a_lbl["story"] == "HomeDeliveryTest" and a_lbl["language"] == "kotlin"
+
+        ios_xml = Path(tmp) / "ios-junit.xml"
+        ios_xml.write_text(
+            '<testsuites><testsuite name="TestResults" tests="1">'
+            '<testcase classname="MedBrainsKitTests.AbhaRulesTests" name="testVerhoeff" time="0.01"/>'
+            "</testsuite></testsuites>"
+        )
+        out_ios = Path(tmp) / "ios"
+        assert junit_to_allure(ios_xml, out_ios, "ios") == 1
+        i_res = json.loads(next(out_ios.glob("*-result.json")).read_text())
+        i_lbl = labels_of(i_res)
+        assert i_lbl["epic"] == "ios" and i_lbl["feature"] == "MedBrainsKit"
+        assert i_lbl["story"] == "AbhaRulesTests" and i_lbl["language"] == "swift"
 
 
 def main(argv: list[str]) -> int:
@@ -475,7 +539,7 @@ def main(argv: list[str]) -> int:
             self_test()
         case ["label", results_dir, app]:
             print(f"labelled {label_dir(Path(results_dir), app)} results in {results_dir}")
-        case ["junit", junit, out_dir, ("server" | "web") as app]:
+        case ["junit", junit, out_dir, app] if app in JUNIT_APPS:
             print(f"converted {junit_to_allure(Path(junit), Path(out_dir), app)} {app} tests")
         case ["badge", out, *dirs] if dirs:
             body = badge_json(final_statuses([Path(d) for d in dirs]))

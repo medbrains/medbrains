@@ -399,16 +399,17 @@ jobs:
           path: medbrains/apps/web/playwright-report
           retention-days: 14
 
-      # The test report (allurerc.mjs): these Playwright results, plus the latest Vitest and
-      # Rust results ci.yml saved for this branch, plus the history of the published report.
-      - name: Collect the Vitest and Rust results
+      # The test report (allurerc.mjs): these Playwright results, plus the latest Vitest,
+      # Rust, website, Android and iOS results saved for this branch, plus the published history.
+      - name: Collect the other surfaces' test results
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           python3 ../../scripts/test_report.py label allure-results/playwright web
-          mkdir -p allure-results/vitest allure-results/rust allure-history
+          mkdir -p allure-results/vitest allure-results/rust allure-results/website \
+            allure-results/android allure-results/ios allure-history
           latest_run() {  # newest unexpired run on this branch that saved artifact $1
             gh api "repos/$REPO/actions/artifacts?name=$1&per_page=50" --jq \
               "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"$BRANCH\")][0].workflow_run.id // empty"
@@ -418,14 +419,35 @@ jobs:
             gh run download "$run" -R "$REPO" -n vitest-junit -D vitest-junit
             python3 ../../scripts/test_report.py junit vitest-junit/vitest.xml allure-results/vitest web
           else
-            echo "::notice::No Vitest results saved for $BRANCH; the report shows Playwright and Rust."
+            echo "::notice::No Vitest results saved for $BRANCH; continuing without web unit results."
           fi
           run=$(latest_run rust-junit)
           if [ -n "$run" ]; then
             gh run download "$run" -R "$REPO" -n rust-junit -D rust-junit
             python3 ../../scripts/test_report.py junit rust-junit/junit.xml allure-results/rust server
           else
-            echo "::notice::No Rust results saved for $BRANCH; the report shows Playwright and Vitest."
+            echo "::notice::No Rust results saved for $BRANCH; continuing without server results."
+          fi
+          run=$(latest_run website-allure)
+          if [ -n "$run" ]; then
+            gh run download "$run" -R "$REPO" -n website-allure -D allure-results/website
+            python3 ../../scripts/test_report.py label allure-results/website website
+          else
+            echo "::notice::No website Allure results saved for $BRANCH; continuing without website results."
+          fi
+          run=$(latest_run android-junit)
+          if [ -n "$run" ]; then
+            gh run download "$run" -R "$REPO" -n android-junit -D android-junit
+            python3 ../../scripts/test_report.py junit android-junit allure-results/android android
+          else
+            echo "::notice::No Android JUnit results saved for $BRANCH; continuing without Android results."
+          fi
+          run=$(latest_run ios-junit)
+          if [ -n "$run" ]; then
+            gh run download "$run" -R "$REPO" -n ios-junit -D ios-junit
+            python3 ../../scripts/test_report.py junit ios-junit allure-results/ios ios
+          else
+            echo "::notice::No iOS JUnit results saved for $BRANCH; continuing without iOS results."
           fi
           # Trends and flaky markers carry over from the published report (none on its first run).
           curl -fsSL https://raw.githubusercontent.com/medbrains/tests/main/history.jsonl \
@@ -437,7 +459,8 @@ jobs:
           cp allure-history/history.jsonl allure-report/
           # The README's test-count badge (shields.io endpoint at tests.medbrains.in/badge.json).
           python3 ../../scripts/test_report.py badge allure-report/badge.json \
-            allure-results/playwright allure-results/vitest allure-results/rust
+            allure-results/playwright allure-results/vitest allure-results/rust \
+            allure-results/website allure-results/android allure-results/ios
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-report
