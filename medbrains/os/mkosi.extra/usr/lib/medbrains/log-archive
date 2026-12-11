@@ -59,8 +59,7 @@ def verify_archive(root: Path) -> list[tuple[str, dict]]:
         day = day_dir.name
         parse_date(day)
         if pruned_through and day <= pruned_through:
-            print(f"warning: stale pruned day {day} pending cleanup", file=sys.stderr)
-            continue
+            raise ValueError(f"{day}: predates anchor (stale pruned day; run prune to clean up)")
         mpath = day_dir / "manifest.json"
         if not mpath.is_file() or mpath.is_symlink():
             raise ValueError(f"{day}: missing manifest.json")
@@ -135,7 +134,7 @@ def cmd_prune(args: argparse.Namespace) -> int:
     today, root = (parse_date(args.today) if args.today else datetime.date.today()), Path(args.root)
     pruned_through, _ = load_anchor(root)
     for stale in [d for d in list_day_dirs(root) if pruned_through and d.name <= pruned_through]:
-        shutil.rmtree(stale)
+        stale.unlink() if stale.is_symlink() else shutil.rmtree(stale)
     pruned = [(d, m) for d, m in verify_archive(root) if (today - parse_date(d)).days > args.retention_days]
     if not pruned:
         print("prune: nothing to remove")
