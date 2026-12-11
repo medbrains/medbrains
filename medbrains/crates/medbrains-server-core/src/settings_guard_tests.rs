@@ -1,8 +1,5 @@
 #![cfg(test)]
 //! Edge-case tests for `settings_guard` and `authorization` boundary helpers.
-
-use uuid::Uuid;
-
 use crate::error::AppError;
 use crate::middleware::auth::Claims;
 use crate::middleware::authorization::{
@@ -12,7 +9,7 @@ use crate::settings_guard::{
     ADMIN_ONLY_CATEGORIES, OWN_ENDPOINT_CATEGORIES, is_own_endpoint_category,
     refuse_admin_only_category, refuse_own_endpoint_category,
 };
-
+use uuid::Uuid;
 /// Constructs synthetic `Claims` for authorization and settings-guard tests.
 fn mk(role: &str, perms: &[&str]) -> Claims {
     Claims {
