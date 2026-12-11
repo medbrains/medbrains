@@ -632,6 +632,7 @@ pub async fn get_booking(
     Ok(Json(row))
 }
 
+/// Create an OT booking after checking admission linkage, schedule sync, clashes and credentials.
 pub async fn create_booking(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -674,6 +675,7 @@ pub async fn create_booking(
         }
     }
 
+    blood_gate::check_create_date(&mut tx, claims.tenant_id, &body).await?;
     // No room, surgeon or anaesthetist in two cases at once (see `clash`).
     let mut people = vec![body.primary_surgeon_id];
     people.extend(body.anesthetist_id);
@@ -741,6 +743,7 @@ pub async fn create_booking(
     Ok(Json(row))
 }
 
+/// Update an OT booking while enforcing consent, schedule sync, clashes and blood validity.
 pub async fn update_booking(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -777,25 +780,14 @@ pub async fn update_booking(
         return Err(AppError::BadRequest(reason));
     }
 
-    // Blood arranged only on a compatible crossmatch still valid at the start.
-    if body.blood_arranged == Some(true)
-        && let Some(reason) =
-            blood_gate::blood_arranged_gap(&mut tx, claims.tenant_id, id, body.scheduled_start)
-                .await?
-    {
-        let values = serde_json::json!({ "reason": reason });
-        consent::audit(&mut tx, &claims, "ot.blood_arranged.blocked", id, &values).await?;
-        tx.commit().await?;
-        return Err(AppError::BadRequest(reason.to_owned()));
-    }
-
-    if body.ot_room_id.is_some()
-        || body.anesthetist_id.is_some()
-        || body.scheduled_start.is_some()
-        || body.scheduled_end.is_some()
-    {
-        clash::refuse_moved_clash(&mut tx, claims.tenant_id, id, &body).await?;
-    }
+    let (scheduled_date, blood_arranged, notes) =
+        match blood_gate::prepare_booking_update(&mut tx, &claims, id, &body).await? {
+            blood_gate::BookingUpdatePlan::Apply(d, b, n) => (d, b, n),
+            blood_gate::BookingUpdatePlan::Blocked(reason) => {
+                tx.commit().await?;
+                return Err(AppError::BadRequest(reason.to_owned()));
+            }
+        };
 
     let row = sqlx::query_as::<_, OtBooking>(
         "UPDATE ot_bookings SET \
@@ -818,7 +810,7 @@ pub async fn update_booking(
     .bind(claims.tenant_id)
     .bind(body.ot_room_id)
     .bind(body.anesthetist_id)
-    .bind(body.scheduled_date)
+    .bind(scheduled_date)
     .bind(body.scheduled_start)
     .bind(body.scheduled_end)
     .bind(&body.procedure_name)
@@ -826,8 +818,8 @@ pub async fn update_booking(
     .bind(body.estimated_duration_min)
     .bind(body.consent_obtained)
     .bind(body.site_marked)
-    .bind(body.blood_arranged)
-    .bind(&body.notes)
+    .bind(blood_arranged)
+    .bind(&notes)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::NotFound)?;

@@ -768,6 +768,7 @@ pub async fn create_crossmatch_request(
     Ok(Json(request))
 }
 
+/// Update a crossmatch request status, result, or linked blood unit.
 pub async fn update_crossmatch(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -784,25 +785,9 @@ pub async fn update_crossmatch(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let request = sqlx::query_as::<_, CrossmatchRequest>(
-        "UPDATE crossmatch_requests SET \
-         status = COALESCE($1::crossmatch_status, status), \
-         result = COALESCE($2, result), \
-         component_id = COALESCE($3, component_id), \
-         tested_by = $4, tested_at = now(), updated_at = now() \
-         WHERE id = $5 AND tenant_id = $6 \
-         RETURNING *",
-    )
-    .bind(&body.status)
-    .bind(&body.result)
-    .bind(body.component_id)
-    .bind(claims.sub)
-    .bind(id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let request =
+        issue_gates::apply_crossmatch_update(&mut tx, claims.tenant_id, claims.sub, id, &body)
+            .await?;
 
     tx.commit().await?;
     Ok(Json(request))
