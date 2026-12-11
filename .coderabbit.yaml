@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+early_access: false
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  path_filters:
+    - "!**/*.lock"
+    - "!**/pnpm-lock.yaml"
+    - "!**/.sqlx/**"
+    - "!**/dist/**"
+    - "!**/target/**"
+    - "!medbrains/apps/web/public/locales/**"
+    - "!medbrains/apps/web/public/help/**"
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_instructions:
+    - path: "medbrains/crates/**/*.rs"
+      instructions: |
+        Enforce MedBrains Rust safety & architecture laws (ENGINEERING.md):
+        - Zero `unsafe`, zero `.unwrap()` / `.expect()` / `panic!()` in non-test code.
+        - Every tenant-scoped SQL query must preserve PostgreSQL RLS (`tenant_id` + `set_tenant_context`).
+        - Authorization must remain three-valued (`allow` / `deny` / `unknown`); never collapse authz errors to `false` or return existence-oracle 403 vs 404 leaks.
+        - Clinical/financial/inventory state transitions (prescriptions, MAR, blood bank, NDPS pharmacy, billing, indents) must use transactional row locks (`FOR UPDATE`) and fail closed.
+        - Flag unbounded loops, O(n^2) scans, or SQL queries inside loops (N+1).
+        - Every new or changed function must have a `///` doc comment.
+    - path: "medbrains/migrations/**/*.sql"
+      instructions: |
+        Verify PostgreSQL 17+ migration safety:
+        - Tenant-scoped tables must include `tenant_id` and RLS policies.
+        - No `NOW()` in index predicates (use `IS NULL`).
+        - No duplicate enum names; guard seed `INSERT`s with `IF EXISTS (SELECT 1 FROM tenants)`.
+    - path: "medbrains/apps/web/src/**/*.{ts,tsx}"
+      instructions: |
+        Enforce MedBrains Web UI rules:
+        - Use `@/components/ui` seam (no raw `@mantine/core` duplicates, no raw HTML `<button>`/`<input>`/`<select>`/`<table>`, no Drawers — Modal only).
+        - Colours via `--mb-*` tokens only (no hardcoded hex). Icons from `@tabler/icons-react` only (no inline `<svg>`).
+        - Forms must use React Hook Form + Zod 4 (`packages/schemas`); no raw `fetch` in page components; no `useEffect` for derived state or data fetching.
+        - Check WCAG 2.2 AA accessibility (keyboard operable, `aria-label` on icon buttons, visible focus).
+chat:
+  auto_reply: true
