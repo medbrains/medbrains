@@ -10,6 +10,7 @@ const AUDIT_ROUTES = [
   "/blog",
   "/blog/how-medbrains-is-built-to-run-lean",
   "/ai-and-data-safety",
+  "/trust",
   "/patient-app-and-devices",
   "/partners",
   "/sponsors",
@@ -279,6 +280,48 @@ test.describe("Website Visitor Journeys", () => {
     await expect(homeLink).toBeVisible();
     await homeLink.click();
     await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("Journey 8: Public Enterprise Trust Center (/trust) zero console errors and WCAG AA in Light and Dark", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() !== "error") return;
+      const src = msg.location().url;
+      if (msg.text() === "Failed to load resource: net::ERR_FAILED" && !src.startsWith("http://127.0.0.1")) return;
+      errors.push(`${msg.text()} (${src})`);
+    });
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    const res = await page.goto("/trust", { waitUntil: "load" });
+    expect(res?.status()).toBe(200);
+    await expect(page.locator("h1")).toContainText("Verifiable security");
+    for (const href of [
+      "https://tests.medbrains.in",
+      "https://sonarcloud.io/summary/new_code?id=medbrains_medbrains",
+      "https://scorecard.dev/viewer/?uri=github.com/medbrains/medbrains",
+      "https://github.com/medbrains/medbrains/blob/main/SECURITY.md",
+    ]) {
+      await expect(page.locator(`a[href="${href}"]`).first()).toBeVisible();
+    }
+    await expect(page.locator(".terminal code")).toContainText("cosign verify");
+    await expect(page.locator("table tbody tr")).toHaveCount(5);
+    await expect(page.locator("#research-title")).toBeVisible();
+    await expect(page.locator("#seva-title")).toBeVisible();
+
+    const ldTypes = await page.evaluate(() =>
+      [...document.querySelectorAll('script[type="application/ld+json"]')]
+        .flatMap((el) => (JSON.parse(el.textContent ?? "{}")["@graph"] ?? []).map((n: { "@type": string }) => n["@type"])),
+    );
+    expect(ldTypes).toEqual(expect.arrayContaining(["BreadcrumbList", "WebPage", "FAQPage"]));
+
+    await preparePageForAudit(page, true);
+    expect(await collectContrastViolations(page), "light mode WCAG 2.2 AA contrast").toEqual([]);
+
+    await page.locator("[data-theme-toggle]").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await preparePageForAudit(page, true);
+    expect(await collectContrastViolations(page), "dark mode WCAG 2.2 AA contrast").toEqual([]);
+    expect(errors, "console/page errors on /trust").toEqual([]);
   });
 });
 
