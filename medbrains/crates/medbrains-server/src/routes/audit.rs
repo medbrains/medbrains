@@ -37,6 +37,7 @@
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
+    http::HeaderMap,
     response::IntoResponse,
 };
 use medbrains_core::audit::{
@@ -44,6 +45,7 @@ use medbrains_core::audit::{
     AuditStats, DistinctValue, LogAccessRequest, ModuleCount, UserActionCount,
 };
 use medbrains_core::permissions;
+use medbrains_server_core::pagination::resolve_keyset_window;
 use uuid::Uuid;
 
 use crate::{
@@ -56,36 +58,26 @@ fn parse_uuid(s: &Option<String>) -> Option<Uuid> {
     s.as_deref().and_then(|v| v.parse::<Uuid>().ok())
 }
 
-// ── List audit log (paginated, filtered) ─────────────────
-
+/// List tenant audit log rows with `O(log n)` `(created_at, id)` keyset (`?after=`) or `?page=`.
 pub async fn list_audit_log(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Query(params): Query<AuditLogQuery>,
-) -> Result<Json<Vec<AuditLogSummary>>, AppError> {
+) -> Result<(HeaderMap, Json<Vec<AuditLogSummary>>), AppError> {
     // allow-soft-deleted: the audit log keeps every entry, including those by people deleted since.
     require_permission(&claims, permissions::audit::VIEW)?;
-
+    let win = resolve_keyset_window(params.after.as_deref(), params.page, params.per_page)
+        .map_err(|r| AppError::BadRequest(format!("invalid after cursor: {r}")))?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let per_page = params.per_page.unwrap_or(50).min(200);
-    let offset = (params.page.unwrap_or(1) - 1).max(0) * per_page;
-
-    let rows = sqlx::query_as::<_, AuditLogSummary>(
-        "SELECT a.id, u.full_name AS user_name, a.action, a.entity_type, \
-         a.entity_id, a.module, a.description, a.acting_agent, a.created_at \
-         FROM audit_log a \
-         LEFT JOIN users u ON u.id = a.user_id \
-         WHERE ($1::text IS NULL OR a.module = $1) \
-         AND ($2::text IS NULL OR a.entity_type = $2) \
-         AND ($3::uuid IS NULL OR a.entity_id = $3) \
-         AND ($4::uuid IS NULL OR a.user_id = $4) \
-         AND ($5::text IS NULL OR a.action = $5) \
-         AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz) \
-         AND ($7::timestamptz IS NULL OR a.created_at <= $7::timestamptz) \
-         ORDER BY a.created_at DESC \
-         LIMIT $8 OFFSET $9",
+    let mut rows = sqlx::query_as::<_, AuditLogSummary>(
+        "SELECT a.id, u.full_name AS user_name, a.action, a.entity_type, a.entity_id, a.module, a.description, a.acting_agent, a.created_at \
+         FROM audit_log a LEFT JOIN users u ON u.id = a.user_id \
+         WHERE ($1::text IS NULL OR a.module = $1) AND ($2::text IS NULL OR a.entity_type = $2) \
+         AND ($3::uuid IS NULL OR a.entity_id = $3) AND ($4::uuid IS NULL OR a.user_id = $4) AND ($5::text IS NULL OR a.action = $5) \
+         AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR a.created_at <= $7::timestamptz) \
+         AND ($10::timestamptz IS NULL OR (a.created_at, a.id) < ($10::timestamptz, $11::uuid)) \
+         ORDER BY a.created_at DESC, a.id DESC LIMIT $8 OFFSET $9",
     )
     .bind(&params.module)
     .bind(&params.entity_type)
@@ -94,13 +86,15 @@ pub async fn list_audit_log(
     .bind(&params.action)
     .bind(&params.from)
     .bind(&params.to)
-    .bind(per_page)
-    .bind(offset)
+    .bind(win.fetch_limit)
+    .bind(win.offset)
+    .bind(win.after.map(|c| c.created_at))
+    .bind(win.after.map(|c| c.id))
     .fetch_all(&mut *tx)
     .await?;
-
     tx.commit().await?;
-    Ok(Json(rows))
+    let hdr = win.finish_headers(&mut rows, |r| (r.created_at, r.id));
+    Ok((hdr, Json(rows)))
 }
 
 // ── Get single audit entry (full detail) ─────────────────
@@ -269,35 +263,26 @@ pub async fn list_chain_verifications(
     Ok(Json(rows))
 }
 
+/// List PHI access log rows with `O(log n)` `(created_at, id)` keyset (`?after=`) or `?page=`.
 pub async fn list_access_log(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Query(params): Query<AccessLogQuery>,
-) -> Result<Json<Vec<AccessLogEntry>>, AppError> {
+) -> Result<(HeaderMap, Json<Vec<AccessLogEntry>>), AppError> {
     // allow-soft-deleted: the access log keeps every entry, including those by or about people deleted since.
     require_permission(&claims, permissions::audit::ACCESS_VIEW)?;
-
+    let win = resolve_keyset_window(params.after.as_deref(), params.page, params.per_page)
+        .map_err(|r| AppError::BadRequest(format!("invalid after cursor: {r}")))?;
+    let (after_ts, after_id) = win.after_parts();
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let per_page = params.per_page.unwrap_or(50).min(200);
-    let offset = (params.page.unwrap_or(1) - 1).max(0) * per_page;
-
-    let rows = sqlx::query_as::<_, AccessLogEntry>(
-        "SELECT al.id, al.user_id, u.full_name AS user_name, al.entity_type, \
-         al.entity_id, al.patient_id, (p.first_name || ' ' || p.last_name) AS patient_name, \
-         al.action, al.ip_address, al.module, al.acting_agent, al.created_at \
-         FROM access_log al \
-         LEFT JOIN users u ON u.id = al.user_id \
-         LEFT JOIN patients p ON p.id = al.patient_id \
-         WHERE ($1::uuid IS NULL OR al.patient_id = $1) \
-         AND ($2::uuid IS NULL OR al.user_id = $2) \
-         AND ($3::text IS NULL OR al.entity_type = $3) \
-         AND ($4::text IS NULL OR al.module = $4) \
-         AND ($5::timestamptz IS NULL OR al.created_at >= $5::timestamptz) \
-         AND ($6::timestamptz IS NULL OR al.created_at <= $6::timestamptz) \
-         ORDER BY al.created_at DESC \
-         LIMIT $7 OFFSET $8",
+    let mut rows = sqlx::query_as::<_, AccessLogEntry>(
+        "SELECT al.id, al.user_id, u.full_name AS user_name, al.entity_type, al.entity_id, al.patient_id, (p.first_name || ' ' || p.last_name) AS patient_name, al.action, al.ip_address, al.module, al.acting_agent, al.created_at \
+         FROM access_log al LEFT JOIN users u ON u.id = al.user_id LEFT JOIN patients p ON p.id = al.patient_id \
+         WHERE ($1::uuid IS NULL OR al.patient_id = $1) AND ($2::uuid IS NULL OR al.user_id = $2) AND ($3::text IS NULL OR al.entity_type = $3) AND ($4::text IS NULL OR al.module = $4) \
+         AND ($5::timestamptz IS NULL OR al.created_at >= $5::timestamptz) AND ($6::timestamptz IS NULL OR al.created_at <= $6::timestamptz) \
+         AND ($9::timestamptz IS NULL OR (al.created_at, al.id) < ($9::timestamptz, $10::uuid)) \
+         ORDER BY al.created_at DESC, al.id DESC LIMIT $7 OFFSET $8",
     )
     .bind(parse_uuid(&params.patient_id))
     .bind(parse_uuid(&params.user_id))
@@ -305,13 +290,15 @@ pub async fn list_access_log(
     .bind(&params.module)
     .bind(&params.from)
     .bind(&params.to)
-    .bind(per_page)
-    .bind(offset)
+    .bind(win.fetch_limit)
+    .bind(win.offset)
+    .bind(after_ts)
+    .bind(after_id)
     .fetch_all(&mut *tx)
     .await?;
-
     tx.commit().await?;
-    Ok(Json(rows))
+    let hdr = win.finish_headers(&mut rows, |r| (r.created_at, r.id));
+    Ok((hdr, Json(rows)))
 }
 
 // ── Log an access event ──────────────────────────────────

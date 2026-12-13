@@ -4,8 +4,15 @@
 //! the cap). Endpoints take `?page&limit`, run `LIMIT $lim OFFSET $off` + a `COUNT(*)`,
 //! and return `Paginated<T>`. Reuse this everywhere — do not hand-roll per endpoint.
 
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+#[cfg(test)]
+#[path = "pagination_tests.rs"]
+mod pagination_tests;
 
 /// Default page size when the client doesn't ask, and the hard ceiling so a caller
 /// can't request an unbounded page.
@@ -115,6 +122,171 @@ impl<T> CursorPage<T> {
         } else {
             None
         };
+        Self {
+            data: rows,
+            next_cursor,
+        }
+    }
+}
+
+/// Composite `(created_at, id)` keyset cursor for chronological feeds on `UUIDv4` tables.
+///
+/// Encodes as a 32-character opaque base64url string (`8B big-endian timestamp_micros || 16B uuid`)
+/// so `WHERE (created_at, id) < ($ts, $id) ORDER BY created_at DESC, id DESC` runs in `O(log n)`
+/// without `OFFSET` scans or row drift under concurrent inserts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeysetCursor {
+    pub created_at: DateTime<Utc>,
+    pub id: Uuid,
+}
+
+impl KeysetCursor {
+    /// Maximum accepted raw token length before base64 decoding.
+    const MAX_TOKEN_LEN: usize = 64;
+    /// Fixed binary payload size: 8-byte UTC micros + 16-byte UUID.
+    const RAW_LEN: usize = 24;
+
+    /// Construct a keyset cursor from a row's timestamp and primary key.
+    #[must_use]
+    pub const fn new(created_at: DateTime<Utc>, id: Uuid) -> Self {
+        Self { created_at, id }
+    }
+
+    /// Encode `(created_at, id)` into an opaque URL-safe cursor token.
+    #[must_use]
+    pub fn encode(&self) -> String {
+        let mut raw = [0u8; Self::RAW_LEN];
+        raw[..8].copy_from_slice(&self.created_at.timestamp_micros().to_be_bytes());
+        raw[8..].copy_from_slice(self.id.as_bytes());
+        URL_SAFE_NO_PAD.encode(raw)
+    }
+
+    /// Decode and validate an opaque cursor token returned by a previous page.
+    ///
+    /// # Errors
+    /// Returns a static reason string when the token is empty, oversized, malformed, or out of range.
+    pub fn decode(token: &str) -> Result<Self, &'static str> {
+        if token.is_empty() || token.len() > Self::MAX_TOKEN_LEN {
+            return Err("invalid cursor length");
+        }
+        let bytes = URL_SAFE_NO_PAD
+            .decode(token)
+            .map_err(|_| "malformed cursor encoding")?;
+        let raw: [u8; Self::RAW_LEN] = bytes
+            .try_into()
+            .map_err(|_| "invalid cursor payload size")?;
+        let micros = i64::from_be_bytes([
+            raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
+        ]);
+        let created_at =
+            DateTime::from_timestamp_micros(micros).ok_or("cursor timestamp out of range")?;
+        let id = Uuid::from_bytes([
+            raw[8], raw[9], raw[10], raw[11], raw[12], raw[13], raw[14], raw[15], raw[16], raw[17],
+            raw[18], raw[19], raw[20], raw[21], raw[22], raw[23],
+        ]);
+        Ok(Self { created_at, id })
+    }
+}
+
+/// Trim an over-fetched (`limit + 1`) page to `limit` rows and encode the next `KeysetCursor`.
+#[must_use]
+pub fn next_cursor_from_overfetch<T>(
+    rows: &mut Vec<T>,
+    limit: i64,
+    key_of: impl Fn(&T) -> (DateTime<Utc>, Uuid),
+) -> Option<String> {
+    let keep = usize::try_from(limit).unwrap_or(0);
+    if rows.len() > keep {
+        rows.truncate(keep);
+        rows.last().map(|row| {
+            let (ts, id) = key_of(row);
+            KeysetCursor::new(ts, id).encode()
+        })
+    } else {
+        None
+    }
+}
+
+/// Resolved keyset-or-legacy-offset query window for backwards-compatible endpoints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeysetWindow {
+    pub after: Option<KeysetCursor>,
+    pub per_page: i64,
+    pub fetch_limit: i64,
+    pub offset: i64,
+}
+
+impl KeysetWindow {
+    /// Return `(created_at, id)` cursor bounds ready to bind to SQL `$ts` and `$id` parameters.
+    #[must_use]
+    pub fn after_parts(&self) -> (Option<DateTime<Utc>>, Option<Uuid>) {
+        self.after
+            .map_or((None, None), |c| (Some(c.created_at), Some(c.id)))
+    }
+
+    /// Trim an over-fetched result vec to `per_page` and build `X-Next-Cursor` headers if more exist.
+    #[must_use]
+    pub fn finish_headers<T>(
+        &self,
+        rows: &mut Vec<T>,
+        key_of: impl Fn(&T) -> (DateTime<Utc>, Uuid),
+    ) -> HeaderMap {
+        next_cursor_headers(next_cursor_from_overfetch(rows, self.per_page, key_of))
+    }
+}
+
+/// Resolve `?after=` keyset pagination (forcing `OFFSET 0`) or fall back to clamped `?page=`.
+///
+/// # Errors
+/// Returns a static error string when `after` is present but invalid.
+pub fn resolve_keyset_window(
+    after: Option<&str>,
+    page: Option<i64>,
+    per_page: Option<i64>,
+) -> Result<KeysetWindow, &'static str> {
+    let decoded = after.map(KeysetCursor::decode).transpose()?;
+    let clamped = per_page.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = if decoded.is_some() {
+        0
+    } else {
+        (page.unwrap_or(1) - 1).max(0) * clamped
+    };
+    Ok(KeysetWindow {
+        after: decoded,
+        per_page: clamped,
+        fetch_limit: clamped + 1,
+        offset,
+    })
+}
+
+/// Build an HTTP `HeaderMap` containing `X-Next-Cursor` when another keyset page exists.
+#[must_use]
+pub fn next_cursor_headers(next_cursor: Option<String>) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    if let Some(token) = next_cursor
+        && let Ok(val) = HeaderValue::from_str(&token)
+    {
+        headers.insert(HeaderName::from_static("x-next-cursor"), val);
+    }
+    headers
+}
+
+/// A `(created_at, id)` keyset page with an opaque `next_cursor` string (`null` on the last page).
+#[derive(Debug, Serialize)]
+pub struct KeysetPage<T> {
+    pub data: Vec<T>,
+    pub next_cursor: Option<String>,
+}
+
+impl<T> KeysetPage<T> {
+    /// Build a `KeysetPage` from an over-fetched (`limit + 1`) query result.
+    #[must_use]
+    pub fn build(
+        mut rows: Vec<T>,
+        limit: i64,
+        key_of: impl Fn(&T) -> (DateTime<Utc>, Uuid),
+    ) -> Self {
+        let next_cursor = next_cursor_from_overfetch(&mut rows, limit, key_of);
         Self {
             data: rows,
             next_cursor,
