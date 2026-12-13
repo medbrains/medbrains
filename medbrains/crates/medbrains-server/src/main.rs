@@ -1,13 +1,13 @@
-use std::sync::Arc;
-use std::{net::SocketAddr, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     Router,
-    http::{HeaderName, HeaderValue, Method, header::CONTENT_TYPE},
+    http::{HeaderName, HeaderValue, Method},
 };
 use tower_http::{
     compression::CompressionLayer,
     cors::{AllowOrigin, CorsLayer},
+    decompression::RequestDecompressionLayer,
     request_id::SetRequestIdLayer,
     set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
@@ -27,6 +27,7 @@ use medbrains_server::{
     config::AppConfig,
     middleware::{
         authz_write_guard::authz_write_guard,
+        etag_304::etag_304,
         payload_size_log::payload_size_log,
         request_id::{MakeRequestUuid, request_id_header},
         system_state::SystemStateCache,
@@ -514,12 +515,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Method::PATCH,
             Method::OPTIONS,
         ])
-        .allow_headers([
-            CONTENT_TYPE,
-            axum::http::header::AUTHORIZATION,
-            HeaderName::from_static("x-csrf-token"),
-            HeaderName::from_static("x-medbrains-client"),
-        ])
+        .allow_headers(medbrains_server_core::middleware::etag_304::api_cors_headers())
         .allow_credentials(true);
 
     // Security response headers
@@ -592,12 +588,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .static_dir
         .clone()
         .unwrap_or_else(|| "/var/www/medbrains".to_owned());
-    // Precompressed .br/.gz bundles emitted by Vite; fallback keeps deep links 200.
+    // Precompressed .zst/.br/.gz bundles emitted by Vite; fallback keeps deep links 200.
     let spa_fallback = tower_http::services::ServeDir::new(&static_dir)
+        .precompressed_zstd()
         .precompressed_br()
         .precompressed_gzip()
         .fallback(
             tower_http::services::ServeFile::new(format!("{static_dir}/index.html"))
+                .precompressed_zstd()
                 .precompressed_br()
                 .precompressed_gzip(),
         );
@@ -608,6 +606,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(immutable_assets)
         .service(
             tower_http::services::ServeDir::new(format!("{static_dir}/assets"))
+                .precompressed_zstd()
                 .precompressed_br()
                 .precompressed_gzip(),
         );
@@ -646,6 +645,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         router.route_service(
             "/",
             tower_http::services::ServeFile::new(home_page)
+                .precompressed_zstd()
                 .precompressed_br()
                 .precompressed_gzip(),
         )
@@ -662,6 +662,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // field-projection candidates. Innermost layer → reads the handler's
         // Content-Length before the CompressionLayer rewrites it.
         .layer(axum::middleware::from_fn(payload_size_log))
+        // Conditional weak-ETag (304 Not Modified) on buffered GET /api/* JSON
+        // responses — cuts repeat master-catalog and ward list egress to 0 bytes.
+        .layer(axum::middleware::from_fn(etag_304))
         // Authz write guard self-scopes to /api/admin/{roles,users},
         // /api/setup/{roles,users}, /api/sharing/* — denies mutations
         // when the bridge marks the tunnel as offline.
@@ -682,11 +685,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::middleware::from_fn(
             medbrains_server_core::payload_log::log_failed_payload,
         ))
-        // Negotiated response compression (brotli / zstd / gzip / deflate).
-        // JSON API payloads are highly repetitive → typically 70–90% smaller
-        // on the wire. Picks the best algorithm from the request's
-        // Accept-Encoding; passes through when the client offers none.
+        // Negotiated response compression (brotli / zstd / gzip / deflate) and
+        // transparent inbound request decompression (zstd / br / gzip) for sync/bulk uploads.
         .layer(CompressionLayer::new())
+        .layer(RequestDecompressionLayer::new())
         // Responses are logged at a level that matches their status, so a 5xx
         // arrives in aggregation as an ERROR rather than as another INFO line
         // among thousands.

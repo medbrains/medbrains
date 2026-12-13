@@ -211,7 +211,7 @@ tokio = { version = "1.54.1", features = ["full", "test-util"] }
 # Web framework
 axum = { version = "0.8", features = ["macros", "ws"] }
 tower = { version = "0.5" }
-tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "util", "set-header", "fs", "compression-br", "compression-gzip", "compression-zstd", "compression-deflate"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "util", "set-header", "fs", "compression-br", "compression-gzip", "compression-zstd", "compression-deflate", "decompression-br", "decompression-gzip", "decompression-zstd"] }
 
 # Database
 sqlx = { version = "0.8.3", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "chrono", "json", "migrate", "macros", "rust_decimal"] }
