@@ -15,8 +15,9 @@ vi.mock("@/services/patients.service", () => ({
   },
 }));
 
+let pacedOverride: string | null = null;
 vi.mock("@/hooks/usePacedQueryValue", () => ({
-  usePacedQueryValue: <T,>(value: T) => value,
+  usePacedQueryValue: <T,>(value: T) => (pacedOverride !== null ? pacedOverride : value),
 }));
 
 /** Build a synthetic patient fixture for spotlight unit tests. */
@@ -41,6 +42,7 @@ function QueryTestWrapper({ children }: { children: ReactNode }) {
 
 afterEach(() => {
   listPatients.mockReset();
+  pacedOverride = null;
 });
 
 describe("formatPatientSpotlightEntries", () => {
@@ -131,6 +133,36 @@ describe("useSpotlightPatients", () => {
     expect(result.current.isFetching).toBe(false);
 
     rerender({ q: " ", enabled: true });
+    expect(result.current.entries).toEqual([]);
+  });
+
+  it("hides previous patient entries immediately during the debounce window when query changes", async () => {
+    listPatients.mockResolvedValueOnce({
+      patients: [
+        makePatient({ id: "p-9", first_name: "Arun", last_name: "Kumar", uhid: "UHID-9" }),
+      ],
+    });
+    const { result, rerender } = renderHook(
+      ({ q }: { q: string }) => useSpotlightPatients(q, true),
+      { initialProps: { q: "Arun" }, wrapper: QueryTestWrapper },
+    );
+    await waitFor(() => expect(result.current.entries).toHaveLength(1));
+
+    // Simulate user clearing or editing input while pacedTerm is still "Arun" during 200ms debounce.
+    pacedOverride = "Arun";
+    rerender({ q: "" });
+    expect(result.current).toEqual({ entries: [], isFetching: false, isError: false });
+
+    rerender({ q: "Priya" });
+    expect(result.current).toEqual({ entries: [], isFetching: false, isError: false });
+  });
+
+  it("surfaces malformed API payloads cleanly via isError via Zod response validation", async () => {
+    listPatients.mockResolvedValueOnce({ unexpected: true });
+    const { result } = renderHook(() => useSpotlightPatients("UHID-BAD", true), {
+      wrapper: QueryTestWrapper,
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.entries).toEqual([]);
   });
 });
