@@ -138,8 +138,7 @@ fn a_server_error_full_of_patient_data_leaves_with_none_of_it() -> TestResult {
             ..Breadcrumb::default()
         });
         // The path most production errors take: an ERROR log line.
-        let subscriber =
-            tracing_subscriber::registry().with(sentry::integrations::tracing::layer());
+        let subscriber = tracing_subscriber::registry().with(crate::tracing_layer());
         tracing::subscriber::with_default(subscriber, || {
             tracing::error!(patient = NAME, uhid = UHID, "lookup failed for {PHONE}");
         });
@@ -244,4 +243,41 @@ fn a_verify_token_in_a_request_url_is_removed() {
         scrubbed,
         "https://h.example/api/public/signatures/verify/:id"
     );
+}
+
+/// Regression for MEDBRAINS-9: `tracing::error!(%error, "...")` must preserve the
+/// scrubbed error cause in Sentry instead of dropping it when `extra`/tracing fields
+/// are cleared, while still scrubbing every patient identifier out of `%error`.
+#[test]
+fn tracing_error_field_survives_scrubbed_without_phi() -> TestResult {
+    let transport = TestTransport::new();
+    let sink: Arc<dyn Transport> = Arc::<TestTransport>::clone(&transport);
+    let factory = move |_: &ClientOptions| scrubbing(Arc::clone(&sink));
+    let client = Arc::new(sentry::Client::from(client_options(
+        &settings()?,
+        Arc::new(factory),
+    )));
+    let hub = Arc::new(Hub::new(
+        Some(Arc::clone(&client)),
+        Arc::new(Scope::default()),
+    ));
+
+    Hub::run(hub, || {
+        let subscriber = tracing_subscriber::registry().with(crate::tracing_layer());
+        tracing::subscriber::with_default(subscriber, || {
+            let db_err = format!(
+                "pool timed out while updating patient {NAME} UHID {UHID} phone {PHONE} email {EMAIL} token {JWT}"
+            );
+            tracing::error!(error = %db_err, "nurse call escalation pass failed");
+        });
+    });
+    client.flush(None);
+
+    let sent = serialized(&transport)?;
+    assert!(
+        sent.contains("nurse call escalation pass failed: pool timed out"),
+        "scrubbed error detail must survive in Sentry message:\n{sent}"
+    );
+    assert_clean(&sent);
+    Ok(())
 }

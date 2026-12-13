@@ -34,8 +34,38 @@ pub(crate) fn is_opaque_user_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Read the `"error"` or `"err"` string field from a Sentry metadata map.
+fn error_field(map: &Map<String, serde_json::Value>) -> Option<&str> {
+    ["error", "err"]
+        .into_iter()
+        .find_map(|key| map.get(key).and_then(serde_json::Value::as_str))
+}
+
+/// Pull a scrubbed `error` / `err` tracing field from `extra` or `Rust Tracing Fields`
+/// before those untrusted maps are cleared, so `tracing::error!(%error, "...")` reports
+/// still tell operators why a background pass or handler failed without leaking PHI.
+fn extract_scrubbed_error(event: &Event<'static>) -> Option<String> {
+    let raw = error_field(&event.extra).or_else(|| {
+        event
+            .contexts
+            .get("Rust Tracing Fields")
+            .and_then(|ctx| match ctx {
+                Context::Other(map) => error_field(map),
+                _ => None,
+            })
+    })?;
+    let cleaned = scrub_text(raw);
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
 pub(crate) fn scrub_event(event: &mut Event<'static>) {
-    event.message = event.message.as_deref().map(scrub_text);
+    let error_detail = extract_scrubbed_error(event);
+    event.message = match (event.message.as_deref().map(scrub_text), error_detail) {
+        (Some(msg), Some(detail)) if !msg.contains(&detail) => Some(format!("{msg}: {detail}")),
+        (Some(msg), _) => Some(msg),
+        (None, detail) => detail,
+    };
     if let Some(entry) = event.logentry.as_mut() {
         entry.message = scrub_text(&entry.message);
         entry.params.clear();
