@@ -1,11 +1,4 @@
-//! A notifiable-disease report not submitted in time is escalated.
-//!
-//! Each worklist row is due 24 hours after detection (a week for diseases the
-//! list reports weekly). Past that, the detecting clinician and the people who
-//! work the list -- hospital administrators, the infection control officer,
-//! the MRD officer -- are told, once, and the row is marked escalated. The
-//! TB notification gazette makes a late Ni-kshay notification an offence, so
-//! an overdue row must not sit quietly on a tab nobody opened.
+//! Overdue notifiable-disease report escalation (IDSP / Ni-kshay TB gazette).
 
 use std::time::Duration;
 
@@ -16,11 +9,8 @@ use crate::error::AppError;
 use crate::routes::notifications::{NewNotification, create_notification};
 
 const PASS_INTERVAL_SECS: u64 = 1800; // 30 minutes
-/// Rows escalated per pass; the rest wait for the next one.
 const PASS_LIMIT: i64 = 500;
-/// People told per hospital, beyond the detecting clinician.
 const RECIPIENT_LIMIT: i64 = 50;
-/// The roles that work the notifiable worklist.
 const WORKLIST_ROLES: [&str; 3] = ["hospital_admin", "infection_control_officer", "mrd_officer"];
 
 pub fn spawn(pool: PgPool) {
@@ -49,8 +39,7 @@ struct OverdueReport {
     detected_by: Option<Uuid>,
 }
 
-/// What the overdue notice says, and where it opens. TB goes to Ni-kshay on
-/// its own form and tab; everything else is an IDSP P- or L-form.
+/// What the overdue notice says, and where it opens (Ni-kshay for TB, IDSP P/L-form otherwise).
 fn overdue_message(report: &OverdueReport) -> (String, &'static str) {
     let body = report.reporting_body.as_deref().unwrap_or("IDSP");
     let is_tb = matches!(
@@ -99,52 +88,64 @@ pub async fn escalate_overdue(pool: &PgPool) -> Result<u64, AppError> {
 
     let mut escalated = 0u64;
     for report in overdue {
-        let mut tx = pool.begin().await?;
-        medbrains_db::pool::set_tenant_context(&mut tx, &report.tenant_id).await?;
-        let mut recipients: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM users \
-              WHERE tenant_id = $1 AND is_active AND deleted_at IS NULL \
-                AND role::text = ANY($2) \
-              ORDER BY id LIMIT $3",
-        )
-        .bind(report.tenant_id)
-        .bind(&WORKLIST_ROLES[..])
-        .bind(RECIPIENT_LIMIT)
-        .fetch_all(&mut *tx)
-        .await?;
-        if let Some(clinician) = report.detected_by
-            && !recipients.contains(&clinician)
-        {
-            recipients.push(clinician);
+        let id = report.id;
+        match escalate_one(pool, report).await {
+            Ok(()) => escalated += 1,
+            Err(error) => {
+                tracing::error!(%error, report = %id, "notifiable report escalation failed")
+            }
         }
-        let (body, action_url) = overdue_message(&report);
-        for user_id in recipients {
-            create_notification(
-                &mut tx,
-                report.tenant_id,
-                NewNotification {
-                    user_id,
-                    kind: "warning",
-                    title: "Notifiable disease report overdue",
-                    body: Some(&body),
-                    category: Some("Notifiable Disease"),
-                    entity_type: Some("notifiable_disease_reports"),
-                    entity_id: Some(report.id),
-                    action_url: Some(action_url),
-                },
-            )
-            .await?;
-        }
-        sqlx::query(
-            "UPDATE notifiable_disease_reports SET escalated_at = now() \
-              WHERE id = $1 AND tenant_id = $2 AND escalated_at IS NULL",
-        )
-        .bind(report.id)
-        .bind(report.tenant_id)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        escalated += 1;
     }
     Ok(escalated)
+}
+
+/// Escalate one overdue notifiable-disease report in an isolated transaction with savepointed alerts.
+async fn escalate_one(pool: &PgPool, report: OverdueReport) -> Result<(), AppError> {
+    let mut tx = pool.begin().await?;
+    medbrains_db::pool::set_tenant_context(&mut tx, &report.tenant_id).await?;
+    let mut recipients: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM users WHERE tenant_id = $1 AND is_active AND deleted_at IS NULL \
+         AND role::text = ANY($2) ORDER BY id LIMIT $3",
+    )
+    .bind(report.tenant_id)
+    .bind(&WORKLIST_ROLES[..])
+    .bind(RECIPIENT_LIMIT)
+    .fetch_all(&mut *tx)
+    .await?;
+    if let Some(clinician) = report.detected_by
+        && !recipients.contains(&clinician)
+    {
+        recipients.push(clinician);
+    }
+    let (body, action_url) = overdue_message(&report);
+    for user_id in recipients {
+        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
+        let note = NewNotification {
+            user_id,
+            kind: "warning",
+            title: "Notifiable disease report overdue",
+            body: Some(&body),
+            category: Some("Notifiable Disease"),
+            entity_type: Some("notifiable_disease_reports"),
+            entity_id: Some(report.id),
+            action_url: Some(action_url),
+        };
+        match create_notification(&mut sp, report.tenant_id, note).await {
+            Ok(_) => sp.commit().await?,
+            Err(error) => {
+                sp.rollback().await?;
+                tracing::error!(%error, report = %report.id, "notifiable report notify failed");
+            }
+        }
+    }
+    sqlx::query(
+        "UPDATE notifiable_disease_reports SET escalated_at = now() \
+          WHERE id = $1 AND tenant_id = $2 AND escalated_at IS NULL",
+    )
+    .bind(report.id)
+    .bind(report.tenant_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
