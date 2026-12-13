@@ -39,6 +39,8 @@ struct OverdueEpisode {
     ward_name: Option<String>,
 }
 
+/// Run one pass over overdue restraint episodes, isolating each episode in its own transaction
+/// and returning the count of episodes successfully committed.
 async fn escalate_missed_checks(pool: &PgPool) -> Result<u64, AppError> {
     let overdue = sqlx::query_as::<_, OverdueEpisode>(
         "SELECT d.id, d.tenant_id, d.admission_id, d.recorded_by, a.department_id, \
@@ -104,28 +106,21 @@ async fn escalate_one(pool: &PgPool, ep: OverdueEpisode) -> Result<(), AppError>
         ep.minutes_since_check
     );
     let url = format!("/ipd/admissions/{}", ep.admission_id);
-    for user_id in recipients {
-        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
-        let sent = sqlx::query(
-            "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
-             entity_type, entity_id, action_url) VALUES ($1, $2, 'sla_breach', \
-             'Restraint observation overdue', $3, 'nursing', 'ipd_clinical_documentation', $4, $5)",
-        )
-        .bind(ep.tenant_id)
-        .bind(user_id)
-        .bind(&body)
-        .bind(ep.id)
-        .bind(&url)
-        .execute(&mut *sp)
-        .await;
-        match sent {
-            Ok(_) => sp.commit().await?,
-            Err(error) => {
-                sp.rollback().await?;
-                tracing::error!(%error, episode = %ep.id, "restraint overdue notify failed");
-            }
-        }
-    }
+    sqlx::query(
+        "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
+         entity_type, entity_id, action_url) \
+         SELECT $1, u.id, 'sla_breach', 'Restraint observation overdue', $3, 'nursing', \
+                'ipd_clinical_documentation', $4, $5 \
+           FROM users u \
+          WHERE u.tenant_id = $1 AND u.id = ANY($2) AND u.is_active AND u.deleted_at IS NULL",
+    )
+    .bind(ep.tenant_id)
+    .bind(&recipients)
+    .bind(&body)
+    .bind(ep.id)
+    .bind(&url)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "UPDATE ipd_clinical_documentations SET overdue_alerted_at = now() \
           WHERE id = $1 AND tenant_id = $2",

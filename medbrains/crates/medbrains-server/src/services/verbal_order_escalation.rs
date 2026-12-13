@@ -7,7 +7,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::routes::notifications::{NewNotification, create_notification};
 
 const PASS_INTERVAL_SECS: u64 = 1800; // 30 minutes
 
@@ -35,6 +34,8 @@ struct OverdueOrder {
     supervisor_id: Option<Uuid>,
 }
 
+/// Run one pass over overdue verbal orders, isolating each order in its own transaction
+/// and returning the count of orders successfully committed.
 async fn escalate_overdue(pool: &PgPool) -> Result<u64, AppError> {
     let overdue = sqlx::query_as::<_, OverdueOrder>(
         "SELECT p.id, p.tenant_id, p.doctor_id, d.supervisor_id \
@@ -58,7 +59,7 @@ async fn escalate_overdue(pool: &PgPool) -> Result<u64, AppError> {
     Ok(escalated)
 }
 
-/// Escalate one overdue verbal order in an isolated transaction with savepoint-isolated alerts.
+/// Escalate one overdue verbal order in its own transaction with batched active-user alerts.
 async fn escalate_one(pool: &PgPool, order: OverdueOrder) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &order.tenant_id).await?;
@@ -68,27 +69,21 @@ async fn escalate_one(pool: &PgPool, order: OverdueOrder) -> Result<(), AppError
             recipients.push(id);
         }
     }
-    for user_id in recipients {
-        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
-        let note = NewNotification {
-            user_id,
-            kind: "verbal_order_overdue",
-            title: "Verbal order countersignature overdue",
-            body: Some(
-                "A verbal/telephone order is past its countersignature deadline. Please countersign it now.",
-            ),
-            category: Some("clinical"),
-            entity_type: Some("prescriptions"),
-            entity_id: Some(order.id),
-            action_url: None,
-        };
-        match create_notification(&mut sp, order.tenant_id, note).await {
-            Ok(_) => sp.commit().await?,
-            Err(error) => {
-                sp.rollback().await?;
-                tracing::error!(%error, order = %order.id, "verbal-order overdue notify failed");
-            }
-        }
+    if !recipients.is_empty() {
+        sqlx::query(
+            "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
+             entity_type, entity_id, action_url) \
+             SELECT $1, u.id, 'verbal_order_overdue', 'Verbal order countersignature overdue', \
+                    'A verbal/telephone order is past its countersignature deadline. Please countersign it now.', \
+                    'clinical', 'prescriptions', $3, NULL \
+               FROM users u \
+              WHERE u.tenant_id = $1 AND u.id = ANY($2) AND u.is_active AND u.deleted_at IS NULL",
+        )
+        .bind(order.tenant_id)
+        .bind(&recipients)
+        .bind(order.id)
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query(
         "UPDATE prescriptions SET countersign_escalated_at = now(), countersign_escalated_to = $1 \
