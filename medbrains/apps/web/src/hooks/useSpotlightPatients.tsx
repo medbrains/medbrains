@@ -28,7 +28,7 @@ export function formatPatientSpotlightEntries(
       label,
       description: details || "Patient record",
       path: `/patients/${patient.id}`,
-      icon: <IconUser size={18} stroke={1.5} />,
+      icon: <IconUser size={20} stroke={1.5} />,
       group: "Patients",
       keywords: [patient.uhid, patient.phone ?? ""].filter(Boolean),
     };

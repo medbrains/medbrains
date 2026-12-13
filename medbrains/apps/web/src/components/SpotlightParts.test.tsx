@@ -22,7 +22,7 @@ describe("SpotlightParts", () => {
       label: "Lakshmi Narayanan",
       description: "UHID-2026-0001 · 9876543210",
       path: "/patients/p-1",
-      icon: <IconUser size={18} stroke={1.5} />,
+      icon: <IconUser size={20} stroke={1.5} />,
       group: "Patients",
     };
     const grouped = new Map<string, SpotlightEntry[]>([["Patients", [entry]]]);
@@ -96,7 +96,7 @@ describe("SpotlightParts", () => {
       label: "Patients Directory",
       description: "Patient registry",
       path: "/patients",
-      icon: <IconUser size={18} stroke={1.5} />,
+      icon: <IconUser size={20} stroke={1.5} />,
       group: "Navigation",
     };
     renderInSpotlight(
@@ -121,7 +121,7 @@ describe("SpotlightParts", () => {
       label: "Meera Devi",
       description: "UHID-2026-0002",
       path: "/patients/p-2",
-      icon: <IconUser size={18} stroke={1.5} />,
+      icon: <IconUser size={20} stroke={1.5} />,
       group: "Patients",
     };
     const navEntry: SpotlightEntry = {
@@ -129,7 +129,7 @@ describe("SpotlightParts", () => {
       label: "OPD",
       description: "Outpatient department",
       path: "/opd",
-      icon: <IconUser size={18} stroke={1.5} />,
+      icon: <IconUser size={20} stroke={1.5} />,
       group: "Navigation",
     };
     renderInSpotlight(

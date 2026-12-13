@@ -74,7 +74,7 @@ export function SpotlightResults({
 /** Keyboard shortcut legend rendered at the bottom of the command spotlight. */
 export function SpotlightKeyHints() {
   const hints = [
-    [<IconCornerDownLeft key="r" size={10} />, "select"],
+    [<IconCornerDownLeft key="r" size={16} stroke={1.5} />, "select"],
     ["↑↓", "navigate"],
     ["esc", "close"],
   ] as const;
