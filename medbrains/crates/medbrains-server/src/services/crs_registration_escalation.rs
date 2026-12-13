@@ -7,7 +7,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::routes::notifications::{NewNotification, create_notification};
 
 const PASS_INTERVAL_SECS: u64 = 3600;
 const PASS_LIMIT: i64 = 500;
@@ -74,47 +73,37 @@ pub async fn escalate_overdue(pool: &PgPool) -> Result<u64, AppError> {
         match escalate_one(pool, event).await {
             Ok(()) => escalated += 1,
             Err(error) => {
-                tracing::error!(%error, event = %id, "CRS registration escalation failed")
+                tracing::error!(%error, event = %id, "CRS registration escalation failed");
             }
         }
     }
     Ok(escalated)
 }
 
-/// Escalate one overdue CRS birth/death registration in an isolated transaction with savepointed alerts.
+/// Escalate one overdue CRS birth/death registration in its own transaction with batched alerts.
 async fn escalate_one(pool: &PgPool, event: OverdueEvent) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &event.tenant_id).await?;
-    let recipients: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active AND deleted_at IS NULL \
-         AND role::text = ANY($2) ORDER BY id LIMIT $3",
+    let body = overdue_message(&event);
+    sqlx::query(
+        "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
+         entity_type, entity_id, action_url) \
+         SELECT $1, u.id, 'warning', 'Civil registration overdue', $4, \
+                'Civil Registration', 'crs_events', $5, '/mrd#crs' \
+           FROM ( \
+             SELECT id FROM users \
+              WHERE tenant_id = $1 AND is_active AND deleted_at IS NULL \
+                AND role::text = ANY($2) \
+              ORDER BY id LIMIT $3 \
+           ) u",
     )
     .bind(event.tenant_id)
     .bind(&REGISTER_ROLES[..])
     .bind(RECIPIENT_LIMIT)
-    .fetch_all(&mut *tx)
+    .bind(&body)
+    .bind(event.id)
+    .execute(&mut *tx)
     .await?;
-    let body = overdue_message(&event);
-    for user_id in recipients {
-        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
-        let note = NewNotification {
-            user_id,
-            kind: "warning",
-            title: "Civil registration overdue",
-            body: Some(&body),
-            category: Some("Civil Registration"),
-            entity_type: Some("crs_events"),
-            entity_id: Some(event.id),
-            action_url: Some("/mrd#crs"),
-        };
-        match create_notification(&mut sp, event.tenant_id, note).await {
-            Ok(_) => sp.commit().await?,
-            Err(error) => {
-                sp.rollback().await?;
-                tracing::error!(%error, event = %event.id, "CRS registration notify failed");
-            }
-        }
-    }
     sqlx::query(
         "UPDATE crs_events SET escalated_at = now() \
           WHERE id = $1 AND tenant_id = $2 AND escalated_at IS NULL",

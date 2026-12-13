@@ -6,7 +6,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::routes::notifications::{NewNotification, create_notification};
 
 const PASS_INTERVAL_SECS: u64 = 1800; // 30 minutes
 const PASS_LIMIT: i64 = 500;
@@ -92,14 +91,14 @@ pub async fn escalate_overdue(pool: &PgPool) -> Result<u64, AppError> {
         match escalate_one(pool, report).await {
             Ok(()) => escalated += 1,
             Err(error) => {
-                tracing::error!(%error, report = %id, "notifiable report escalation failed")
+                tracing::error!(%error, report = %id, "notifiable report escalation failed");
             }
         }
     }
     Ok(escalated)
 }
 
-/// Escalate one overdue notifiable-disease report in an isolated transaction with savepointed alerts.
+/// Escalate one overdue notifiable-disease report in its own transaction with batched alerts.
 async fn escalate_one(pool: &PgPool, report: OverdueReport) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &report.tenant_id).await?;
@@ -118,25 +117,22 @@ async fn escalate_one(pool: &PgPool, report: OverdueReport) -> Result<(), AppErr
         recipients.push(clinician);
     }
     let (body, action_url) = overdue_message(&report);
-    for user_id in recipients {
-        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
-        let note = NewNotification {
-            user_id,
-            kind: "warning",
-            title: "Notifiable disease report overdue",
-            body: Some(&body),
-            category: Some("Notifiable Disease"),
-            entity_type: Some("notifiable_disease_reports"),
-            entity_id: Some(report.id),
-            action_url: Some(action_url),
-        };
-        match create_notification(&mut sp, report.tenant_id, note).await {
-            Ok(_) => sp.commit().await?,
-            Err(error) => {
-                sp.rollback().await?;
-                tracing::error!(%error, report = %report.id, "notifiable report notify failed");
-            }
-        }
+    if !recipients.is_empty() {
+        sqlx::query(
+            "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
+             entity_type, entity_id, action_url) \
+             SELECT $1, u.id, 'warning', 'Notifiable disease report overdue', $3, \
+                    'Notifiable Disease', 'notifiable_disease_reports', $4, $5 \
+               FROM users u \
+              WHERE u.tenant_id = $1 AND u.id = ANY($2) AND u.is_active AND u.deleted_at IS NULL",
+        )
+        .bind(report.tenant_id)
+        .bind(&recipients)
+        .bind(&body)
+        .bind(report.id)
+        .bind(action_url)
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query(
         "UPDATE notifiable_disease_reports SET escalated_at = now() \
