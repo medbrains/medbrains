@@ -120,7 +120,7 @@ async fn a_failed_row_check_is_an_outage_not_a_list() {
         medbrains_patients::list_patients(State(state), Extension(claims), Query(query)).await;
     match answer {
         Err(AppError::ServiceUnavailable(_)) => {}
-        Ok(Json(page)) => panic!(
+        Ok((_, Json(page))) => panic!(
             "an unanswerable row check served {} patient(s) with their actions switched off",
             page.patients.len()
         ),
