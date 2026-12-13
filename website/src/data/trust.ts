@@ -53,7 +53,7 @@ export const COMPLIANCE_MATRIX: ComplianceRow[] = [
   },
   {
     framework: "DPDP Act 2023 (May 2027 rules)",
-    shippedControls: "Patient consent flows, fail-closed ai_redact PII scrubbing before AI calls, India-region data residency, and documented breach runbook.",
+    shippedControls: "Patient consent flows, fail-closed ai_redact PII scrubbing, fail-closed Sentry error-report scrubbing, India-region data residency, and documented breach runbook.",
     auditStatus: "Technical controls shipped; Data Fiduciary governance and notices are configured with each hospital.",
   },
   {
@@ -73,7 +73,7 @@ export const RESEARCH_GUARANTEES = [
   { title: "We never sell raw patient data", body: "MedBrains earns revenue from hospital support subscriptions and managed hosting. Patient records are never sold, licensed, or brokered." },
   { title: "Off by default", body: "Every hospital starts with clinical research participation completely disabled. Nothing leaves the hospital unless explicitly enabled." },
   { title: "Board, IEC, and DPDP approval required", body: "Participation requires written Hospital Board approval, Institutional Ethics Committee (IEC) clearance, and valid DPDP patient consent." },
-  { title: "Fail-closed de-identification & federated queries", body: "De-identification fails closed if redaction cannot complete, and federated queries run locally so raw PHI stays inside the hospital." },
+  { title: "Fail-closed de-identification & federated queries", body: "Text redaction fails closed if scrubbing cannot complete, .mbz imaging containers support zero-recompression detached metadata replacement while preserving the Merkle root (and per-chunk AES-256-GCM AEAD when encryption is enabled), and federated queries run locally so raw PHI stays inside the hospital." },
 ];
 
 /** MedBrains Seva eligibility-verified charity support programme summary. */
