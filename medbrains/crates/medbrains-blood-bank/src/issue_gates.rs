@@ -82,6 +82,32 @@ pub(crate) async fn find_valid_crossmatch(
     .await?)
 }
 
+/// Resolve and validate the crossmatch for a transfusion: an explicit `requested_id` must belong
+/// to this tenant, patient, and blood unit, be `compatible`/`issued`, and be tested within 72h.
+pub(crate) async fn resolve_valid_crossmatch(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: Uuid,
+    requested_id: Option<Uuid>,
+    patient_id: Uuid,
+    component_id: Uuid,
+) -> Result<Option<Uuid>, AppError> {
+    let Some(id) = requested_id else {
+        return find_valid_crossmatch(tx, tenant_id, patient_id, component_id).await;
+    };
+    Ok(sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM crossmatch_requests \
+          WHERE id = $1 AND tenant_id = $2 AND patient_id = $3 AND component_id = $4 \
+            AND status IN ('compatible', 'issued') \
+            AND tested_at >= now() - interval '72 hours' AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .bind(tenant_id)
+    .bind(patient_id)
+    .bind(component_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 /// Why an emergency uncrossmatched release cannot go ahead, or `None`.
 /// The permission is checked by the caller; this is the clinical rule.
 #[must_use]
@@ -176,9 +202,10 @@ pub(crate) async fn apply_crossmatch_update(
     id: Uuid,
     body: &crate::UpdateCrossmatchRequest,
 ) -> Result<CrossmatchRequest, AppError> {
-    let lq = "SELECT status::text FROM crossmatch_requests WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE";
-    let q = sqlx::query_scalar::<_, String>(lq).bind(id).bind(tenant_id);
-    let cur = q
+    let lq = "SELECT status::text, component_type::text FROM crossmatch_requests WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE";
+    let (cur, req_type) = sqlx::query_as::<_, (String, String)>(lq)
+        .bind(id)
+        .bind(tenant_id)
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(AppError::NotFound)?;
@@ -186,15 +213,16 @@ pub(crate) async fn apply_crossmatch_update(
         return Err(AppError::Conflict(m.into()));
     }
     if let Some(cid) = body.component_id {
-        let cq = "SELECT EXISTS(SELECT 1 FROM blood_components WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL AND expiry_at>now() AND status::text=ANY($3))";
+        let cq = "SELECT EXISTS(SELECT 1 FROM blood_components WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL AND expiry_at>now() AND status::text=ANY($3) AND component_type::text=$4)";
         let q = sqlx::query_scalar::<_, bool>(cq).bind(cid).bind(tenant_id);
         if !q
             .bind(&crate::RELEASED_STATUSES[..])
+            .bind(&req_type)
             .fetch_one(&mut **tx)
             .await?
         {
             return Err(AppError::Conflict(
-                "Blood unit cannot be crossmatched.".into(),
+                "Blood unit cannot be crossmatched (must be unexpired, released, and match the requested component type).".into(),
             ));
         }
     }
