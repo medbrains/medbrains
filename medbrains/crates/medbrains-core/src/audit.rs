@@ -91,6 +91,8 @@ pub struct AuditLogQuery {
     pub to: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    /// Opaque `(created_at, id)` keyset cursor returned via `X-Next-Cursor` for O(log n) paging.
+    pub after: Option<String>,
     /// Export format: "csv" (default) or "json"
     pub format: Option<String>,
 }
@@ -107,6 +109,8 @@ pub struct AccessLogQuery {
     pub to: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    /// Opaque `(created_at, id)` keyset cursor returned via `X-Next-Cursor` for O(log n) paging.
+    pub after: Option<String>,
 }
 
 // ── Statistics ──────────────────────────────────────────────
