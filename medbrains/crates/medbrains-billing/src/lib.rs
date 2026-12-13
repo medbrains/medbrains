@@ -632,7 +632,7 @@ pub async fn list_invoices(
     let page = params.page.unwrap_or(1).max(1);
     let win = medbrains_server_core::pagination::resolve_keyset_window_with_limits(
         params.after.as_deref(),
-        params.page,
+        Some(page),
         params.per_page,
         20,
         100,
