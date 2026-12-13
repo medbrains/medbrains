@@ -1,0 +1,170 @@
+//! `.mbz` v1 PACS imaging archive integration and zero-recompression RWE de-identification.
+//!
+//! Combines `medbrains-mbz` per-chunk `AES-256-GCM` AEAD + volume-bound Merkle integrity with
+//! DICOM PS3.15 Annex E metadata scrubbing (`crate::deidentify::scrub_json`) so hospitals can
+//! store compressed multi-slice CT/MRI volumes with O(1) slice-group seek and strip all patient
+//! identity from detached DICOM JSON trailers without decrypting or recompressing voxel chunks.
+
+#[cfg(test)]
+#[path = "mbz_archive_tests.rs"]
+mod tests;
+
+use std::time::Instant;
+
+use medbrains_mbz::{
+    MbzError, MbzHeader, MbzSecurity, decode_chunk_at_i16, decode_volume_async, decode_volume_i16,
+    encode_volume_async, encode_volume_i16, extract_metadata, replace_metadata,
+};
+use uuid::Uuid;
+
+use crate::deidentify;
+
+/// MIME type for `MedBrains` `.mbz` v1 encrypted medical imaging archives.
+pub const MBZ_CONTENT_TYPE: &str = "application/vnd.medbrains.mbz+v1";
+
+/// Parameters identifying a tenant- and study-scoped `.mbz` archive.
+#[derive(Debug, Clone)]
+pub struct StudyArchiveSpec {
+    pub tenant_id: Uuid,
+    pub study_uid: String,
+    pub key: [u8; 32],
+    pub width: usize,
+    pub height: usize,
+    pub chunk_slices: u16,
+    pub max_error: u8,
+}
+
+/// Measured compression ratio and wall-clock latency for a multi-slice volume benchmark.
+#[derive(Debug, Clone, Copy)]
+pub struct CompressionMetrics {
+    pub raw_bytes: usize,
+    pub mbz_bytes: usize,
+    pub ratio: f64,
+    pub encode_ms: f64,
+    pub decode_ms: f64,
+}
+
+/// Construct tenant- and study-bound AEAD security context for `medbrains-mbz`.
+fn security_for(tenant_id: Uuid, study_uid: &str, key: [u8; 32]) -> MbzSecurity {
+    MbzSecurity {
+        key,
+        tenant_id: tenant_id.to_string(),
+        study_id: study_uid.to_owned(),
+    }
+}
+
+/// Encode a multi-slice CT/MRI `i16` volume and DICOM PS3.18 JSON metadata into an encrypted `.mbz` archive.
+///
+/// # Errors
+/// Fails closed if `dicom_json` is not valid JSON or if volume dimensions/budgets violate `.mbz` limits.
+pub async fn encode_pacs_study(
+    spec: &StudyArchiveSpec,
+    slices: Vec<Vec<i16>>,
+    dicom_json: Vec<u8>,
+) -> Result<Vec<u8>, MbzError> {
+    if serde_json::from_slice::<serde_json::Value>(&dicom_json).is_err() {
+        return Err(MbzError::CorruptStream("metadata must be valid dicom json"));
+    }
+    let security = security_for(spec.tenant_id, &spec.study_uid, spec.key);
+    encode_volume_async(
+        slices,
+        spec.width,
+        spec.height,
+        spec.chunk_slices,
+        spec.max_error,
+        dicom_json,
+        Some(security),
+    )
+    .await
+}
+
+/// Decode and authenticate an encrypted `.mbz` PACS study on Tokio's blocking pool.
+///
+/// # Errors
+/// Returns `MbzError::AuthFailed` on wrong key, tenant/study AAD mismatch, truncation, or Merkle mismatch.
+pub async fn decode_pacs_study(
+    archive: Vec<u8>,
+    tenant_id: Uuid,
+    study_uid: &str,
+    key: [u8; 32],
+    max_voxels: usize,
+) -> Result<(MbzHeader, Vec<i16>), MbzError> {
+    let sec = security_for(tenant_id, study_uid, key);
+    decode_volume_async(archive, Some(sec), max_voxels).await
+}
+
+/// Decode a single slice group (`chunk_idx`) in O(1) without decompressing the rest of the study.
+///
+/// # Errors
+/// Fails on invalid chunk index, key/AAD mismatch, or voxel budget violation.
+pub fn decode_pacs_chunk(
+    archive: &[u8],
+    chunk_idx: u32,
+    tenant_id: Uuid,
+    study_uid: &str,
+    key: [u8; 32],
+    max_chunk_voxels: usize,
+) -> Result<Vec<i16>, MbzError> {
+    let sec = security_for(tenant_id, study_uid, key);
+    decode_chunk_at_i16(archive, chunk_idx, Some(&sec), max_chunk_voxels)
+}
+
+/// De-identify a `.mbz` PACS archive for RWE export in O(1) without decrypting or recompressing voxels.
+///
+/// Extracts the detached DICOM PS3.18 JSON trailer, applies DICOM PS3.15 Annex E PHI scrubbing
+/// (`crate::deidentify::scrub_json`, failing closed on non-DICOM payloads), and swaps the trailer
+/// after verifying strict chunk contiguity and zero reserved index bytes.
+///
+/// # Errors
+/// Fails closed if the archive is corrupt, contains slack/reserved bytes, or has non-DICOM JSON metadata.
+pub fn deidentify_pacs_archive(archive: &[u8], pseudonym: &str) -> Result<Vec<u8>, MbzError> {
+    let raw_meta = extract_metadata(archive)?;
+    let clean_meta = deidentify::scrub_json(raw_meta, pseudonym)
+        .ok_or(MbzError::CorruptStream("non-dicom metadata refused"))?;
+    replace_metadata(archive, &clean_meta)
+}
+
+/// Benchmark synchronous `.mbz` encode + AEAD + full decode on a multi-slice `i16` study volume.
+///
+/// # Errors
+/// Propagates any `.mbz` encoding or authentication error.
+#[allow(clippy::cast_precision_loss)]
+pub fn benchmark_study_volume(
+    spec: &StudyArchiveSpec,
+    slices: &[&[i16]],
+    dicom_json: &[u8],
+) -> Result<CompressionMetrics, MbzError> {
+    let security = security_for(spec.tenant_id, &spec.study_uid, spec.key);
+    let raw_bytes = slices.iter().map(|s| s.len() * 2).sum::<usize>();
+    let t0 = Instant::now();
+    let archive = encode_volume_i16(
+        slices,
+        spec.width,
+        spec.height,
+        spec.chunk_slices,
+        spec.max_error,
+        dicom_json,
+        Some(&security),
+    )?;
+    let encode_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let t1 = Instant::now();
+    let max_voxels = spec
+        .width
+        .saturating_mul(spec.height)
+        .saturating_mul(slices.len());
+    let _ = decode_volume_i16(&archive, Some(&security), max_voxels)?;
+    let decode_ms = t1.elapsed().as_secs_f64() * 1000.0;
+    let mbz_bytes = archive.len();
+    let ratio = if mbz_bytes > 0 {
+        raw_bytes as f64 / mbz_bytes as f64
+    } else {
+        0.0
+    };
+    Ok(CompressionMetrics {
+        raw_bytes,
+        mbz_bytes,
+        ratio,
+        encode_ms,
+        decode_ms,
+    })
+}

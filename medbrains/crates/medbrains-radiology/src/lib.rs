@@ -3,6 +3,7 @@
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
+    routing::{delete, get, post, put},
 };
 use medbrains_core::clinical_events::{
     ClinicalEventEnvelope, ClinicalEventName, ClinicalEventSourceModule,
@@ -11,16 +12,14 @@ use medbrains_core::permissions;
 use medbrains_core::radiology::{
     RadiationDoseRecord, RadiologyModality, RadiologyOrder, RadiologyReport,
 };
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-
-use axum::routing::{delete, get, post, put};
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::{
     require_any_permission, require_permission,
 };
 use medbrains_server_core::state::AppState;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 pub mod contrast_screening;
 pub mod deidentify;
@@ -31,6 +30,7 @@ pub mod drl;
 pub mod effective_dose;
 pub mod exams;
 pub mod form_f;
+pub mod mbz_archive;
 pub mod pacs;
 pub mod pacs_config;
 pub mod pacs_study;
