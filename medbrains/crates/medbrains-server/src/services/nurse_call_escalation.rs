@@ -18,6 +18,7 @@
 
 use std::time::Duration;
 
+use medbrains_server_core::tenant_config::{keys, setting_i32};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -126,60 +127,47 @@ async fn escalate_unanswered(pool: &PgPool) -> Result<u64, AppError> {
         match escalate_one(pool, &call).await {
             Ok(true) => escalated += 1,
             Ok(false) => {}
-            Err(error) => tracing::error!(
-                call_id = %call.id,
-                %error,
-                "nurse call escalation failed for call"
-            ),
+            Err(error) => {
+                tracing::error!(call_id = %call.id, %error, "nurse call escalation failed")
+            }
         }
     }
-
     Ok(escalated)
 }
 
-/// Escalate a single overdue nurse call in its own tenant-scoped transaction so a
-/// transient error on one call never aborts escalation for the remaining calls.
+/// Escalate one overdue nurse call in its own transaction so one failure never halts others.
 async fn escalate_one(pool: &PgPool, call: &LateCall) -> Result<bool, AppError> {
     let mut tx = pool.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &call.tenant_id).await?;
-
-    let escalate_secs = medbrains_server_core::tenant_config::setting_i32(
+    let esc = setting_i32(
         &mut tx,
         &call.tenant_id,
-        medbrains_server_core::tenant_config::keys::NURSE_CALL_ESCALATE_SECS,
+        keys::NURSE_CALL_ESCALATE_SECS,
         DEFAULT_ESCALATE_SECS,
     )
     .await?;
-    let supervisor_secs = medbrains_server_core::tenant_config::setting_i32(
+    let sup = setting_i32(
         &mut tx,
         &call.tenant_id,
-        medbrains_server_core::tenant_config::keys::NURSE_CALL_SUPERVISOR_SECS,
+        keys::NURSE_CALL_SUPERVISOR_SECS,
         DEFAULT_SUPERVISOR_SECS,
     )
     .await?;
-
-    let Some(tier) = tier_for(call.waiting_seconds, escalate_secs, supervisor_secs) else {
+    let Some(tier) = tier_for(call.waiting_seconds, esc, sup) else {
         return Ok(false);
     };
     if !advances(call.escalation_level.as_deref(), tier) {
         return Ok(false);
     }
-
-    // Who to tell. The charge nurse is whoever holds the ward's duty
-    // roster right now; the supervisor tier goes above the nurse who took
-    // the call. Either may be missing, and a missing recipient is logged
-    // rather than silently swallowed — an escalation nobody receives is
-    // the failure this whole pass exists to prevent.
+    // Charge nurse comes from the ward roster; supervisor tier goes above the acknowledging nurse.
     let recipient = if tier == "supervisor" {
         call.supervisor_id
     } else {
         super::on_call::current_on_call(&mut tx, call.tenant_id, call.department_id)
             .await?
-            .and_then(|contact| contact.user_id)
+            .and_then(|c| c.user_id)
     };
-
     notify_recipient(&mut tx, call, tier, recipient).await?;
-
     sqlx::query!(
         "UPDATE bedside_nurse_requests \
             SET escalation_level = $1, escalated_at = now(), escalated_to = $2 \
@@ -191,13 +179,11 @@ async fn escalate_one(pool: &PgPool, call: &LateCall) -> Result<bool, AppError> 
     )
     .execute(&mut *tx)
     .await?;
-
     tx.commit().await?;
     Ok(true)
 }
 
-/// Insert the overdue nurse-call notification inside a savepoint so a notification
-/// failure never rolls back the escalation mark and floods the ward every 30 seconds.
+/// Insert the overdue notification inside a savepoint so a failure never rolls back the mark.
 async fn notify_recipient(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     call: &LateCall,
@@ -211,9 +197,13 @@ async fn notify_recipient(
         (None, None) => "an unassigned bed".to_owned(),
     };
     let minutes = call.waiting_seconds / 60;
-
     if let Some(user_id) = recipient {
         let mut notify = sqlx::Connection::begin(&mut **tx).await?;
+        let title = if tier == "supervisor" {
+            "Nurse call still unanswered"
+        } else {
+            "Nurse call overdue"
+        };
         let sent = sqlx::query!(
             "INSERT INTO notifications \
                 (tenant_id, user_id, kind, title, body, category, \
@@ -222,11 +212,7 @@ async fn notify_recipient(
                      'bedside_nurse_request', $5, '/nursing#calls')",
             call.tenant_id,
             user_id,
-            if tier == "supervisor" {
-                "Nurse call still unanswered"
-            } else {
-                "Nurse call overdue"
-            },
+            title,
             format!(
                 "A {} call from {where_it_is} has been waiting {minutes} minutes.",
                 call.request_type.replace('_', " ")
