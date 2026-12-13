@@ -73,7 +73,7 @@ export const RESEARCH_GUARANTEES = [
   { title: "We never sell raw patient data", body: "MedBrains earns revenue from hospital support subscriptions and managed hosting. Patient records are never sold, licensed, or brokered." },
   { title: "Off by default", body: "Every hospital starts with clinical research participation completely disabled. Nothing leaves the hospital unless explicitly enabled." },
   { title: "Board, IEC, and DPDP approval required", body: "Participation requires written Hospital Board approval, Institutional Ethics Committee (IEC) clearance, and valid DPDP patient consent." },
-  { title: "Fail-closed de-identification & federated queries", body: "Text redaction fails closed if scrubbing cannot complete, .mbz medical imaging strips DICOM PS3.15 PHI via zero-recompression metadata swap while keeping per-chunk AES-256-GCM AEAD + Merkle integrity, and federated queries run locally so raw PHI stays inside the hospital." },
+  { title: "Fail-closed de-identification & federated queries", body: "Text redaction fails closed if scrubbing cannot complete, .mbz imaging containers support zero-recompression detached metadata replacement while preserving the Merkle root (and per-chunk AES-256-GCM AEAD when encryption is enabled), and federated queries run locally so raw PHI stays inside the hospital." },
 ];
 
 /** MedBrains Seva eligibility-verified charity support programme summary. */
