@@ -14,6 +14,7 @@ pub mod immunization_schedule;
 mod list_row;
 pub mod local_name;
 pub mod opd_number;
+mod patient_keyset;
 pub mod pharmacy_customer;
 pub mod privacy_requests;
 mod registration_rules;
@@ -98,6 +99,7 @@ fn should_mask_opd_soap_note(restricted: &HashMap<String, FieldAccessLevel>) -> 
 pub struct ListPatientsQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    pub after: Option<String>,
     pub search: Option<String>,
     pub category: Option<String>,
     pub financial_class: Option<String>,
@@ -996,7 +998,7 @@ pub async fn list_patients(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Query(params): Query<ListPatientsQuery>,
-) -> Result<Json<PatientListResponse>, AppError> {
+) -> Result<(axum::http::HeaderMap, Json<PatientListResponse>), AppError> {
     let permit = kernel::authz::permit(&claims, permissions::patients::LIST)?;
     let restricted = field_access::resolve_restricted_fields(
         &state.db,
@@ -1007,8 +1009,15 @@ pub async fn list_patients(
     .await?;
     let scrub_billing_amount = should_scrub_patient_billing_amount(&restricted);
     let page = params.page.unwrap_or(1).max(1);
-    let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
-    let offset = (page - 1) * per_page;
+    let win = medbrains_server_core::pagination::resolve_keyset_window_with_limits(
+        params.after.as_deref(),
+        params.page,
+        params.per_page,
+        20,
+        100,
+    )
+    .map_err(|e| AppError::BadRequest(e.to_owned()))?;
+    let per_page = win.per_page;
 
     // ── ReBAC filter — only show patients the caller has `view` on ─
     // Bypass roles (super_admin, hospital_admin) skip the lookup
@@ -1054,133 +1063,63 @@ pub async fn list_patients(
     // Inject the visible-id filter as a UUID array if not bypass.
     if let Some(ref ids) = visible_ids {
         if ids.is_empty() {
-            // Non-bypass user with zero visible patients — short-circuit
-            // to an empty page without hitting the DB.
-            return Ok(Json(PatientListResponse {
-                patients: Vec::new(),
-                total: 0,
-                page,
-                per_page,
-            }));
+            return Ok((
+                axum::http::HeaderMap::new(),
+                Json(PatientListResponse {
+                    patients: Vec::new(),
+                    total: 0,
+                    page,
+                    per_page,
+                }),
+            ));
         }
         conditions.push(format!("id = ANY(${bind_idx}::uuid[])"));
         bind_idx += 1;
     }
 
-    // We collect bind values as strings/bools to apply later via a
-    // single dynamic query. For simplicity, we build the SQL string and
-    // use sqlx::query_as with runtime binds.
-    #[allow(clippy::items_after_statements)]
-    struct BindVal {
-        string_val: Option<String>,
-        bool_val: Option<bool>,
-    }
-    let mut binds: Vec<BindVal> = Vec::new();
-
-    // Name words, phone digits, UHID and Aadhaar fingerprint (`search.rs`).
+    let mut binds: Vec<patient_keyset::PatientBind> = Vec::new();
     let search_at = matcher.as_ref().map(|s| {
         conditions.push(search::where_sql(bind_idx));
-        binds.extend(s.binds().map(|v| BindVal {
-            string_val: Some(v),
-            bool_val: None,
-        }));
+        binds.extend(s.binds().map(patient_keyset::PatientBind::Text));
         bind_idx += search::BINDS;
         bind_idx - search::BINDS
     });
-
-    // Column names are fixed here, never user input; the values are binds.
-    let text_filters = [
+    for (column, value) in [
         ("category", &params.category),
         ("financial_class", &params.financial_class),
         ("blood_group", &params.blood_group),
         ("registration_type", &params.registration_type),
-    ];
-    for (column, value) in text_filters {
+    ] {
         if let Some(value) = value {
             conditions.push(format!("{column}::text = ${bind_idx}"));
-            binds.push(BindVal {
-                string_val: Some(value.clone()),
-                bool_val: None,
-            });
+            binds.push(patient_keyset::PatientBind::Text(value.clone()));
             bind_idx += 1;
         }
     }
-    let flag_filters = [
+    for (column, value) in [
         ("is_vip", params.is_vip),
         ("is_medico_legal", params.is_medico_legal),
         ("is_active", params.is_active),
-    ];
-    for (column, value) in flag_filters {
+    ] {
         if let Some(value) = value {
             conditions.push(format!("{column} = ${bind_idx}"));
-            binds.push(BindVal {
-                string_val: None,
-                bool_val: Some(value),
-            });
+            binds.push(patient_keyset::PatientBind::Bool(value));
             bind_idx += 1;
         }
     }
-
     let where_clause = conditions.join(" AND ");
-
-    // Count query
-    let count_sql = format!("SELECT COUNT(*) FROM patients WHERE {where_clause}");
-    let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql).bind(claims.tenant_id);
-    if let Some(ref ids) = visible_ids {
-        count_query = count_query.bind(ids.clone());
-    }
-    for b in &binds {
-        if let Some(ref s) = b.string_val {
-            count_query = count_query.bind(s.clone());
-        }
-        if let Some(bv) = b.bool_val {
-            count_query = count_query.bind(bv);
-        }
-    }
-    let total: i64 = count_query.fetch_one(&mut *tx).await?;
-
-    // Data query — ORDER BY built from an allowlist (never raw user input).
-    let sort_dir = if params.order.as_deref() == Some("asc") {
-        "ASC"
-    } else {
-        "DESC"
-    };
-    let order_by = match params.sort.as_deref() {
-        Some("uhid") => format!("uhid {sort_dir}"),
-        Some("name") => format!("last_name {sort_dir}, first_name {sort_dir}"),
-        Some("phone") => format!("phone {sort_dir}"),
-        Some("category") => format!("category {sort_dir}"),
-        Some("registration_type") => format!("registration_type {sort_dir}"),
-        Some("blood_group") => format!("blood_group {sort_dir}"),
-        _ => format!("created_at {sort_dir}"),
-    };
-    // A search ranks best match first unless the desk picked a column to sort by.
-    let order_by = match search_at {
-        Some(at) if params.sort.is_none() => format!("{}, {order_by}", search::rank_sql(at)),
-        _ => order_by,
-    };
-    let data_sql = format!(
-        "SELECT * FROM patients WHERE {where_clause} \
-         ORDER BY {order_by} LIMIT ${bind_idx} OFFSET ${}",
-        bind_idx + 1
-    );
-    let mut data_query = sqlx::query_as::<_, Patient>(&data_sql).bind(claims.tenant_id);
-    if let Some(ref ids) = visible_ids {
-        data_query = data_query.bind(ids.clone());
-    }
-    for b in &binds {
-        if let Some(ref s) = b.string_val {
-            data_query = data_query.bind(s.clone());
-        }
-        if let Some(bv) = b.bool_val {
-            data_query = data_query.bind(bv);
-        }
-    }
-    let patients_raw = data_query
-        .bind(per_page)
-        .bind(offset)
-        .fetch_all(&mut *tx)
-        .await?;
+    let (total, patients_raw, headers) = patient_keyset::fetch_patients_page(
+        &mut tx,
+        claims.tenant_id,
+        &where_clause,
+        visible_ids.as_deref(),
+        &binds,
+        bind_idx,
+        &params,
+        search_at,
+        &win,
+    )
+    .await?;
 
     let patient_ids = patients_raw.iter().map(|p| p.id).collect::<Vec<_>>();
     let payment_status_rows = if patient_ids.is_empty() {
@@ -1264,12 +1203,15 @@ pub async fn list_patients(
         })
         .collect();
 
-    Ok(Json(PatientListResponse {
-        patients,
-        total,
-        page,
-        per_page,
-    }))
+    Ok((
+        headers,
+        Json(PatientListResponse {
+            patients,
+            total,
+            page,
+            per_page,
+        }),
+    ))
 }
 
 /// Row flags for each listed patient, in `ids` order, in one bulk check.
