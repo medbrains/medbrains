@@ -1,4 +1,4 @@
-//! FIPS `AES-256-GCM` per-chunk AEAD and SHA-256 Merkle root primitives for `.mbz` archives.
+//! `aws-lc-rs` `AES-256-GCM` per-chunk AEAD and domain-separated SHA-256 Merkle primitives for `.mbz`.
 
 use aws_lc_rs::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use aws_lc_rs::rand::{SecureRandom, SystemRandom};
@@ -27,25 +27,46 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     Sha256::digest(data).into()
 }
 
-/// Compute a binary SHA-256 Merkle root over chunk plaintext digests (independent of detached PHI).
+/// Compute a domain-separated SHA-256 Merkle root over chunk digests committing to `leaves.len()`.
+///
+/// Uses RFC 6962-style leaf (`0x00`) and interior (`0x01`) prefixes, promotes an odd trailing node
+/// without duplicating it, and binds `leaves.len()` in the final root digest (`0x02`) so distinct
+/// lists (e.g. `[A, B, C]` vs `[A, B, C, C]` or `[A, B]` vs `[H(A||B)]`) cannot collide.
 #[must_use]
 pub fn merkle_root(leaves: &[[u8; 32]]) -> [u8; 32] {
     if leaves.is_empty() {
         return [0u8; 32];
     }
-    let mut layer = leaves.to_vec();
+    let mut layer: Vec<[u8; 32]> = leaves
+        .iter()
+        .map(|leaf| {
+            let mut h = Sha256::new();
+            h.update([0x00]);
+            h.update(leaf);
+            h.finalize().into()
+        })
+        .collect();
     while layer.len() > 1 {
         layer = layer
             .chunks(2)
-            .map(|pair| {
-                let mut h = Sha256::new();
-                h.update(pair[0]);
-                h.update(pair.get(1).copied().unwrap_or(pair[0]));
-                h.finalize().into()
+            .map(|pair| match pair {
+                [left, right] => {
+                    let mut h = Sha256::new();
+                    h.update([0x01]);
+                    h.update(left);
+                    h.update(right);
+                    h.finalize().into()
+                }
+                [only] => *only,
+                _ => [0u8; 32],
             })
             .collect();
     }
-    layer[0]
+    let mut root = Sha256::new();
+    root.update([0x02]);
+    root.update((leaves.len() as u64).to_le_bytes());
+    root.update(layer[0]);
+    root.finalize().into()
 }
 
 /// Derive deterministic chunk AAD binding tenant, study, chunk index, error bound, and geometry.

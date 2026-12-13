@@ -2,7 +2,7 @@
 //!
 //! Zero external C compression libraries. This core foundation provides the `.mbz` version 1
 //! magic header, exhaustive `MbzError`, a length-limited 12-bit canonical Huffman entropy coder,
-//! 3D-MED medical chunk compression, FIPS `AES-256-GCM` AEAD + SHA-256 Merkle primitives,
+//! 3D-MED medical chunk compression, `aws-lc-rs` `AES-256-GCM` AEAD + SHA-256 Merkle primitives,
 //! and `tokio::task::spawn_blocking` async wrappers so CPU-bound work never stalls Axum reactors.
 
 mod codec;

@@ -1,5 +1,5 @@
 #![cfg(test)]
-//! FIPS `AES-256-GCM` AEAD, tenant/study AAD binding, and SHA-256 Merkle root tests for `.mbz`.
+//! `aws-lc-rs` `AES-256-GCM` AEAD, tenant/study AAD binding, and SHA-256 Merkle root tests for `.mbz`.
 
 use crate::{MbzError, MbzSecurity, chunk_aad, merkle_root, open_chunk, seal_chunk, sha256};
 
@@ -84,16 +84,31 @@ fn chunk_aad_prevents_boundary_ambiguity_collisions() {
     assert_ne!(a1, a2);
 }
 
-/// Verify SHA-256 Merkle root handles empty, single, even, and odd leaf sets deterministically.
+/// Verify domain-separated SHA-256 Merkle root rejects duplication and second-preimage collisions.
 #[test]
 fn merkle_root_is_deterministic_and_tamper_sensitive() {
     assert_eq!(merkle_root(&[]), [0u8; 32]);
     let l0 = sha256(b"chunk-0");
     let l1 = sha256(b"chunk-1");
     let l2 = sha256(b"chunk-2");
-    assert_eq!(merkle_root(&[l0]), l0);
+    assert_ne!(
+        merkle_root(&[l0]),
+        l0,
+        "single leaf must be domain-separated"
+    );
     let root3 = merkle_root(&[l0, l1, l2]);
     assert_eq!(root3, merkle_root(&[l0, l1, l2]));
+    assert_ne!(
+        root3,
+        merkle_root(&[l0, l1, l2, l2]),
+        "odd trailing leaf must not collide with duplicated pair"
+    );
     assert_ne!(root3, merkle_root(&[l0, l2, l1]));
     assert_ne!(root3, merkle_root(&[l0, l1, sha256(b"chunk-2-tampered")]));
+    let combined = sha256(&[l0.as_slice(), l1.as_slice()].concat());
+    assert_ne!(
+        merkle_root(&[l0, l1]),
+        merkle_root(&[combined]),
+        "interior node must not collide with single leaf"
+    );
 }
