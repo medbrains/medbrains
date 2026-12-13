@@ -43,14 +43,14 @@ fn open_or_plain(
         return Err(MbzError::LimitExceeded("chunk exceeds byte budget"));
     }
     if !hdr.encrypted {
-        return Ok(stored.to_vec());
+        return match sec {
+            Some(_) => Err(MbzError::AuthFailed("plaintext rejected when key supplied")),
+            None => Ok(stored.to_vec()),
+        };
     }
     let s = sec.ok_or(MbzError::AuthFailed("decryption key required"))?;
-    open_chunk(
-        stored,
-        s,
-        &chunk_aad(s, ci, hdr.max_error, hdr.width, hdr.height),
-    )
+    let aad = chunk_aad(s, ci, hdr.max_error, hdr.width, hdr.height);
+    open_chunk(stored, s, &aad)
 }
 
 /// Serialize header, O(1) index, chunks, and detached metadata into a `.mbz` archive buffer.
@@ -76,15 +76,11 @@ fn assemble_archive(
     out.extend_from_slice(&MBZ_MAGIC);
     out.extend_from_slice(&[u8::from(encrypted), max_error]);
     out.extend_from_slice(&chunk_slices.to_le_bytes());
-    for v in dims {
-        out.extend_from_slice(&v.to_le_bytes());
-    }
+    out.extend(dims.into_iter().flat_map(u32::to_le_bytes));
     out.extend_from_slice(&cursor.to_le_bytes());
     out.extend_from_slice(&merkle_root(leaves));
     out.extend_from_slice(&idx);
-    for (b, _) in chunks {
-        out.extend_from_slice(b);
-    }
+    out.extend(chunks.iter().flat_map(|(b, _)| b.iter().copied()));
     out.extend_from_slice(&meta_len.to_le_bytes());
     out.extend_from_slice(metadata);
     Ok(out)
@@ -157,37 +153,32 @@ pub fn parse_header(archive: &[u8]) -> Result<MbzHeader, MbzError> {
     };
     let idx_end = HDR_LEN + (hdr.num_chunks as usize).saturating_mul(IDX_LEN);
     let mo = usize::try_from(hdr.meta_offset).unwrap_or(usize::MAX);
-    if [hdr.width, hdr.height, hdr.depth, hdr.num_chunks].contains(&0)
-        || hdr.chunk_slices == 0
-        || hdr.num_chunks > MAX_CHUNKS
-        || mo < idx_end
-        || mo.saturating_add(4) > archive.len()
-    {
-        return Err(MbzError::CorruptStream(
-            "invalid chunk index or meta offset",
-        ));
-    }
-    Ok(hdr)
+    let ok = ![hdr.width, hdr.height, hdr.depth, hdr.num_chunks].contains(&0)
+        && hdr.chunk_slices > 0
+        && hdr.num_chunks <= MAX_CHUNKS
+        && mo >= idx_end
+        && mo.saturating_add(4) <= archive.len();
+    ok.then_some(hdr).ok_or(MbzError::CorruptStream(
+        "invalid chunk index or meta offset",
+    ))
 }
 
-/// Read the raw stored chunk bytes for `ci` in O(1).
-fn chunk_slice<'a>(archive: &'a [u8], hdr: &MbzHeader, ci: u32) -> Result<&'a [u8], MbzError> {
+/// Read byte range `(off, end)` for chunk `ci` from the O(1) index table.
+fn chunk_bounds(archive: &[u8], hdr: &MbzHeader, ci: u32) -> Result<(usize, usize), MbzError> {
     if ci >= hdr.num_chunks {
         return Err(MbzError::CorruptStream("chunk index out of bounds"));
     }
     let base = HDR_LEN + (ci as usize) * IDX_LEN;
     let off = usize::try_from(u64::from_le_bytes(read_arr(archive, base)?))
         .map_err(|_| MbzError::CorruptStream("off"))?;
-    let len = u32::from_le_bytes(read_arr(archive, base + 8)?) as usize;
     let end = off
-        .checked_add(len)
+        .checked_add(u32::from_le_bytes(read_arr(archive, base + 8)?) as usize)
         .ok_or(MbzError::CorruptStream("range"))?;
     let idx_end = HDR_LEN + (hdr.num_chunks as usize) * IDX_LEN;
     let mo = usize::try_from(hdr.meta_offset).map_err(|_| MbzError::CorruptStream("meta"))?;
-    if off < idx_end || end > mo || end > archive.len() {
-        return Err(MbzError::CorruptStream("chunk range exceeds archive"));
-    }
-    Ok(&archive[off..end])
+    (off >= idx_end && end <= mo && end <= archive.len())
+        .then_some((off, end))
+        .ok_or(MbzError::CorruptStream("chunk range exceeds archive"))
 }
 
 /// Decode a single random-access chunk `chunk_idx` in O(1) without decompressing other chunks.
@@ -198,13 +189,10 @@ pub fn decode_chunk_at_i16(
     max_chunk_voxels: usize,
 ) -> Result<Vec<i16>, MbzError> {
     let hdr = parse_header(archive)?;
-    let plain = open_or_plain(chunk_slice(archive, &hdr, chunk_idx)?, &hdr, chunk_idx, sec)?;
-    decode_chunk(
-        &plain,
-        hdr.width as usize,
-        hdr.height as usize,
-        max_chunk_voxels,
-    )
+    let (off, end) = chunk_bounds(archive, &hdr, chunk_idx)?;
+    let (w, h) = (hdr.width as usize, hdr.height as usize);
+    let plain = open_or_plain(&archive[off..end], &hdr, chunk_idx, sec)?;
+    decode_chunk(&plain, w, h, max_chunk_voxels)
 }
 
 /// Decode an entire `.mbz` archive verifying every chunk's AEAD tag and the SHA-256 Merkle root.
@@ -218,43 +206,53 @@ pub fn decode_volume_i16(
     let total_vox = w
         .checked_mul(h)
         .and_then(|v| v.checked_mul(hdr.depth as usize))
-        .ok_or(MbzError::LimitExceeded("volume voxel overflow"))?;
-    if total_vox > max_voxels {
-        return Err(MbzError::LimitExceeded("volume exceeds safety limit"));
-    }
+        .filter(|&v| v <= max_voxels)
+        .ok_or(MbzError::LimitExceeded("volume exceeds safety limit"))?;
     let (mut vol, mut leaves) = (Vec::with_capacity(total_vox), Vec::new());
     for ci in 0..hdr.num_chunks {
-        let plain = open_or_plain(chunk_slice(archive, &hdr, ci)?, &hdr, ci, sec)?;
+        let (off, end) = chunk_bounds(archive, &hdr, ci)?;
+        let plain = open_or_plain(&archive[off..end], &hdr, ci, sec)?;
         leaves.push(sha256(&plain));
-        vol.extend(decode_chunk(&plain, w, h, max_voxels)?);
+        let rem = total_vox.saturating_sub(vol.len());
+        vol.extend(decode_chunk(&plain, w, h, rem)?);
     }
     if merkle_root(&leaves) != hdr.merkle_root {
         return Err(MbzError::AuthFailed("merkle root mismatch"));
     }
-    if vol.len() != total_vox {
-        return Err(MbzError::CorruptStream("decoded voxel count mismatch"));
-    }
-    Ok((hdr, vol))
+    (vol.len() == total_vox)
+        .then_some((hdr, vol))
+        .ok_or(MbzError::CorruptStream("decoded voxel count mismatch"))
 }
 
 /// Extract the detached metadata bytes from a `.mbz` archive in O(1) without touching voxel chunks.
 pub fn extract_metadata(archive: &[u8]) -> Result<&[u8], MbzError> {
     let off = usize::try_from(parse_header(archive)?.meta_offset)
         .map_err(|_| MbzError::CorruptStream("meta"))?;
-    let len = u32::from_le_bytes(read_arr(archive, off)?) as usize;
     let end = off
-        .checked_add(4 + len)
+        .checked_add(4 + u32::from_le_bytes(read_arr(archive, off)?) as usize)
         .ok_or(MbzError::CorruptStream("meta"))?;
-    if end != archive.len() {
-        return Err(MbzError::CorruptStream("truncated metadata"));
-    }
-    Ok(&archive[off + 4..end])
+    (end == archive.len())
+        .then(|| &archive[off + 4..end])
+        .ok_or(MbzError::CorruptStream("truncated metadata"))
 }
 
-/// Replace detached metadata in O(1) without decompressing or re-encrypting voxels (for RWE de-id).
+/// Replace detached metadata in O(1) after verifying strict chunk contiguity (zero slack PHI).
 pub fn replace_metadata(archive: &[u8], new_metadata: &[u8]) -> Result<Vec<u8>, MbzError> {
-    let pre = usize::try_from(parse_header(archive)?.meta_offset)
-        .map_err(|_| MbzError::CorruptStream("meta"))?;
+    let hdr = parse_header(archive)?;
+    let pre = usize::try_from(hdr.meta_offset).map_err(|_| MbzError::CorruptStream("meta"))?;
+    let mut expected = HDR_LEN + (hdr.num_chunks as usize) * IDX_LEN;
+    for ci in 0..hdr.num_chunks {
+        let (off, end) = chunk_bounds(archive, &hdr, ci)?;
+        if off != expected {
+            return Err(MbzError::CorruptStream("non-contiguous chunks or slack"));
+        }
+        expected = end;
+    }
+    if expected != pre {
+        return Err(MbzError::CorruptStream(
+            "unreferenced slack before metadata",
+        ));
+    }
     let mlen = u32::try_from(new_metadata.len()).map_err(|_| MbzError::LimitExceeded("meta"))?;
     let mut out = Vec::with_capacity(pre + 4 + new_metadata.len());
     out.extend_from_slice(&archive[..pre]);
