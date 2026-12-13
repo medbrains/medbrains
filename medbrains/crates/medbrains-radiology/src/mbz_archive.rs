@@ -56,13 +56,50 @@ fn security_for(tenant_id: Uuid, study_uid: &str, key: [u8; 32]) -> MbzSecurity 
 /// Maximum nested DICOM `SQ` depth matching `crate::deidentify::MAX_DEPTH` (fail closed beyond it).
 const MAX_DICOM_SQ_DEPTH: usize = 8;
 
+/// Strict RWE export allowlist: replaced identity (`00100010`/`00100020`), DICOM PS3.15
+/// Retain Patient Characteristics, Retain UIDs, and non-identifying imaging/geometry tags.
+const RWE_ALLOWED_TAGS: &[&str] = &[
+    "00080005", "00080008", "00080016", "00080018", "00080060", "00080061", "00100010", "00100020",
+    "00100040", "00101010", "00101020", "00101030", "00180015", "00180050", "00180060", "00185100",
+    "0020000D", "0020000E", "00200011", "00200013", "00200032", "00200037", "00280002", "00280004",
+    "00280010", "00280011", "00280030", "00280100", "00280101", "00280102", "00280103", "00281050",
+    "00281051", "00281052", "00281053",
+];
+
+/// Retain only explicitly allowed clinical/imaging tags on a scrubbed DICOM JSON payload.
+fn retain_rwe_allowed_tags(scrubbed: &[u8]) -> Result<Vec<u8>, MbzError> {
+    let mut val: serde_json::Value = serde_json::from_slice(scrubbed)
+        .map_err(|_| MbzError::CorruptStream("non-dicom metadata refused"))?;
+    let keep = |map: &mut serde_json::Map<String, serde_json::Value>| {
+        map.retain(|tag, elem| {
+            RWE_ALLOWED_TAGS.contains(&tag.as_str())
+                && (tag == "00100010"
+                    || elem.get("vr").and_then(serde_json::Value::as_str) != Some("PN"))
+        });
+    };
+    match &mut val {
+        serde_json::Value::Object(map) => keep(map),
+        serde_json::Value::Array(arr) => {
+            for item in arr.iter_mut() {
+                let map = item
+                    .as_object_mut()
+                    .ok_or(MbzError::CorruptStream("non-dicom dataset refused"))?;
+                keep(map);
+            }
+        }
+        _ => return Err(MbzError::CorruptStream("non-dicom metadata refused")),
+    }
+    serde_json::to_vec(&val).map_err(|_| MbzError::CorruptStream("non-dicom metadata refused"))
+}
+
 /// Validate that a JSON object conforms to DICOM PS3.18 F.2 (`GGGGEEEE` standard even-group tags
 /// with 2-letter uppercase `vr`) and does not exceed `MAX_DICOM_SQ_DEPTH` nested `SQ` levels.
+/// Top-level datasets (`depth == 0`) must be non-empty; nested `SQ` items may be `{}` per PS3.18 F.2.2.
 fn validate_dicom_dataset(
     obj: &serde_json::Map<String, serde_json::Value>,
     depth: usize,
 ) -> Result<(), MbzError> {
-    if obj.is_empty() {
+    if depth == 0 && obj.is_empty() {
         return Err(MbzError::CorruptStream("empty dicom dataset refused"));
     }
     for (tag, elem) in obj {
@@ -187,8 +224,9 @@ pub fn decode_pacs_chunk(
 pub fn deidentify_pacs_archive(archive: &[u8], pseudonym: &str) -> Result<Vec<u8>, MbzError> {
     let raw_meta = extract_metadata(archive)?;
     validate_dicom_json(raw_meta)?;
-    let clean_meta = deidentify::scrub_json(raw_meta, pseudonym)
+    let scrubbed = deidentify::scrub_json(raw_meta, pseudonym)
         .ok_or(MbzError::CorruptStream("non-dicom metadata refused"))?;
+    let clean_meta = retain_rwe_allowed_tags(&scrubbed)?;
     replace_metadata(archive, &clean_meta)
 }
 

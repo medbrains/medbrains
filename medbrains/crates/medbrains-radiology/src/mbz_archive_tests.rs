@@ -37,6 +37,8 @@ fn sample_dicom_json() -> Result<Vec<u8>, serde_json::Error> {
         "00100010": { "vr": "PN", "Value": [{ "Alphabetic": "Iyer^Ravi" }] },
         "00100020": { "vr": "LO", "Value": ["UH-0042"] },
         "00100030": { "vr": "DA", "Value": ["19800309"] },
+        "00101005": { "vr": "PN", "Value": [{ "Alphabetic": "Alice^BirthName" }] },
+        "00181000": { "vr": "LO", "Value": ["SERIAL-9988"] },
         "00100040": { "vr": "CS", "Value": ["M"] },
         "00101010": { "vr": "AS", "Value": ["046Y"] },
         "00080050": { "vr": "SH", "Value": ["RA00000095"] },
@@ -145,6 +147,8 @@ async fn deidentify_pacs_archive_strips_phi_with_zero_voxel_recompression()
         "Iyer",
         "UH-0042",
         "19800309",
+        "Alice^BirthName",
+        "SERIAL-9988",
         "RA00000095",
         "City Hospital",
         "Dr^Who",
@@ -225,6 +229,58 @@ async fn deidentify_pacs_archive_strips_phi_with_zero_voxel_recompression()
         deidentify_pacs_archive(&empty_obj, "RWE-OBJ"),
         Err(MbzError::CorruptStream("empty dicom dataset refused"))
     );
+    // Valid DICOM PS3.18 F.2.2 empty nested sequence item `{}` is accepted on encode & de-id,
+    // while non-allowlisted identifying tags such as `00101005` (PatientBirthName) are stripped.
+    let empty_sq_json = br#"{"00081250":{"vr":"SQ","Value":[{}]},"00101005":{"vr":"PN","Value":[{"Alphabetic":"Alice^Smith"}]},"00100040":{"vr":"CS","Value":["F"]}}"#;
+    let empty_sq_arc = encode_pacs_study(
+        &spec,
+        synthetic_ct_volume(48, 48, 2),
+        empty_sq_json.to_vec(),
+    )
+    .await?;
+    let empty_sq_rwe = deidentify_pacs_archive(&empty_sq_arc, "RWE-SQ")?;
+    let empty_sq_text = String::from_utf8(extract_metadata(&empty_sq_rwe)?.to_vec())?;
+    assert!(!empty_sq_text.contains("Alice"));
+    assert!(!empty_sq_text.contains("00101005"));
+    assert!(!empty_sq_text.contains("00081250"));
+    assert!(empty_sq_text.contains("\"F\""));
+    Ok(())
+}
+
+/// Verify RWE allowlist strips Person Name VRs on any tag other than replaced PatientName and
+/// preserves DICOM PS3.15 Retain Patient Characteristics & imaging geometry across study arrays.
+#[tokio::test]
+async fn deidentify_pacs_archive_enforces_rwe_allowlist_and_drops_pn_vr()
+-> Result<(), Box<dyn std::error::Error>> {
+    let spec = test_spec(48, 48, 2);
+    let slices = synthetic_ct_volume(48, 48, 2);
+    let payload = serde_json::to_vec(&json!([
+        {
+            "00100010": { "vr": "PN", "Value": [{ "Alphabetic": "Pat^Real" }] },
+            "00100020": { "vr": "LO", "Value": ["MRN-991"] },
+            "00100040": { "vr": "PN", "Value": [{ "Alphabetic": "Smuggled^Name" }] },
+            "00101005": { "vr": "PN", "Value": [{ "Alphabetic": "Birth^Name" }] },
+            "00080060": { "vr": "CS", "Value": ["CT"] },
+            "00180050": { "vr": "DS", "Value": ["1.25"] },
+            "00280010": { "vr": "US", "Value": [512] },
+            "00081250": { "vr": "SQ", "Value": [{}] }
+        }
+    ]))?;
+    let archive = encode_pacs_study(&spec, slices, payload).await?;
+    let rwe = deidentify_pacs_archive(&archive, "RWE-ALLOW-1")?;
+    let text = String::from_utf8(extract_metadata(&rwe)?.to_vec())?;
+    for leaked in [
+        "Pat^Real",
+        "MRN-991",
+        "Smuggled^Name",
+        "Birth^Name",
+        "00081250",
+    ] {
+        assert!(!text.contains(leaked), "leaked {leaked}: {text}");
+    }
+    for kept in ["ANONYMOUS", "RWE-ALLOW-1", "\"CT\"", "1.25", "512"] {
+        assert!(text.contains(kept), "missing {kept}: {text}");
+    }
     Ok(())
 }
 
