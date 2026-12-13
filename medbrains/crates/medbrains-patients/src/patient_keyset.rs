@@ -36,6 +36,43 @@ fn patient_order_by(params: &ListPatientsQuery, search_at: Option<usize>) -> Str
     }
 }
 
+/// Validate that `?after=` is paired with default `created_at DESC, id DESC` ordering without search.
+pub(crate) fn validate_cursor_order(
+    params: &ListPatientsQuery,
+    has_search: bool,
+) -> Result<bool, AppError> {
+    let chrono_keyset =
+        is_chronological_keyset(params.sort.as_deref(), params.order.as_deref(), has_search);
+    if params.after.is_some() && !chrono_keyset {
+        return Err(AppError::BadRequest(
+            "after cursor requires default created_at desc ordering".into(),
+        ));
+    }
+    Ok(chrono_keyset)
+}
+
+/// Fetch total patient count for `list_patients` with the same tenant/filter binds.
+async fn count_patients(
+    conn: &mut sqlx::PgConnection,
+    tenant_id: Uuid,
+    where_clause: &str,
+    visible_ids: Option<&[Uuid]>,
+    binds: &[PatientBind],
+) -> Result<i64, AppError> {
+    let count_sql = format!("SELECT COUNT(*) FROM patients WHERE {where_clause}");
+    let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(tenant_id);
+    if let Some(ids) = visible_ids {
+        cq = cq.bind(ids.to_vec());
+    }
+    for b in binds {
+        cq = match b {
+            PatientBind::Text(s) => cq.bind(s.clone()),
+            PatientBind::Bool(v) => cq.bind(*v),
+        };
+    }
+    Ok(cq.fetch_one(&mut *conn).await?)
+}
+
 /// Fetch total patient count and one keyset-or-offset page plus `X-Next-Cursor` headers.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn fetch_patients_page(
@@ -48,30 +85,9 @@ pub(crate) async fn fetch_patients_page(
     params: &ListPatientsQuery,
     search_at: Option<usize>,
     win: &KeysetWindow,
+    chrono_keyset: bool,
 ) -> Result<(i64, Vec<Patient>, HeaderMap), AppError> {
-    let chrono_keyset = is_chronological_keyset(
-        params.sort.as_deref(),
-        params.order.as_deref(),
-        search_at.is_some(),
-    );
-    if params.after.is_some() && !chrono_keyset {
-        return Err(AppError::BadRequest(
-            "after cursor requires default created_at desc ordering".into(),
-        ));
-    }
-    let count_sql = format!("SELECT COUNT(*) FROM patients WHERE {where_clause}");
-    let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(tenant_id);
-    if let Some(ids) = visible_ids {
-        cq = cq.bind(ids.to_vec());
-    }
-    for b in binds {
-        cq = match b {
-            PatientBind::Text(s) => cq.bind(s.clone()),
-            PatientBind::Bool(v) => cq.bind(*v),
-        };
-    }
-    let total = cq.fetch_one(&mut *conn).await?;
-
+    let total = count_patients(conn, tenant_id, where_clause, visible_ids, binds).await?;
     let order_by = patient_order_by(params, search_at);
     let data_sql = keyset_select_sql(
         "patients",
@@ -110,7 +126,7 @@ pub(crate) async fn fetch_patients_page(
 
 #[cfg(test)]
 mod tests {
-    use super::patient_order_by;
+    use super::{patient_order_by, validate_cursor_order};
     use crate::ListPatientsQuery;
 
     /// Build a blank `ListPatientsQuery` for ordering unit tests.
@@ -154,5 +170,11 @@ mod tests {
             patient_order_by(&q, None),
             "last_name DESC, first_name DESC"
         );
+        q.after = Some("opaque-cursor".to_owned());
+        assert!(validate_cursor_order(&q, false).is_err());
+        let mut ok = empty_query();
+        ok.after = Some("opaque-cursor".to_owned());
+        assert!(validate_cursor_order(&ok, false).is_ok_and(|v| v));
+        assert!(validate_cursor_order(&ok, true).is_err());
     }
 }

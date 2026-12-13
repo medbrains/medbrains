@@ -994,6 +994,8 @@ fn trimmed_non_empty(value: &str) -> Option<&str> {
 //  GET /api/patients
 // ══════════════════════════════════════════════════════════
 
+/// List patients with optional zero-`OFFSET` keyset cursor (`?after=`, returning `X-Next-Cursor`
+/// on default `created_at DESC, id DESC` ordering without search) or legacy `page`/`per_page`.
 pub async fn list_patients(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -1011,7 +1013,7 @@ pub async fn list_patients(
     let page = params.page.unwrap_or(1).max(1);
     let win = medbrains_server_core::pagination::resolve_keyset_window_with_limits(
         params.after.as_deref(),
-        params.page,
+        Some(page),
         params.per_page,
         20,
         100,
@@ -1053,6 +1055,7 @@ pub async fn list_patients(
 
     let q = (params.search.as_deref(), params.by.as_deref());
     let matcher = search::PatientSearch::for_request(&state, claims.tenant_id, q).await?;
+    let chrono_keyset = patient_keyset::validate_cursor_order(&params, matcher.is_some())?;
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
 
     // Build dynamic WHERE conditions
@@ -1118,6 +1121,7 @@ pub async fn list_patients(
         &params,
         search_at,
         &win,
+        chrono_keyset,
     )
     .await?;
 
