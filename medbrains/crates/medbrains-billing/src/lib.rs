@@ -25,6 +25,7 @@ pub mod charge_attention;
 mod claim_settlement_post;
 mod claim_settlement_reverse;
 pub mod claim_settlements;
+mod invoice_keyset;
 pub mod leakage;
 
 // Advances and interim billing — money held before the bill exists.
@@ -128,6 +129,7 @@ pub(crate) use medbrains_server_services::billing::{
 pub struct ListInvoicesQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    pub after: Option<String>,
     pub status: Option<String>,
     pub patient_id: Option<Uuid>,
     pub encounter_id: Option<Uuid>,
@@ -609,7 +611,7 @@ pub async fn list_invoices(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Query(params): Query<ListInvoicesQuery>,
-) -> Result<Json<InvoiceListResponse>, AppError> {
+) -> Result<(axum::http::HeaderMap, Json<InvoiceListResponse>), AppError> {
     let has_invoice_list =
         claims_have_any_billing_permission(&claims, &[permissions::billing::invoices::LIST]);
     let has_advance_adjust_picker = params.patient_id.is_some()
@@ -617,10 +619,26 @@ pub async fn list_invoices(
     if !has_invoice_list && !has_advance_adjust_picker {
         return Err(AppError::Forbidden);
     }
-
+    let chrono_keyset = medbrains_server_core::pagination::is_chronological_keyset(
+        params.sort.as_deref(),
+        params.order.as_deref(),
+        false,
+    );
+    if params.after.is_some() && !chrono_keyset {
+        return Err(AppError::BadRequest(
+            "after cursor requires default created_at desc ordering".into(),
+        ));
+    }
     let page = params.page.unwrap_or(1).max(1);
-    let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
-    let offset = (page - 1) * per_page;
+    let win = medbrains_server_core::pagination::resolve_keyset_window_with_limits(
+        params.after.as_deref(),
+        params.page,
+        params.per_page,
+        20,
+        100,
+    )
+    .map_err(|e| AppError::BadRequest(e.to_owned()))?;
+    let per_page = win.per_page;
 
     // ── ReBAC scope — invoices the caller has `view` on ──────
     let authz_ctx = authz_context(&claims);
@@ -648,12 +666,15 @@ pub async fn list_invoices(
     if let Some(ref ids) = visible_ids
         && ids.is_empty()
     {
-        return Ok(Json(InvoiceListResponse {
-            invoices: Vec::new(),
-            total: 0,
-            page,
-            per_page,
-        }));
+        return Ok((
+            axum::http::HeaderMap::new(),
+            Json(InvoiceListResponse {
+                invoices: Vec::new(),
+                total: 0,
+                page,
+                per_page,
+            }),
+        ));
     }
 
     let mut tx = state.db.begin().await?;
@@ -661,53 +682,30 @@ pub async fn list_invoices(
 
     let mut conditions = vec!["tenant_id = $1".to_owned(), "deleted_at IS NULL".to_owned()];
     let mut bind_idx: usize = 2;
-
-    #[allow(clippy::items_after_statements)]
-    struct Bind {
-        uuid_val: Option<Uuid>,
-        string_val: Option<String>,
-    }
-    let mut binds: Vec<Bind> = Vec::new();
-
+    let mut binds: Vec<invoice_keyset::InvoiceBind> = Vec::new();
     if let Some(ref status) = params.status {
         conditions.push(format!("status::text = ${bind_idx}"));
-        binds.push(Bind {
-            uuid_val: None,
-            string_val: Some(status.clone()),
-        });
+        binds.push(invoice_keyset::InvoiceBind::Text(status.clone()));
         bind_idx += 1;
     }
     if let Some(pid) = params.patient_id {
         conditions.push(format!("patient_id = ${bind_idx}"));
-        binds.push(Bind {
-            uuid_val: Some(pid),
-            string_val: None,
-        });
+        binds.push(invoice_keyset::InvoiceBind::Uuid(pid));
         bind_idx += 1;
     }
     if let Some(encounter_id) = params.encounter_id {
         conditions.push(format!("encounter_id = ${bind_idx}"));
-        binds.push(Bind {
-            uuid_val: Some(encounter_id),
-            string_val: None,
-        });
+        binds.push(invoice_keyset::InvoiceBind::Uuid(encounter_id));
         bind_idx += 1;
     }
     if let Some(admission_id) = params.admission_id {
         conditions.push(format!("admission_id = ${bind_idx}"));
-        binds.push(Bind {
-            uuid_val: Some(admission_id),
-            string_val: None,
-        });
+        binds.push(invoice_keyset::InvoiceBind::Uuid(admission_id));
         bind_idx += 1;
     }
     if let Some(ref search) = params.search {
-        let pattern = format!("%{search}%");
         conditions.push(format!("invoice_number ILIKE ${bind_idx}"));
-        binds.push(Bind {
-            uuid_val: None,
-            string_val: Some(pattern),
-        });
+        binds.push(invoice_keyset::InvoiceBind::Text(format!("%{search}%")));
         bind_idx += 1;
     }
     if let Some(condition) = invoice_service_lane_condition(params.service_lane.as_deref())? {
@@ -717,67 +715,35 @@ pub async fn list_invoices(
         conditions.push(format!("id = ANY(${bind_idx}::uuid[])"));
         bind_idx += 1;
     }
-
     let where_clause = conditions.join(" AND ");
-
-    let count_sql = format!("SELECT COUNT(*) FROM invoices WHERE {where_clause}");
-    let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(claims.tenant_id);
-    for b in &binds {
-        if let Some(u) = b.uuid_val {
-            cq = cq.bind(u);
-        }
-        if let Some(ref s) = b.string_val {
-            cq = cq.bind(s.clone());
-        }
-    }
-    if let Some(ref ids) = visible_ids {
-        cq = cq.bind(ids.clone());
-    }
-    let total = cq.fetch_one(&mut *tx).await?;
-
-    // ORDER BY built from an allowlist (never raw user input).
-    let sort_dir = if params.order.as_deref() == Some("asc") {
-        "ASC"
-    } else {
-        "DESC"
-    };
-    let order_by = match params.sort.as_deref() {
-        Some("invoice_number") => format!("invoice_number {sort_dir}"),
-        Some("status") => format!("status {sort_dir}"),
-        Some("total_amount") => format!("total_amount {sort_dir}"),
-        _ => format!("created_at {sort_dir}"),
-    };
-    let data_sql = format!(
-        "SELECT * FROM invoices WHERE {where_clause} \
-         ORDER BY {order_by} LIMIT ${bind_idx} OFFSET ${}",
-        bind_idx + 1
-    );
-    let mut dq = sqlx::query_as::<_, Invoice>(&data_sql).bind(claims.tenant_id);
-    for b in &binds {
-        if let Some(u) = b.uuid_val {
-            dq = dq.bind(u);
-        }
-        if let Some(ref s) = b.string_val {
-            dq = dq.bind(s.clone());
-        }
-    }
-    if let Some(ref ids) = visible_ids {
-        dq = dq.bind(ids.clone());
-    }
-    let invoices = dq.bind(per_page).bind(offset).fetch_all(&mut *tx).await?;
+    let (total, invoices, headers) = invoice_keyset::fetch_invoices_page(
+        &mut tx,
+        claims.tenant_id,
+        &where_clause,
+        &binds,
+        visible_ids.as_deref(),
+        bind_idx,
+        &params,
+        &win,
+        chrono_keyset,
+    )
+    .await?;
 
     tx.commit().await?;
     let restricted_fields = resolve_billing_restricted_fields(&state, &claims).await?;
     let invoices = invoices
         .into_iter()
-        .map(|row| filter_invoice_amounts(row, &restricted_fields))
+        .map(|r| filter_invoice_amounts(r, &restricted_fields))
         .collect();
-    Ok(Json(InvoiceListResponse {
-        invoices,
-        total,
-        page,
-        per_page,
-    }))
+    Ok((
+        headers,
+        Json(InvoiceListResponse {
+            invoices,
+            total,
+            page,
+            per_page,
+        }),
+    ))
 }
 
 // ══════════════════════════════════════════════════════════
