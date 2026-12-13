@@ -138,8 +138,7 @@ fn a_server_error_full_of_patient_data_leaves_with_none_of_it() -> TestResult {
             ..Breadcrumb::default()
         });
         // The path most production errors take: an ERROR log line.
-        let subscriber =
-            tracing_subscriber::registry().with(sentry::integrations::tracing::layer());
+        let subscriber = tracing_subscriber::registry().with(crate::tracing_layer());
         tracing::subscriber::with_default(subscriber, || {
             tracing::error!(patient = NAME, uhid = UHID, "lookup failed for {PHONE}");
         });
@@ -177,7 +176,7 @@ fn a_browser_envelope_full_of_patient_data_is_forwarded_with_none_of_it() -> Tes
             "data": {"value": AADHAAR}},
             {"category": "fetch", "data": {"method": "GET", "status_code": 500,
                 "url": format!("/api/patients/search?q=Ramesh&phone={PHONE}")}}]},
-        "extra": {"diagnosis": "diabetes"},
+        "extra": {"diagnosis": "diabetes", "error": "failed for patient alex smith"},
         "tags": {"url": format!("https://hims.example.in/patients/{UHID}?q=Ramesh")}
     });
     let session = serde_json::json!({"sid": "7ec79c33ec9942ab8353589fcb2e04dc",
@@ -199,6 +198,10 @@ fn a_browser_envelope_full_of_patient_data_is_forwarded_with_none_of_it() -> Tes
     assert!(
         !forwarded.contains("errors.example"),
         "the browser's DSN is not passed on"
+    );
+    assert!(
+        !forwarded.contains("alex smith"),
+        "browser extra.error must never be promoted into event.message"
     );
     assert_clean(&forwarded);
     Ok(())
@@ -244,4 +247,49 @@ fn a_verify_token_in_a_request_url_is_removed() {
         scrubbed,
         "https://h.example/api/public/signatures/verify/:id"
     );
+}
+
+/// Regression for MEDBRAINS-9: `tracing::error!(%error, "...")` must preserve the
+/// scrubbed error cause in Sentry instead of dropping it when `extra`/tracing fields
+/// are cleared, while still scrubbing every patient identifier out of `%error`.
+#[test]
+fn tracing_error_field_survives_scrubbed_without_phi() -> TestResult {
+    let transport = TestTransport::new();
+    let sink: Arc<dyn Transport> = Arc::<TestTransport>::clone(&transport);
+    let factory = move |_: &ClientOptions| scrubbing(Arc::clone(&sink));
+    let client = Arc::new(sentry::Client::from(client_options(
+        &settings()?,
+        Arc::new(factory),
+    )));
+    let hub = Arc::new(Hub::new(
+        Some(Arc::clone(&client)),
+        Arc::new(Scope::default()),
+    ));
+
+    Hub::run(hub, || {
+        let subscriber = tracing_subscriber::registry().with(crate::tracing_layer());
+        tracing::subscriber::with_default(subscriber, || {
+            let db_err = format!(
+                "pool timed out while updating patient {NAME} UHID {UHID} phone {PHONE} email {EMAIL} token {JWT}"
+            );
+            tracing::error!(error = %db_err, "nurse call escalation pass failed");
+            tracing::error!(
+                error = "failed for patient alex smith",
+                "unrecognized diagnostic fails closed"
+            );
+        });
+    });
+    client.flush(None);
+
+    let sent = serialized(&transport)?;
+    assert!(
+        sent.contains("nurse call escalation pass failed: pool timed out"),
+        "vetted error detail must survive in Sentry message:\n{sent}"
+    );
+    assert!(
+        sent.contains("unrecognized diagnostic fails closed") && !sent.contains("alex smith"),
+        "unvetted free-form error text must fail closed without leaking lowercase names:\n{sent}"
+    );
+    assert_clean(&sent);
+    Ok(())
 }

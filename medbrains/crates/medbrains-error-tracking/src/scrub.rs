@@ -34,8 +34,68 @@ pub(crate) fn is_opaque_user_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Read the `"error"` or `"err"` string field from a Sentry metadata map.
+fn error_field(map: &Map<String, serde_json::Value>) -> Option<&str> {
+    ["error", "err"]
+        .into_iter()
+        .find_map(|key| map.get(key).and_then(serde_json::Value::as_str))
+}
+
+/// Map a raw tracing error value to a vetted, PHI-free operational cause.
+/// Fails closed (`None`) so dynamic text (including lowercase patient names) never leaks.
+fn vetted_error_summary(raw: &str) -> Option<&'static str> {
+    const CAUSES: &[(&str, &str)] = &[
+        ("pool timed out", "pool timed out"),
+        ("pool closed", "pool closed"),
+        ("too many connections", "too many connections"),
+        ("remaining connection slots", "too many connections"),
+        ("connection refused", "connection refused"),
+        ("connection reset", "connection reset"),
+        ("connection closed", "connection closed"),
+        ("unexpected eof", "connection closed"),
+        ("deadlock detected", "deadlock detected"),
+        ("serialization failure", "serialization failure"),
+        ("violates foreign key", "foreign key violation"),
+        ("foreign key constraint", "foreign key violation"),
+        ("duplicate key", "unique violation"),
+        ("unique constraint", "unique violation"),
+        ("violates check constraint", "check violation"),
+        ("null value in column", "not-null violation"),
+        ("permission denied", "permission denied"),
+        ("row not found", "row not found"),
+        ("no rows returned", "row not found"),
+        ("column decode", "decode error"),
+        ("mismatched types", "decode error"),
+        ("read-only", "read-only database"),
+        ("timed out", "timed out"),
+        ("timeout", "timed out"),
+    ];
+    let lower = raw.to_ascii_lowercase();
+    CAUSES
+        .iter()
+        .find_map(|(needle, label)| lower.contains(needle).then_some(*label))
+}
+
+/// Pull a vetted operational cause from `Rust Tracing Fields` before untrusted contexts
+/// are cleared. Never reads `event.extra` (which untrusted browser events can populate).
+fn extract_scrubbed_error(event: &Event<'static>) -> Option<&'static str> {
+    let raw = event
+        .contexts
+        .get("Rust Tracing Fields")
+        .and_then(|ctx| match ctx {
+            Context::Other(map) => error_field(map),
+            _ => None,
+        })?;
+    vetted_error_summary(raw)
+}
+
 pub(crate) fn scrub_event(event: &mut Event<'static>) {
-    event.message = event.message.as_deref().map(scrub_text);
+    let error_detail = extract_scrubbed_error(event);
+    event.message = match (event.message.as_deref().map(scrub_text), error_detail) {
+        (Some(msg), Some(detail)) if !msg.contains(detail) => Some(format!("{msg}: {detail}")),
+        (Some(msg), _) => Some(msg),
+        (None, detail) => detail.map(str::to_owned),
+    };
     if let Some(entry) = event.logentry.as_mut() {
         entry.message = scrub_text(&entry.message);
         entry.params.clear();
