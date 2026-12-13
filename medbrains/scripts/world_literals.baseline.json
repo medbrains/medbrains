@@ -288,9 +288,6 @@
   "locale_in": 1,
   "rupee": 1
  },
- "apps/web/src/features/prescription/RxPrint.tsx": {
-  "locale_in": 1
- },
  "apps/web/src/layouts/AppNavbar.tsx": {
   "bare_to_locale_string": 1
  },
@@ -487,9 +484,9 @@
   "rupee": 1
  },
  "apps/web/src/pages/billing/accounting-tabs.tsx": {
-  "bare_to_locale_string": 33,
+  "bare_to_locale_string": 20,
   "gst_label": 6,
-  "rupee": 36
+  "rupee": 23
  },
  "apps/web/src/pages/billing/advances.tsx": {
   "rupee": 2
@@ -544,10 +541,6 @@
  "apps/web/src/pages/billing/installment-pay-modal.tsx": {
   "bare_to_locale_string": 1,
   "rupee": 2
- },
- "apps/web/src/pages/billing/installments.tsx": {
-  "bare_to_locale_string": 6,
-  "rupee": 6
  },
  "apps/web/src/pages/billing/insurance-claims.tsx": {
   "rupee": 7
@@ -813,9 +806,6 @@
  "apps/web/src/pages/ipd/assessments.tsx": {
   "bare_to_locale_string": 1
  },
- "apps/web/src/pages/ipd/bed-dashboard.tsx": {
-  "bare_to_locale_string": 2
- },
  "apps/web/src/pages/ipd/bed-turnaround.tsx": {
   "bare_to_locale_string": 3
  },
@@ -891,9 +881,6 @@
  "apps/web/src/pages/lab/order-create.form.ts": {
   "locale_in": 1,
   "rupee": 1
- },
- "apps/web/src/pages/lab/order-detail.tsx": {
-  "bare_to_locale_string": 1
  },
  "apps/web/src/pages/lab/outsourced.tsx": {
   "rupee": 1
@@ -1297,9 +1284,6 @@
  },
  "crates/medbrains-billing/src/collect/tender.rs": {
   "round_dp_2": 2
- },
- "crates/medbrains-billing/src/credit.rs": {
-  "round_dp_2": 1
  },
  "crates/medbrains-billing/src/insurance.rs": {
   "round_dp_2": 3
