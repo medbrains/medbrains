@@ -5,8 +5,9 @@ use chrono::{DateTime, TimeZone, Utc};
 use uuid::Uuid;
 
 use super::{
-    KeysetCursor, KeysetPage, next_cursor_from_overfetch, next_cursor_headers,
-    resolve_keyset_window,
+    KeysetCursor, KeysetPage, is_chronological_keyset, keyset_select_sql,
+    next_cursor_from_overfetch, next_cursor_headers, resolve_keyset_window,
+    resolve_keyset_window_with_limits,
 };
 
 /// Verify `KeysetCursor` round-trips exact UTC microsecond precision and UUID bytes.
@@ -103,5 +104,44 @@ fn resolve_keyset_window_forces_zero_offset_with_cursor_and_emits_header()
         Some(token.as_str())
     );
     assert!(next_cursor_headers(None).is_empty());
+    Ok(())
+}
+
+/// Verify custom page limits, chronological sort guard, and zero-OFFSET SQL generation.
+#[test]
+fn custom_limits_sort_guard_and_zero_offset_keyset_sql() -> Result<(), &'static str> {
+    let ts = DateTime::from_timestamp_micros(1_797_150_000_000_000).ok_or("ts")?;
+    let tok = KeysetCursor::new(ts, Uuid::new_v4()).encode();
+
+    let win = resolve_keyset_window_with_limits(None, Some(2), None, 20, 100)?;
+    assert_eq!((win.per_page, win.fetch_limit, win.offset), (20, 21, 20));
+    let capped = resolve_keyset_window_with_limits(Some(&tok), Some(9), Some(500), 20, 100)?;
+    assert_eq!(
+        (capped.per_page, capped.fetch_limit, capped.offset),
+        (100, 101, 0)
+    );
+
+    assert!(is_chronological_keyset(None, None, false));
+    assert!(is_chronological_keyset(
+        Some("created_at"),
+        Some("DESC"),
+        true
+    ));
+    assert!(!is_chronological_keyset(None, Some("asc"), false));
+    assert!(!is_chronological_keyset(Some("uhid"), None, false));
+    assert!(!is_chronological_keyset(None, None, true));
+
+    let ks = keyset_select_sql(
+        "invoices",
+        "tenant_id = $1",
+        "created_at DESC, id DESC",
+        2,
+        true,
+    );
+    assert!(ks.contains("(created_at, id) < ($2, $3)"));
+    assert!(ks.contains("LIMIT $4") && !ks.contains("OFFSET"));
+
+    let leg = keyset_select_sql("invoices", "tenant_id = $1", "total_amount ASC", 2, false);
+    assert!(leg.contains("ORDER BY total_amount ASC LIMIT $2 OFFSET $3"));
     Ok(())
 }

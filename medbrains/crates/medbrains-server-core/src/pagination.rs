@@ -244,8 +244,22 @@ pub fn resolve_keyset_window(
     page: Option<i64>,
     per_page: Option<i64>,
 ) -> Result<KeysetWindow, &'static str> {
+    resolve_keyset_window_with_limits(after, page, per_page, DEFAULT_LIMIT, MAX_LIMIT)
+}
+
+/// Resolve `?after=` keyset pagination with custom `(default_limit, max_limit)` bounds.
+///
+/// # Errors
+/// Returns a static error string when `after` is present but invalid.
+pub fn resolve_keyset_window_with_limits(
+    after: Option<&str>,
+    page: Option<i64>,
+    per_page: Option<i64>,
+    default_limit: i64,
+    max_limit: i64,
+) -> Result<KeysetWindow, &'static str> {
     let decoded = after.map(KeysetCursor::decode).transpose()?;
-    let clamped = per_page.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let clamped = per_page.unwrap_or(default_limit).clamp(1, max_limit);
     let offset = if decoded.is_some() {
         0
     } else {
@@ -257,6 +271,51 @@ pub fn resolve_keyset_window(
         fetch_limit: clamped + 1,
         offset,
     })
+}
+
+/// True when the request uses chronological `(created_at DESC, id DESC)` ordering compatible with
+/// composite `(created_at, id)` keyset cursors.
+#[must_use]
+pub fn is_chronological_keyset(
+    sort: Option<&str>,
+    order: Option<&str>,
+    ranked_search: bool,
+) -> bool {
+    let is_desc = order.is_none_or(|o| o.eq_ignore_ascii_case("desc"));
+    let is_created = match sort {
+        Some("created_at") => true,
+        None => !ranked_search,
+        Some(_) => false,
+    };
+    is_desc && is_created
+}
+
+/// Build a `SELECT * FROM <table> WHERE <where_clause>` statement using zero-`OFFSET`
+/// `(created_at, id) < ($n, $n+1)` keyset filtering when `has_after` is true, or legacy
+/// `ORDER BY <order_by> LIMIT $n OFFSET $n+1` otherwise.
+#[must_use]
+pub fn keyset_select_sql(
+    table: &str,
+    where_clause: &str,
+    order_by: &str,
+    bind_idx: usize,
+    has_after: bool,
+) -> String {
+    if has_after {
+        format!(
+            "SELECT * FROM {table} WHERE {where_clause} \
+             AND (created_at, id) < (${bind_idx}, ${}) \
+             ORDER BY created_at DESC, id DESC LIMIT ${}",
+            bind_idx + 1,
+            bind_idx + 2
+        )
+    } else {
+        format!(
+            "SELECT * FROM {table} WHERE {where_clause} \
+             ORDER BY {order_by} LIMIT ${bind_idx} OFFSET ${}",
+            bind_idx + 1
+        )
+    }
 }
 
 /// Build an HTTP `HeaderMap` containing `X-Next-Cursor` when another keyset page exists.
