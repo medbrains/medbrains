@@ -8,6 +8,9 @@
 mod codec;
 #[cfg(test)]
 mod codec_tests;
+mod container;
+#[cfg(test)]
+mod container_tests;
 mod crypto;
 #[cfg(test)]
 mod crypto_tests;
@@ -18,6 +21,10 @@ mod mbz_tests;
 use thiserror::Error;
 
 pub use codec::{decode_chunk, encode_chunk};
+pub use container::{
+    MbzHeader, decode_chunk_at_i16, decode_volume_i16, encode_volume_i16, extract_metadata,
+    parse_header, replace_metadata,
+};
 pub use crypto::{MbzSecurity, NONCE_LEN, chunk_aad, merkle_root, open_chunk, seal_chunk, sha256};
 pub use huff::{decode_bytes, encode_bytes};
 
@@ -82,6 +89,43 @@ pub async fn decode_chunk_async(
     max_chunk_voxels: usize,
 ) -> Result<Vec<i16>, MbzError> {
     tokio::task::spawn_blocking(move || decode_chunk(&data, w, h, max_chunk_voxels))
+        .await
+        .map_err(|_| MbzError::TaskFailed)?
+}
+
+/// Asynchronously encode a full `.mbz` archive volume on Tokio's blocking pool without stalling Axum.
+pub async fn encode_volume_async(
+    slices: Vec<Vec<i16>>,
+    w: usize,
+    h: usize,
+    chunk_slices: u16,
+    max_error: u8,
+    metadata: Vec<u8>,
+    sec: Option<MbzSecurity>,
+) -> Result<Vec<u8>, MbzError> {
+    tokio::task::spawn_blocking(move || {
+        let refs: Vec<&[i16]> = slices.iter().map(Vec::as_slice).collect();
+        encode_volume_i16(
+            &refs,
+            w,
+            h,
+            chunk_slices,
+            max_error,
+            &metadata,
+            sec.as_ref(),
+        )
+    })
+    .await
+    .map_err(|_| MbzError::TaskFailed)?
+}
+
+/// Asynchronously decode and authenticate a full `.mbz` archive volume on Tokio's blocking pool.
+pub async fn decode_volume_async(
+    archive: Vec<u8>,
+    sec: Option<MbzSecurity>,
+    max_voxels: usize,
+) -> Result<(MbzHeader, Vec<i16>), MbzError> {
+    tokio::task::spawn_blocking(move || decode_volume_i16(&archive, sec.as_ref(), max_voxels))
         .await
         .map_err(|_| MbzError::TaskFailed)?
 }
