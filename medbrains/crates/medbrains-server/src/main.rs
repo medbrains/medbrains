@@ -2,7 +2,7 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     Router,
-    http::{HeaderName, HeaderValue, Method},
+    http::{HeaderName, HeaderValue},
 };
 use tower_http::{
     compression::CompressionLayer,
@@ -507,15 +507,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(cors_origins))
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::DELETE,
-            Method::PATCH,
-            Method::OPTIONS,
-        ])
+        .allow_methods(medbrains_server_core::middleware::etag_304::api_cors_methods())
         .allow_headers(medbrains_server_core::middleware::etag_304::api_cors_headers())
+        .expose_headers(medbrains_server_core::middleware::etag_304::api_cors_expose_headers())
         .allow_credentials(true);
 
     // Security response headers

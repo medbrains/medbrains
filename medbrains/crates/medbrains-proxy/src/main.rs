@@ -978,12 +978,13 @@ fn apply_cors_headers(
         "Access-Control-Allow-Headers",
         "Authorization, Content-Type, Content-Encoding, If-None-Match, X-CSRF-Token, X-MedBrains-Client, X-Requested-With, API-Version, Accept-Language",
     )?;
+    resp.insert_header("Access-Control-Expose-Headers", "ETag, X-Next-Cursor")?;
     resp.insert_header("Access-Control-Max-Age", "600")?;
     Ok(())
 }
 
 async fn cors_preflight_response(session: &mut Session, route: &RuntimeRoute) -> Result<()> {
-    let mut resp = ResponseHeader::build(204, Some(8))?;
+    let mut resp = ResponseHeader::build(204, Some(9))?;
     apply_cors_headers(session, &mut resp, route)?;
     resp.insert_header("Content-Length", "0")?;
     session.write_response_header(Box::new(resp), true).await?;

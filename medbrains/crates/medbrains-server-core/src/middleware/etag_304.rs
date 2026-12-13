@@ -74,6 +74,25 @@ pub fn api_cors_headers() -> [axum::http::HeaderName; 6] {
     ]
 }
 
+/// Standard API CORS allow-methods for MedBrains HTTP endpoints.
+#[must_use]
+pub fn api_cors_methods() -> [Method; 6] {
+    [
+        Method::GET,
+        Method::POST,
+        Method::PUT,
+        Method::DELETE,
+        Method::PATCH,
+        Method::OPTIONS,
+    ]
+}
+
+/// Standard API CORS expose-headers so cross-origin browsers can read `ETag` and `X-Next-Cursor`.
+#[must_use]
+pub fn api_cors_expose_headers() -> [axum::http::HeaderName; 2] {
+    [ETAG, axum::http::HeaderName::from_static("x-next-cursor")]
+}
+
 /// Emit weak `ETag` and answer `304 Not Modified` on unchanged `GET /api/*` JSON responses.
 pub async fn etag_304(request: Request, next: Next) -> Response {
     if request.method() != Method::GET || !request.uri().path().starts_with("/api/") {

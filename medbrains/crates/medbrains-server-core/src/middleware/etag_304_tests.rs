@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tower::ServiceExt as _;
 use tower_http::decompression::RequestDecompressionLayer;
 
-use super::etag_304;
+use super::{api_cors_expose_headers, etag_304};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -138,4 +138,16 @@ async fn request_decompression_handles_gzip_json_post() -> TestResult {
     assert_eq!(parsed["patient_count"], 42);
     assert_eq!(parsed["ward"], "ICU-A");
     Ok(())
+}
+
+/// Verify CORS exposed headers include `ETag` and `X-Next-Cursor` for cross-origin pagination.
+#[test]
+fn cors_expose_headers_include_etag_and_next_cursor() {
+    let headers = api_cors_expose_headers();
+    let names: Vec<&str> = headers.iter().map(axum::http::HeaderName::as_str).collect();
+    assert!(names.contains(&"etag"), "missing etag in {names:?}");
+    assert!(
+        names.contains(&"x-next-cursor"),
+        "missing x-next-cursor in {names:?}"
+    );
 }
