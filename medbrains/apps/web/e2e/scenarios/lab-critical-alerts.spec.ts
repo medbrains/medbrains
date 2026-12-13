@@ -79,11 +79,11 @@ test.describe("Lab orders — result entry and critical value acknowledgement", 
     const doctorAlert = doctorAlerts.find((a) => a.order_id === labOrderId);
     expect(doctorAlert).toBeDefined();
 
-    // --- Lab tech acknowledges on behalf of doctor (lab::results::UPDATE required) ---
+    // --- The doctor acknowledges (M3-1: a clinician, never whoever entered the result) ---
     // The read-back must repeat the reported value.
-    const acked = await acknowledgeLabCriticalAlert(labTechCtx, alert!.id, "2.1");
+    const acked = await acknowledgeLabCriticalAlert(doctorCtx, alert!.id, "2.1");
     expect(acked.acknowledged_at).not.toBeNull();
-    expect(acked.acknowledged_by).not.toBeNull();
+    expect(acked.acknowledged_by).toBe(doctorCtx.userId);
 
     // --- Alert is now acknowledged; no longer in unacked list ---
     const alertsAfter = await listCriticalAlerts(labTechCtx);

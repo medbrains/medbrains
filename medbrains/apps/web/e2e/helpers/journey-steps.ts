@@ -5,7 +5,7 @@
 import { type Page, expect } from "@playwright/test";
 import { RegistrationDesk } from "../journeys/pages/registration-desk";
 import { freshPerson } from "../journeys/support/world";
-import { api, qs, withStepUp } from "./api";
+import { api, loginAsAdmin, qs, withStepUp } from "./api";
 import { getE2EIdentity } from "./e2e-identities";
 import {
   getOpdDept,
@@ -1169,6 +1169,7 @@ export async function createPharmacyReturn(
   return resp.id;
 }
 
+/** Approve a pharmacy return and then restock or destroy it, as a second person. */
 export async function processPharmacyReturn(
   ctx: AuthContext,
   returnId: string,
@@ -1187,14 +1188,19 @@ export async function processPharmacyReturn(
   // lifecycle journey died there.
   //
   // `skipApproval` exists so a test can assert that refusal deliberately.
+  //
+  // The check is a second person's (M2-2): whoever raised the return may
+  // neither approve it nor put it back on the shelf, so both steps run as a
+  // colleague in the same hospital.
+  const checker = await loginAsAdmin(ctx.request);
   if (!opts.skipApproval) {
-    await api(ctx, "PUT", `/api/pharmacy/returns/${returnId}/process`, {
+    await api(checker, "PUT", `/api/pharmacy/returns/${returnId}/process`, {
       status: "approved",
     });
   }
 
   const status = action === "restock" ? "returned_to_stock" : "destroyed";
-  await api(ctx, "PUT", `/api/pharmacy/returns/${returnId}/process`, {
+  await api(checker, "PUT", `/api/pharmacy/returns/${returnId}/process`, {
     status,
   });
 }
