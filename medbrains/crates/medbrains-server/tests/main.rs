@@ -327,6 +327,7 @@ mod public_booking_otp_test;
 mod public_slots_one_count_test;
 mod public_token_status_test;
 mod qa_test_cycles_test;
+mod quality_indicator_audit_test;
 mod query_budget_test;
 mod queue_rollover_test;
 mod queue_wait_estimate_test;
