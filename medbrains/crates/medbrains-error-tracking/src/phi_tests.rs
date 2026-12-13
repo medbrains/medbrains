@@ -176,7 +176,7 @@ fn a_browser_envelope_full_of_patient_data_is_forwarded_with_none_of_it() -> Tes
             "data": {"value": AADHAAR}},
             {"category": "fetch", "data": {"method": "GET", "status_code": 500,
                 "url": format!("/api/patients/search?q=Ramesh&phone={PHONE}")}}]},
-        "extra": {"diagnosis": "diabetes"},
+        "extra": {"diagnosis": "diabetes", "error": "failed for patient alex smith"},
         "tags": {"url": format!("https://hims.example.in/patients/{UHID}?q=Ramesh")}
     });
     let session = serde_json::json!({"sid": "7ec79c33ec9942ab8353589fcb2e04dc",
@@ -198,6 +198,10 @@ fn a_browser_envelope_full_of_patient_data_is_forwarded_with_none_of_it() -> Tes
     assert!(
         !forwarded.contains("errors.example"),
         "the browser's DSN is not passed on"
+    );
+    assert!(
+        !forwarded.contains("alex smith"),
+        "browser extra.error must never be promoted into event.message"
     );
     assert_clean(&forwarded);
     Ok(())
@@ -269,6 +273,10 @@ fn tracing_error_field_survives_scrubbed_without_phi() -> TestResult {
                 "pool timed out while updating patient {NAME} UHID {UHID} phone {PHONE} email {EMAIL} token {JWT}"
             );
             tracing::error!(error = %db_err, "nurse call escalation pass failed");
+            tracing::error!(
+                error = "failed for patient alex smith",
+                "unrecognized diagnostic fails closed"
+            );
         });
     });
     client.flush(None);
@@ -276,7 +284,11 @@ fn tracing_error_field_survives_scrubbed_without_phi() -> TestResult {
     let sent = serialized(&transport)?;
     assert!(
         sent.contains("nurse call escalation pass failed: pool timed out"),
-        "scrubbed error detail must survive in Sentry message:\n{sent}"
+        "vetted error detail must survive in Sentry message:\n{sent}"
+    );
+    assert!(
+        sent.contains("unrecognized diagnostic fails closed") && !sent.contains("alex smith"),
+        "unvetted free-form error text must fail closed without leaking lowercase names:\n{sent}"
     );
     assert_clean(&sent);
     Ok(())

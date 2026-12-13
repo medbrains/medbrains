@@ -128,7 +128,7 @@ async fn escalate_unanswered(pool: &PgPool) -> Result<u64, AppError> {
             Ok(true) => escalated += 1,
             Ok(false) => {}
             Err(error) => {
-                tracing::error!(call_id = %call.id, %error, "nurse call escalation failed")
+                tracing::error!(call_id = %call.id, %error, "nurse call escalation failed");
             }
         }
     }
