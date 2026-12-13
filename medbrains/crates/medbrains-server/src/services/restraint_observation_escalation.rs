@@ -1,12 +1,5 @@
-//! A restrained patient is observed every thirty minutes (MHCA 2017 s.97,
-//! NABH). The ward recorded the checks; nothing noticed when one was missed.
-//!
-//! An open restraint episode is an unresolved `restraint` clinical document
-//! whose latest check is not `released`. When thirty minutes pass with no
-//! check, this pass tells the ward's on-call nurse and the clinician who
-//! started the restraint. It alerts once per silent thirty minutes:
-//! `overdue_alerted_at` restarts the clock, so a missed check is told again
-//! half an hour later if still nobody has looked, never every pass.
+//! A restrained patient is observed every thirty minutes (MHCA 2017 s.97, NABH).
+//! Alerts once per silent 30 minutes (`overdue_alerted_at` restarts the clock).
 
 use std::time::Duration;
 
@@ -79,70 +72,68 @@ async fn escalate_missed_checks(pool: &PgPool) -> Result<u64, AppError> {
 
     let mut alerted = 0u64;
     for episode in overdue {
-        let mut tx = pool.begin().await?;
-        medbrains_db::pool::set_tenant_context(&mut tx, &episode.tenant_id).await?;
-
-        let on_call =
-            super::on_call::current_on_call(&mut tx, episode.tenant_id, episode.department_id)
-                .await?
-                .and_then(|contact| contact.user_id);
-        let mut recipients = vec![episode.recorded_by];
-        if let Some(nurse) = on_call.filter(|n| *n != episode.recorded_by) {
-            recipients.push(nurse);
+        let id = episode.id;
+        match escalate_one(pool, episode).await {
+            Ok(()) => alerted += 1,
+            Err(error) => tracing::error!(%error, episode = %id, "restraint escalation failed"),
         }
+    }
+    Ok(alerted)
+}
 
-        let where_it_is = match (episode.bed_number.as_deref(), episode.ward_name.as_deref()) {
-            (Some(bed), Some(ward)) => format!("{ward}, bed {bed}"),
-            (Some(bed), None) => format!("bed {bed}"),
-            (None, Some(ward)) => ward.to_owned(),
-            (None, None) => "an unassigned bed".to_owned(),
-        };
-        let body = format!(
-            "The restrained patient in {where_it_is} has had no observation for {} minutes. \
-             Check circulation, skin and response now and record it.",
-            episode.minutes_since_check
-        );
-        let action_url = format!("/ipd/admissions/{}", episode.admission_id);
-
-        for user_id in recipients {
-            // A failed notification must not roll back the mark, or the pass
-            // would retry every minute and bury the ward in the same message.
-            let mut notify = sqlx::Connection::begin(&mut *tx).await?;
-            let sent = sqlx::query(
-                "INSERT INTO notifications \
-                    (tenant_id, user_id, kind, title, body, category, \
-                     entity_type, entity_id, action_url) \
-                 VALUES ($1, $2, 'sla_breach', 'Restraint observation overdue', $3, \
-                         'nursing', 'ipd_clinical_documentation', $4, $5)",
-            )
-            .bind(episode.tenant_id)
-            .bind(user_id)
-            .bind(&body)
-            .bind(episode.id)
-            .bind(&action_url)
-            .execute(&mut *notify)
-            .await;
-            match sent {
-                Ok(_) => notify.commit().await?,
-                Err(error) => {
-                    notify.rollback().await?;
-                    tracing::error!(%error, episode = %episode.id, "restraint overdue notify failed");
-                }
+/// Escalate one overdue restraint episode in its own transaction so one failure never halts others.
+async fn escalate_one(pool: &PgPool, ep: OverdueEpisode) -> Result<(), AppError> {
+    let mut tx = pool.begin().await?;
+    medbrains_db::pool::set_tenant_context(&mut tx, &ep.tenant_id).await?;
+    let on_call = super::on_call::current_on_call(&mut tx, ep.tenant_id, ep.department_id)
+        .await?
+        .and_then(|c| c.user_id);
+    let mut recipients = vec![ep.recorded_by];
+    if let Some(nurse) = on_call.filter(|n| *n != ep.recorded_by) {
+        recipients.push(nurse);
+    }
+    let where_it_is = match (ep.bed_number.as_deref(), ep.ward_name.as_deref()) {
+        (Some(bed), Some(ward)) => format!("{ward}, bed {bed}"),
+        (Some(bed), None) => format!("bed {bed}"),
+        (None, Some(ward)) => ward.to_owned(),
+        (None, None) => "an unassigned bed".to_owned(),
+    };
+    let body = format!(
+        "The restrained patient in {where_it_is} has had no observation for {} minutes. \
+         Check circulation, skin and response now and record it.",
+        ep.minutes_since_check
+    );
+    let url = format!("/ipd/admissions/{}", ep.admission_id);
+    for user_id in recipients {
+        let mut sp = sqlx::Connection::begin(&mut *tx).await?;
+        let sent = sqlx::query(
+            "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
+             entity_type, entity_id, action_url) VALUES ($1, $2, 'sla_breach', \
+             'Restraint observation overdue', $3, 'nursing', 'ipd_clinical_documentation', $4, $5)",
+        )
+        .bind(ep.tenant_id)
+        .bind(user_id)
+        .bind(&body)
+        .bind(ep.id)
+        .bind(&url)
+        .execute(&mut *sp)
+        .await;
+        match sent {
+            Ok(_) => sp.commit().await?,
+            Err(error) => {
+                sp.rollback().await?;
+                tracing::error!(%error, episode = %ep.id, "restraint overdue notify failed");
             }
         }
-
-        sqlx::query(
-            "UPDATE ipd_clinical_documentations SET overdue_alerted_at = now() \
-              WHERE id = $1 AND tenant_id = $2",
-        )
-        .bind(episode.id)
-        .bind(episode.tenant_id)
-        .execute(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-        alerted += 1;
     }
-
-    Ok(alerted)
+    sqlx::query(
+        "UPDATE ipd_clinical_documentations SET overdue_alerted_at = now() \
+          WHERE id = $1 AND tenant_id = $2",
+    )
+    .bind(ep.id)
+    .bind(ep.tenant_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
