@@ -53,18 +53,85 @@ fn security_for(tenant_id: Uuid, study_uid: &str, key: [u8; 32]) -> MbzSecurity 
     }
 }
 
+/// Maximum nested DICOM `SQ` depth matching `crate::deidentify::MAX_DEPTH` (fail closed beyond it).
+const MAX_DICOM_SQ_DEPTH: usize = 8;
+
+/// Validate that a JSON object conforms to DICOM PS3.18 F.2 (`GGGGEEEE` standard even-group tags
+/// with 2-letter uppercase `vr`) and does not exceed `MAX_DICOM_SQ_DEPTH` nested `SQ` levels.
+fn validate_dicom_dataset(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    depth: usize,
+) -> Result<(), MbzError> {
+    if obj.is_empty() {
+        return Err(MbzError::CorruptStream("empty dicom dataset refused"));
+    }
+    for (tag, elem) in obj {
+        let ok_tag = tag.len() == 8
+            && tag
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'A'..=b'F'));
+        let group = ok_tag
+            .then(|| u16::from_str_radix(&tag[..4], 16).ok())
+            .flatten();
+        if group.is_none_or(|g| g % 2 != 0) {
+            return Err(MbzError::CorruptStream(
+                "non-standard or private dicom tag refused",
+            ));
+        }
+        let vr = elem
+            .as_object()
+            .and_then(|m| m.get("vr"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|v| v.len() == 2 && v.bytes().all(|b| b.is_ascii_uppercase()))
+            .ok_or(MbzError::CorruptStream("invalid dicom element vr"))?;
+        if vr == "SQ"
+            && let Some(val) = elem.get("Value")
+        {
+            let items = val
+                .as_array()
+                .ok_or(MbzError::CorruptStream("invalid dicom sq value"))?;
+            if !items.is_empty() && depth >= MAX_DICOM_SQ_DEPTH {
+                return Err(MbzError::CorruptStream(
+                    "dicom sq depth exceeds scrubber limit",
+                ));
+            }
+            for item in items {
+                let sub = item
+                    .as_object()
+                    .ok_or(MbzError::CorruptStream("non-object dicom sq item"))?;
+                validate_dicom_dataset(sub, depth + 1)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Validate a DICOM PS3.18 JSON payload (single dataset object or non-empty array of datasets).
+fn validate_dicom_json(bytes: &[u8]) -> Result<(), MbzError> {
+    let value: serde_json::Value = serde_json::from_slice(bytes)
+        .map_err(|_| MbzError::CorruptStream("metadata must be valid dicom json"))?;
+    match &value {
+        serde_json::Value::Object(map) => validate_dicom_dataset(map, 0),
+        serde_json::Value::Array(arr) if !arr.is_empty() => arr.iter().try_for_each(|item| {
+            let map = item
+                .as_object()
+                .ok_or(MbzError::CorruptStream("non-dicom dataset refused"))?;
+            validate_dicom_dataset(map, 0)
+        }),
+        _ => Err(MbzError::CorruptStream("non-dicom metadata refused")),
+    }
+}
+
 /// Encode a multi-slice CT/MRI `i16` volume and DICOM PS3.18 JSON metadata into an encrypted `.mbz` archive.
 ///
 /// # Errors
-/// Fails closed if `dicom_json` is not valid JSON or if volume dimensions/budgets violate `.mbz` limits.
+/// Fails closed if `dicom_json` is not valid DICOM PS3.18 JSON or violates `.mbz` limits.
 pub async fn encode_pacs_study(
     spec: &StudyArchiveSpec,
     slices: Vec<Vec<i16>>,
     dicom_json: Vec<u8>,
 ) -> Result<Vec<u8>, MbzError> {
-    if serde_json::from_slice::<serde_json::Value>(&dicom_json).is_err() {
-        return Err(MbzError::CorruptStream("metadata must be valid dicom json"));
-    }
+    validate_dicom_json(&dicom_json)?;
     let security = security_for(spec.tenant_id, &spec.study_uid, spec.key);
     encode_volume_async(
         slices,
@@ -119,6 +186,7 @@ pub fn decode_pacs_chunk(
 /// Fails closed if the archive is corrupt, contains slack/reserved bytes, or has non-DICOM JSON metadata.
 pub fn deidentify_pacs_archive(archive: &[u8], pseudonym: &str) -> Result<Vec<u8>, MbzError> {
     let raw_meta = extract_metadata(archive)?;
+    validate_dicom_json(raw_meta)?;
     let clean_meta = deidentify::scrub_json(raw_meta, pseudonym)
         .ok_or(MbzError::CorruptStream("non-dicom metadata refused"))?;
     replace_metadata(archive, &clean_meta)

@@ -166,16 +166,64 @@ async fn deidentify_pacs_archive_strips_phi_with_zero_voxel_recompression()
         decode_pacs_study(rwe, spec.tenant_id, &spec.study_uid, spec.key, 48 * 48 * 8).await?;
     assert_eq!(decoded, expected);
 
-    // Non-JSON metadata is refused on encode, and non-DICOM JSON (scalar) fails closed on de-id.
+    // Non-DICOM JSON, private odd-group tags, and depth-9 nested SQ fail closed on encode & de-id.
     assert_eq!(
         encode_pacs_study(&spec, synthetic_ct_volume(48, 48, 2), b"not-json".to_vec()).await,
         Err(MbzError::CorruptStream("metadata must be valid dicom json"))
     );
-    let scalar_arc =
-        encode_pacs_study(&spec, synthetic_ct_volume(48, 48, 2), b"42".to_vec()).await?;
+    let raw_non_dicom = br#"{"patient_name":"Alice","patient_id":"MRN-42"}"#;
     assert_eq!(
-        deidentify_pacs_archive(&scalar_arc, "RWE-BAD"),
+        encode_pacs_study(
+            &spec,
+            synthetic_ct_volume(48, 48, 2),
+            raw_non_dicom.to_vec()
+        )
+        .await,
+        Err(MbzError::CorruptStream(
+            "non-standard or private dicom tag refused"
+        ))
+    );
+    let non_dicom_arc = medbrains_mbz::replace_metadata(&archive, raw_non_dicom)?;
+    assert_eq!(
+        deidentify_pacs_archive(&non_dicom_arc, "RWE-BAD"),
+        Err(MbzError::CorruptStream(
+            "non-standard or private dicom tag refused"
+        ))
+    );
+    let private_tag = br#"{"00091001":{"vr":"LO","Value":["SECRET-PHI"]}}"#;
+    let private_arc = medbrains_mbz::replace_metadata(&archive, private_tag)?;
+    assert_eq!(
+        deidentify_pacs_archive(&private_arc, "RWE-BAD"),
+        Err(MbzError::CorruptStream(
+            "non-standard or private dicom tag refused"
+        ))
+    );
+    let mut deep =
+        json!({ "00100010": { "vr": "PN", "Value": [{ "Alphabetic": "Hidden^Leaf" }] } });
+    for _ in 0..9 {
+        deep = json!({ "00081250": { "vr": "SQ", "Value": [deep] } });
+    }
+    let deep_arc = medbrains_mbz::replace_metadata(&archive, &serde_json::to_vec(&deep)?)?;
+    assert_eq!(
+        deidentify_pacs_archive(&deep_arc, "RWE-DEEP"),
+        Err(MbzError::CorruptStream(
+            "dicom sq depth exceeds scrubber limit"
+        ))
+    );
+    let empty_arr = medbrains_mbz::replace_metadata(&archive, b"[]")?;
+    assert_eq!(
+        deidentify_pacs_archive(&empty_arr, "RWE-EMPTY"),
         Err(MbzError::CorruptStream("non-dicom metadata refused"))
+    );
+    let bad_vr = medbrains_mbz::replace_metadata(&archive, br#"{"00100010":{"vr":"bad"}}"#)?;
+    assert_eq!(
+        deidentify_pacs_archive(&bad_vr, "RWE-VR"),
+        Err(MbzError::CorruptStream("invalid dicom element vr"))
+    );
+    let empty_obj = medbrains_mbz::replace_metadata(&archive, b"{}")?;
+    assert_eq!(
+        deidentify_pacs_archive(&empty_obj, "RWE-OBJ"),
+        Err(MbzError::CorruptStream("empty dicom dataset refused"))
     );
     Ok(())
 }
