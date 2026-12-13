@@ -98,22 +98,14 @@ pub async fn encode_volume_async(
     slices: Vec<Vec<i16>>,
     w: usize,
     h: usize,
-    chunk_slices: u16,
-    max_error: u8,
-    metadata: Vec<u8>,
+    cs: u16,
+    err: u8,
+    meta: Vec<u8>,
     sec: Option<MbzSecurity>,
 ) -> Result<Vec<u8>, MbzError> {
     tokio::task::spawn_blocking(move || {
         let refs: Vec<&[i16]> = slices.iter().map(Vec::as_slice).collect();
-        encode_volume_i16(
-            &refs,
-            w,
-            h,
-            chunk_slices,
-            max_error,
-            &metadata,
-            sec.as_ref(),
-        )
+        encode_volume_i16(&refs, w, h, cs, err, &meta, sec.as_ref())
     })
     .await
     .map_err(|_| MbzError::TaskFailed)?
@@ -121,11 +113,11 @@ pub async fn encode_volume_async(
 
 /// Asynchronously decode and authenticate a full `.mbz` archive volume on Tokio's blocking pool.
 pub async fn decode_volume_async(
-    archive: Vec<u8>,
+    a: Vec<u8>,
     sec: Option<MbzSecurity>,
-    max_voxels: usize,
+    max: usize,
 ) -> Result<(MbzHeader, Vec<i16>), MbzError> {
-    tokio::task::spawn_blocking(move || decode_volume_i16(&archive, sec.as_ref(), max_voxels))
+    tokio::task::spawn_blocking(move || decode_volume_i16(&a, sec.as_ref(), max))
         .await
         .map_err(|_| MbzError::TaskFailed)?
 }

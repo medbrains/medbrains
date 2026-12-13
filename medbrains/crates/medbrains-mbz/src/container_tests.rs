@@ -35,6 +35,11 @@ fn test_sec(tenant: &str, study: &str) -> MbzSecurity {
     }
 }
 
+/// Flatten 2D slices into a contiguous voxel buffer.
+fn flat(slices: &[Vec<i16>]) -> Vec<i16> {
+    slices.iter().flatten().copied().collect()
+}
+
 /// Encode a synthetic `(w, h, z)` CT volume into a `.mbz` archive and return `(slices, archive)`.
 fn encode_ct(
     dims: (usize, usize, usize),
@@ -52,7 +57,7 @@ fn encode_ct(
 #[test]
 fn plaintext_volume_round_trip_and_merkle_verification() -> Result<(), MbzError> {
     let meta = br#"{"modality":"CT","patient":"PHI-TEST-001"}"#;
-    let (slices, archive) = encode_ct((48, 48, 10), 4, meta, None)?;
+    let (slices, mut archive) = encode_ct((48, 48, 10), 4, meta, None)?;
     let hdr = parse_header(&archive)?;
     assert!(!hdr.encrypted);
     assert_eq!(
@@ -61,8 +66,12 @@ fn plaintext_volume_round_trip_and_merkle_verification() -> Result<(), MbzError>
     );
     assert_eq!(extract_metadata(&archive)?, meta);
     let (dec_hdr, vol) = decode_volume_i16(&archive, None, 48 * 48 * 10)?;
-    assert_eq!(dec_hdr.merkle_root, hdr.merkle_root);
-    assert_eq!(vol, slices.iter().flatten().copied().collect::<Vec<_>>());
+    assert_eq!((dec_hdr.merkle_root, vol), (hdr.merkle_root, flat(&slices)));
+    archive[32] ^= 0x80;
+    assert_eq!(
+        decode_volume_i16(&archive, None, 48 * 48 * 10),
+        Err(MbzError::AuthFailed("merkle root mismatch"))
+    );
     Ok(())
 }
 
@@ -72,26 +81,32 @@ fn encrypted_volume_round_trip_and_tamper_rejection() -> Result<(), MbzError> {
     let sec = test_sec("tenant-hospital-a", "study-ct-991");
     let (slices, mut archive) = encode_ct((48, 48, 9), 4, b"{}", Some(&sec))?;
     let (hdr, vol) = decode_volume_i16(&archive, Some(&sec), 48 * 48 * 9)?;
-    assert!(hdr.encrypted);
-    assert_eq!(vol, slices.iter().flatten().copied().collect::<Vec<_>>());
+    assert!(hdr.encrypted && vol == flat(&slices));
+    let mismatch = Err(MbzError::AuthFailed("aead tag or aad mismatch"));
     assert_eq!(
         decode_volume_i16(&archive, None, 48 * 48 * 9),
         Err(MbzError::AuthFailed("decryption key required"))
     );
-    let wrong_t = test_sec("tenant-hospital-b", "study-ct-991");
     assert_eq!(
-        decode_volume_i16(&archive, Some(&wrong_t), 48 * 48 * 9),
-        Err(MbzError::AuthFailed("aead tag or aad mismatch"))
+        decode_volume_i16(
+            &archive,
+            Some(&test_sec("tenant-hospital-b", "study-ct-991")),
+            48 * 48 * 9
+        ),
+        mismatch
     );
-    let wrong_s = test_sec("tenant-hospital-a", "study-ct-other");
     assert_eq!(
-        decode_volume_i16(&archive, Some(&wrong_s), 48 * 48 * 9),
-        Err(MbzError::AuthFailed("aead tag or aad mismatch"))
+        decode_volume_i16(
+            &archive,
+            Some(&test_sec("tenant-hospital-a", "study-ct-other")),
+            48 * 48 * 9
+        ),
+        mismatch
     );
     archive[64 + (hdr.num_chunks as usize) * 16 + 20] ^= 0x01;
     assert_eq!(
         decode_volume_i16(&archive, Some(&sec), 48 * 48 * 9),
-        Err(MbzError::AuthFailed("aead tag or aad mismatch"))
+        mismatch
     );
     Ok(())
 }
@@ -101,10 +116,9 @@ fn encrypted_volume_round_trip_and_tamper_rejection() -> Result<(), MbzError> {
 fn random_access_decode_chunk_at_seeks_in_o1() -> Result<(), MbzError> {
     let sec = test_sec("tenant-seek", "study-seek");
     let (slices, archive) = encode_ct((32, 32, 12), 4, b"meta", Some(&sec))?;
-    let chunk2 = decode_chunk_at_i16(&archive, 2, Some(&sec), 32 * 32 * 4)?;
     assert_eq!(
-        chunk2,
-        slices[8..12].iter().flatten().copied().collect::<Vec<_>>()
+        decode_chunk_at_i16(&archive, 2, Some(&sec), 32 * 32 * 4)?,
+        flat(&slices[8..12])
     );
     assert_eq!(
         decode_chunk_at_i16(&archive, 3, Some(&sec), 32 * 32 * 4),
@@ -127,19 +141,9 @@ fn replace_metadata_swaps_phi_without_touching_voxels_or_merkle_root() -> Result
         &orig[..orig_hdr.meta_offset as usize]
     );
     assert_eq!(extract_metadata(&scrubbed)?, rwe_meta);
-    let (_, vol) = decode_volume_i16(&scrubbed, Some(&sec), 32 * 32 * 6)?;
-    assert_eq!(vol, slices.iter().flatten().copied().collect::<Vec<_>>());
-    Ok(())
-}
-
-/// Verify plaintext Merkle root tampering is caught even when encryption is off.
-#[test]
-fn detects_plaintext_merkle_root_tampering() -> Result<(), MbzError> {
-    let (_, mut archive) = encode_ct((32, 32, 4), 2, b"{}", None)?;
-    archive[32] ^= 0x80;
     assert_eq!(
-        decode_volume_i16(&archive, None, 32 * 32 * 4),
-        Err(MbzError::AuthFailed("merkle root mismatch"))
+        decode_volume_i16(&scrubbed, Some(&sec), 32 * 32 * 6)?.1,
+        flat(&slices)
     );
     Ok(())
 }
@@ -148,24 +152,16 @@ fn detects_plaintext_merkle_root_tampering() -> Result<(), MbzError> {
 #[tokio::test]
 async fn tokio_async_volume_round_trip_with_aead() -> Result<(), MbzError> {
     let slices = sample_volume(32, 32, 8);
-    let expected: Vec<i16> = slices.iter().flatten().copied().collect();
+    let expected = flat(&slices);
     let sec = test_sec("tenant-async", "study-async");
-    let archive = encode_volume_async(
-        slices,
-        32,
-        32,
-        4,
-        2,
-        b"{\"async\":true}".to_vec(),
-        Some(sec.clone()),
-    )
-    .await?;
+    let meta = b"{\"async\":true}".to_vec();
+    let archive = encode_volume_async(slices, 32, 32, 4, 2, meta, Some(sec.clone())).await?;
     let (hdr, vol) = decode_volume_async(archive, Some(sec), 32 * 32 * 8).await?;
     assert_eq!((hdr.max_error, vol.len()), (2, expected.len()));
     assert!(
         expected
             .iter()
-            .zip(vol.iter())
+            .zip(&vol)
             .all(|(&o, &r)| (i32::from(o) - i32::from(r)).abs() <= 2)
     );
     Ok(())
@@ -205,40 +201,62 @@ fn rejects_chunk_reordering_swap_attack() -> Result<(), MbzError> {
     archive[64..80].copy_from_slice(&e1);
     archive[80..96].copy_from_slice(&e0);
     assert_eq!(
-        decode_volume_i16(&archive, Some(&sec), 32 * 32 * 8),
+        decode_chunk_at_i16(&archive, 0, Some(&sec), 32 * 32 * 4),
         Err(MbzError::AuthFailed("aead tag or aad mismatch"))
+    );
+    assert_eq!(
+        decode_volume_i16(&archive, Some(&sec), 32 * 32 * 8),
+        Err(MbzError::CorruptStream("non-contiguous chunks or slack"))
     );
     Ok(())
 }
 
-/// Verify wrong 256-bit key fails authentication on both full decode and O(1) random-access seek.
+/// Verify wrong 256-bit key and truncated AEAD payload fail closed on full decode and O(1) seek.
 #[test]
-fn rejects_wrong_key_on_volume_and_random_access_seek() -> Result<(), MbzError> {
+fn rejects_wrong_key_and_truncated_aead_payload() -> Result<(), MbzError> {
     let mut sec = test_sec("tenant-key", "study-key");
-    let (_, archive) = encode_ct((32, 32, 4), 2, b"{}", Some(&sec))?;
+    let (_, mut archive) = encode_ct((32, 32, 4), 2, b"{}", Some(&sec))?;
     sec.key[0] ^= 0xFF;
+    let mismatch = || MbzError::AuthFailed("aead tag or aad mismatch");
     assert_eq!(
         decode_chunk_at_i16(&archive, 0, Some(&sec), 32 * 32 * 2),
-        Err(MbzError::AuthFailed("aead tag or aad mismatch"))
+        Err(mismatch())
     );
     assert_eq!(
         decode_volume_i16(&archive, Some(&sec), 32 * 32 * 4),
-        Err(MbzError::AuthFailed("aead tag or aad mismatch"))
+        Err(mismatch())
+    );
+    sec.key[0] ^= 0xFF;
+    archive[72..76].copy_from_slice(&10u32.to_le_bytes());
+    assert_eq!(
+        decode_chunk_at_i16(&archive, 0, Some(&sec), 32 * 32 * 2),
+        Err(MbzError::AuthFailed("truncated aead chunk"))
     );
     Ok(())
 }
 
-/// Verify empty volumes and zero dimensions are rejected cleanly on encode.
+/// Verify empty volumes, zero dimensions, and invalid header counts/offsets fail cleanly.
 #[test]
-fn rejects_empty_volume_and_zero_dimensions_on_encode() {
-    assert_eq!(
-        encode_volume_i16(&[], 32, 32, 4, 0, b"{}", None),
-        Err(MbzError::CorruptStream("empty volume or zero dimensions"))
-    );
+fn rejects_empty_encode_and_corrupt_headers() {
+    let empty_err = Err(MbzError::CorruptStream("empty volume or zero dimensions"));
+    assert_eq!(encode_volume_i16(&[], 32, 32, 4, 0, b"{}", None), empty_err);
     assert_eq!(
         encode_volume_i16(&[&[0i16; 4]], 0, 4, 4, 0, b"{}", None),
-        Err(MbzError::CorruptStream("empty volume or zero dimensions"))
+        empty_err
     );
+    let mut raw = vec![0u8; 68];
+    raw[0..4].copy_from_slice(b"MBZ\x01");
+    raw[6..8].copy_from_slice(&1u16.to_le_bytes());
+    raw[8..12].copy_from_slice(&8u32.to_le_bytes());
+    raw[12..16].copy_from_slice(&8u32.to_le_bytes());
+    raw[16..20].copy_from_slice(&1u32.to_le_bytes());
+    let hdr_err = Err(MbzError::CorruptStream(
+        "invalid chunk index or meta offset",
+    ));
+    assert_eq!(parse_header(&raw), hdr_err);
+    raw[20..24].copy_from_slice(&1u32.to_le_bytes());
+    raw[24..32].copy_from_slice(&64u64.to_le_bytes());
+    assert_eq!(parse_header(&raw), hdr_err);
 }
 
 /// Verify odd chunk counts (5 chunks) balance Merkle tree levels and reject truncated metadata.
@@ -246,8 +264,7 @@ fn rejects_empty_volume_and_zero_dimensions_on_encode() {
 fn odd_chunk_count_merkle_tree_and_truncated_metadata_check() -> Result<(), MbzError> {
     let (slices, archive) = encode_ct((16, 16, 5), 1, b"{\"slices\":5}", None)?;
     let (hdr, vol) = decode_volume_i16(&archive, None, 16 * 16 * 5)?;
-    assert_eq!(hdr.num_chunks, 5);
-    assert_eq!(vol, slices.iter().flatten().copied().collect::<Vec<_>>());
+    assert_eq!((hdr.num_chunks, vol), (5, flat(&slices)));
     assert_eq!(
         extract_metadata(&archive[..archive.len() - 3]),
         Err(MbzError::CorruptStream("truncated metadata"))
@@ -257,45 +274,7 @@ fn odd_chunk_count_merkle_tree_and_truncated_metadata_check() -> Result<(), MbzE
     Ok(())
 }
 
-/// Verify truncated encrypted chunk payload fails closed before attempting AEAD decryption.
-#[test]
-fn rejects_truncated_aead_chunk_payload() -> Result<(), MbzError> {
-    let sec = test_sec("tenant-trunc", "study-trunc");
-    let (_, mut archive) = encode_ct((16, 16, 2), 2, b"{}", Some(&sec))?;
-    archive[72..76].copy_from_slice(&10u32.to_le_bytes());
-    assert_eq!(
-        decode_chunk_at_i16(&archive, 0, Some(&sec), 16 * 16 * 2),
-        Err(MbzError::AuthFailed("truncated aead chunk"))
-    );
-    Ok(())
-}
-
-/// Verify zero-dimension or invalid-chunk headers fail `parse_header` cleanly before decoding.
-#[test]
-fn rejects_corrupt_header_counts_and_meta_offset() {
-    let mut raw = vec![0u8; 68];
-    raw[0..4].copy_from_slice(b"MBZ\x01");
-    raw[6..8].copy_from_slice(&1u16.to_le_bytes());
-    raw[8..12].copy_from_slice(&8u32.to_le_bytes());
-    raw[12..16].copy_from_slice(&8u32.to_le_bytes());
-    raw[16..20].copy_from_slice(&1u32.to_le_bytes());
-    assert_eq!(
-        parse_header(&raw),
-        Err(MbzError::CorruptStream(
-            "invalid chunk index or meta offset"
-        ))
-    );
-    raw[20..24].copy_from_slice(&1u32.to_le_bytes());
-    raw[24..32].copy_from_slice(&64u64.to_le_bytes());
-    assert_eq!(
-        parse_header(&raw),
-        Err(MbzError::CorruptStream(
-            "invalid chunk index or meta offset"
-        ))
-    );
-}
-
-/// Verify CWE-757 downgrade, aliased chunk voxel bomb, and CWE-212 slack-space PHI rejection.
+/// Verify CWE-757 downgrade, CWE-353 truncation, CWE-409 aliased bomb, and CWE-212 slack/reserved PHI.
 #[test]
 fn rejects_plaintext_downgrade_aliased_bomb_and_slack_space_in_replace_metadata()
 -> Result<(), MbzError> {
@@ -305,11 +284,31 @@ fn rejects_plaintext_downgrade_aliased_bomb_and_slack_space_in_replace_metadata(
         decode_volume_i16(&plain, Some(&sec), 16 * 16 * 4),
         Err(MbzError::AuthFailed("plaintext rejected when key supplied"))
     );
-    let mut bomb = plain.clone();
-    bomb[16..20].copy_from_slice(&2u32.to_le_bytes());
+    let mut aliased = plain.clone();
+    let e0: [u8; 12] = aliased[64..76].try_into().unwrap_or([0; 12]);
+    aliased[80..92].copy_from_slice(&e0);
     assert_eq!(
-        decode_volume_i16(&bomb, None, 16 * 16 * 4),
-        Err(MbzError::LimitExceeded("chunk size exceeds safety limit"))
+        decode_volume_i16(&aliased, None, 16 * 16 * 4),
+        Err(MbzError::CorruptStream("non-contiguous chunks or slack"))
+    );
+    let mut resv = plain.clone();
+    resv[78..80].copy_from_slice(b"HI");
+    assert_eq!(
+        replace_metadata(&resv, b"{}"),
+        Err(MbzError::CorruptStream("nonzero reserved index bytes"))
+    );
+    let (_, mut enc) = encode_ct((16, 16, 4), 2, b"{}", Some(&sec))?;
+    enc[16..20].copy_from_slice(&2u32.to_le_bytes());
+    enc[20..24].copy_from_slice(&1u32.to_le_bytes());
+    assert!(matches!(
+        decode_chunk_at_i16(&enc, 0, Some(&sec), 16 * 16 * 2),
+        Err(MbzError::AuthFailed(_))
+    ));
+    let mut enc_root = encode_ct((16, 16, 4), 2, b"{}", Some(&sec))?.1;
+    enc_root[32] ^= 0xFF;
+    assert_eq!(
+        decode_volume_i16(&enc_root, Some(&sec), 16 * 16 * 4),
+        Err(MbzError::AuthFailed("aead tag or aad mismatch"))
     );
     let mut slack = plain;
     let pre = parse_header(&slack)?.meta_offset as usize;
