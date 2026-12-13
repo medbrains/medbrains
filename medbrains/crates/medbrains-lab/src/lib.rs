@@ -46,7 +46,6 @@ mod units;
 mod westgard;
 use catalog_search::{search_catalog, search_limit};
 use critical_rule::TenantCritical;
-use order_filter::{Bind, build_order_filter};
 use priority::{normalize_lab_priority, token_priority};
 use reference_range::{LabRefRow, RefVerdict, judge};
 use units::{Converted, to_reference_unit};
@@ -59,6 +58,7 @@ use units::{Converted, to_reference_unit};
 pub struct ListOrdersQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    pub after: Option<String>,
     pub status: Option<String>,
     pub priority: Option<String>,
     pub patient_id: Option<Uuid>,
@@ -480,12 +480,18 @@ pub async fn list_orders(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Query(params): Query<ListOrdersQuery>,
-) -> Result<Json<OrderListResponse>, AppError> {
+) -> Result<(axum::http::HeaderMap, Json<OrderListResponse>), AppError> {
     let permit = kernel::authz::permit(&claims, permissions::lab::orders::LIST)?;
-
     let page = params.page.unwrap_or(1).max(1);
-    let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
-    let offset = (page - 1) * per_page;
+    let win = medbrains_server_core::pagination::resolve_keyset_window_with_limits(
+        params.after.as_deref(),
+        params.page,
+        params.per_page,
+        20,
+        100,
+    )
+    .map_err(|e| AppError::BadRequest(e.to_owned()))?;
+    let per_page = win.per_page;
 
     // ── ReBAC scope — only lab orders caller has `view` on ────
     let authz_ctx = kernel::authz::authz_context(&claims);
@@ -515,43 +521,26 @@ pub async fn list_orders(
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
     if visible_ids.as_ref().is_some_and(Vec::is_empty) {
-        return Ok(Json(OrderListResponse {
-            orders: Vec::new(),
-            patients: Vec::new(),
-            total: 0,
-            page,
-            per_page,
-        }));
+        return Ok((
+            axum::http::HeaderMap::new(),
+            Json(OrderListResponse {
+                orders: Vec::new(),
+                patients: Vec::new(),
+                total: 0,
+                page,
+                per_page,
+            }),
+        ));
     }
 
-    let (where_clause, binds, next_idx) = build_order_filter(&params, visible_ids.as_deref());
-
-    let count_sql =
-        format!("SELECT COUNT(*) FROM lab_orders WHERE {where_clause} AND deleted_at IS NULL");
-    let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(claims.tenant_id);
-    for bind in &binds {
-        cq = match bind {
-            Bind::Uuid(value) => cq.bind(*value),
-            Bind::Text(value) => cq.bind(value.clone()),
-            Bind::UuidList(value) => cq.bind(value.clone()),
-        };
-    }
-    let total = cq.fetch_one(&mut *tx).await?;
-
-    let data_sql = format!(
-        "SELECT * FROM lab_orders WHERE {where_clause} AND deleted_at IS NULL \
-         ORDER BY created_at DESC LIMIT ${next_idx} OFFSET ${}",
-        next_idx + 1
-    );
-    let mut dq = sqlx::query_as::<_, LabOrder>(&data_sql).bind(claims.tenant_id);
-    for bind in &binds {
-        dq = match bind {
-            Bind::Uuid(value) => dq.bind(*value),
-            Bind::Text(value) => dq.bind(value.clone()),
-            Bind::UuidList(value) => dq.bind(value.clone()),
-        };
-    }
-    let orders = dq.bind(per_page).bind(offset).fetch_all(&mut *tx).await?;
+    let (total, orders, headers) = order_filter::fetch_orders_page(
+        &mut tx,
+        claims.tenant_id,
+        &params,
+        visible_ids.as_deref(),
+        &win,
+    )
+    .await?;
     let restricted = medbrains_server_core::middleware::field_access::resolve_restricted_fields(
         &state.db,
         claims.tenant_id,
@@ -569,13 +558,16 @@ pub async fn list_orders(
     .await?;
 
     tx.commit().await?;
-    Ok(Json(OrderListResponse {
-        orders,
-        patients,
-        total,
-        page,
-        per_page,
-    }))
+    Ok((
+        headers,
+        Json(OrderListResponse {
+            orders,
+            patients,
+            total,
+            page,
+            per_page,
+        }),
+    ))
 }
 
 // ══════════════════════════════════════════════════════════
