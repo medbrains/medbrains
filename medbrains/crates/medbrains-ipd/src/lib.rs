@@ -4913,7 +4913,10 @@ pub async fn bed_dashboard_beds(
         idx += 1;
     }
     if params.status.is_some() {
-        conditions.push(format!("bs.status = ${idx}"));
+        // The column is the `bed_status` enum and the filter arrives as text:
+        // comparing them uncast is a 500, and an unknown status should match no
+        // bed rather than fail the enum cast.
+        conditions.push(format!("bs.status::text = ${idx}"));
     }
 
     let where_clause = conditions.join(" AND ");

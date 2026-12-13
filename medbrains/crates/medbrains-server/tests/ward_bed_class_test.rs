@@ -109,3 +109,34 @@ async fn a_mapped_bed_takes_a_class_and_the_board_shows_it() {
         .expect("unknown class");
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
+
+/// The board's status filter, which the ICU bed strip calls with
+/// `status=occupied`: it answered 500 for every status, because the text
+/// parameter was compared with the `bed_status` enum uncast.
+#[tokio::test]
+async fn the_board_filters_beds_by_status() {
+    let app = common::spawn_app().await;
+    app.login_admin().await;
+    let tenant: uuid::Uuid =
+        sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
+            .fetch_one(&app.db)
+            .await
+            .expect("admin tenant");
+    let (ward, _) = common::vacant_ward_bed(&app, tenant).await;
+
+    for (status, beds_expected) in [("vacant_clean", 1), ("occupied", 0), ("no_such", 0)] {
+        let resp = app
+            .get(
+                &app.client,
+                &format!("/api/ipd/bed-dashboard/beds?ward_id={ward}&status={status}"),
+            )
+            .await;
+        assert_eq!(resp.status(), StatusCode::OK, "status={status}");
+        let board: Value = resp.json().await.expect("board");
+        assert_eq!(
+            board.as_array().map(Vec::len),
+            Some(beds_expected),
+            "status={status}: {board}"
+        );
+    }
+}
