@@ -1046,26 +1046,8 @@ pub async fn sync_sso_memberships(
     user_id: Uuid,
     groups: &[Uuid],
 ) -> Result<(), AppError> {
-    sqlx::query!(
-        "DELETE FROM access_group_members WHERE user_id = $1 AND tenant_id = $2 AND source = 'sso'",
-        user_id,
-        tenant_id
-    )
-    .execute(&mut **tx)
-    .await?;
-    sqlx::query!(
-        "INSERT INTO access_group_members (group_id, user_id, tenant_id, source) \
-         SELECT g, $2, $3, 'sso' FROM unnest($1::uuid[]) AS g \
-         ON CONFLICT (group_id, user_id) DO UPDATE SET \
-           source = CASE WHEN access_group_members.deleted_at IS NULL \
-                         THEN access_group_members.source ELSE 'sso' END, \
-           deleted_at = NULL, deleted_by = NULL, delete_reason = NULL",
-        groups,
-        user_id,
-        tenant_id
-    )
-    .execute(&mut **tx)
-    .await?;
+    medbrains_db::access_group_tuples::sync_sso_group_memberships(tx, tenant_id, user_id, groups)
+        .await?;
     Ok(())
 }
 

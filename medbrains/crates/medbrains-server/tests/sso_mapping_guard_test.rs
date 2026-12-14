@@ -372,3 +372,120 @@ async fn a_linked_account_steps_up_with_its_password_but_cannot_sign_in_with_it(
         .expect("unlink");
     drop_provider(&app, tenant, made_provider).await;
 }
+
+/// Given a user with active `access_group` relation tuples from both an SSO-synced
+/// group and a manually added group, When SSO re-sync drops the SSO group, Then
+/// only the dropped group's `relation_tuples` row is revoked and queued for SpiceDB
+/// sync while the manual group's tuple stays active; When HR offboarding revokes
+/// all memberships, Then the remaining tuple is revoked too (#5309 L-c).
+#[tokio::test]
+async fn sso_resync_and_hr_offboarding_revoke_stale_access_group_relation_tuples() {
+    let app = common::spawn_app().await;
+    let admin_csrf = app.login_admin().await;
+    let staff = common::provision_staff(&app, &admin_csrf, "nurse", &[]).await;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE id = $1")
+        .bind(staff.user_id)
+        .fetch_one(&app.db)
+        .await
+        .expect("tenant");
+
+    let sso_group = Uuid::new_v4();
+    let manual_group = Uuid::new_v4();
+    for (gid, code, name) in [
+        (sso_group, "sso_drop_test", "SSO-Drop-Test"),
+        (manual_group, "manual_keep_test", "Manual-Keep-Test"),
+    ] {
+        sqlx::query(
+            "INSERT INTO access_groups (id, tenant_id, code, name) \
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(gid)
+        .bind(tenant)
+        .bind(code)
+        .bind(name)
+        .execute(&app.db)
+        .await
+        .expect("seed group");
+        sqlx::query(
+            "INSERT INTO relation_tuples \
+             (tuple_id, tenant_id, object_type, object_id, relation, subject_type, subject_id, source, status) \
+             VALUES ($1, $2, 'access_group', $3, 'editor', 'user', $4, 'explicit', 'active')",
+        )
+        .bind(Uuid::new_v4())
+        .bind(tenant)
+        .bind(gid)
+        .bind(staff.user_id.to_string())
+        .execute(&app.db)
+        .await
+        .expect("seed tuple");
+    }
+
+    sqlx::query(
+        "INSERT INTO access_group_members (group_id, user_id, tenant_id, source) \
+         VALUES ($1, $3, $4, 'sso'), ($2, $3, $4, 'manual')",
+    )
+    .bind(sso_group)
+    .bind(manual_group)
+    .bind(staff.user_id)
+    .bind(tenant)
+    .execute(&app.db)
+    .await
+    .expect("seed memberships");
+
+    // 1. SSO re-sync with an empty SSO group list drops sso_group and revokes its tuple,
+    //    leaving manual_group active.
+    let mut tx = app.db.begin().await.expect("begin tx");
+    medbrains_db::pool::set_tenant_context(&mut tx, &tenant)
+        .await
+        .expect("tenant ctx");
+    medbrains_sso_login::sync_sso_memberships(&mut tx, tenant, staff.user_id, &[])
+        .await
+        .expect("sync_sso_memberships");
+    tx.commit().await.expect("commit sso sync");
+
+    let statuses: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT object_id, status, spicedb_sync_status FROM relation_tuples \
+          WHERE tenant_id = $1 AND object_type = 'access_group' \
+            AND subject_id = $2 AND object_id = ANY($3)",
+    )
+    .bind(tenant)
+    .bind(staff.user_id.to_string())
+    .bind(vec![sso_group, manual_group])
+    .fetch_all(&app.db)
+    .await
+    .expect("read tuples after sso");
+    assert!(statuses.contains(&(sso_group, "revoked".to_owned(), "pending".to_owned())));
+    assert!(
+        statuses
+            .iter()
+            .any(|(id, st, _)| *id == manual_group && st == "active")
+    );
+
+    // 2. HR offboarding removes every remaining membership and revokes manual_group too.
+    let mut off_tx = app.db.begin().await.expect("begin offboard tx");
+    medbrains_db::pool::set_tenant_context(&mut off_tx, &tenant)
+        .await
+        .expect("tenant ctx");
+    let revoked = medbrains_db::access_group_tuples::revoke_all_for_user(
+        &mut off_tx,
+        tenant,
+        staff.user_id,
+        None,
+    )
+    .await
+    .expect("revoke_all_for_user");
+    off_tx.commit().await.expect("commit offboard");
+    assert_eq!(revoked, 1, "remaining manual group tuple must be revoked");
+
+    let active_left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM relation_tuples \
+          WHERE tenant_id = $1 AND object_type = 'access_group' \
+            AND subject_id = $2 AND status = 'active'",
+    )
+    .bind(tenant)
+    .bind(staff.user_id.to_string())
+    .fetch_one(&app.db)
+    .await
+    .expect("count active tuples");
+    assert_eq!(active_left, 0);
+}
