@@ -125,6 +125,7 @@ pub(crate) async fn insert_sealed(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{SEALED_FIELD, open_with_key, seal_with_key};
     use serde_json::json;
