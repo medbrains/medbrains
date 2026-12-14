@@ -27,8 +27,8 @@ ALTER TABLE public.patient_identifiers DROP CONSTRAINT IF EXISTS chk_patient_ide
 ALTER TABLE public.patient_identifiers ADD CONSTRAINT chk_patient_identifiers_aadhaar_masked
     CHECK (id_type <> 'aadhaar' OR length(regexp_replace(COALESCE(id_number, ''), '\D', '', 'g')) < 12) NOT VALID;
 
-ALTER TABLE public.mrd_birth_register DROP CONSTRAINT IF EXISTS chk_mrd_birth_register_aadhaar_ref_not_raw;
-ALTER TABLE public.mrd_birth_register ADD CONSTRAINT chk_mrd_birth_register_aadhaar_ref_not_raw
+ALTER TABLE public.document_output_signatures DROP CONSTRAINT IF EXISTS chk_doc_output_sig_aadhaar_ref_not_raw;
+ALTER TABLE public.document_output_signatures ADD CONSTRAINT chk_doc_output_sig_aadhaar_ref_not_raw
     CHECK (aadhaar_ref IS NULL OR NOT (aadhaar_ref ~ '^\s*[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\s*$')) NOT VALID;
 
 ALTER TABLE public.consent_signature_metadata DROP CONSTRAINT IF EXISTS chk_consent_sig_aadhaar_esign_ref_not_raw;
@@ -60,7 +60,7 @@ BEGIN
         ('patient_identifiers', 'id_number', 'phi:government_id'),
         ('employees', 'aadhaar_number', 'phi:government_id'),
         ('psychometric_tests', 'raw_data_encrypted', 'phi:mental_health_sealed'),
-        ('clinical_notes', 'content', 'phi:clinical'),
+        ('patient_clinical_notes', 'text', 'phi:clinical'),
         ('prescriptions', 'notes', 'phi:clinical'),
         ('lab_results', 'value', 'phi:clinical'),
         ('radiology_reports', 'findings', 'phi:clinical'),

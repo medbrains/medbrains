@@ -10,14 +10,15 @@ use uuid::Uuid;
 #[tokio::test]
 async fn db_enforces_masked_aadhaar_sealed_psychometric_data_and_phi_markers() {
     let app = common::spawn_app().await;
-    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
-        .fetch_one(&app.db)
-        .await
-        .expect("tenant");
+    let (tenant, admin_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT tenant_id, id FROM users WHERE username = 'admin'")
+            .fetch_one(&app.db)
+            .await
+            .expect("tenant");
     let tag = &Uuid::new_v4().simple().to_string()[..8];
     let patient: Uuid = sqlx::query_scalar(
-        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender) \
-         VALUES ($1, $2, 'Phi', 'Guard', 'female') RETURNING id",
+        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender, phone) \
+         VALUES ($1, $2, 'Phi', 'Guard', 'female', '9000000009') RETURNING id",
     )
     .bind(tenant)
     .bind(format!("PHI{tag}"))
@@ -53,11 +54,13 @@ async fn db_enforces_masked_aadhaar_sealed_psychometric_data_and_phi_markers() {
 
     // 2. Plaintext JSON in psychometric_tests.raw_data_encrypted is rejected (23514).
     let bad_psych = sqlx::query(
-        "INSERT INTO psychometric_tests (tenant_id, patient_id, test_name, raw_data_encrypted) \
-         VALUES ($1, $2, 'MMPI', '{\"score\": 99}'::jsonb)",
+        "INSERT INTO psychometric_tests \
+         (tenant_id, patient_id, test_name, raw_data_encrypted, administered_by) \
+         VALUES ($1, $2, 'MMPI', '{\"score\": 99}'::jsonb, $3)",
     )
     .bind(tenant)
     .bind(patient)
+    .bind(admin_id)
     .execute(&app.db)
     .await
     .expect_err("plaintext psychometric raw_data must fail");
@@ -71,11 +74,13 @@ async fn db_enforces_masked_aadhaar_sealed_psychometric_data_and_phi_markers() {
 
     // Sealed envelope succeeds.
     sqlx::query(
-        "INSERT INTO psychometric_tests (tenant_id, patient_id, test_name, raw_data_encrypted) \
-         VALUES ($1, $2, 'MMPI', '{\"sealed_v1\": \"deadbeef\"}'::jsonb)",
+        "INSERT INTO psychometric_tests \
+         (tenant_id, patient_id, test_name, raw_data_encrypted, administered_by) \
+         VALUES ($1, $2, 'MMPI', '{\"sealed_v1\": \"deadbeef\"}'::jsonb, $3)",
     )
     .bind(tenant)
     .bind(patient)
+    .bind(admin_id)
     .execute(&app.db)
     .await
     .expect("sealed psychometric raw_data succeeds");
@@ -86,7 +91,7 @@ async fn db_enforces_masked_aadhaar_sealed_psychometric_data_and_phi_markers() {
         ("patient_identifiers", "id_number"),
         ("employees", "aadhaar_number"),
         ("psychometric_tests", "raw_data_encrypted"),
-        ("clinical_notes", "content"),
+        ("patient_clinical_notes", "text"),
     ] {
         let comment: Option<String> = sqlx::query_scalar(
             "SELECT col_description(to_regclass('public.' || $1), a.attnum) \
