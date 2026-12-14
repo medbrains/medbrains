@@ -679,9 +679,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::middleware::from_fn(
             medbrains_server_core::payload_log::log_failed_payload,
         ))
-        // Negotiated response compression (brotli / zstd / gzip / deflate) and
-        // transparent inbound request decompression (zstd / br / gzip) for sync/bulk uploads.
-        .layer(CompressionLayer::new())
+        // Negotiated response compression at Fastest level (10-40x lower CPU than default
+        // Brotli q11 on small hospital hosts) plus inbound decompression for sync/bulk uploads.
+        .layer(CompressionLayer::new().quality(tower_http::CompressionLevel::Fastest))
         .layer(RequestDecompressionLayer::new())
         // Responses are logged at a level that matches their status, so a 5xx
         // arrives in aggregation as an ERROR rather than as another INFO line
