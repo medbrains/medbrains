@@ -8,7 +8,14 @@ export function resolveTablerIcon(importName) {
   const raw = String(importName ?? "").trim();
   if (!/^Icon[A-Za-z0-9]+$/.test(raw)) throw new Error(`Expected Tabler Icon* import name, got: ${importName}`);
   const stem = raw.slice(4);
-  const slug = stem.replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([a-zA-Z])([0-9])/g, "$1-$2").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  const slug = stem
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/([a-zA-Z])([0-9])/g, "$1-$2")
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .join("-")
+    .toLowerCase();
   const variant = /^[0-9]/.test(stem) ? raw : stem;
   return { importName: raw, variant, qualified: `MbIcon::${variant}`, svgPath: `icons/${slug}.svg` };
 }
@@ -18,11 +25,12 @@ export function extractTablerImports(source) {
   const found = new Set();
   for (const match of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']@tabler\/icons-react["']/g)) {
     for (const part of match[1].split(",")) {
-      const imported = part.trim().split(/\s+as\s+/)[0].trim();
+      const tokens = part.trim().split(/\s+/);
+      const imported = tokens[0] ?? "";
       if (/^Icon[A-Za-z0-9]+$/.test(imported)) found.add(imported);
     }
   }
-  return [...found].sort();
+  return [...found].sort((a, b) => a.localeCompare(b));
 }
 
 /** Emit a `rustfmt`-valid, documented `MbIcon` enum implementing `gpui_component::IconNamed`. */
