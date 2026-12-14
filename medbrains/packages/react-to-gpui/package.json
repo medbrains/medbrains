@@ -1,0 +1,20 @@
+{
+  "name": "@medbrains/react-to-gpui",
+  "version": "0.1.0",
+  "description": "Deterministic design-token and React-to-GPUI Rust generator for MedBrains desktop apps.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "tokens-to-gpui": "./bin/tokens-to-gpui.mjs"
+  },
+  "exports": {
+    "./tokens": "./bin/tokens-to-gpui.mjs",
+    "./css-vars.json": "./src/css-vars.json"
+  },
+  "scripts": {
+    "test": "node --test test/tokens-to-gpui.test.mjs",
+    "tokens": "node bin/tokens-to-gpui.mjs --stdout"
+  }
+}
