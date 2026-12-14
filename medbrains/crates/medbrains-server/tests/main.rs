@@ -94,6 +94,7 @@ mod billing_collections_widget_test;
 mod billing_concession_test;
 mod billing_payment_settings_test;
 mod blood_bank_safety_test;
+mod blood_group_enum_test;
 mod board_topic_tenant_test;
 mod brick_gate_test;
 mod calibration_lock_test;
