@@ -33,8 +33,7 @@ BEGIN
         ('fall_risk_assessments', 'admission_id', 'admissions'),
         ('fluid_intake', 'admission_id', 'admissions'),
         ('fluid_output', 'admission_id', 'admissions'),
-        ('diet_orders', 'patient_id', 'patients'),
-        ('diet_orders', 'admission_id', 'admissions')
+        ('diet_orders', 'patient_id', 'patients')
     ) AS t(tbl, col, ref_tbl) LOOP
         EXECUTE format(
             'SELECT count(*) FROM public.%I c WHERE c.%I IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.%I p WHERE p.id = c.%I)',
@@ -64,4 +63,3 @@ ALTER TABLE public.fall_risk_assessments VALIDATE CONSTRAINT fk_fall_risk_assess
 ALTER TABLE public.fluid_intake VALIDATE CONSTRAINT fk_fluid_intake_admission;
 ALTER TABLE public.fluid_output VALIDATE CONSTRAINT fk_fluid_output_admission;
 ALTER TABLE public.diet_orders VALIDATE CONSTRAINT fk_diet_orders_patient;
-ALTER TABLE public.diet_orders VALIDATE CONSTRAINT fk_diet_orders_admission;

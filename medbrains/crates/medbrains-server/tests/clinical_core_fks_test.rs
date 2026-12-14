@@ -1,4 +1,4 @@
-//! Integration tests for migration 1531: core clinical foreign key constraints (#5964).
+//! Integration tests for migrations 1533/1534: core clinical foreign key constraints (#5964).
 
 use crate::common;
 use uuid::Uuid;
@@ -13,7 +13,11 @@ fn assert_fk_violation(res: Result<sqlx::postgres::PgQueryResult, sqlx::Error>, 
 }
 
 /// Inserts a patient, encounter, and admission for positive FK checks.
-async fn seed_clinical_parents(db: &sqlx::PgPool, tenant_id: Uuid) -> (Uuid, Uuid, Uuid) {
+async fn seed_clinical_parents(
+    db: &sqlx::PgPool,
+    tenant_id: Uuid,
+    doctor_id: Uuid,
+) -> (Uuid, Uuid, Uuid) {
     let patient_id: Uuid = sqlx::query_scalar(
         "INSERT INTO patients (tenant_id, first_name, last_name, gender, phone, uhid) \
          VALUES ($1, 'FK', 'Patient', 'male', '9000000003', $2) RETURNING id",
@@ -35,12 +39,13 @@ async fn seed_clinical_parents(db: &sqlx::PgPool, tenant_id: Uuid) -> (Uuid, Uui
     .expect("seed encounter");
 
     let admission_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO admissions (tenant_id, patient_id, encounter_id, admission_number, status) \
-         VALUES ($1, $2, $3, $4, 'admitted') RETURNING id",
+        "INSERT INTO admissions (tenant_id, patient_id, encounter_id, admitting_doctor, admission_number, status) \
+         VALUES ($1, $2, $3, $4, $5, 'admitted') RETURNING id",
     )
     .bind(tenant_id)
     .bind(patient_id)
     .bind(encounter_id)
+    .bind(doctor_id)
     .bind(format!("ADM-{}", Uuid::new_v4().simple()))
     .fetch_one(db)
     .await
@@ -53,10 +58,11 @@ async fn seed_clinical_parents(db: &sqlx::PgPool, tenant_id: Uuid) -> (Uuid, Uui
 #[tokio::test]
 async fn clinical_core_foreign_keys_reject_orphans_and_accept_valid_parents() {
     let app = common::spawn_app().await;
-    let tid: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
-        .fetch_one(&app.db)
-        .await
-        .expect("tenant");
+    let (tid, admin_id): (Uuid, Uuid) =
+        sqlx::query_as("SELECT tenant_id, id FROM users WHERE username = 'admin'")
+            .fetch_one(&app.db)
+            .await
+            .expect("tenant");
     let fake = Uuid::new_v4();
     let mut conn = medbrains_db::pool::tenant_conn(&app.db, &tid)
         .await
@@ -113,7 +119,8 @@ async fn clinical_core_foreign_keys_reject_orphans_and_accept_valid_parents() {
         "code_blue_events.patient_id",
     );
 
-    let (patient_id, encounter_id, admission_id) = seed_clinical_parents(&app.db, tid).await;
+    let (patient_id, encounter_id, admission_id) =
+        seed_clinical_parents(&app.db, tid, admin_id).await;
 
     assert_fk_violation(
         sqlx::query(

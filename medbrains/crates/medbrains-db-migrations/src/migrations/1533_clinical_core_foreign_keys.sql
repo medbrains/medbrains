@@ -47,5 +47,6 @@ ALTER TABLE public.fluid_output ADD CONSTRAINT fk_fluid_output_admission
     FOREIGN KEY (admission_id) REFERENCES public.admissions(id) NOT VALID;
 ALTER TABLE public.diet_orders ADD CONSTRAINT fk_diet_orders_patient
     FOREIGN KEY (patient_id) REFERENCES public.patients(id) NOT VALID;
-ALTER TABLE public.diet_orders ADD CONSTRAINT fk_diet_orders_admission
-    FOREIGN KEY (admission_id) REFERENCES public.admissions(id) NOT VALID;
+-- Note: diet_orders.admission_id is currently overloaded by medbrains-order-basket
+-- for OPD encounter IDs, so it cannot reference admissions(id) until a dedicated
+-- diet_orders.encounter_id column is split out.
