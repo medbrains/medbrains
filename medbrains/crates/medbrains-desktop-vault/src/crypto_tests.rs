@@ -309,3 +309,14 @@ fn public_types_round_trip_serde_and_error_messages() {
         assert_eq!(err.to_string(), expected);
     }
 }
+
+/// Ensures chaining audit hashes across sequential entries changes when any field mutates.
+#[test]
+fn audit_chain_detects_order_and_payload_mutation() {
+    let first = chain_hash("0000", b"pair:dev-1");
+    let second = chain_hash(&first, b"put:pat-1");
+    let tampered = chain_hash(&first, b"put:pat-2");
+    assert_ne!(first, second);
+    assert_ne!(second, tampered);
+    assert_eq!(second.len(), 64);
+}
