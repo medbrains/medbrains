@@ -12,27 +12,10 @@
   display: block;
 }
 
-/* Only explicit spinners animate continuously; decorative icons stay idle at 0% GPU
- * until hovered so macOS WKWebView and WebView2 can sleep between frames. */
+/* Only explicit spinners animate continuously; decorative icons stay flat and idle
+ * at 0% GPU so macOS WKWebView and WebView2 can sleep between frames. */
 .root[data-animation="rotate"] {
   animation: iconRotate 1.8s linear infinite;
-}
-
-.root[data-animation="pulse"],
-.root[data-animation="float"],
-.root[data-animation="bounce"],
-.root[data-animation="spark"] {
-  transition: transform 150ms ease-out, opacity 150ms ease-out;
-}
-
-.root[data-animation="pulse"]:hover,
-.root[data-animation="spark"]:hover {
-  transform: scale(1.06);
-}
-
-.root[data-animation="float"]:hover,
-.root[data-animation="bounce"]:hover {
-  transform: translateY(-2px);
 }
 
 @keyframes iconPulse {
