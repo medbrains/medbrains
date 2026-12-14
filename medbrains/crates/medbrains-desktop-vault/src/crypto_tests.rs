@@ -266,6 +266,7 @@ fn public_types_round_trip_serde_and_error_messages() {
         server_origin: "https://clinic.medbrains.example".to_owned(),
     };
     let block = OfflineIdBlock {
+        tenant_id: pairing.tenant_id,
         kind: "uhid".to_owned(),
         prefix: "RH-".to_owned(),
         next_seq: 900_001,
