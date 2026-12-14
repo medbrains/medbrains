@@ -15,8 +15,8 @@ fn assert_fk_violation(res: Result<sqlx::postgres::PgQueryResult, sqlx::Error>, 
 /// Inserts a patient, encounter, and admission for positive FK checks.
 async fn seed_clinical_parents(db: &sqlx::PgPool, tenant_id: Uuid) -> (Uuid, Uuid, Uuid) {
     let patient_id: Uuid = sqlx::query_scalar(
-        "INSERT INTO patients (tenant_id, first_name, last_name, gender, uhid) \
-         VALUES ($1, 'FK', 'Patient', 'male', $2) RETURNING id",
+        "INSERT INTO patients (tenant_id, first_name, last_name, gender, phone, uhid) \
+         VALUES ($1, 'FK', 'Patient', 'male', '9000000003', $2) RETURNING id",
     )
     .bind(tenant_id)
     .bind(format!("FK-{}", Uuid::new_v4().simple()))
