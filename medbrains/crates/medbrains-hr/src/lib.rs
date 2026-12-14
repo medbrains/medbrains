@@ -877,28 +877,13 @@ pub async fn update_employee(
         refuse_login_change(&mut tx, &claims, user_id).await?;
     }
     if revokes_access && let Some(user_id) = row.user_id {
-        // Deactivate the login + bump perm_version so any cached JWT stops resolving.
-        sqlx::query(
-            "UPDATE users SET is_active = false, perm_version = perm_version + 1, \
-                 updated_at = now() WHERE id = $1 AND tenant_id = $2",
+        medbrains_db::access_group_tuples::offboard_user_access(
+            &mut tx,
+            claims.tenant_id,
+            user_id,
+            claims.sub,
         )
-        .bind(user_id)
-        .bind(claims.tenant_id)
-        .execute(&mut *tx)
         .await?;
-        // Revoke refresh tokens so the session can't be renewed after the access JWT expires.
-        sqlx::query(
-            "UPDATE refresh_tokens SET revoked = true WHERE user_id = $1 AND revoked = false",
-        )
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
-        // Drop group memberships so group-derived permissions stop applying.
-        sqlx::query("DELETE FROM access_group_members WHERE user_id = $1 AND tenant_id = $2")
-            .bind(user_id)
-            .bind(claims.tenant_id)
-            .execute(&mut *tx)
-            .await?;
     }
 
     tx.commit().await?;
