@@ -220,6 +220,16 @@ fn db_error_status(code: Option<&str>) -> (StatusCode, &'static str) {
     }
 }
 
+/// Map a Postgres unique-constraint name to its domain-specific 409 detail message.
+fn unique_constraint_detail(constraint: &str) -> String {
+    match constraint {
+        "bank_transactions_one_line_per_payment" | "bank_transactions_one_line_per_refund" => {
+            "Another bank line is already matched to that payment or refund.".to_owned()
+        }
+        _ => format!("Duplicate entry: violates unique constraint \"{constraint}\""),
+    }
+}
+
 /// Extract a user-friendly detail message from a database error.
 /// Keeps stack traces in logs only — returns sanitized messages to the client.
 fn extract_db_detail(db_err: &medbrains_db::pool::DbError) -> String {
@@ -229,7 +239,7 @@ fn extract_db_detail(db_err: &medbrains_db::pool::DbError) -> String {
             // Unique constraint violation
             if e.code().as_deref() == Some("23505") {
                 if let Some(constraint) = e.constraint() {
-                    return format!("Duplicate entry: violates unique constraint \"{constraint}\"");
+                    return unique_constraint_detail(constraint);
                 }
                 return format!("Duplicate entry: {msg}");
             }
