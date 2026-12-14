@@ -48,6 +48,8 @@ pub struct DevicePairing {
 /// Server-allocated sequential ID range assigned exclusively to one paired PC while offline.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct OfflineIdBlock {
+    /// Owning hospital tenant UUID.
+    pub tenant_id: Uuid,
     /// Series identifier (e.g. `"uhid"` or `"opd_token"`).
     pub kind: String,
     /// Prefix prepended to formatted numbers (e.g. `"RH-"` or `"OP-"`).
@@ -90,4 +92,30 @@ pub struct VaultStatus {
     pub pending_mutations: i64,
     /// Count of local tamper-evident offline audit records.
     pub audit_entries: i64,
+}
+
+/// Encrypted-at-rest patient record cached in the local desktop vault (zero plaintext PHI on disk).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PatientRecord {
+    pub record_id: Uuid,
+    pub tenant_id: Uuid,
+    pub uhid: String,
+    pub phone: String,
+    pub full_name: String,
+    pub payload: Value,
+    pub updated_at: String,
+}
+
+/// Offline clinical mutation persisted in the encrypted sync outbox (`Idempotency-Key` = `id`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OutboxEntry {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub endpoint: String,
+    pub method: String,
+    pub payload: Value,
+    pub status: String,
+    pub attempts: i64,
+    pub last_error: Option<String>,
+    pub created_at: String,
 }

@@ -14,19 +14,19 @@ CREATE TABLE IF NOT EXISTS vault_meta (
     key_canary BLOB NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, paired_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS cached_patients (
-    record_id TEXT PRIMARY KEY, uhid_idx TEXT NOT NULL, phone_idx TEXT NOT NULL,
+    record_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT '', uhid_idx TEXT NOT NULL, phone_idx TEXT NOT NULL, name_prefix_idx TEXT NOT NULL DEFAULT '',
     ciphertext BLOB NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_cached_patients_uhid ON cached_patients (uhid_idx);
 CREATE INDEX IF NOT EXISTS idx_cached_patients_phone ON cached_patients (phone_idx);
 CREATE TABLE IF NOT EXISTS offline_id_blocks (
-    kind TEXT PRIMARY KEY, prefix TEXT NOT NULL,
-    next_seq INTEGER NOT NULL, max_seq INTEGER NOT NULL, pad_width INTEGER NOT NULL
+    tenant_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, prefix TEXT NOT NULL,
+    next_seq INTEGER NOT NULL, max_seq INTEGER NOT NULL, pad_width INTEGER NOT NULL, PRIMARY KEY (tenant_id, kind)
 );
 CREATE TABLE IF NOT EXISTS sync_outbox (
-    mutation_id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, method TEXT NOT NULL,
+    mutation_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT '', endpoint TEXT NOT NULL, method TEXT NOT NULL,
     ciphertext BLOB NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-    attempts INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sync_outbox_status ON sync_outbox (status, created_at);
 CREATE TABLE IF NOT EXISTS offline_audit (

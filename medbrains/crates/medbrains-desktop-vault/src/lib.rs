@@ -12,9 +12,17 @@ pub mod crypto;
 mod crypto_tests;
 /// Idempotent SQLite DDL and hardened security pragmas (`WAL`, `FULL`, `secure_delete`).
 pub mod schema;
+/// Encrypted local SQLite CRUD store for patients, sync outbox, offline IDs, and wipe.
+pub mod store;
+#[cfg(test)]
+mod store_tests;
 /// Public vault error, pairing, offline ID block, outbox, and status types.
 pub mod types;
 
 pub use crypto::{SALT_LEN, VaultKeys, chain_hash};
 pub use schema::initialize as init_schema;
-pub use types::{DevicePairing, OfflineIdBlock, QueuedMutation, VaultError, VaultStatus};
+pub use store::EncryptedVault;
+pub use types::{
+    DevicePairing, OfflineIdBlock, OutboxEntry, PatientRecord, QueuedMutation, VaultError,
+    VaultStatus,
+};
