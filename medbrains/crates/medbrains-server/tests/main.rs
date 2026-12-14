@@ -320,6 +320,7 @@ mod pharmacy_storefront_p2_stock_test;
 mod pharmacy_storefront_p2_substitution_test;
 mod pharmacy_storefront_test;
 mod pharmacy_transfer_stock_test;
+mod phi_db_guards_test;
 mod polypharmacy_one_query_test;
 mod portal_export_test;
 mod portal_health_data_test;
