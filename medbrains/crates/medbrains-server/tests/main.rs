@@ -83,6 +83,7 @@ mod audit_chain_lock_order_test;
 mod audit_integrity_test;
 mod audit_no_credentials_test;
 mod audit_partitioning_test;
+mod audit_trail_gaps_test;
 mod auth_me_restrict_copy_test;
 mod auth_test;
 mod authz_admission_care_team_test;
