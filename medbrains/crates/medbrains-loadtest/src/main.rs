@@ -294,12 +294,16 @@ async fn health_check(user: &mut GooseUser) -> TransactionResult {
 /// minute per address on purpose, so sign-in is not what this tool measures.
 static SHARED_SESSION: tokio::sync::OnceCell<(String, String)> = tokio::sync::OnceCell::const_new();
 
+/// Skips TLS certificate checks only under `LOADTEST_INSECURE_TLS=1` (a self-signed test box).
+static INSECURE_TLS: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var("LOADTEST_INSECURE_TLS").is_ok_and(|v| v == "1"));
+
 /// Signs in once (outside goose's metrics) and returns the session's cookie header and CSRF token.
 async fn shared_session(base: &str) -> Result<(String, String), String> {
     let username = std::env::var("LOADTEST_USERNAME").unwrap_or_else(|_| "admin".to_owned());
     let password = std::env::var("LOADTEST_PASSWORD").unwrap_or_else(|_| "admin123".to_owned());
     let client = reqwest::Client::builder()
-        .danger_accept_invalid_certs(true)
+        .danger_accept_invalid_certs(*INSECURE_TLS)
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
@@ -366,7 +370,7 @@ pub(crate) async fn login(user: &mut GooseUser) -> TransactionResult {
     }
     let builder = reqwest::Client::builder()
         .default_headers(headers)
-        .danger_accept_invalid_certs(true)
+        .danger_accept_invalid_certs(*INSECURE_TLS)
         .timeout(Duration::from_secs(60));
     user.set_client_builder(builder).await?;
     let session: &Arc<Mutex<Session>> = user.get_session_data_unchecked();
