@@ -49,6 +49,7 @@ medbrains-custom-code not_yet 9 medbrains-db
 medbrains-dashboard partial 46 medbrains-db
 medbrains-db-migrations not_yet 0 -
 medbrains-db-topology not_yet 1 medbrains-db
+medbrains-desktop-print not_yet 0 -
 medbrains-desktop-vault not_yet 0 -
 medbrains-desktop-sync not_yet 0 -
 medbrains-device-pairing partial 42 medbrains-db

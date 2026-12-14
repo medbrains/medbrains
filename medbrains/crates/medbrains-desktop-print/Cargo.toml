@@ -1,0 +1,12 @@
+[package]
+name = "medbrains-desktop-print"
+publish = false
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+[dependencies]
+serde = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+[lints]
+workspace = true
