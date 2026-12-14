@@ -69,6 +69,32 @@ describe("printHtmlDocument", () => {
     expect(printMock).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back to window.open when iframe document cannot be created", () => {
+    const fakeIframe = document.createElement("div") as unknown as HTMLIFrameElement;
+    Object.defineProperty(fakeIframe, "contentDocument", { value: null });
+    Object.defineProperty(fakeIframe, "contentWindow", { value: null });
+    vi.spyOn(document, "createElement").mockReturnValue(fakeIframe);
+
+    const write = vi.fn();
+    const closeDoc = vi.fn();
+    const focus = vi.fn();
+    const print = vi.fn();
+    const closeWin = vi.fn();
+    vi.spyOn(window, "open").mockReturnValue({
+      document: { write, close: closeDoc },
+      focus,
+      print,
+      close: closeWin,
+    } as unknown as Window);
+
+    expect(printHtmlDocument("<p>Fallback</p>")).toBe(true);
+    expect(write).toHaveBeenCalledWith("<p>Fallback</p>");
+    expect(closeDoc).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(closeWin).toHaveBeenCalledTimes(1);
+  });
+
   it("returns false when both hidden iframe and window.open are unavailable", () => {
     const fakeIframe = document.createElement("div") as unknown as HTMLIFrameElement;
     Object.defineProperty(fakeIframe, "contentDocument", { value: null });

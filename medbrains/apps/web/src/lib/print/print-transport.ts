@@ -54,6 +54,15 @@ function printViaHiddenIframe(html: string): boolean {
   return true;
 }
 
+/** Runs `action` after `doc.fonts.ready` settles, or immediately when fonts API is absent. */
+function runAfterFonts(doc: Document, action: () => void): void {
+  if (doc.fonts !== undefined) {
+    void doc.fonts.ready.then(action, action);
+  } else {
+    action();
+  }
+}
+
 /** Triggers print once iframe fonts are ready and removes the frame afterward. */
 function scheduleFramePrint(iframe: HTMLIFrameElement, doc: Document, win: Window): void {
   let cleaned = false;
@@ -73,12 +82,7 @@ function scheduleFramePrint(iframe: HTMLIFrameElement, doc: Document, win: Windo
     win.print();
   };
 
-  const fontsReady = doc.fonts?.ready;
-  if (fontsReady) {
-    void fontsReady.then(invokePrint, invokePrint);
-  } else {
-    invokePrint();
-  }
+  runAfterFonts(doc, invokePrint);
 }
 
 /** Fallback when no DOM body/iframe is available; opens a blank popup window. */
@@ -95,11 +99,6 @@ function printViaPopupFallback(html: string, features: string): boolean {
     win.print();
     win.close();
   };
-  const fontsReady = win.document.fonts?.ready;
-  if (fontsReady) {
-    void fontsReady.then(invokePrint, invokePrint);
-  } else {
-    invokePrint();
-  }
+  runAfterFonts(win.document, invokePrint);
   return true;
 }
