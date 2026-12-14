@@ -46,6 +46,7 @@ use axum::{
 use crate::{
     middleware::{
         access_log::access_log_layer,
+        admission::{AdmissionController, admission_control_middleware},
         audit::audit_layer,
         auth::auth_middleware,
         client_ip::client_ip_middleware,
@@ -612,10 +613,8 @@ pub fn build_router(state: AppState) -> Router {
         // Tiered per-IP rate limiting: heavy read paths (reports,
         // analytics, exports, print-data) 30/min; everything else a
         // 600/min runaway-client safety net (audit P1 #170).
-        .layer(from_fn_with_state(
-            RateLimiter::new(),
-            tiered_rate_limit_middleware,
-        ))
+        .layer(from_fn_with_state(RateLimiter::new(), tiered_rate_limit_middleware))
+        .layer(from_fn_with_state(AdmissionController::from_env(), admission_control_middleware))
         .layer(from_fn_with_state(state.clone(), access_log_layer))
         .layer(from_fn_with_state(state.clone(), ip_restrict_middleware))
         .layer(from_fn(csrf_middleware))
