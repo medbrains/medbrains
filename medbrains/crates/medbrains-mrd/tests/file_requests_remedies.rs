@@ -406,6 +406,7 @@ async fn moving_an_appointment_to_opd_takes_over_its_delivered_pull_list_file() 
             is_dummy: None,
             opd_number: None,
             opd_date: None,
+            facility_id: None,
         }),
     )
     .await
