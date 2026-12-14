@@ -12,6 +12,7 @@
 //! and the frontend blocks the app until enrollment completes.
 
 pub mod passkeys;
+mod seal;
 
 use axum::routing::post;
 use axum::{Extension, Json, extract::State};
@@ -76,6 +77,7 @@ fn matched_step(totp: &TOTP, code: &str) -> Result<Option<i64>, AppError> {
 /// stays valid after it has been used.
 pub async fn verify_mfa_code(
     db: &sqlx::PgPool,
+    secrets: &dyn medbrains_core::secrets::SecretResolver,
     tenant_id: Uuid,
     user_id: Uuid,
     code: &str,
@@ -89,11 +91,12 @@ pub async fn verify_mfa_code(
     .bind(tenant_id)
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((Some(secret), username, recovery)) = row else {
+    let Some((Some(stored_secret), username, recovery)) = row else {
         return Ok(false);
     };
 
     let code = code.trim();
+    let secret = seal::open_totp_secret(secrets, tenant_id, user_id, &stored_secret).await?;
     let totp = build_totp(&secret, &username)?;
     if let Some(step) = matched_step(&totp, code)? {
         // A code is good once: its step is recorded, and a code from that step
@@ -191,13 +194,13 @@ pub async fn enroll(
         .get_qr_base64()
         .map_err(|e| AppError::Internal(format!("mfa qr: {e}")))?;
 
-    // Pending until the first code verifies — re-enroll overwrites but
-    // never silently disables an active factor.
+    let s = state.secret_resolver.as_ref();
+    let sealed = seal::seal_totp_secret(s, claims.tenant_id, claims.sub, &secret_b32).await?;
     sqlx::query(
         "UPDATE users SET mfa_secret = $1 \
          WHERE id = $2 AND tenant_id = $3 AND mfa_enabled = false",
     )
-    .bind(&secret_b32)
+    .bind(&sealed)
     .bind(claims.sub)
     .bind(claims.tenant_id)
     .execute(&mut *conn)
@@ -229,13 +232,15 @@ pub async fn activate(
                 &mut *medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?,
             )
             .await?;
-    let Some((Some(secret), username, enabled)) = row else {
+    let Some((Some(stored_secret), username, enabled)) = row else {
         return Err(AppError::BadRequest("Enroll first".to_owned()));
     };
     if enabled {
         return Err(AppError::Conflict("MFA already active".to_owned()));
     }
 
+    let s = state.secret_resolver.as_ref();
+    let secret = seal::open_totp_secret(s, claims.tenant_id, claims.sub, &stored_secret).await?;
     let totp = build_totp(&secret, &username)?;
     if !totp
         .check_current(body.code.trim())
@@ -301,7 +306,15 @@ pub async fn disable(
                 .to_owned(),
         ));
     }
-    if !verify_mfa_code(&state.db, claims.tenant_id, claims.sub, &body.code).await? {
+    if !verify_mfa_code(
+        &state.db,
+        state.secret_resolver.as_ref(),
+        claims.tenant_id,
+        claims.sub,
+        &body.code,
+    )
+    .await?
+    {
         lockout::record_failed_password(&state, account, None, "mfa_disable_failed").await?;
         return Err(AppError::BadRequest("Invalid code".to_owned()));
     }

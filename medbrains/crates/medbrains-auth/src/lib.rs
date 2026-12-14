@@ -26,6 +26,7 @@ use medbrains_server_core::{
 mod hospital;
 mod me_flags;
 mod refresh_origin;
+mod reset_guard;
 mod sign_in_options;
 
 // ── Login ───────────────────────────────────────────────────
@@ -381,7 +382,7 @@ pub async fn login(
                 return Ok(Json(serde_json::json!({ "mfa_required": true })).into_response());
             }
             Some(code) => {
-                if !medbrains_mfa::verify_mfa_code(&state.db, row.tenant_id, row.id, code).await? {
+                if !reset_guard::verify_login_mfa(&state, row.tenant_id, row.id, code).await? {
                     record_failed_login(&state, (row.id, row.tenant_id), ip.as_deref()).await?;
                     return Err(AppError::Unauthorized);
                 }
@@ -1413,6 +1414,8 @@ pub struct PasswordResetConfirmBody {
     pub new_password: String,
     #[serde(default)]
     pub hospital_code: Option<String>,
+    #[serde(default)]
+    pub mfa_code: Option<String>,
 }
 
 pub async fn confirm_password_reset(
@@ -1471,27 +1474,17 @@ pub async fn confirm_password_reset(
         tx.commit().await?;
         return Err(AppError::Unauthorized);
     }
-
+    let mfa = body.mfa_code.as_deref();
+    reset_guard::enforce_reset_second_factor(&state, tenant_id, user_id, mfa).await?;
     let new_hash = Argon2::default()
         .hash_password(body.new_password.as_bytes())
         .map_err(|e| AppError::Internal(format!("password hash error: {e}")))?
         .to_string();
-
     sqlx::query("UPDATE password_reset_otps SET used_at = now() WHERE id = $1")
         .bind(otp_id)
         .execute(&mut *tx)
         .await?;
-
-    sqlx::query(
-        "UPDATE users SET password_hash = $1, must_change_password = false, \
-         failed_login_attempts = 0, locked_until = NULL, \
-         perm_version = perm_version + 1 WHERE id = $2",
-    )
-    .bind(&new_hash)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
-
+    sqlx::query("UPDATE users SET password_hash = $1, must_change_password = false, failed_login_attempts = 0, locked_until = NULL, perm_version = perm_version + 1 WHERE id = $2").bind(&new_hash).bind(user_id).execute(&mut *tx).await?;
     sqlx::query("UPDATE refresh_tokens SET revoked = true WHERE user_id = $1 AND revoked = false")
         .bind(user_id)
         .execute(&mut *tx)
