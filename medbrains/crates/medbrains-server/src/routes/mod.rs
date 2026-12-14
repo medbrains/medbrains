@@ -46,6 +46,7 @@ use axum::{
 use crate::{
     middleware::{
         access_log::access_log_layer,
+        admission::{AdmissionController, admission_control_middleware},
         audit::audit_layer,
         auth::auth_middleware,
         client_ip::client_ip_middleware,
@@ -604,13 +605,16 @@ pub fn build_router(state: AppState) -> Router {
         // tenant is in read_only/degraded mode. Innermost so claims + path
         // are populated and 503 response carries no audit weight.
         .layer(from_fn_with_state(state.clone(), system_state_layer))
-        // Outer→inner: ip_restrict → csrf → auth → access_log → admission → rate_limit → audit.
+        // RFC-INFRA-2026-002 Phase 2 — audit + read-side PHI access logging.
+        // Layers run outer→inner, so order here is: ip_restrict → csrf →
+        // auth → client_ip → audit_layer → access_log_layer → handler.
+        // audit needs auth + client_ip already populated, so it sits inside.
         .layer(from_fn_with_state(state.clone(), audit_layer))
+        // Tiered per-IP rate limiting: heavy read paths (reports,
+        // analytics, exports, print-data) 30/min; everything else a
+        // 600/min runaway-client safety net (audit P1 #170).
         .layer(from_fn_with_state(RateLimiter::new(), tiered_rate_limit_middleware))
-        .layer(from_fn_with_state(
-            medbrains_server_core::middleware::admission::AdmissionController::from_env(),
-            medbrains_server_core::middleware::admission::admission_control_middleware,
-        ))
+        .layer(from_fn_with_state(AdmissionController::from_env(), admission_control_middleware))
         .layer(from_fn_with_state(state.clone(), access_log_layer))
         .layer(from_fn_with_state(state.clone(), ip_restrict_middleware))
         .layer(from_fn(csrf_middleware))
