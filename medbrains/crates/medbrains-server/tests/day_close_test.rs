@@ -438,12 +438,13 @@ async fn day_close_handles_dst_spring_forward_fall_back_and_midnight_transitions
         .bind(tenant)
         .execute(&app.db)
         .await?;
+    let hav_cashier = common::provision_staff(&app, &csrf, "billing_clerk", &[]).await;
     let hav_counter = format!("CU-{}", &Uuid::new_v4().simple().to_string()[..8]);
     seed_cash_payment_utc(&app, tenant, "2026-11-01T04:30:00Z", &hav_counter, 250).await?;
     let oct31 = NaiveDate::from_ymd_opt(2026, 10, 31).ok_or("oct31")?;
-    let oct31_close = close(&app, &cashier, oct31, &hav_counter, 0, 0, 0).await?;
+    let oct31_close = close(&app, &hav_cashier, oct31, &hav_counter, 0, 0, 0).await?;
     assert_eq!(rupees(&oct31_close["expected_cash"])?, 0);
-    let nov1_close = close(&app, &cashier, fall_day, &hav_counter, 250, 0, 0).await?;
+    let nov1_close = close(&app, &hav_cashier, fall_day, &hav_counter, 250, 0, 0).await?;
     assert_eq!(rupees(&nov1_close["expected_cash"])?, 250);
     Ok(())
 }
