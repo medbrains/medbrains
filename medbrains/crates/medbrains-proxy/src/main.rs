@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod config;
+mod cookies;
 mod listeners;
 mod robots;
 mod security_headers;
@@ -539,6 +540,7 @@ impl ProxyHttp for MedBrainsProxy {
         Ok(Box::new(peer))
     }
 
+    /// Normalizes forwarding and HTTP/2 cookie headers before sending the request upstream.
     async fn upstream_request_filter(
         &self,
         session: &mut Session,
@@ -554,10 +556,10 @@ impl ProxyHttp for MedBrainsProxy {
         // column -- it 400s the login it is meant to be annotating.
         let ip = session
             .client_addr()
-            .and_then(|addr| addr.as_inet())
-            .map(|addr| addr.ip().to_string())
-            .unwrap_or_default();
+            .and_then(|a| a.as_inet())
+            .map_or_else(String::new, |a| a.ip().to_string());
 
+        cookies::coalesce_cookie_headers(req)?;
         strip_untrusted_proxy_headers(req);
         req.insert_header("X-Real-IP", &ip)?;
         req.insert_header("X-Forwarded-For", &ip)?;

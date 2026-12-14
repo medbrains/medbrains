@@ -10,7 +10,7 @@ use axum::{
         Path, Query, State,
         ws::{Message, WebSocket, WebSocketUpgrade},
     },
-    http::{HeaderMap, header::COOKIE},
+    http::HeaderMap,
     response::IntoResponse,
 };
 use futures::{SinkExt, StreamExt};
@@ -413,15 +413,11 @@ pub async fn notifications_ws_handler(
     headers: HeaderMap,
     Query(q): Query<WsAuthQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    let token = headers
-        .get(COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|c| {
-            medbrains_server_core::middleware::auth::parse_cookie_value(c, "access_token")
-                .map(str::to_owned)
-        })
-        .or(q.token)
-        .ok_or(AppError::Unauthorized)?;
+    let token =
+        medbrains_server_core::middleware::auth::cookie_from_headers(&headers, "access_token")
+            .map(str::to_owned)
+            .or(q.token)
+            .ok_or(AppError::Unauthorized)?;
     let mut claims = medbrains_server_core::middleware::auth::decode_and_validate(
         &token,
         &state.jwt_decoding_key,
