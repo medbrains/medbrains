@@ -13,7 +13,7 @@
 
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use medbrains_core::secrets::SecretResolver;
-use medbrains_infra_settings::preflight::{Finding, Level};
+use medbrains_infra_settings::preflight::{Finding, Level, check_cookie_domain};
 use medbrains_server_core::config::AppConfig;
 use sqlx::PgPool;
 
@@ -64,9 +64,7 @@ pub async fn run(
     found.push(migrations(pools.owner).await);
     let dev_like = medbrains_core::secrets::sealing::is_dev_like(&config.environment);
     found.push(request_role(pools.request, dev_like).await);
-    found.push(
-        crate::preflight_cookie_domain::check(pools.owner, config.cookie_domain.as_deref()).await,
-    );
+    found.push(check_cookie_domain(pools.owner, config.cookie_domain.as_deref()).await);
     found.push(note_types(pools.owner).await);
     found.push(default_admin(pools.owner).await);
     found.push(named_break_glass(pools.owner).await);
