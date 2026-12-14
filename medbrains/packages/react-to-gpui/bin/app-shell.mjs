@@ -12,14 +12,90 @@ const MEDBRAINS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 const CORE_DIR = path.join(MEDBRAINS_DIR, "crates/medbrains-core/src");
 const DEFAULT_MANIFEST = path.join(MEDBRAINS_DIR, "docs/desktop-parity-manifest.json");
 
+/** Extract all double-quoted string literals from a slice of Rust source in linear time. */
+function extractQuotedStrings(body) {
+  const items = [];
+  let q = body.indexOf('"');
+  while (q !== -1) {
+    const qEnd = body.indexOf('"', q + 1);
+    if (qEnd === -1) break;
+    items.push(body.slice(q + 1, qEnd));
+    q = body.indexOf('"', qEnd + 1);
+  }
+  return items;
+}
+
+/** Parse `const NAME: &[&str] = &[ ... ];` string slice tables in linear time. */
+function parseConstStrSlices(source) {
+  const lists = {};
+  let pos = 0;
+  while (pos < source.length) {
+    const sig = source.indexOf(": &[&str]", pos);
+    if (sig === -1) break;
+    const lineStart = source.lastIndexOf("\n", sig) + 1;
+    const prefix = source.slice(lineStart, sig).trim();
+    const open = source.indexOf("&[", sig + 9);
+    const close = open === -1 ? -1 : source.indexOf("];", open + 2);
+    if (close === -1) break;
+    if (prefix.startsWith("const ")) {
+      const name = prefix.slice(6).trim();
+      if (name) lists[name] = extractQuotedStrings(source.slice(open + 2, close));
+    }
+    pos = close + 2;
+  }
+  return lists;
+}
+
+/** Decode a single `ScreenDef` Rust field value expression into its JS representation. */
+function decodeScreenField(v, lists) {
+  if (v === "None") return null;
+  if (v === "&[]") return [];
+  if (Object.hasOwn(lists, v)) return lists[v];
+  if (v.startsWith("ScreenGroup::")) return v.slice(13);
+  if (v.startsWith('Some("') && v.endsWith('")')) return v.slice(6, -2);
+  if (v.startsWith('"') && v.endsWith('"')) return v.slice(1, -1);
+  return v;
+}
+
+/** Parse one `ScreenDef { key: val, ... }` interior body into a field map in linear time. */
+function parseScreenDefBody(body, lists) {
+  const row = {};
+  let i = 0;
+  while (i < body.length) {
+    while (i < body.length && (body[i] === " " || body[i] === "\t" || body[i] === ",")) i += 1;
+    if (i >= body.length) break;
+    const colon = body.indexOf(":", i);
+    if (colon === -1) break;
+    const key = body.slice(i, colon).trim();
+    i = colon + 1;
+    while (i < body.length && (body[i] === " " || body[i] === "\t")) i += 1;
+    let end = i;
+    let inQuote = false;
+    while (end < body.length) {
+      const ch = body[end];
+      if (ch === '"') inQuote = !inQuote;
+      else if (!inQuote && ch === ",") break;
+      end += 1;
+    }
+    if (key) row[key] = decodeScreenField(body.slice(i, end).trim(), lists);
+    i = end + 1;
+  }
+  return row;
+}
+
 /** Parse all `ScreenDef` rows and `const *_ANY_OF` permission slices from `screens.rs`. */
 export function parseScreensRs(source) {
-  const lists = Object.fromEntries([...source.matchAll(/const\s+([A-Z0-9_]+):\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/g)].map((m) => [m[1], [...m[2].matchAll(/"([^"]+)"/g)].map((q) => q[1])]));
-  return [...source.matchAll(/^\s*ScreenDef\s*\{\s*(.*?)\s*\},\s*$/gm)].map((m) =>
-    Object.fromEntries([...m[1].matchAll(/(\w+):\s*(Some\("[^"]*"\)|"[^"]*"|None|&\[\]|ScreenGroup::\w+|[A-Z0-9_]+)/g)].map(([, k, v]) => [
-      k, v === "None" ? null : v === "&[]" ? [] : lists[v] ?? (v.startsWith("ScreenGroup::") ? v.slice(13) : v.startsWith("Some(") ? v.slice(6, -2) : v.slice(1, -1)),
-    ])),
-  );
+  const lists = parseConstStrSlices(source);
+  const screens = [];
+  for (const rawLine of source.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith("ScreenDef")) continue;
+    const open = line.indexOf("{");
+    const close = line.lastIndexOf("}");
+    if (open === -1 || close <= open || !line.slice(close + 1).trim().startsWith(",")) continue;
+    screens.push(parseScreenDefBody(line.slice(open + 1, close), lists));
+  }
+  return screens;
 }
 
 /** Parse all brick definitions (`brick(...)` and `Brick { ... }`) from `bricks.rs`. */
@@ -27,8 +103,21 @@ export function parseBricksRs(source) {
   const start = source.indexOf("pub const BRICKS");
   const end = source.indexOf("\n];", start);
   const table = start >= 0 && end > start ? source.slice(start, end) : source;
-  return [...table.matchAll(/brick\("([a-z_]+)",\s*"([^"]+)"|Brick\s*\{\s*id:\s*"([a-z_]+)",\s*name:\s*"([^"]+)"[^\n]*?add_on:\s*(true|false)/g)]
-    .map((m) => ({ id: m[1] ?? m[3], name: m[2] ?? m[4], addOn: m[5] === "true" }));
+  const bricks = [];
+  for (const rawLine of table.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("brick(")) {
+      const strs = extractQuotedStrings(line);
+      if (strs.length >= 2) bricks.push({ id: strs[0], name: strs[1], addOn: false });
+    } else if (line.startsWith("Brick")) {
+      const open = line.indexOf("{");
+      const close = line.lastIndexOf("}");
+      if (open === -1 || close <= open) continue;
+      const fields = parseScreenDefBody(line.slice(open + 1, close), {});
+      if (fields.id && fields.name) bricks.push({ id: fields.id, name: fields.name, addOn: fields.add_on === "true" });
+    }
+  }
+  return bricks;
 }
 
 /** Parse `desktop-parity-manifest.json` routes and cross-link them with sidebar `screens`. */
@@ -93,14 +182,20 @@ export function emitAppShellRust(screens, bricks, routes = null) {
 /** Execute the `app-shell` generator CLI (`--stdout`, `--out <file>`, `--check <file>`, `--manifest <file>`). */
 export function main(argv) {
   const opts = { screens: path.join(CORE_DIR, "access/screens.rs"), bricks: path.join(CORE_DIR, "bricks.rs"), manifest: DEFAULT_MANIFEST, explicitManifest: false, out: null, check: null };
-  for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === "--stdout") continue;
-    if (["--screens", "--bricks", "--manifest", "--out", "--check"].includes(argv[i])) {
-      if (!argv[i + 1]) throw new Error(`Missing value for ${argv[i]}`);
-      const key = argv[i].slice(2);
-      opts[key] = argv[++i];
+  let i = 0;
+  while (i < argv.length) {
+    const arg = argv[i];
+    if (arg === "--stdout") {
+      i += 1;
+      continue;
+    }
+    if (["--screens", "--bricks", "--manifest", "--out", "--check"].includes(arg)) {
+      if (!argv[i + 1]) throw new Error(`Missing value for ${arg}`);
+      const key = arg.slice(2);
+      opts[key] = argv[i + 1];
       if (key === "manifest") opts.explicitManifest = true;
-    } else throw new Error(`Unknown flag: ${argv[i]}`);
+      i += 2;
+    } else throw new Error(`Unknown flag: ${arg}`);
   }
   const screens = parseScreensRs(fs.readFileSync(opts.screens, "utf8"));
   const bricks = parseBricksRs(fs.readFileSync(opts.bricks, "utf8"));

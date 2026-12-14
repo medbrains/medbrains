@@ -51,13 +51,39 @@ export function resolveLengthExpr(raw) {
   return m ? `${m[2].toLowerCase() === "px" ? "px" : "rems"}(${m[1].includes(".") ? m[1] : `${m[1]}.0`})` : null;
 }
 
+/** Split CSS shorthand values by whitespace outside `(...)` without backtracking regexes. */
+function splitCssTokens(value) {
+  const tokens = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && depth > 0) depth -= 1;
+    const isSpace = ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
+    if (depth === 0 && isSpace) {
+      if (start !== -1) {
+        tokens.push(value.slice(start, i));
+        start = -1;
+      }
+    } else if (start === -1) {
+      start = i;
+    }
+  }
+  if (start !== -1) tokens.push(value.slice(start));
+  return tokens;
+}
+
 /** Translate one CSS `property: value` declaration into GPUI `Styled` calls or a `css-todo` flag. */
 function translateDeclaration(prop, rawValue) {
-  const value = rawValue.replace(/\s*!important\s*$/i, "").trim();
+  let value = rawValue.trim();
+  if (value.toLowerCase().endsWith("!important")) {
+    value = value.slice(0, -10).trim();
+  }
   if (KEYWORD_MAP[prop]?.[value]) return { chains: [KEYWORD_MAP[prop][value]] };
   if (prop === "padding" || prop === "margin") {
     const pfx = prop[0];
-    const exprs = value.split(/\s+(?![^(]*\))/).map((p) => (p === "auto" && pfx === "m" ? "auto" : resolveLengthExpr(p)));
+    const exprs = splitCssTokens(value).map((p) => (p === "auto" && pfx === "m" ? "auto" : resolveLengthExpr(p)));
     if (exprs.every(Boolean) && [1, 2, 4].includes(exprs.length)) {
       const sides = exprs.length === 1 ? [pfx] : exprs.length === 2 ? [`${pfx}y`, `${pfx}x`] : [`${pfx}t`, `${pfx}r`, `${pfx}b`, `${pfx}l`];
       return { chains: sides.map((s, idx) => (exprs[idx] === "auto" ? `.${s}_auto()` : `.${s}(${exprs[idx]})`)) };
@@ -79,9 +105,11 @@ function translateDeclaration(prop, rawValue) {
   if (prop in BORDER_SIDES) {
     const side = BORDER_SIDES[prop];
     if (value === "none" || value === "0" || value === "0px") return { chains: [`.border${side}_0()`] };
-    const m = /^(\d+)px\s+solid\s+(.+)$/i.exec(value);
-    if (m && RAW_COLOR_RE.test(m[2])) return { todo: `// css-todo: raw colour disallowed (${prop}: ${value}) — use --mb-* token` };
-    if (m && resolveColorToken(m[2])) return { chains: [`.border${side}_${m[1]}()`, `.border_color(${resolveColorToken(m[2])})`] };
+    const parts = splitCssTokens(value);
+    const widthMatch = parts.length >= 3 && parts[1].toLowerCase() === "solid" ? /^(\d+)px$/i.exec(parts[0]) : null;
+    const borderColor = widthMatch ? parts.slice(2).join(" ") : null;
+    if (borderColor && RAW_COLOR_RE.test(borderColor)) return { todo: `// css-todo: raw colour disallowed (${prop}: ${value}) — use --mb-* token` };
+    if (widthMatch && borderColor && resolveColorToken(borderColor)) return { chains: [`.border${side}_${widthMatch[1]}()`, `.border_color(${resolveColorToken(borderColor)})`] };
   }
   if (prop === "box-shadow") {
     if (value === "none") return { chains: [".shadow_none()"] };

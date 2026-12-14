@@ -11,12 +11,14 @@ import { convertTsxToGpui } from "../src/convert.mjs";
 /** Parse CLI flags for `react-to-gpui` and execute conversion, returning a POSIX exit code. */
 export function main(argv) {
   const opts = { input: null, out: null, report: false };
-  for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === "--report") opts.report = true;
-    else if (argv[i] === "--out") { if (!argv[i + 1]) throw new Error("Missing value for --out"); opts.out = argv[++i]; }
-    else if (argv[i].startsWith("--")) throw new Error(`Unknown flag: ${argv[i]}`);
-    else if (!opts.input) opts.input = argv[i];
-    else throw new Error(`Unexpected positional argument: ${argv[i]}`);
+  let i = 0;
+  while (i < argv.length) {
+    const arg = argv[i];
+    if (arg === "--report") { opts.report = true; i += 1; }
+    else if (arg === "--out") { if (!argv[i + 1]) throw new Error("Missing value for --out"); opts.out = argv[i + 1]; i += 2; }
+    else if (arg.startsWith("--")) throw new Error(`Unknown flag: ${arg}`);
+    else if (!opts.input) { opts.input = arg; i += 1; }
+    else throw new Error(`Unexpected positional argument: ${arg}`);
   }
   if (!opts.input) throw new Error("Usage: react-to-gpui <input.tsx> [--out <out.rs>] [--report]");
   const inputPath = path.resolve(opts.input);

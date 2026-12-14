@@ -50,26 +50,41 @@ const LAYOUT_SPECS = {
   "Tabs.Panel": ["div()", [], null],
   "Grid.Col": ["div()", [], null],
 };
+/** Compare two strings in deterministic ASCII / code-point order (matching `rustfmt`). */
+function compareCodePoint(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 const rustStr = (v) => JSON.stringify(String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 40));
-const toSnake = (v) => String(v || "item").replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || "item";
+const toSnake = (v) => String(v || "item").replace(/([a-z0-9])([A-Z])/g, "$1_$2").split(/[^a-zA-Z0-9]+/).filter(Boolean).join("_").toLowerCase() || "item";
 const stripJsComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;({[,])\/\/[^\n]*/g, "$1");
 
 /** Convert a component or filename stem into a valid PascalCase GPUI `*View` struct name. */
 function toViewName(raw) {
-  const pascal = String(raw || "Converted").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Converted";
+  const pascal = String(raw || "Converted").replace(/\.[^.]+$/, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Converted";
   return pascal.endsWith("View") ? pascal : `${pascal}View`;
 }
 
 /** Advance past a quoted string literal or balanced delimiter pair (`{}` / `<>`) starting at `pos`. */
 function skipDelim(src, pos, openCh, closeCh) {
   if (!closeCh) {
-    for (let i = pos + 1; i < src.length; i += 1) { if (src[i] === "\\") i += 1; else if (src[i] === openCh) return i + 1; }
+    let i = pos + 1;
+    while (i < src.length) {
+      if (src[i] === "\\") i += 2;
+      else if (src[i] === openCh) return i + 1;
+      else i += 1;
+    }
     return src.length;
   }
   let depth = 0;
-  for (let i = pos; i < src.length; i += 1) {
-    if ("'\"`".includes(src[i])) { i = skipDelim(src, i, src[i], null) - 1; continue; }
-    if (src[i] === openCh) depth += 1; else if (src[i] === closeCh) { depth -= 1; if (depth === 0) return i + 1; }
+  let i = pos;
+  while (i < src.length) {
+    if ("'\"`".includes(src[i])) { i = skipDelim(src, i, src[i], null); continue; }
+    if (src[i] === openCh) depth += 1;
+    else if (src[i] === closeCh) { depth -= 1; if (depth === 0) return i + 1; }
+    i += 1;
   }
   return src.length;
 }
@@ -79,9 +94,11 @@ function unwrapQuotedLiteral(expr) {
   if (expr.length < 2) return null;
   const q = expr[0];
   if ((q !== '"' && q !== "'") || expr.at(-1) !== q) return null;
-  for (let i = 1; i < expr.length - 1; i += 1) {
-    if (expr[i] === "\\") i += 1;
+  let i = 1;
+  while (i < expr.length - 1) {
+    if (expr[i] === "\\") i += 2;
     else if (expr[i] === q) return null;
+    else i += 1;
   }
   return expr.slice(1, -1);
 }
@@ -120,36 +137,38 @@ function parseProps(src, pos) {
 }
 
 /** Parse TSX source into a parent-child JSX tree forest, preserving prop kinds and static text. */
-export function parseJsxTree(source, budget = { count: 0 }) {
+export function parseJsxTree(source, budget = undefined) {
+  const activeBudget = budget ?? { count: 0 };
   const [clean, roots, stack] = [stripJsComments(source), [], []];
   const attach = (node) => (stack.length ? stack.at(-1).children : roots).push(node);
-  for (let i = 0; i < clean.length && budget.count < MAX_NODES; i += 1) {
+  let i = 0;
+  while (i < clean.length && activeBudget.count < MAX_NODES) {
     const ch = clean[i];
-    if (stack.length === 0 && "'\"`".includes(ch)) { i = skipDelim(clean, i, ch, null) - 1; continue; }
+    if (stack.length === 0 && "'\"`".includes(ch)) { i = skipDelim(clean, i, ch, null); continue; }
     if (stack.length > 0 && ch === "{") {
       const end = skipDelim(clean, i, "{", "}");
       const inner = clean.slice(i + 1, end - 1);
-      if (inner.includes("<")) for (const sub of parseJsxTree(inner, budget)) attach(sub);
-      i = end - 1;
+      if (inner.includes("<")) for (const sub of parseJsxTree(inner, activeBudget)) attach(sub);
+      i = end;
       continue;
     }
     if (ch !== "<") {
-      if (stack.length === 0) continue;
+      if (stack.length === 0) { i += 1; continue; }
       let j = i;
       while (j < clean.length && clean[j] !== "<" && clean[j] !== "{") j += 1;
       const txt = clean.slice(i, j).replace(/\s+/g, " ").trim();
       if (txt && !stack.at(-1).text) stack.at(-1).text = txt;
-      i = j - 1;
+      i = j;
       continue;
     }
-    if (clean.startsWith("</>", i)) { i += 2; continue; }
-    if (clean.startsWith("<>", i)) { i += 1; continue; }
+    if (clean.startsWith("</>", i)) { i += 3; continue; }
+    if (clean.startsWith("<>", i)) { i += 2; continue; }
     const closeM = /^<\/([A-Za-z][A-Za-z0-9_.]*)\s*>/.exec(clean.slice(i));
     if (closeM) {
       for (let k = stack.length - 1; k >= 0; k -= 1) {
         if (stack[k].component === closeM[1]) { stack.length = k; break; }
       }
-      i += closeM[0].length - 1;
+      i += closeM[0].length;
       continue;
     }
     if (stack.length > 0) {
@@ -159,30 +178,30 @@ export function parseJsxTree(source, budget = { count: 0 }) {
         if (hp) {
           for (const [k, v] of Object.entries(hp.props)) {
             if (hp.propKinds[k] === "expr" && typeof v === "string" && v.includes("<")) {
-              for (const sub of parseJsxTree(v, budget)) attach(sub);
+              for (const sub of parseJsxTree(v, activeBudget)) attach(sub);
             }
           }
-          i = hp.next - 1;
+          i = hp.next;
           continue;
         }
       }
     }
     const openM = /^<([A-Z][A-Za-z0-9_.]*)(?=[\s/><])/.exec(clean.slice(i));
-    if (!openM || (stack.length === 0 && /[A-Za-z0-9_$)'"`]/.test(clean[i - 1] ?? ""))) continue;
+    if (!openM || (stack.length === 0 && /[A-Za-z0-9_$)'"`]/.test(clean[i - 1] ?? ""))) { i += 1; continue; }
     const parsed = parseProps(clean, i + 1 + openM[1].length);
-    if (!parsed) continue;
+    if (!parsed) { i += 1; continue; }
     if (parsed.selfClosing || clean.includes(`</${openM[1]}>`)) {
       const node = { component: openM[1], props: parsed.props, propKinds: parsed.propKinds, text: "", children: [] };
-      budget.count += 1;
+      activeBudget.count += 1;
       attach(node);
       for (const [k, v] of Object.entries(parsed.props)) {
         if (parsed.propKinds[k] === "expr" && typeof v === "string" && v.includes("<")) {
-          node.children.push(...parseJsxTree(v, budget));
+          node.children.push(...parseJsxTree(v, activeBudget));
         }
       }
       if (!parsed.selfClosing) stack.push(node);
     }
-    i = parsed.next - 1;
+    i = parsed.next;
   }
   return roots;
 }
@@ -377,14 +396,14 @@ function formatElement(elem, indent, availWidth = MAX_LINE_WIDTH - indent) {
 
 /** Format a `use gpui::{...};` group so it stays within 100 columns under `rustfmt --edition 2024`. */
 function formatGpuiUse(items) {
-  const sorted = [...new Set(items)].sort();
+  const sorted = [...new Set(items)].sort(compareCodePoint);
   const single = `use gpui::{${sorted.join(", ")}};`;
   if (single.length <= MAX_LINE_WIDTH) return single;
   const lines = [];
   let current = "   ";
   for (const item of sorted) {
-    const piece = `${current === "   " ? " " : " "}${item},`;
-    if (current.length + piece.length > MAX_LINE_WIDTH) {
+    const piece = ` ${item},`;
+    if (current.trim() && current.length + piece.length > MAX_LINE_WIDTH) {
       lines.push(current);
       current = `    ${item},`;
     } else {
@@ -439,15 +458,15 @@ export function convertTsxToGpui(source, opts = {}) {
     ...hooks.map((h) => `// rust: ${h.hook} -> ${h.gpui} (${h.runtime ?? h.kind})`),
     ...[...ariaBinds].map((expr) => `// rust: bind aria_label from ${expr}`),
     ...icons.map((ic) => `// icon: ${ic.importName} -> ${ic.qualified} (${ic.svgPath})`),
-    ...[...kitSet.entries()].sort().map(([k, v]) => `// kit: ${k} -> ${v}`),
+    ...[...kitSet.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `// kit: ${k} -> ${v}`),
     ...(flags.modal ? ["// dialog: Modal -> gpui_component::dialog::Dialog via WindowExt::open_dialog"] : []),
-    ...[...cssUsed].sort().flatMap((cls) => emitStyledChain(cssRules[cls]).split("\n").map((l) => `// css(.${cls}): ${l}`)),
-    ...[...unmappedSet].sort().map((tag) => `// unmapped: <${tag}>`),
+    ...[...cssUsed].sort((a, b) => a.localeCompare(b)).flatMap((cls) => emitStyledChain(cssRules[cls]).split("\n").map((l) => `// css(.${cls}): ${l}`)),
+    ...[...unmappedSet].sort((a, b) => a.localeCompare(b)).map((tag) => `// unmapped: <${tag}>`),
   ].map((n) => `        ${n}`).join("\n");
   const authz = flags.authz ? '        let _authz_gate = |allowed: Option<bool>| match allowed {\n            Some(true) => "Allow",\n            Some(false) => "Deny",\n            None => "Unknown",\n        };\n' : "";
   const rootElem = { base: "div()", prefix: [`.id(${rustStr(toSnake(viewName))})`, `.track_focus(&self.${focusField})`], children: treeChildren };
   const expr = `        ${formatElement(rootElem, 8, MAX_LINE_WIDTH - 8)}`;
-  const imports = [formatGpuiUse(gpuiUses), ...[...new Set(otherUses)].sort().map((u) => `use ${u};`)].join("\n");
+  const imports = [formatGpuiUse(gpuiUses), ...[...new Set(otherUses)].sort(compareCodePoint).map((u) => `use ${u};`)].join("\n");
   const rust = [
     `//! Generated GPUI view for \`${viewName}\`.\n//!\n//! GENERATED by \`@medbrains/react-to-gpui\` (\`convert.mjs\`). Review \`// rust:\` markers.`,
     imports,
@@ -459,13 +478,13 @@ export function convertTsxToGpui(source, opts = {}) {
     report: {
       component: viewName,
       interactive: flags.interactive,
-      mappedComponents: [...mappedSet.entries()].sort().map(([component, gpui]) => ({ component, gpui })),
-      kitWidgets: [...kitSet.entries()].sort().map(([component, gpui]) => ({ component, gpui })),
+      mappedComponents: [...mappedSet.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([component, gpui]) => ({ component, gpui })),
+      kitWidgets: [...kitSet.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([component, gpui]) => ({ component, gpui })),
       hooks,
       icons,
-      cssClasses: [...cssUsed].sort().map((name) => ({ name, chain: cssRules[name].chain, todos: cssRules[name].todos })),
+      cssClasses: [...cssUsed].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, chain: cssRules[name].chain, todos: cssRules[name].todos })),
       hoistedState: hoisted.entries.map(({ field, rustType, component }) => ({ field, rustType, component })),
-      unmappedTags: [...unmappedSet].sort(),
+      unmappedTags: [...unmappedSet].sort((a, b) => a.localeCompare(b)),
     },
   };
 }

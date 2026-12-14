@@ -52,7 +52,13 @@ function formatFieldInitializer(field, init) {
 
 /** Convert a JSX prop/id hint into a safe, deduplicated Rust snake_case field name. */
 function allocFieldName(raw, suffix, used) {
-  let base = unwrapHint(raw).replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || suffix;
+  let base =
+    unwrapHint(raw)
+      .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+      .split(/[^a-zA-Z0-9]+/)
+      .filter(Boolean)
+      .join("_")
+      .toLowerCase() || suffix;
   base = capWordBoundary(base, MAX_BASE_LEN);
   if (/^[0-9]/.test(base)) base = capWordBoundary(`n_${base}`, MAX_BASE_LEN);
   if (RUST_KEYWORDS.has(base)) base = `${base}_field`;
@@ -92,7 +98,7 @@ export function collectHoistedState(nodes, opts = {}) {
     if (Array.isArray(node.children)) for (let i = node.children.length - 1; i >= 0; i -= 1) stack.push(node.children[i]);
   }
   return {
-    entries, imports: [...importSet].sort(),
+    entries, imports: [...importSet].sort((a, b) => a.localeCompare(b)),
     structFields: entries.map((e) => `    /// ${e.doc}\n    pub ${e.field}: ${e.rustType},`),
     initializers: entries.map((e) => `            ${e.initializer}`),
   };
