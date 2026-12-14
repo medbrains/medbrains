@@ -251,3 +251,109 @@ async fn two_simultaneous_checks_sign_off_once() -> R<()> {
     assert_eq!(checkers, 1);
     Ok(())
 }
+
+/// Seed a ₹500 cash payment, an invoice, a ₹100 refund, and a ₹200 advance at
+/// 00:20 local time on `local_day` in `tz` (which falls on `local_day - 1` in UTC).
+async fn seed_after_midnight_activity(
+    app: &TestApp,
+    tenant: Uuid,
+    local_day: NaiveDate,
+    tz: &str,
+    counter: &str,
+) -> R<()> {
+    let tag = Uuid::new_v4().simple().to_string()[..10].to_uppercase();
+    let patient: Uuid = sqlx::query_scalar(
+        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender, phone) \
+         VALUES ($1, $2, 'Night', 'Cashier', 'female'::gender, '9000001229') RETURNING id",
+    )
+    .bind(tenant)
+    .bind(format!("UH-TZ-{tag}"))
+    .fetch_one(&app.db)
+    .await?;
+    let invoice: Uuid = sqlx::query_scalar(
+        "INSERT INTO invoices (tenant_id, invoice_number, patient_id, total_amount, status, issued_at) \
+         VALUES ($1, $2, $3, 500, 'issued'::invoice_status, \
+                 ($4::date + time '00:20') AT TIME ZONE $5) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(format!("INV-TZ-{tag}"))
+    .bind(patient)
+    .bind(local_day)
+    .bind(tz)
+    .fetch_one(&app.db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO payments (tenant_id, invoice_id, amount, mode, paid_at, counter_id) \
+         VALUES ($1, $2, 500, 'cash'::payment_mode, ($3::date + time '00:20') AT TIME ZONE $4, $5)",
+    )
+    .bind(tenant)
+    .bind(invoice)
+    .bind(local_day)
+    .bind(tz)
+    .bind(counter)
+    .execute(&app.db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO refunds (tenant_id, invoice_id, refund_number, amount, reason, mode, refunded_at) \
+         VALUES ($1, $2, $3, 100, 'tz test', 'cash'::payment_mode, ($4::date + time '00:20') AT TIME ZONE $5)",
+    )
+    .bind(tenant)
+    .bind(invoice)
+    .bind(format!("REF-TZ-{tag}"))
+    .bind(local_day)
+    .bind(tz)
+    .execute(&app.db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO patient_advances \
+         (tenant_id, patient_id, advance_number, amount, balance, payment_mode, created_at) \
+         VALUES ($1, $2, $3, 200, 200, 'cash'::payment_mode, ($4::date + time '00:20') AT TIME ZONE $5)",
+    )
+    .bind(tenant)
+    .bind(patient)
+    .bind(format!("ADV-TZ-{tag}"))
+    .bind(local_day)
+    .bind(tz)
+    .execute(&app.db)
+    .await?;
+    Ok(())
+}
+
+/// Given a hospital in UTC+05:30 and activity recorded at 00:20 local time on `day`
+/// (18:50 UTC on `day - 1`), When the cashier closes `day` and `day - 1`, Then the
+/// 00:20 activity lands entirely in `day`'s tally and `day - 1` sees zero.
+#[tokio::test]
+async fn after_local_midnight_payments_land_in_the_hospitals_local_day() -> R<()> {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let cashier = common::provision_staff(&app, &csrf, "billing_clerk", &[]).await;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
+        .fetch_one(&app.db)
+        .await?;
+    let tz = "Asia/Kolkata"; // world-ok: regression test for #5524 UTC+05:30 local day boundary
+    sqlx::query("UPDATE tenants SET timezone = $1 WHERE id = $2")
+        .bind(tz)
+        .bind(tenant)
+        .execute(&app.db)
+        .await?;
+
+    let day = quiet_day();
+    let prev_day = day - Duration::days(1);
+    let counter = format!("TZ-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    seed_after_midnight_activity(&app, tenant, day, tz, &counter).await?;
+
+    let today_close = close(&app, &cashier, day, &counter, 500, 0, 0).await?;
+    assert_eq!(rupees(&today_close["expected_cash"])?, 500);
+    assert_eq!(rupees(&today_close["cash_difference"])?, 0);
+    assert_eq!(today_close["invoices_count"].as_i64(), Some(1));
+    assert_eq!(rupees(&today_close["refunds_total"])?, 100);
+    assert_eq!(rupees(&today_close["advances_total"])?, 200);
+
+    let prev_close = close(&app, &cashier, prev_day, &counter, 0, 0, 0).await?;
+    assert_eq!(rupees(&prev_close["expected_cash"])?, 0);
+    assert_eq!(prev_close["payments_count"].as_i64(), Some(0));
+    assert_eq!(prev_close["invoices_count"].as_i64(), Some(0));
+    assert_eq!(rupees(&prev_close["refunds_total"])?, 0);
+    assert_eq!(rupees(&prev_close["advances_total"])?, 0);
+    Ok(())
+}

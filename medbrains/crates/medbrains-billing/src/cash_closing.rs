@@ -10,7 +10,7 @@ use axum::{
     Extension, Json,
     extract::{Path, Query, State},
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use medbrains_core::billing::{AuditAction, DayCloseStatus, DayEndClose};
 use medbrains_core::permissions;
 use rust_decimal::Decimal;
@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use medbrains_server_core::{
     error::AppError,
+    hospital_time::tenant_local_day_utc_bounds,
     middleware::{
         auth::Claims,
         authorization::{require_any_permission, require_permission},
@@ -107,6 +108,50 @@ pub(crate) struct PaymentModeTotal {
     pub(crate) cnt: i64,
 }
 
+/// Fetch the invoice count, refunds total, and advances total for `[day_start, day_end)`.
+async fn fetch_day_close_aggregates(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: Uuid,
+    day_start: DateTime<Utc>,
+    day_end: DateTime<Utc>,
+) -> Result<(i64, Decimal, Decimal), AppError> {
+    let invoices_count = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM invoices \
+         WHERE tenant_id = $1 AND issued_at >= $2 AND issued_at < $3 \
+           AND status != 'cancelled'::invoice_status",
+    )
+    .bind(tenant_id)
+    .bind(day_start)
+    .bind(day_end)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    let refunds_total = sqlx::query_scalar::<_, Option<Decimal>>(
+        "SELECT SUM(amount) FROM refunds \
+         WHERE tenant_id = $1 AND refunded_at >= $2 AND refunded_at < $3",
+    )
+    .bind(tenant_id)
+    .bind(day_start)
+    .bind(day_end)
+    .fetch_one(&mut **tx)
+    .await?
+    .unwrap_or(Decimal::ZERO);
+
+    let advances_total = sqlx::query_scalar::<_, Option<Decimal>>(
+        "SELECT SUM(amount) FROM patient_advances \
+         WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3",
+    )
+    .bind(tenant_id)
+    .bind(day_start)
+    .bind(day_end)
+    .fetch_one(&mut **tx)
+    .await?
+    .unwrap_or(Decimal::ZERO);
+
+    Ok((invoices_count, refunds_total, advances_total))
+}
+
+/// Create a cashier day-end close tallied over the hospital's local calendar day.
 pub async fn create_day_close(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -116,8 +161,10 @@ pub async fn create_day_close(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let (day_start, day_end) =
+        tenant_local_day_utc_bounds(&mut *tx, claims.tenant_id, body.close_date).await?;
 
-    // Auto-calculate expected totals from payments on this date,
+    // Auto-calculate expected totals from payments on this local hospital date,
     // scoped to the counter when one is given (NULL counter filter =
     // tally everything, preserving pre-counter behaviour).
     let counter_filter = body
@@ -129,12 +176,13 @@ pub async fn create_day_close(
     let mode_totals = sqlx::query_as::<_, PaymentModeTotal>(
         "SELECT mode::text AS mode, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS cnt \
          FROM payments \
-         WHERE tenant_id = $1 AND paid_at::date = $2 \
-           AND ($3::text IS NULL OR counter_id = $3) \
+         WHERE tenant_id = $1 AND paid_at >= $2 AND paid_at < $3 \
+           AND ($4::text IS NULL OR counter_id = $4) \
          GROUP BY mode",
     )
     .bind(claims.tenant_id)
-    .bind(body.close_date)
+    .bind(day_start)
+    .bind(day_end)
     .bind(counter_filter.as_deref())
     .fetch_all(&mut *tx)
     .await?;
@@ -177,35 +225,8 @@ pub async fn create_day_close(
     let card_difference = body.actual_card - total_card;
     let upi_difference = body.actual_upi - total_upi;
 
-    let invoices_count = sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM invoices \
-         WHERE tenant_id = $1 AND issued_at::date = $2 \
-           AND status != 'cancelled'::invoice_status",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.close_date)
-    .fetch_one(&mut *tx)
-    .await?;
-
-    let refunds_total = sqlx::query_scalar::<_, Option<Decimal>>(
-        "SELECT SUM(amount) FROM refunds \
-         WHERE tenant_id = $1 AND refunded_at::date = $2",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.close_date)
-    .fetch_one(&mut *tx)
-    .await?
-    .unwrap_or(Decimal::ZERO);
-
-    let advances_total = sqlx::query_scalar::<_, Option<Decimal>>(
-        "SELECT SUM(amount) FROM patient_advances \
-         WHERE tenant_id = $1 AND created_at::date = $2",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.close_date)
-    .fetch_one(&mut *tx)
-    .await?
-    .unwrap_or(Decimal::ZERO);
+    let (invoices_count, refunds_total, advances_total) =
+        fetch_day_close_aggregates(&mut tx, claims.tenant_id, day_start, day_end).await?;
 
     let inv_count_i32 = i32::try_from(invoices_count).unwrap_or(0);
     let pay_count_i32 = i32::try_from(payments_count).unwrap_or(0);
