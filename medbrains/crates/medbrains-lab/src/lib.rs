@@ -2709,7 +2709,7 @@ pub async fn list_critical_alerts(
     Query(params): Query<CriticalAlertQuery>,
 ) -> Result<Json<Vec<LabCriticalAlert>>, AppError> {
     require_permission(&claims, permissions::lab::orders::LIST)?;
-
+    let permitted = gate::patient_filter(&state, &claims, None).await?;
     let actor = medbrains_kernel::Actor::from_claims(&claims);
     let mut tx = medbrains_kernel::begin(&state.db, actor).await?;
 
@@ -2722,11 +2722,13 @@ pub async fn list_critical_alerts(
           WHERE a.tenant_id = $1 AND a.deleted_at IS NULL \
             AND ($2::uuid IS NULL OR a.order_id = $2::uuid) \
             AND ($3::bool IS NULL OR (a.acknowledged_at IS NOT NULL) = $3::bool) \
+            AND ($4::uuid[] IS NULL OR a.patient_id = ANY($4)) \
           ORDER BY a.created_at DESC LIMIT 200",
     )
     .bind(claims.tenant_id)
     .bind(params.order_id)
     .bind(params.acknowledged)
+    .bind(permitted.as_deref())
     .fetch_all(&mut *tx)
     .await?;
 
@@ -3889,37 +3891,28 @@ pub async fn list_home_collections(
     Query(params): Query<HomeCollectionQuery>,
 ) -> Result<Json<Vec<LabHomeCollection>>, AppError> {
     let permit = kernel::authz::permit(&claims, permissions::lab::samples::LIST)?;
+    let permitted = gate::patient_filter(&state, &claims, None).await?;
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
-
-    let rows = if let Some(ref status) = params.status {
-        sqlx::query_as::<_, LabHomeCollection>(
-            "SELECT * FROM lab_home_collections \
-             WHERE tenant_id = $1 AND deleted_at IS NULL AND status::text = $2 \
-             ORDER BY scheduled_date, created_at DESC LIMIT 5000",
-        )
-        .bind(claims.tenant_id)
-        .bind(status)
-        .fetch_all(&mut *tx)
-        .await?
-    } else if let Some(date) = params.date {
-        sqlx::query_as::<_, LabHomeCollection>(
-            "SELECT * FROM lab_home_collections \
-             WHERE tenant_id = $1 AND deleted_at IS NULL AND scheduled_date = $2 \
-             ORDER BY created_at DESC LIMIT 5000",
-        )
-        .bind(claims.tenant_id)
-        .bind(date)
-        .fetch_all(&mut *tx)
-        .await?
+    let limit: i64 = if params.status.is_some() || params.date.is_some() {
+        5000
     } else {
-        sqlx::query_as::<_, LabHomeCollection>(
-            "SELECT * FROM lab_home_collections WHERE tenant_id = $1 AND deleted_at IS NULL \
-             ORDER BY scheduled_date DESC, created_at DESC LIMIT 200",
-        )
-        .bind(claims.tenant_id)
-        .fetch_all(&mut *tx)
-        .await?
+        200
     };
+    let rows = sqlx::query_as::<_, LabHomeCollection>(
+        "SELECT * FROM lab_home_collections \
+          WHERE tenant_id = $1 AND deleted_at IS NULL \
+            AND ($2::text IS NULL OR status::text = $2) \
+            AND ($3::date IS NULL OR scheduled_date = $3) \
+            AND ($4::uuid[] IS NULL OR patient_id = ANY($4)) \
+          ORDER BY scheduled_date DESC, created_at DESC LIMIT $5",
+    )
+    .bind(claims.tenant_id)
+    .bind(params.status.as_deref())
+    .bind(params.date)
+    .bind(permitted.as_deref())
+    .bind(limit)
+    .fetch_all(&mut *tx)
+    .await?;
 
     tx.commit().await?;
     Ok(Json(rows))
