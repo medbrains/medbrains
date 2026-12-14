@@ -21,8 +21,8 @@ async fn insert_facility(db: &sqlx::PgPool, tenant_id: Uuid, code: &str, name: &
 /// Inserts a patient for the test tenant and returns its id.
 async fn insert_patient(db: &sqlx::PgPool, tenant_id: Uuid, uhid: &str) -> Uuid {
     sqlx::query_scalar(
-        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender) \
-         VALUES ($1, $2, 'Fac', 'Patient', 'female') RETURNING id",
+        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender, phone) \
+         VALUES ($1, $2, 'Fac', 'Patient', 'female', '9000000004') RETURNING id",
     )
     .bind(tenant_id)
     .bind(uhid)
