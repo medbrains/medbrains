@@ -1,5 +1,4 @@
 html {
-  scroll-behavior: smooth;
   scrollbar-color: var(--mb-scrollbar-thumb) var(--mb-scrollbar-track);
   scrollbar-width: thin;
 }
@@ -88,10 +87,9 @@ body {
   border-right: 1px solid var(--mb-border-subtle);
 }
 
-// Header — frosted glass effect
+// Header — solid surface (avoid backdrop-filter Retina re-blur on scroll in WKWebView)
 .mantine-AppShell-header {
   background: var(--mb-header-bg);
-  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--mb-border-subtle);
   box-shadow: var(--mb-shadow-sm);
 }

@@ -1,140 +1,42 @@
-// ── Top Progress Bar — single heartbeat, slowed at spike, glowing dot ──
-
-$trace: var(--mb-primary-container); // brand blue trace
-$beacon: var(--mb-pulse); // the website's heartbeat green
+// GPU-composited route progress hairline (transform + opacity only, <=240ms).
 
 .track {
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
-  height: 24px;
+  height: 2px;
   z-index: 10000;
   pointer-events: none;
   overflow: hidden;
-  animation: trackFadeOut 0.4s ease 2.6s forwards;
 }
 
-@keyframes trackFadeOut {
-  to {
-    opacity: 0;
-  }
-}
-
-// Thin baseline
-.baseline {
-  position: absolute;
-  top: 14px;
-  left: 0;
+.bar {
   width: 100%;
-  height: 2px;
-  background: color-mix(in srgb, $trace 10%, transparent);
+  height: 100%;
+  background: var(--mb-primary-container);
+  transform-origin: left center;
+  animation: routeSweep 240ms cubic-bezier(0.2, 0, 0.38, 0.9) forwards;
 }
 
-// Glowing dot at the spike position — pulses once when scan reaches it
-.glowDot {
-  position: absolute;
-  top: 12px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: $beacon;
-  opacity: 0;
-  transform: translate(-3px, -2px);
-  box-shadow:
-    0 0 6px color-mix(in srgb, $beacon 80%, transparent),
-    0 0 12px color-mix(in srgb, $beacon 40%, transparent);
-  animation: dotPulse 2.4s ease forwards;
-}
-
-@keyframes dotPulse {
-  0%,
-  35% {
-    opacity: 0;
-    transform: translate(-3px, -2px) scale(0.5);
-  }
-  45% {
-    opacity: 1;
-    transform: translate(-3px, -2px) scale(1.5);
-  }
-  55% {
-    opacity: 1;
-    transform: translate(-3px, -2px) scale(1);
-  }
-  70% {
-    opacity: 0.5;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-.traceSvg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 24px;
-}
-
-// Faded phosphor trail
-.trailTrace {
-  fill: none;
-  opacity: 0.15;
-  stroke-dasharray: var(--path-len);
-  stroke-dashoffset: var(--path-len);
-  animation: drawTrail 2.4s linear forwards;
-}
-
-@keyframes drawTrail {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-// Bright active trace
-.activeTrace {
-  fill: none;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, $trace 90%, transparent))
-    drop-shadow(0 0 8px color-mix(in srgb, $trace 40%, transparent));
-}
-
-// Scan window — speeds across flat line, SLOWS at the beat, then speeds to end
-.scanWindow {
-  animation: moveScan 2.4s ease-in-out forwards;
-}
-
-@keyframes moveScan {
+@keyframes routeSweep {
   0% {
-    x: var(--scan-start);
-    animation-timing-function: ease-in;
+    transform: scaleX(0);
+    opacity: 1;
   }
-  35% {
-    x: var(--beat-approach);
-    animation-timing-function: cubic-bezier(0.1, 0, 0.1, 1);
-  }
-  55% {
-    x: var(--beat-pass);
-    animation-timing-function: ease-out;
+  75% {
+    transform: scaleX(0.92);
+    opacity: 1;
   }
   100% {
-    x: var(--scan-end);
+    transform: scaleX(1);
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .track {
+  .bar {
     animation: none;
-  }
-  .trailTrace {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-  .scanWindow {
-    animation: none;
-  }
-  .glowDot {
-    animation: none;
-    opacity: 1;
+    transform: scaleX(1);
   }
 }
