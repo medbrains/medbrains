@@ -1475,7 +1475,7 @@ pub async fn confirm_password_reset(
         return Err(AppError::Unauthorized);
     }
     let mfa = body.mfa_code.as_deref();
-    reset_guard::enforce_reset_second_factor(&state, tenant_id, user_id, mfa).await?;
+    reset_guard::enforce_reset_second_factor(&state, &mut tx, tenant_id, user_id, mfa).await?;
     let new_hash = Argon2::default()
         .hash_password(body.new_password.as_bytes())
         .map_err(|e| AppError::Internal(format!("password hash error: {e}")))?

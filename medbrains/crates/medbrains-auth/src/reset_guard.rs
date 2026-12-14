@@ -18,17 +18,17 @@ pub(crate) async fn verify_login_mfa(
 /// refuse SMS-only reset for privileged accounts without MFA enrolled.
 pub(crate) async fn enforce_reset_second_factor(
     state: &AppState,
+    tx: &mut sqlx::PgConnection,
     tenant_id: Uuid,
     user_id: Uuid,
     mfa_code: Option<&str>,
 ) -> Result<(), AppError> {
-    let mut conn = medbrains_db::pool::tenant_conn(&state.db, &tenant_id).await?;
     let row: Option<(String, bool)> = sqlx::query_as(
         "SELECT role::text, mfa_enabled FROM users WHERE id = $1 AND tenant_id = $2",
     )
     .bind(user_id)
     .bind(tenant_id)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut *tx)
     .await?;
     let Some((role, mfa_enabled)) = row else {
         return Err(AppError::Unauthorized);
