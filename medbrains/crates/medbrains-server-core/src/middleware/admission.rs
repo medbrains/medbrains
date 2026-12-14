@@ -53,30 +53,24 @@ impl AdmissionConfig {
     #[must_use]
     pub fn from_env() -> Self {
         let d = Self::default();
-        let pos_u = |v: &usize| *v > 0;
-        let pos_u64 = |v: &u64| *v > 0;
-        let in_thr = |v: &f64| (0.1..=1.0).contains(v);
-        let g = env_or(
-            "ADMISSION_MAX_CONCURRENT_GLOBAL",
-            d.global_concurrency,
-            pos_u,
+        let (pu, p64, thr) = (
+            |v: &usize| *v > 0,
+            |v: &u64| *v > 0,
+            |v: &f64| (0.1..=1.0).contains(v),
         );
-        let t = env_or(
-            "ADMISSION_MAX_CONCURRENT_PER_TENANT",
-            d.per_tenant_concurrency,
-            pos_u,
-        );
-        let p = env_or(
-            "ADMISSION_PRESSURE_SHED_THRESHOLD",
-            d.shed_pressure_threshold,
-            in_thr,
-        );
-        let r = env_or("ADMISSION_RETRY_AFTER_SECS", d.retry_after_secs, pos_u64);
         Self {
-            global_concurrency: g,
-            per_tenant_concurrency: t,
-            shed_pressure_threshold: p,
-            retry_after_secs: r,
+            global_concurrency: env_or("ADMISSION_MAX_CONCURRENT_GLOBAL", d.global_concurrency, pu),
+            per_tenant_concurrency: env_or(
+                "ADMISSION_MAX_CONCURRENT_PER_TENANT",
+                d.per_tenant_concurrency,
+                pu,
+            ),
+            shed_pressure_threshold: env_or(
+                "ADMISSION_PRESSURE_SHED_THRESHOLD",
+                d.shed_pressure_threshold,
+                thr,
+            ),
+            retry_after_secs: env_or("ADMISSION_RETRY_AFTER_SECS", d.retry_after_secs, p64),
         }
     }
 }
@@ -263,8 +257,10 @@ fn window_bucket() -> u64 {
 pub fn is_priority_clinical_path(path: &str) -> bool {
     path == "/api/health"
         || path.starts_with("/api/emergency")
-        || path.starts_with("/api/code-blue")
-        || path.starts_with("/api/vitals")
+        || path.starts_with("/api/nurse/code-blue")
+        || path.starts_with("/api/nurse/vitals")
+        || (path.starts_with("/api/bedside/") && path.ends_with("/vitals"))
+        || (path.starts_with("/api/opd/encounters/") && path.ends_with("/vitals"))
 }
 
 /// Axum middleware enforcing per-tenant concurrency limits and fast 503 load shedding.
@@ -276,12 +272,10 @@ pub async fn admission_control_middleware(
     let tid = request.extensions().get::<Claims>().map(|c| c.tenant_id);
     let Some(permit) = ctrl.try_admit(tid, is_priority_clinical_path(request.uri().path())) else {
         let retry = ctrl.cfg.retry_after_secs;
-        let body = json!({
-            "error": "server_busy",
-            "message": "Server or hospital concurrency limit temporarily full. Retry shortly.",
-            "retry_after_seconds": retry,
-        });
-        let mut resp = (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response();
+        let mut resp = (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "server_busy", "message": "Concurrency limit full. Retry shortly.", "retry_after_seconds": retry })),
+        ).into_response();
         resp.headers_mut()
             .insert(RETRY_AFTER, HeaderValue::from(retry));
         if let Ok(v) = HeaderValue::from_str(&format!("{:.2}", ctrl.pressure())) {

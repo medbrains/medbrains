@@ -23,8 +23,9 @@ fn test_router(ctrl: AdmissionController) -> Router {
         .route("/api/patients", get(|| async { "patients-ok" }))
         .route("/api/health", get(|| async { "health-ok" }))
         .route("/api/emergency/triage", get(|| async { "emergency-ok" }))
-        .route("/api/code-blue/trigger", get(|| async { "code-blue-ok" }))
-        .route("/api/vitals/record", get(|| async { "vitals-ok" }))
+        .route("/api/nurse/code-blue", get(|| async { "code-blue-ok" }))
+        .route("/api/nurse/vitals", get(|| async { "vitals-ok" }))
+        .route("/api/bedside/adm1/vitals", get(|| async { "bedside-ok" }))
         .layer(middleware::from_fn_with_state(
             ctrl,
             admission_control_middleware,
@@ -71,19 +72,26 @@ fn pressure_sheds_normal_traffic_but_admits_emergency_routes() {
     let ctrl = AdmissionController::new(AdmissionConfig {
         global_concurrency: 4,
         per_tenant_concurrency: 4,
-        shed_pressure_threshold: 0.50,
+        shed_pressure_threshold: 0.55,
         retry_after_secs: 2,
     });
     let tid = Uuid::new_v4();
-    let _p1 = ctrl.try_admit(Some(tid), false);
-    let _p2 = ctrl.try_admit(Some(tid), false);
-    assert!(ctrl.pressure() >= 0.50);
-
+    let (_p1, _p2) = (
+        ctrl.try_admit(Some(tid), false),
+        ctrl.try_admit(Some(tid), false),
+    );
+    assert!(_p1.is_some() && _p2.is_some() && ctrl.pressure() >= 0.50);
     assert!(ctrl.try_admit(Some(tid), false).is_none());
-    assert!(is_priority_clinical_path("/api/health"));
-    assert!(is_priority_clinical_path("/api/emergency/triage"));
-    assert!(is_priority_clinical_path("/api/code-blue/trigger"));
-    assert!(is_priority_clinical_path("/api/vitals/record"));
+    for ok_path in [
+        "/api/health",
+        "/api/emergency/triage",
+        "/api/nurse/code-blue",
+        "/api/nurse/vitals",
+        "/api/bedside/123/vitals",
+        "/api/opd/encounters/123/vitals",
+    ] {
+        assert!(is_priority_clinical_path(ok_path));
+    }
     assert!(!is_priority_clinical_path("/api/patients"));
     assert!(ctrl.try_admit(Some(tid), true).is_some());
 }
@@ -159,28 +167,10 @@ async fn middleware_returns_503_with_headers_and_preserves_permit_for_response_b
         retry_after_secs: 4,
     });
     let app = test_router(ctrl.clone());
-
-    // First normal request succeeds and keeps its permit alive inside the returned response body.
-    let res1 = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/patients")
-                .body(Body::empty())?,
-        )
-        .await?;
-    assert_eq!(res1.status(), StatusCode::OK);
-    assert_eq!(ctrl.in_flight(), 1);
-
-    // While res1 body has not yet been dropped, a second normal request gets 503 + Retry-After.
-    let res2 = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/patients")
-                .body(Body::empty())?,
-        )
-        .await?;
+    let req = |u: &str| Request::builder().uri(u).body(Body::empty());
+    let res1 = app.clone().oneshot(req("/api/patients")?).await?;
+    assert!(res1.status() == StatusCode::OK && ctrl.in_flight() == 1);
+    let res2 = app.clone().oneshot(req("/api/patients")?).await?;
     assert_eq!(res2.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
         res2.headers()
@@ -189,19 +179,17 @@ async fn middleware_returns_503_with_headers_and_preserves_permit_for_response_b
         Some("4")
     );
     assert!(res2.headers().contains_key("x-medbrains-pressure"));
-
-    // Emergency and health routes still return 200 even while global concurrency is full.
     for path in [
         "/api/health",
         "/api/emergency/triage",
-        "/api/code-blue/trigger",
-        "/api/vitals/record",
+        "/api/nurse/code-blue",
+        "/api/nurse/vitals",
+        "/api/bedside/adm1/vitals",
     ] {
-        let em = app
-            .clone()
-            .oneshot(Request::builder().uri(path).body(Body::empty())?)
-            .await?;
-        assert_eq!(em.status(), StatusCode::OK, "priority path {path} failed");
+        assert_eq!(
+            app.clone().oneshot(req(path)?).await?.status(),
+            StatusCode::OK
+        );
     }
 
     // Dropping res1 releases the permit so normal traffic resumes immediately.
@@ -310,16 +298,23 @@ async fn middleware_isolates_noisy_tenant_using_claims_extension()
 /// Proves priority clinical routes bypass pressure shedding even when CPU pressure is 1.0.
 #[test]
 fn priority_routes_bypass_max_cpu_pressure() {
-    let ctrl = AdmissionController::new(AdmissionConfig {
+    let cfg = AdmissionConfig {
         global_concurrency: 2,
         per_tenant_concurrency: 1,
         shed_pressure_threshold: 0.50,
         retry_after_secs: 2,
-    });
+    };
+    let ctrl = AdmissionController::new(cfg);
     ctrl.set_cpu_pressure(1.0);
     assert!(ctrl.try_admit(None, false).is_none());
     let p = ctrl.try_admit(None, true);
     assert!(p.is_some() && ctrl.in_flight() == 1);
     drop(p);
+    assert_eq!(ctrl.in_flight(), 0);
+    ctrl.set_cpu_pressure(0.0);
+    assert!(ctrl.pressure() < 0.01);
+    let p2 = ctrl.try_admit(None, false);
+    assert!(p2.is_some());
+    drop(p2);
     assert_eq!(ctrl.in_flight(), 0);
 }
