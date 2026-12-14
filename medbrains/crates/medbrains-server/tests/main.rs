@@ -229,6 +229,7 @@ mod mlc_documentation_print_test;
 mod mlc_injuries_test;
 mod mlc_record_and_alerts_test;
 mod module_entitlement_test;
+mod money_db_constraints_test;
 mod monitor_vitals_test;
 mod mrd_custodian_test;
 mod mrd_overall_los_test;
