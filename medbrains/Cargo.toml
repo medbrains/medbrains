@@ -170,6 +170,7 @@ members = [
     "crates/medbrains-community-health",
     "apps/edge",
     "crates/medbrains-printing",
+    "crates/medbrains-desktop-print",
     "crates/medbrains-mbz",
     "crates/medbrains-desktop-vault",
     "crates/medbrains-desktop-sync",

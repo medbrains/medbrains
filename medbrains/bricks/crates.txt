@@ -64,6 +64,7 @@ medbrains-db                        base
 medbrains-db-migrations             base
 medbrains-db-topology               base
 medbrains-desktop                   native-os
+medbrains-desktop-print             native-os
 medbrains-desktop-vault             native-os
 medbrains-desktop-sync             native-os
 medbrains-device-pairing            base

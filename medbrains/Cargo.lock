@@ -6472,8 +6472,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-desktop-print"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "medbrains-desktop-sync"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "async-trait",
  "reqwest",
