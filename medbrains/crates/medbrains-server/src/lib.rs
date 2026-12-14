@@ -10,6 +10,7 @@ pub mod bricks;
 pub mod event_tokens;
 pub mod preflight;
 pub mod preflight_ai;
+pub mod preflight_cookie_domain;
 pub mod preflight_error_tracking;
 pub mod routes;
 pub mod secret_backend;
