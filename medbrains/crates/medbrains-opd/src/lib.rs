@@ -7,6 +7,7 @@ use std::collections::HashMap;
 pub mod auto_close;
 pub mod consult_pricing;
 mod corpus_cache;
+pub mod facility;
 pub mod last_visit;
 mod my_patients;
 mod open_visits;
@@ -146,6 +147,9 @@ pub struct CreateEncounterRequest {
     pub opd_number: Option<String>,
     /// Its register date, for a patient numbered at this visit (old records).
     pub opd_date: Option<NaiveDate>,
+    /// Facility where this visit is taking place (optional; auto-defaults when unambiguous).
+    #[serde(default)]
+    pub facility_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -755,38 +759,18 @@ pub async fn create_encounter(
     // otherwise be accepted (tenant-isolation break + existence oracle). Mirrors
     // create_certificate / create_referral / create_consent.
     ensure_opd_patient_context_in_tx(&mut tx, &claims.tenant_id, body.patient_id, None).await?;
-
-    // A patient recorded as deceased must not start a new OPD visit (data-integrity /
-    // medico-legal). Correct the death record if this was recorded in error.
-    if sqlx::query_scalar::<_, bool>(
-        "SELECT is_deceased FROM patients WHERE id = $1 AND tenant_id = $2",
+    let (is_deceased, has_admission): (bool, bool) = sqlx::query_as(
+        "SELECT COALESCE((SELECT is_deceased FROM patients WHERE id = $1 AND tenant_id = $2), false), \
+         EXISTS(SELECT 1 FROM admissions WHERE tenant_id = $2 AND patient_id = $1 AND status = 'admitted')",
     )
-    .bind(body.patient_id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .unwrap_or(false)
-    {
+    .bind(body.patient_id).bind(claims.tenant_id).fetch_one(&mut *tx).await?;
+    if is_deceased {
         return Err(AppError::Conflict(
             "Patient is recorded as deceased and cannot start a new OPD visit.".to_owned(),
         ));
     }
-
-    // An admitted (active IPD) patient cannot start a fresh OPD visit. Admitting
-    // FROM an OPD encounter is a different endpoint (`admit_from_opd`) and stays allowed.
-    let active_admission: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM admissions \
-         WHERE tenant_id = $1 AND patient_id = $2 AND status = 'admitted' LIMIT 1",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.patient_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if active_admission.is_some() {
-        return Err(AppError::Conflict(
-            "Patient has an active IPD admission — a new OPD visit cannot be created while admitted."
-                .to_owned(),
-        ));
+    if has_admission {
+        return Err(AppError::Conflict("Patient has an active IPD admission — a new OPD visit cannot be created while admitted.".to_owned()));
     }
 
     let today = tenant_local_today(&mut *tx, claims.tenant_id).await?;
@@ -945,21 +929,21 @@ pub async fn create_encounter(
     }
 
     let is_dummy = body.is_dummy.unwrap_or(false) && kernel::authz::is_bypass_role(&claims);
-
-    // A whitespace-only complaint is no complaint — store NULL so the doctor's
-    // screen shows "not recorded" rather than an empty line that looks answered.
     let chief_complaint = body
         .chief_complaint
         .as_deref()
         .map(str::trim)
-        .filter(|value| !value.is_empty())
+        .filter(|v| !v.is_empty())
         .map(ToOwned::to_owned);
+    let (facility_id, facility_source) =
+        facility::resolve_for_encounter(&mut tx, &claims, body.facility_id).await?;
 
     let mut encounter = sqlx::query_as::<_, Encounter>(
         "INSERT INTO encounters \
          (tenant_id, patient_id, encounter_type, status, department_id, doctor_id, \
-          encounter_date, notes, attributes, visit_type, is_dummy, chief_complaints, created_by) \
-         VALUES ($1, $2, 'opd'::encounter_type, 'open'::encounter_status, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+          encounter_date, notes, attributes, visit_type, is_dummy, chief_complaints, \
+          created_by, facility_id, facility_source) \
+         VALUES ($1, $2, 'opd'::encounter_type, 'open'::encounter_status, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          RETURNING *",
     )
     .bind(claims.tenant_id)
@@ -973,6 +957,8 @@ pub async fn create_encounter(
     .bind(is_dummy)
     .bind(chief_complaint.as_deref())
     .bind(claims.sub)
+    .bind(facility_id)
+    .bind(facility_source)
     .fetch_one(&mut *tx)
     .await?;
     visit_number::apply(&mut tx, &claims, &mut encounter, &body).await?;
