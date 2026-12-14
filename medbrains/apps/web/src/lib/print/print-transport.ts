@@ -57,6 +57,7 @@ function printViaHiddenIframe(html: string): boolean {
 /** Triggers print once iframe fonts are ready and removes the frame afterward. */
 function scheduleFramePrint(iframe: HTMLIFrameElement, doc: Document, win: Window): void {
   let cleaned = false;
+  /** Removes the hidden print iframe once printing finishes or times out. */
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
@@ -66,6 +67,7 @@ function scheduleFramePrint(iframe: HTMLIFrameElement, doc: Document, win: Windo
   const timer = window.setTimeout(cleanup, CLEANUP_TIMEOUT_MS);
   win.addEventListener("afterprint", cleanup, { once: true });
 
+  /** Focuses the hidden iframe and opens the OS print dialog. */
   const invokePrint = () => {
     win.focus();
     win.print();
@@ -87,6 +89,7 @@ function printViaPopupFallback(html: string, features: string): boolean {
   }
   win.document.write(html);
   win.document.close();
+  /** Focuses the fallback window, prints it, and closes it. */
   const invokePrint = () => {
     win.focus();
     win.print();
