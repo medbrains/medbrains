@@ -1,10 +1,5 @@
 //! Transactional ReBAC tuple writes so clinical mutations and their care-team
 //! grants commit or roll back together (#5539).
-//!
-//! `relation_tuples` is the durable write-ahead store and SpiceDB outbox
-//! (`spicedb_sync_status` defaults to `'pending'`), so inserting tuples inside
-//! the admission transaction prevents half-made admissions while still syncing
-//! to SpiceDB asynchronously.
 
 use medbrains_authz::registry;
 use medbrains_server_core::{error::AppError, middleware::auth::Claims};
@@ -13,86 +8,61 @@ use uuid::Uuid;
 
 use crate::{AdmissionCareTeam, handoff::BILLING};
 
-/// Parameters for a single transactional `relation_tuples` insert.
-struct TupleGrant<'a> {
-    object_type: &'a str,
-    object_id: Uuid,
-    relation: &'a str,
-    subject_type: &'a str,
-    subject_id: Uuid,
-    reason: &'a str,
-}
+/// `(object_type, object_id, relation, subject_type, subject_id, reason)`.
+struct Grant<'a>(&'a str, Uuid, &'a str, &'a str, Uuid, &'a str);
 
-/// Insert a single explicit `relation_tuples` row inside `tx` after validating
-/// the object type against the authorization registry.
+/// Insert a single explicit `relation_tuples` row inside `tx`.
 async fn insert_tuple_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
-    grant: TupleGrant<'_>,
+    Grant(ot, oid, rel, st, sid, reason): Grant<'_>,
 ) -> Result<(), AppError> {
-    let spec = registry::lookup(grant.object_type).ok_or_else(|| {
-        AppError::Internal(format!("unknown authz object_type: {}", grant.object_type))
-    })?;
+    let spec = registry::lookup(ot)
+        .ok_or_else(|| AppError::Internal(format!("unknown authz object_type: {ot}")))?;
     if spec.bypass_only {
         return Err(AppError::Internal(format!(
-            "{} is bypass_only — explicit grants forbidden",
-            grant.object_type
+            "{ot} is bypass_only — explicit grants forbidden"
         )));
     }
     sqlx::query(
         "INSERT INTO relation_tuples ( \
              tuple_id, tenant_id, object_type, object_id, relation, \
-             subject_type, subject_id, expires_at, granted_by, \
-             granted_reason, source \
+             subject_type, subject_id, expires_at, granted_by, granted_reason, source \
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $8, $9, 'explicit')",
     )
     .bind(Uuid::new_v4())
     .bind(claims.tenant_id)
-    .bind(grant.object_type)
-    .bind(grant.object_id)
-    .bind(grant.relation)
-    .bind(grant.subject_type)
-    .bind(grant.subject_id.to_string())
+    .bind(ot)
+    .bind(oid)
+    .bind(rel)
+    .bind(st)
+    .bind(sid.to_string())
     .bind(claims.sub)
-    .bind(grant.reason)
+    .bind(reason)
     .execute(&mut **tx)
     .await
-    .map_err(|e| {
-        AppError::Internal(format!(
-            "{} {} authz grant failed: {e}",
-            grant.object_type, grant.relation
-        ))
-    })?;
+    .map_err(|e| AppError::Internal(format!("{ot} {rel} authz grant failed: {e}")))?;
     Ok(())
 }
 
-/// Idempotently hand an encounter's patient to the hospital's billing department
-/// inside the caller's transaction.
+/// Idempotently hand an encounter's patient to the billing department inside `tx`.
 pub async fn hand_visit_to_billing_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
     encounter_id: Uuid,
 ) -> Result<(), AppError> {
-    let patient_id = sqlx::query_scalar::<_, Uuid>(
-        "SELECT patient_id FROM encounters WHERE id = $1 AND tenant_id = $2",
+    let ids = sqlx::query_as::<_, (Uuid, Uuid)>(
+        "SELECT e.patient_id, d.id FROM encounters e \
+          JOIN departments d ON d.tenant_id = e.tenant_id \
+           AND d.code = $3 AND d.is_active AND d.deleted_at IS NULL \
+         WHERE e.id = $1 AND e.tenant_id = $2 LIMIT 1",
     )
     .bind(encounter_id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    let Some(patient_id) = patient_id else {
-        return Ok(());
-    };
-    let department = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM departments \
-          WHERE tenant_id = $1 AND code = $2 AND is_active AND deleted_at IS NULL \
-          LIMIT 1",
-    )
     .bind(claims.tenant_id)
     .bind(BILLING)
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(department) = department else {
+    let Some((patient_id, department)) = ids else {
         return Ok(());
     };
     let linked = sqlx::query_scalar::<_, bool>(
@@ -110,47 +80,37 @@ pub async fn hand_visit_to_billing_in_tx(
         return Ok(());
     }
     let reason = format!("handoff:{BILLING}");
-    insert_tuple_in_tx(
-        tx,
-        claims,
-        TupleGrant {
-            object_type: "patient",
-            object_id: patient_id,
-            relation: "dept_member",
-            subject_type: "department",
-            subject_id: department,
-            reason: &reason,
-        },
-    )
-    .await
+    let g = Grant(
+        "patient",
+        patient_id,
+        "dept_member",
+        "department",
+        department,
+        &reason,
+    );
+    insert_tuple_in_tx(tx, claims, g).await
 }
 
-/// Grant `owner` on `encounter_id` to the caller and hand its patient to billing
-/// inside the caller's transaction.
+/// Grant `owner` on `encounter_id` to the caller and hand its patient to billing inside `tx`.
 pub async fn grant_encounter_owner_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
     encounter_id: Uuid,
 ) -> Result<(), AppError> {
-    insert_tuple_in_tx(
-        tx,
-        claims,
-        TupleGrant {
-            object_type: "encounter",
-            object_id: encounter_id,
-            relation: medbrains_authz::Relation::Owner.as_code(),
-            subject_type: "user",
-            subject_id: claims.sub,
-            reason: "encounter_created",
-        },
-    )
-    .await?;
+    let rel = medbrains_authz::Relation::Owner.as_code();
+    let g = Grant(
+        "encounter",
+        encounter_id,
+        rel,
+        "user",
+        claims.sub,
+        "encounter_created",
+    );
+    insert_tuple_in_tx(tx, claims, g).await?;
     hand_visit_to_billing_in_tx(tx, claims, encounter_id).await
 }
 
-/// Write every care-team and billing handoff grant for an admission inside `tx`
-/// so a grant failure rolls back the admission, bed assignment, and workflow
-/// events atomically (#5539).
+/// Write every care-team and billing handoff grant for an admission inside `tx` (#5539).
 pub async fn grant_admission_care_team_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     claims: &Claims,
@@ -161,39 +121,32 @@ pub async fn grant_admission_care_team_in_tx(
         ("admission", team.admission_id),
     ];
     if let Some(dept_id) = team.department_id {
-        for (object_type, object_id) in objects {
-            insert_tuple_in_tx(
-                tx,
-                claims,
-                TupleGrant {
-                    object_type,
-                    object_id,
-                    relation: "dept_member",
-                    subject_type: "department",
-                    subject_id: dept_id,
-                    reason: "admission_department",
-                },
-            )
-            .await?;
+        for (ot, oid) in objects {
+            let g = Grant(
+                ot,
+                oid,
+                "dept_member",
+                "department",
+                dept_id,
+                "admission_department",
+            );
+            insert_tuple_in_tx(tx, claims, g).await?;
         }
     }
-    for (object_type, object_id) in objects {
-        insert_tuple_in_tx(
-            tx,
-            claims,
-            TupleGrant {
-                object_type,
-                object_id,
-                relation: medbrains_authz::Relation::AttendingPhysician.as_code(),
-                subject_type: "user",
-                subject_id: team.admitting_doctor_id,
-                reason: "admission_attending",
-            },
-        )
-        .await?;
+    let att = medbrains_authz::Relation::AttendingPhysician.as_code();
+    for (ot, oid) in objects {
+        let g = Grant(
+            ot,
+            oid,
+            att,
+            "user",
+            team.admitting_doctor_id,
+            "admission_attending",
+        );
+        insert_tuple_in_tx(tx, claims, g).await?;
     }
     if let Some(ward_id) = team.ward_id {
-        let ward_dept = sqlx::query_scalar::<_, Option<Uuid>>(
+        let dept = sqlx::query_scalar::<_, Option<Uuid>>(
             "SELECT department_id FROM wards WHERE id = $1 AND tenant_id = $2",
         )
         .bind(ward_id)
@@ -201,20 +154,16 @@ pub async fn grant_admission_care_team_in_tx(
         .fetch_optional(&mut **tx)
         .await?
         .flatten();
-        if let Some(dept) = ward_dept {
-            insert_tuple_in_tx(
-                tx,
-                claims,
-                TupleGrant {
-                    object_type: "admission",
-                    object_id: team.admission_id,
-                    relation: "ward_member",
-                    subject_type: "department",
-                    subject_id: dept,
-                    reason: "admission_ward",
-                },
-            )
-            .await?;
+        if let Some(d) = dept {
+            let g = Grant(
+                "admission",
+                team.admission_id,
+                "ward_member",
+                "department",
+                d,
+                "admission_ward",
+            );
+            insert_tuple_in_tx(tx, claims, g).await?;
         }
     }
     hand_visit_to_billing_in_tx(tx, claims, team.encounter_id).await
