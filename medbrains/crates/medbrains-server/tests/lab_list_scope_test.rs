@@ -17,8 +17,8 @@ async fn seed_lab_records(
     tag: &str,
 ) -> (Uuid, Uuid, Uuid) {
     let patient: Uuid = sqlx::query_scalar(
-        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender) \
-         VALUES ($1, $2, 'Lab', 'Patient', 'female') RETURNING id",
+        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender, phone) \
+         VALUES ($1, $2, 'Lab', 'Patient', 'female', '9000000001') RETURNING id",
     )
     .bind(tenant)
     .bind(format!("LS-{tag}"))
