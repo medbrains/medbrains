@@ -157,7 +157,7 @@ def self_test() -> None:
         assert any("requires a .rs gpui_view" in e for e in validate_manifest(entries, [{**seeded[0], "status": "verified", "gpui_view": None}, *seeded[1:]], bricks, root))
         assert any("not verified" in e for e in validate_manifest(entries, seeded, bricks, root, require_complete=True))
         all_done = [{**e, "status": "verified", "gpui_view": "apps/desktop-native/src/views/patients.rs"} for e in entries]
-        assert validate_manifest(entries, all_done, bricks, root, require_complete=True) == [] and build_summary(all_done, bricks)["canonical"]["pct"] == 100.0
+        assert validate_manifest(entries, all_done, bricks, root, require_complete=True) == [] and abs(build_summary(all_done, bricks)["canonical"]["pct"] - 100.0) < 1e-6
     print("desktop-screen-parity self-test: ok")
 
 
