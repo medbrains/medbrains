@@ -69,6 +69,7 @@ pub(crate) async fn open_totp_secret(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{SEALED_PREFIX, open_with_key, seal_with_key};
     use uuid::Uuid;
