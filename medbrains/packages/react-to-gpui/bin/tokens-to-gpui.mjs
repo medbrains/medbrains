@@ -79,22 +79,53 @@ export function parseSpec(spec) {
   return { paletteLight, paletteDark, emergency };
 }
 
+/** Parse a single `key: "value"` entry from a TS object literal line without backtracking regexes. */
+function parseKvEntry(rawLine) {
+  const colon = rawLine.indexOf(":");
+  if (colon === -1) return null;
+  const key = rawLine.slice(0, colon).trim().replace(/^["']|["']$/g, "");
+  const valPart = rawLine.slice(colon + 1).trim().replace(/,$/, "").trim();
+  if (valPart.length < 2) return null;
+  const quote = valPart[0];
+  if ((quote !== '"' && quote !== "'") || valPart[valPart.length - 1] !== quote) return null;
+  return key ? [key, valPart.slice(1, -1)] : null;
+}
+
 /** Parse string key/value pairs from an exported `const <name> = { ... }` block in TS source. */
 export function parseConstObject(source, constName) {
-  const match = new RegExp(`export\\s+const\\s+${constName}\\s*=\\s*\\{([\\s\\S]*?)\\}\\s*as\\s+const`).exec(source);
-  if (!match) throw new Error(`Missing exported object: ${constName}`);
-  const body = match[1].replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-  return Object.fromEntries(
-    [...body.matchAll(/(?:"([^"]+)"|'([^']+)'|([A-Za-z_]\w*))\s*:\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1] ?? m[2] ?? m[3], m[4] ?? m[5]]),
-  );
+  const marker = `export const ${constName}`;
+  const start = source.indexOf(marker);
+  if (start === -1) throw new Error(`Missing exported object: ${constName}`);
+  const open = source.indexOf("{", start);
+  const close = source.indexOf("} as const", open);
+  if (open === -1 || close === -1) throw new Error(`Missing exported object: ${constName}`);
+  const body = source.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, "");
+  const out = {};
+  for (const line of body.split(/\r?\n/)) {
+    const clean = line.replace(/\/\/[^\n]*/, "").trim();
+    const pair = parseKvEntry(clean);
+    if (pair) out[pair[0]] = pair[1];
+  }
+  return out;
 }
 
 /** Extract Input and Button control heights (in px) from `mantine.ts`. */
 export function parseControlHeights(themeSource) {
   const readOwner = (owner) => {
-    const m = new RegExp(`${owner}:\\s*\\{[\\s\\S]*?const\\s+heights[^=]*=\\s*\\{([\\s\\S]*?)\\};`).exec(themeSource);
-    if (!m) throw new Error(`Missing ${owner} heights in mantine.ts`);
-    return Object.fromEntries([...m[1].matchAll(/(?:"([^"]+)"|([a-z]+))\s*:\s*"(\d+)px"/g)].map((h) => [h[1] ?? h[2], Number.parseInt(h[3], 10)]));
+    const ownerPos = themeSource.indexOf(`${owner}:`);
+    const heightsPos = ownerPos === -1 ? -1 : themeSource.indexOf("const heights", ownerPos);
+    const open = heightsPos === -1 ? -1 : themeSource.indexOf("{", heightsPos);
+    const close = open === -1 ? -1 : themeSource.indexOf("};", open);
+    if (open === -1 || close === -1) throw new Error(`Missing ${owner} heights in mantine.ts`);
+    const out = {};
+    for (const part of themeSource.slice(open + 1, close).split(",")) {
+      const pair = parseKvEntry(part.trim());
+      if (pair && pair[1].endsWith("px")) {
+        const num = Number.parseInt(pair[1].slice(0, -2), 10);
+        if (!Number.isNaN(num)) out[pair[0]] = num;
+      }
+    }
+    return out;
   };
   return { input: { ...MANTINE_INPUT_HEIGHTS, ...readOwner("Input") }, button: readOwner("Button") };
 }
