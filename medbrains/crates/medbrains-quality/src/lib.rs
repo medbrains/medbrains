@@ -386,15 +386,7 @@ pub async fn create_indicator(
     require_permission(&claims, permissions::quality::indicators::MANAGE)?;
 
     let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_request_context_full(
-        &mut tx,
-        &claims.tenant_id,
-        &claims.department_ids,
-        &claims.sub,
-        false,
-        None,
-    )
-    .await?;
+    medbrains_db::pool::set_audit_context(&mut tx, &claims.tenant_id, &claims.sub, None).await?;
 
     let row = sqlx::query_as::<_, QualityIndicator>(
         "INSERT INTO quality_indicators \
@@ -1791,15 +1783,7 @@ pub async fn set_indicator_direction(
     require_permission(&claims, permissions::quality::indicators::MANAGE)?;
 
     let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_request_context_full(
-        &mut tx,
-        &claims.tenant_id,
-        &claims.department_ids,
-        &claims.sub,
-        false,
-        None,
-    )
-    .await?;
+    medbrains_db::pool::set_audit_context(&mut tx, &claims.tenant_id, &claims.sub, None).await?;
     let direction = match body.direction {
         IndicatorDirection::HigherBetter => "higher_better",
         IndicatorDirection::LowerBetter => "lower_better",
