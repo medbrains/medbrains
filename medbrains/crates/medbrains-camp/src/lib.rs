@@ -3853,9 +3853,8 @@ async fn apply_camp_sync_event(
             }
             // A prescription names the doctor who wrote it; the syncing
             // device's user is not assumed to be that doctor.
-            let doctor_id = body
-                .doctor_id
-                .ok_or_else(|| AppError::BadRequest(pharmacy_sync::NO_PRESCRIBER.to_owned()))?;
+            let doctor_id =
+                pharmacy_sync::resolve_active_doctor(tx, claims.tenant_id, body.doctor_id).await?;
             if let Some(registration_id) = body.registration_id {
                 ensure_registration_belongs_to_camp(tx, claims.tenant_id, camp_id, registration_id)
                     .await?;
@@ -5594,14 +5593,14 @@ pub async fn sync_camp_inbound(
                 tx.rollback().await?;
                 let mut fail_tx = state.db.begin().await?;
                 medbrains_db::pool::set_tenant_context(&mut fail_tx, &claims.tenant_id).await?;
-                sqlx::query(
-                    "UPDATE camp_sync_events SET status = 'failed', error = $3 \
-                     WHERE tenant_id = $1 AND idempotency_key = $2",
+                pharmacy_sync::record_failed_sync_event(
+                    &mut fail_tx,
+                    claims.tenant_id,
+                    body.camp_id,
+                    &body.device_id,
+                    event,
+                    &message,
                 )
-                .bind(claims.tenant_id)
-                .bind(&event.idempotency_key)
-                .bind(&message)
-                .execute(&mut *fail_tx)
                 .await?;
 
                 failed += 1;
