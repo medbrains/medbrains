@@ -1028,3 +1028,75 @@ async fn bb_p0_return_bedside_crossmatch_and_verifier_safety() {
     ok(&app, ct, put, &cp, json!({"total_volume_infused_ml": 250})).await;
     assert_eq!(adm_s(&app, ct, post, &bp, hang(&bag, doc)).await, conf);
 }
+
+/// Regression for #5982: explicit `crossmatch_id` must match patient, unit, compatible status,
+/// and 72-hour window, and unit linking must match the crossmatch's component type.
+#[tokio::test]
+async fn explicit_crossmatch_id_is_validated_for_patient_unit_status_and_age() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let (tenant, admin) = admin_tenant(&app).await;
+    let (a, b) = two_verifiers(&app, admin).await;
+    let (pt1, _) = patient(&app, tenant, "o_positive").await;
+    let (pt2, _) = patient(&app, tenant, "o_positive").await;
+    let u1 = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
+    let u2 = cleared_unit(&app, &csrf, "o_positive", "prbc").await;
+    let ffp = cleared_unit(&app, &csrf, "o_positive", "ffp").await;
+    let tf = "/api/blood-bank/transfusions";
+    let issue = |pt, u: &str, xm: &str| {
+        let mut body = issue_body(pt, u, a, b);
+        body["crossmatch_id"] = json!(xm);
+        adm_s(&app, &csrf, Method::POST, tf, body)
+    };
+    let xm_req =
+        json!({ "patient_id": pt1, "blood_group": "o_positive", "component_type": "prbc" });
+    let xm = ok(
+        &app,
+        &csrf,
+        Method::POST,
+        "/api/blood-bank/crossmatch",
+        xm_req,
+    )
+    .await;
+    let xm_id = xm["id"].as_str().expect("xm id");
+    let xm_path = format!("/api/blood-bank/crossmatch/{xm_id}");
+    // Mismatched component_type (FFP bag on PRBC crossmatch) is refused.
+    let bad_type = json!({ "status": "compatible", "result": "compatible", "component_id": ffp });
+    assert_eq!(
+        adm_s(&app, &csrf, Method::PUT, &xm_path, bad_type).await,
+        StatusCode::CONFLICT
+    );
+    // Compatible crossmatch with no linked unit cannot be used by explicit crossmatch_id.
+    ok(
+        &app,
+        &csrf,
+        Method::PUT,
+        &xm_path,
+        json!({ "status": "compatible", "result": "compatible" }),
+    )
+    .await;
+    assert_eq!(issue(pt1, &u1, xm_id).await, StatusCode::CONFLICT);
+    // Link u2: explicit crossmatch_id still refuses u1 and refuses pt2.
+    ok(
+        &app,
+        &csrf,
+        Method::PUT,
+        &xm_path,
+        json!({ "component_id": u2 }),
+    )
+    .await;
+    assert_eq!(issue(pt1, &u1, xm_id).await, StatusCode::CONFLICT);
+    assert_eq!(issue(pt2, &u2, xm_id).await, StatusCode::CONFLICT);
+    // Backdated (>72h) explicit crossmatch_id is refused even for matching patient & unit.
+    let _ = sqlx::query("UPDATE crossmatch_requests SET tested_at = now() - interval '73 hours' WHERE id = $1::uuid")
+        .bind(xm_id).execute(&app.db).await.expect("backdate");
+    assert_eq!(issue(pt1, &u2, xm_id).await, StatusCode::CONFLICT);
+    assert!(audited(&app, "blood_bank.issue_refused", &u2).await >= 1);
+    // Fresh (<72h) matching patient + unit explicit crossmatch_id succeeds.
+    let _ = sqlx::query("UPDATE crossmatch_requests SET tested_at = now() WHERE id = $1::uuid")
+        .bind(xm_id)
+        .execute(&app.db)
+        .await
+        .expect("refresh");
+    assert_eq!(issue(pt1, &u2, xm_id).await, StatusCode::OK);
+}

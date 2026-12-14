@@ -899,18 +899,14 @@ pub async fn create_transfusion(
 
     // Cross-match (AABB/NABH): a red-cell unit is issued on a compatible
     // crossmatch for THIS patient and THIS unit, tested within 72 hours.
-    let crossmatch_id = match body.crossmatch_id {
-        Some(id) => Some(id),
-        None => {
-            issue_gates::find_valid_crossmatch(
-                &mut tx,
-                claims.tenant_id,
-                body.patient_id,
-                body.component_id,
-            )
-            .await?
-        }
-    };
+    let crossmatch_id = issue_gates::resolve_valid_crossmatch(
+        &mut tx,
+        claims.tenant_id,
+        body.crossmatch_id,
+        body.patient_id,
+        body.component_id,
+    )
+    .await?;
     let emergency = crossmatch_id.is_none()
         && issue_gates::requires_crossmatch(&unit.component_type)
         && body.emergency_release;
@@ -919,7 +915,9 @@ pub async fn create_transfusion(
             unit.blood_group.as_deref().unwrap_or_default(),
             body.emergency_reason.as_deref(),
         )
-    } else if crossmatch_id.is_none() && issue_gates::requires_crossmatch(&unit.component_type) {
+    } else if crossmatch_id.is_none()
+        && (issue_gates::requires_crossmatch(&unit.component_type) || body.crossmatch_id.is_some())
+    {
         Some(
             "No compatible crossmatch tested in the last 72 hours for this patient and this \
              unit. Send a fresh sample for crossmatch; in a life-threatening bleed, release \
