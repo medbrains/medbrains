@@ -356,6 +356,7 @@ mod service_times_test;
 mod sign_in_hardening_test;
 mod sign_in_options_test;
 mod signable_author_test;
+mod signable_followups_test;
 mod signable_guard_test;
 mod signable_types_test;
 mod signature_own_test;
