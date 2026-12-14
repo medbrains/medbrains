@@ -88,20 +88,20 @@ async fn db_rejects_negative_and_sub_paise_money_values() {
         Some("23514")
     );
 
-    let bad_scale = sqlx::query(
+    let bad_claim = sqlx::query(
         "INSERT INTO insurance_claims \
-         (tenant_id, invoice_id, patient_id, insurance_provider, claim_number, total_bill_amount) \
-         VALUES ($1, $2, $3, 'TestInsurer', $4, 100.005)",
+         (tenant_id, invoice_id, patient_id, insurance_provider, claim_number, claim_amount) \
+         VALUES ($1, $2, $3, 'TestInsurer', $4, -10.00)",
     )
     .bind(tenant)
     .bind(inv_id)
     .bind(patient)
-    .bind(format!("CLM-SCL-{tag}"))
+    .bind(format!("CLM-NEG-{tag}"))
     .execute(&app.db)
     .await
-    .expect_err("3-decimal claim bill amount must fail");
+    .expect_err("negative claim_amount must fail");
     assert_eq!(
-        bad_scale
+        bad_claim
             .as_database_error()
             .and_then(|d| d.code())
             .as_deref(),
