@@ -5486,16 +5486,19 @@ pub async fn bulk_print_reports(
     }
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    let mut dispatched = 0;
-    for order_id in &body.order_ids {
-        sqlx::query(
-            "INSERT INTO lab_report_dispatches (tenant_id, order_id, dispatch_method, dispatched_at, dispatched_by) \
-             VALUES ($1, $2, 'counter', now(), $3) ON CONFLICT DO NOTHING",
-        )
-        .bind(claims.tenant_id).bind(order_id).bind(claims.sub)
-        .execute(&mut *tx).await?;
-        dispatched += 1;
-    }
+    let dispatched = sqlx::query(
+        "INSERT INTO lab_report_dispatches \
+         (tenant_id, order_id, patient_id, dispatch_method, dispatched_at, dispatched_by) \
+         SELECT tenant_id, id, patient_id, 'counter', now(), $3 \
+         FROM lab_orders WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(claims.tenant_id)
+    .bind(&body.order_ids)
+    .bind(claims.sub)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
 
     tx.commit().await?;
     Ok(Json(

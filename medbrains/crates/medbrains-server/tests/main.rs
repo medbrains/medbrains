@@ -190,6 +190,7 @@ mod ipd_nursing_chart_test;
 mod ipd_nursing_safety_test;
 mod journal_entry_test;
 mod kpi_department_filter_test;
+mod lab_bulk_print_test;
 mod lab_critical_escalation_test;
 mod lab_critical_value_report_test;
 mod lab_order_handoff_test;
