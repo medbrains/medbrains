@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
+mod auth;
 mod generated;
 
 // ── Session State ──────────────────────────────────────────────
@@ -290,61 +291,13 @@ async fn health_check(user: &mut GooseUser) -> TransactionResult {
 
 // ── Auth ───────────────────────────────────────────────────────
 
-/// One sign-in for the whole run, shared by every virtual user: the box limits sign-ins to 5 a
-/// minute per address on purpose, so sign-in is not what this tool measures.
-static SHARED_SESSION: tokio::sync::OnceCell<(String, String)> = tokio::sync::OnceCell::const_new();
-
-/// Skips TLS certificate checks only under `LOADTEST_INSECURE_TLS=1` (a self-signed test box).
-static INSECURE_TLS: std::sync::LazyLock<bool> =
-    std::sync::LazyLock::new(|| std::env::var("LOADTEST_INSECURE_TLS").is_ok_and(|v| v == "1"));
-
-/// Signs in once (outside goose's metrics) and returns the session's cookie header and CSRF token.
-async fn shared_session(base: &str) -> Result<(String, String), String> {
-    let username = std::env::var("LOADTEST_USERNAME").unwrap_or_else(|_| "admin".to_owned());
-    let password = std::env::var("LOADTEST_PASSWORD").unwrap_or_else(|_| "admin123".to_owned());
-    let client = reqwest::Client::builder()
-        .danger_accept_invalid_certs(*INSECURE_TLS)
-        .build()
-        .map_err(|e| e.to_string())?;
-    let resp = client
-        .post(format!("{base}/api/auth/login"))
-        .header("Content-Type", "application/json")
-        .body(json!({ "username": username, "password": password }).to_string())
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    let status = resp.status();
-    let cookies: Vec<String> = resp
-        .headers()
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .filter_map(|v| v.split(';').next().map(str::to_owned))
-        .collect();
-    let text = resp.text().await.map_err(|e| e.to_string())?;
-    let csrf = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|v| {
-            v.get("csrf_token")
-                .and_then(|t| t.as_str())
-                .map(str::to_owned)
-        })
-        .ok_or_else(|| {
-            format!(
-                "sign-in {status}: {}",
-                text.chars().take(200).collect::<String>()
-            )
-        })?;
-    Ok((cookies.join("; "), csrf))
-}
-
 /// Gives this virtual user a client carrying the shared session. With `LOADTEST_FORWARDED=1`
 /// each user also sends its own `X-Forwarded-For`, so a box told to trust this computer as a
 /// proxy sees many staff terminals instead of one address.
 pub(crate) async fn login(user: &mut GooseUser) -> TransactionResult {
     let base = user.base_url.as_str().trim_end_matches('/').to_owned();
-    let (cookie, csrf) = match SHARED_SESSION
-        .get_or_try_init(|| shared_session(&base))
+    let (cookie, csrf) = match auth::SHARED_SESSION
+        .get_or_try_init(|| auth::shared_session(&base))
         .await
     {
         Ok(found) => found.clone(),
@@ -370,7 +323,7 @@ pub(crate) async fn login(user: &mut GooseUser) -> TransactionResult {
     }
     let builder = reqwest::Client::builder()
         .default_headers(headers)
-        .danger_accept_invalid_certs(*INSECURE_TLS)
+        .danger_accept_invalid_certs(*auth::INSECURE_TLS)
         .timeout(Duration::from_secs(60));
     user.set_client_builder(builder).await?;
     let session: &Arc<Mutex<Session>> = user.get_session_data_unchecked();
