@@ -16,8 +16,8 @@ async fn db_rejects_negative_and_sub_paise_money_values() {
         .expect("tenant");
     let tag = &Uuid::new_v4().simple().to_string()[..8];
     let patient: Uuid = sqlx::query_scalar(
-        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender) \
-         VALUES ($1, $2, 'Money', 'Guard', 'male') RETURNING id",
+        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender, phone) \
+         VALUES ($1, $2, 'Money', 'Guard', 'male', '9000000002') RETURNING id",
     )
     .bind(tenant)
     .bind(format!("MNY{tag}"))
