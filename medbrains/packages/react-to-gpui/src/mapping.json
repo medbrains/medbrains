@@ -108,7 +108,9 @@
   "hooks": {
     "useQuery": { "gpui": "cx.spawn", "runtime": "medbrains_desktop_client::QueryHandle", "kind": "async-read" },
     "useMutation": { "gpui": "cx.spawn", "runtime": "medbrains_desktop_client::MutationHandle", "kind": "async-write" },
-    "useForm": { "gpui": "medbrains_gpui_kit::form::FormState", "kind": "form-state" },
+    "useForm": { "gpui": "medbrains_gpui_kit::form::MbFormState", "kind": "form-state" },
+    "useSearchParams": { "gpui": "medbrains_gpui_kit::tabs::MbQueryTabState", "kind": "query-tab" },
+    "useDisclosure": { "gpui": "medbrains_gpui_kit::modal::MbModal", "kind": "modal-state" },
     "useNavigate": { "gpui": "medbrains_gpui_kit::router::Router::navigate", "kind": "navigation" },
     "useHotkeys": { "gpui": "cx.bind_keys", "runtime": "gpui::KeyBinding", "kind": "keyboard" },
     "toast": { "gpui": "gpui_component::WindowExt::push_notification", "kind": "notification" },
