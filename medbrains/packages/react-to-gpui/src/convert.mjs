@@ -5,11 +5,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { scanApiModules } from "../bin/api-to-gpui.mjs";
 import { emitStyledChain, parseCssModule } from "./css-modules.mjs";
 import { extractTablerImports, resolveTablerIcon } from "./icons.mjs";
 import { collectHoistedState, emitHoistedView } from "./state-hoist.mjs";
 
 const MAPPING = JSON.parse(fs.readFileSync(new URL("./mapping.json", import.meta.url), "utf8"));
+const API_MODULES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../api/src/modules");
+let cachedApiIndex = null;
 const MAX_NODES = 10_000;
 const MAX_RENDER_DEPTH = 4;
 const MAX_RENDER_CHILDREN = 64;
@@ -222,11 +226,102 @@ export function parseJsxElements(source) {
   return flattenTree(parseJsxTree(source));
 }
 
+/** Lazily load and index all repo API endpoints for `useQuery`/`useMutation` catalog binding. */
+function getApiCatalogIndex() {
+  if (cachedApiIndex) return cachedApiIndex;
+  const [byMethod, byModMethod] = [new Map(), new Map()];
+  if (fs.existsSync(API_MODULES_DIR)) {
+    for (const ep of scanApiModules(API_MODULES_DIR).endpoints) {
+      if (!byMethod.has(ep.method)) byMethod.set(ep.method, ep);
+      byModMethod.set(`${ep.module}:${ep.method}`, ep);
+    }
+  }
+  cachedApiIndex = { byMethod, byModMethod };
+  return cachedApiIndex;
+}
+
+/** Resolve an API/service call (`opdService.createVital`, `patientsApi.listPatients`) against `api_catalog`. */
+function resolveApiBinding(receiver, method) {
+  const index = getApiCatalogIndex();
+  const slug = String(receiver || "").replace(/(?:Api|Service)$/, "").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+  const exact = (slug && index.byModMethod.get(`${slug}:${method}`)) || index.byMethod.get(method);
+  if (exact) return { module: exact.module, method: exact.method, httpMethod: exact.httpMethod, pathTemplate: exact.pathTemplate, offlineQueueable: exact.offlineQueueable };
+  return { module: slug || "api", method: method || "unknown", httpMethod: null, pathTemplate: null, offlineQueueable: false };
+}
+
+/** Extract balanced argument blocks for every call to `hookName(...)` in comment-stripped source. */
+function scanHookCalls(clean, hookName) {
+  const calls = [];
+  const re = new RegExp(`(?:const\\s+([A-Za-z_$]\\w*)\\s*=\\s*)?\\b${hookName}\\s*(?:<[^>]*>\\s*)?\\(`, "g");
+  for (let m = re.exec(clean); m; m = re.exec(clean)) {
+    const openPos = m.index + m[0].length - 1;
+    const endPos = skipDelim(clean, openPos, "(", ")");
+    calls.push({ binding: m[1] ?? "", args: clean.slice(openPos + 1, endPos - 1) });
+  }
+  return calls;
+}
+
+/** Find the first matching `api_catalog` endpoint called inside a `queryFn`/`mutationFn` slice. */
+function findFnApiBinding(fnSection) {
+  const dotted = /\b([A-Za-z_$]\w*(?:Api|Service)|api)\.([A-Za-z_]\w*)\s*\(/.exec(fnSection);
+  if (dotted) return { called: dotted[2], bound: resolveApiBinding(dotted[1], dotted[2]) };
+  const index = getApiCatalogIndex();
+  for (const m of fnSection.matchAll(/\b([a-z][A-Za-z0-9_]{2,})\s*\(/g)) {
+    const ep = index.byMethod.get(m[1]);
+    if (ep) return { called: ep.method, bound: { module: ep.module, method: ep.method, httpMethod: ep.httpMethod, pathTemplate: ep.pathTemplate, offlineQueueable: ep.offlineQueueable } };
+  }
+  return null;
+}
+
+/** Extract query-tab, disclosure, React Hook Form, `useQuery`, and `useMutation` parity metadata. */
+export function extractParitySpecs(source, nodes = []) {
+  const clean = stripJsComments(source);
+  const hasTabWidget = nodes.some((n) => n.component === "Tabs" || n.component === "OverflowTabBar" || n.component === "SegmentedControl");
+  let queryTab = null;
+  if (/\buseSearchParams\s*\(/.test(clean)) {
+    const getM = /\.get\(\s*["']([^"']+)["']\s*\)(?:\s*(?:\?\?|\|\|)\s*["']([^"']+)["'])?/.exec(clean);
+    const setsTab = [...scanHookCalls(clean, "setParams"), ...scanHookCalls(clean, "setSearchParams")]
+      .some((c) => c.args.includes('"tab"') || c.args.includes("'tab'"));
+    if (getM?.[1] === "tab" || setsTab || (hasTabWidget && getM)) {
+      const tabNode = nodes.find((n) => n.component === "Tabs" && n.propKinds?.defaultValue === "literal");
+      queryTab = { param: getM?.[1] ?? "tab", defaultValue: getM?.[2] ?? tabNode?.props?.defaultValue ?? "" };
+    }
+  }
+  const disclosures = scanHookCalls(clean, "useDisclosure").map((c) => ({ hint: c.binding }));
+  const formFields = [...new Set([...clean.matchAll(/\bregister\(\s*["']([^"']+)["']/g)].map((m) => m[1]))];
+  const forms = scanHookCalls(clean, "useForm").map((c, idx) => {
+    const defM = /\bdefaultValues\s*:\s*\{/.exec(c.args);
+    let defKeys = [];
+    if (defM) {
+      const openPos = defM.index + defM[0].length - 1;
+      const closePos = skipDelim(c.args, openPos, "{", "}");
+      defKeys = [...c.args.slice(openPos + 1, closePos - 1).matchAll(/\b([A-Za-z_]\w*)\s*:/g)].map((k) => k[1]);
+    }
+    return { hint: idx === 0 ? "" : c.binding, fields: [...new Set([...formFields, ...defKeys])].slice(0, 16) };
+  });
+  const queries = scanHookCalls(clean, "useQuery").map((c) => {
+    const keyM = /\bqueryKey\s*:\s*\[\s*["']([^"']+)["']/.exec(c.args);
+    const fnM = /\bqueryFn\s*:/.exec(c.args);
+    const fnSection = fnM ? c.args.slice(fnM.index) : c.args;
+    const hit = findFnApiBinding(fnSection);
+    const bound = hit?.bound ?? { module: keyM?.[1] ?? "api", method: keyM?.[1] ?? "query", httpMethod: "GET", pathTemplate: null, offlineQueueable: false };
+    return { hint: c.binding || hit?.called || keyM?.[1] || "data", ...bound };
+  });
+  const mutations = scanHookCalls(clean, "useMutation").map((c) => {
+    const fnM = /\bmutationFn\s*:/.exec(c.args);
+    const fnSection = fnM ? c.args.slice(fnM.index) : c.args;
+    const hit = findFnApiBinding(fnSection);
+    const bound = hit?.bound ?? { module: "api", method: c.binding || "mutate", httpMethod: "POST", pathTemplate: null, offlineQueueable: false };
+    return { hint: c.binding || hit?.called || "action", ...bound };
+  });
+  return { queryTab, disclosures, forms, queries, mutations };
+}
+
 /** Extract mapped React hook calls (`useQuery`, `useMutation`, authz hooks, etc.) in order. */
 export function extractHooks(source) {
   const clean = stripJsComments(source);
   return Object.entries(MAPPING.hooks)
-    .filter(([hook]) => (hook === "toast" ? /\btoast(?:\.[a-z]+)?\s*\(/ : new RegExp(`\\b${hook}\\s*(?:<[^>]*>)?\\s*\\(`)).test(clean))
+    .filter(([hook]) => (hook === "toast" ? /\btoast(?:\.[a-z]+)?\s*\(/ : new RegExp(`\\b${hook}\\s*(?:<[^>]*>\\s*)?\\(`)).test(clean))
     .map(([hook, spec]) => ({ hook, gpui: spec.gpui, runtime: spec.runtime ?? null, kind: spec.kind }));
 }
 
@@ -294,9 +389,27 @@ function buildWidgetLeaf(node, ctx, depth) {
   }
   if (t === "Checkbox") { ctx.otherUses.push("gpui_component::checkbox::Checkbox"); return [{ base: `Checkbox::new(${rustStr(`checkbox_${++ctx.counters.check}`)})`, prefix: [], children: [] }]; }
   if (t === "Switch") { ctx.otherUses.push("gpui_component::switch::Switch"); return [{ base: `Switch::new(${rustStr(`switch_${++ctx.counters.sw}`)})`, prefix: [], children: [] }]; }
+  if (t === "Modal") {
+    ctx.otherUses.push("medbrains_gpui_kit::modal::MbModal");
+    const id = `modal_${++ctx.counters.modal}`;
+    const field = ctx.hoistedByNode.get(node)?.field ?? "modal_open";
+    const isFull = node.props.fullScreen !== undefined && node.props.fullScreen !== false && node.props.fullScreen !== "false";
+    const title = node.propKinds.title === "literal" && node.props.title ? node.props.title : "Dialog";
+    const size = node.propKinds.size === "literal" && node.props.size ? node.props.size : "md";
+    const base = isFull ? `MbModal::full_screen(${rustStr(id)}, self.${field})` : `MbModal::dialog(${rustStr(id)}, self.${field})`;
+    const prefix = [`.title(${rustStr(title)})`, ...(isFull ? [] : [`.size(${rustStr(size)})`]), ".close_on_escape(true)", ...(ctx.hasForm ? [".reset_form_on_close(true)"] : [])];
+    return [{ base, prefix, children: buildChildren(node.children, ctx, depth + 1) }];
+  }
   if (t === "Tabs" || t === "SegmentedControl" || t === "OverflowTabBar") {
-    ctx.otherUses.push("gpui_component::tab::TabBar");
-    const bar = { base: `TabBar::new(${rustStr(`tabs_${++ctx.counters.tabs}`)})`, prefix: [], children: [] };
+    const id = `tabs_${++ctx.counters.tabs}`;
+    let bar;
+    if (ctx.queryTabField) {
+      ctx.otherUses.push("medbrains_gpui_kit::tabs::MbTabs");
+      bar = { base: `MbTabs::query_synced(${rustStr(id)}, &self.${ctx.queryTabField})`, prefix: [], children: [] };
+    } else {
+      ctx.otherUses.push("gpui_component::tab::TabBar");
+      bar = { base: `TabBar::new(${rustStr(id)})`, prefix: [], children: [] };
+    }
     const rest = buildChildren(node.children, ctx, depth + 1);
     if (rest.length === 0) return [bar];
     ctx.otherUses.push("gpui_component::v_flex");
@@ -443,23 +556,40 @@ export function convertTsxToGpui(source, opts = {}) {
       if (cssRules[cm[1]]) cssUsed.add(cm[1]);
     }
   }
+  const parity = extractParitySpecs(source, nodes);
   const hoistedByNode = new Map();
-  const hoisted = collectHoistedState({ component: "Stack", props: { id: toSnake(viewName) }, focusable: true, children: roots }, { nodeMap: hoistedByNode });
+  const hoisted = collectHoistedState({ component: "Stack", props: { id: toSnake(viewName) }, focusable: true, children: roots }, { nodeMap: hoistedByNode, parity });
   const focusField = hoisted.entries.find((e) => e.stateType === "FocusHandle")?.field ?? "root_focus";
+  const queryTabField = hoisted.entries.find((e) => e.stateType === "MbQueryTabState")?.field ?? null;
+  const hasForm = parity.forms.length > 0;
   const [gpuiUses, otherUses] = [["Context", "IntoElement", "ParentElement", "Render", "Styled", "Window", "div"], []];
   for (const imp of hoisted.imports) (imp.startsWith("gpui::") ? gpuiUses.push(imp.slice(6)) : otherUses.push(imp));
-  const ctx = { hoistedByNode, otherUses, counters: { btn: 0, iconBtn: 0, alert: 0, check: 0, sw: 0, tabs: 0 } };
+  const ctx = { hoistedByNode, otherUses, queryTabField, hasForm, counters: { btn: 0, iconBtn: 0, alert: 0, check: 0, sw: 0, tabs: 0, modal: 0 } };
   const treeChildren = buildChildren(roots, ctx, 0);
   if (treeChildren.length === 0) {
     otherUses.push("gpui_component::v_flex");
     treeChildren.push({ base: "v_flex()", prefix: [], children: [] });
   }
+  const apiNotes = hoisted.entries
+    .filter((e) => e.apiBinding)
+    .map((e) => {
+      const b = e.apiBinding;
+      const route = b.httpMethod && b.pathTemplate ? ` (${b.httpMethod} ${b.pathTemplate})` : "";
+      const offline = b.offlineQueueable ? " [offline-queueable]" : "";
+      return `// rust: ${e.stateType === "QueryState" ? "query" : "mutation"} ${e.field} -> api_catalog::${b.module}::${b.method}${route}${offline}`;
+    });
+  const formNotes = parity.forms.flatMap((f) => f.fields.map((name) => `// rust: form field-error -> self.form.field_error(${rustStr(name)})`));
+  const modalNotes = flags.modal
+    ? ["// dialog: Modal -> gpui_component::dialog::Dialog via WindowExt::open_dialog", "// rust: modal close -> Escape closes modal & resets form state"]
+    : [];
   const notes = [
     ...hooks.map((h) => `// rust: ${h.hook} -> ${h.gpui} (${h.runtime ?? h.kind})`),
+    ...apiNotes,
+    ...formNotes,
     ...[...ariaBinds].map((expr) => `// rust: bind aria_label from ${expr}`),
     ...icons.map((ic) => `// icon: ${ic.importName} -> ${ic.qualified} (${ic.svgPath})`),
     ...[...kitSet.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `// kit: ${k} -> ${v}`),
-    ...(flags.modal ? ["// dialog: Modal -> gpui_component::dialog::Dialog via WindowExt::open_dialog"] : []),
+    ...modalNotes,
     ...[...cssUsed].sort((a, b) => a.localeCompare(b)).flatMap((cls) => emitStyledChain(cssRules[cls]).split("\n").map((l) => `// css(.${cls}): ${l}`)),
     ...[...unmappedSet].sort((a, b) => a.localeCompare(b)).map((tag) => `// unmapped: <${tag}>`),
   ].map((n) => `        ${n}`).join("\n");
@@ -482,6 +612,7 @@ export function convertTsxToGpui(source, opts = {}) {
       kitWidgets: [...kitSet.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([component, gpui]) => ({ component, gpui })),
       hooks,
       icons,
+      parity,
       cssClasses: [...cssUsed].sort((a, b) => a.localeCompare(b)).map((name) => ({ name, chain: cssRules[name].chain, todos: cssRules[name].todos })),
       hoistedState: hoisted.entries.map(({ field, rustType, component }) => ({ field, rustType, component })),
       unmappedTags: [...unmappedSet].sort((a, b) => a.localeCompare(b)),
