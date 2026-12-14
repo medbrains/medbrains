@@ -39,7 +39,7 @@ describe("renderPatientIdCard", () => {
     const { body, css } = renderPatientIdCard(CARD);
     expect(body).toContain('<div class="hospital-address">1 Example Street, Sample Town</div>');
     expect(body).toContain(
-      '<tr><th>Name</th><td class="val-name" colspan="3">Asha Sample</td></tr>',
+      '<tr><th>Name</th><td class="val-name" colspan="3"><span class="name-clamp">Asha Sample</span></td></tr>',
     );
     expect(body).toContain('<tr><th>UHID</th><td class="val-uhid" colspan="3">SH-000123</td></tr>');
     expect(body).toContain(
@@ -48,7 +48,7 @@ describe("renderPatientIdCard", () => {
     expect(body).toContain(
       '<tr><th>Age</th><td class="val-meta">34 Y</td><th class="sub-th">Sex</th><td class="val-meta">Female</td></tr>',
     );
-    expect(body).toContain("<svg");
+    expect(body).not.toContain("<svg");
     expect(body).toContain("Reg: 17-Nov-2026");
     expect(css).toMatch(/\.val-uhid \{[^}]*font-weight: 700;/);
     expect(css).toMatch(/\.val-mobile \{[^}]*font-weight: 700;/);
@@ -91,11 +91,15 @@ describe("renderPatientIdCard", () => {
     expect(renderPatientIdCard(CARD).css).toContain("@page { size: 85.6mm 54mm; margin: 0; }");
   });
 
-  it("clamps a long name to two lines and ellipsises other cells", () => {
+  it("clamps a long name to two lines inside a full-width table cell without breaking colspan", () => {
     const long = "Asha Venkatalakshmi Ramasubramanian Sundaravadivelu Chandrasekharan Iyer";
     const { body, css } = renderPatientIdCard({ ...CARD, patient_name: long });
-    expect(body).toContain(long);
-    expect(css).toMatch(/\.kv-table td\.val-name \{[^}]*-webkit-line-clamp: 2;/);
+    expect(body).toContain(
+      `<td class="val-name" colspan="3"><span class="name-clamp">${long}</span></td>`,
+    );
+    // Regression: setting display:-webkit-box directly on <td> breaks colspan="3" under table-layout:fixed.
+    expect(css).not.toMatch(/\.kv-table td\.val-name \{[^}]*display:\s*-webkit-box/);
+    expect(css).toMatch(/\.name-clamp \{[^}]*-webkit-line-clamp: 2;/);
     expect(css).toMatch(/\.kv-table td \{[^}]*text-overflow: ellipsis;/);
     expect(css).toMatch(/\.hospital \{[^}]*text-overflow: ellipsis;/);
   });
@@ -145,6 +149,6 @@ describe("renderPatientIdCard", () => {
     expect(body).toContain('<main class="card"><header class="head">');
     expect(body).toContain('class="hospital"');
     expect(body).not.toContain('class="banner"');
-    expect(css).toContain(".card.with-banner { grid-template-rows: 12.8mm minmax(0, 1fr) 4.4mm; }");
+    expect(css).toContain(".card.with-banner { grid-template-rows: 13mm minmax(0, 1fr) 4.4mm; }");
   });
 });
