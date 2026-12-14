@@ -10,12 +10,14 @@ use axum::middleware::Next;
 use axum::response::Response;
 use medbrains_server_core::middleware::auth::Claims;
 use sentry::integrations::tower::{NewSentryLayer, SentryHttpLayer};
-use sentry::integrations::tracing::SentryLayer;
+use sentry::integrations::tracing::{BreadcrumbLayer, ErrorLayer, SpanLayer};
 use sentry::protocol::User;
 use sentry::{ClientInitGuard, ClientOptions, SessionMode, TransportFactory};
 use sha2::{Digest, Sha256};
 use tower::ServiceBuilder;
 use tower::layer::util::{Identity, Stack};
+use tracing_subscriber::Layer;
+use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::registry::LookupSpan;
 
 use crate::config::{Settings, remember};
@@ -37,13 +39,19 @@ pub fn http_layer() -> HttpLayer {
         .layer(SentryHttpLayer::new().enable_transaction())
 }
 
-/// ERROR log lines become error reports and lower ones breadcrumbs. A no-op
-/// while error tracking is off.
-pub fn tracing_layer<S>() -> SentryLayer<S>
+/// ERROR log lines become error reports, INFO/WARN lines become breadcrumbs,
+/// and tracing spans become Sentry spans. A no-op while error tracking is off.
+pub fn tracing_layer<S>() -> impl Layer<S>
 where
     S: tracing::Subscriber + for<'a> LookupSpan<'a>,
 {
-    sentry::integrations::tracing::layer()
+    vec![
+        SpanLayer::new().boxed(),
+        BreadcrumbLayer::new()
+            .with_filter(LevelFilter::INFO)
+            .boxed(),
+        ErrorLayer::new().with_filter(LevelFilter::ERROR).boxed(),
+    ]
 }
 
 /// Start error tracking if `SENTRY_DSN` is set. Keep the guard for the life of
