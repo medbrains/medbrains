@@ -1,16 +1,13 @@
 -- ====================================================================
--- Migration: 1530_db_money_check_constraints.sql
+-- Migration: 1531_db_money_check_constraints.sql
 -- RLS-Posture: tenant-scoped
 -- Tenant-Column: tenant_id
 -- New-Tables: none
 -- Drops: none
 -- ====================================================================
--- Enforce non-negative and currency-scale CHECK constraints on core money
--- tables in PostgreSQL (#5969): invoices, payments, refunds,
--- patient_advances, insurance_claims, and pharmacy_pos_sales.
---
--- Uses NOT VALID + VALIDATE CONSTRAINT so existing rows are verified
--- without taking an ACCESS EXCLUSIVE full-table rewrite lock.
+-- Add non-negative and currency-scale CHECK constraints NOT VALID on core
+-- money tables (#5969). Validated in a separate transaction by 1532 so no
+-- read/write-blocking ACCESS EXCLUSIVE table scan occurs.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -25,19 +22,16 @@ ALTER TABLE public.invoices
         AND COALESCE(igst_amount, 0) >= 0 AND COALESCE(cess_amount, 0) >= 0
         AND (base_total_amount IS NULL OR base_total_amount >= 0)
     ) NOT VALID;
-ALTER TABLE public.invoices VALIDATE CONSTRAINT chk_invoices_money_non_negative;
 
 ALTER TABLE public.payments
     DROP CONSTRAINT IF EXISTS chk_payments_amount_positive;
 ALTER TABLE public.payments
     ADD CONSTRAINT chk_payments_amount_positive CHECK (amount > 0) NOT VALID;
-ALTER TABLE public.payments VALIDATE CONSTRAINT chk_payments_amount_positive;
 
 ALTER TABLE public.refunds
     DROP CONSTRAINT IF EXISTS chk_refunds_amount_positive;
 ALTER TABLE public.refunds
     ADD CONSTRAINT chk_refunds_amount_positive CHECK (amount > 0) NOT VALID;
-ALTER TABLE public.refunds VALIDATE CONSTRAINT chk_refunds_amount_positive;
 
 ALTER TABLE public.patient_advances
     DROP CONSTRAINT IF EXISTS chk_patient_advances_money_non_negative;
@@ -45,7 +39,6 @@ ALTER TABLE public.patient_advances
     ADD CONSTRAINT chk_patient_advances_money_non_negative CHECK (
         amount >= 0 AND balance >= 0
     ) NOT VALID;
-ALTER TABLE public.patient_advances VALIDATE CONSTRAINT chk_patient_advances_money_non_negative;
 
 ALTER TABLE public.insurance_claims
     DROP CONSTRAINT IF EXISTS chk_insurance_claims_money_rules;
@@ -62,7 +55,6 @@ ALTER TABLE public.insurance_claims
         AND deductions = round(deductions, 2)
         AND patient_payable = round(patient_payable, 2)
     ) NOT VALID;
-ALTER TABLE public.insurance_claims VALIDATE CONSTRAINT chk_insurance_claims_money_rules;
 
 ALTER TABLE public.pharmacy_pos_sales
     DROP CONSTRAINT IF EXISTS chk_pharmacy_pos_sales_money_non_negative;
@@ -72,4 +64,3 @@ ALTER TABLE public.pharmacy_pos_sales
         AND total_amount >= 0 AND amount_received >= 0 AND change_due >= 0
         AND COALESCE(refund_amount, 0) >= 0
     ) NOT VALID;
-ALTER TABLE public.pharmacy_pos_sales VALIDATE CONSTRAINT chk_pharmacy_pos_sales_money_non_negative;
