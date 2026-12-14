@@ -200,8 +200,8 @@
   "file_lines": 0
  },
  "crates/medbrains-blood-bank/src/lib.rs": {
-  "function_lines": 268,
-  "file_lines": 1931
+  "function_lines": 266,
+  "file_lines": 1929
  },
  "crates/medbrains-blood-bank/src/tti.rs": {
   "function_lines": 4,
