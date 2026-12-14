@@ -50,6 +50,7 @@ medbrains-dashboard partial 46 medbrains-db
 medbrains-db-migrations not_yet 0 -
 medbrains-db-topology not_yet 1 medbrains-db
 medbrains-desktop-vault not_yet 0 -
+medbrains-desktop-sync not_yet 0 -
 medbrains-device-pairing partial 42 medbrains-db
 medbrains-devices not_yet 46 medbrains-db
 medbrains-dictation on_facade 0 -
