@@ -89,10 +89,12 @@ async fn db_rejects_negative_and_sub_paise_money_values() {
     );
 
     let bad_scale = sqlx::query(
-        "INSERT INTO insurance_claims (tenant_id, patient_id, claim_number, total_bill_amount) \
-         VALUES ($1, $2, $3, 100.005)",
+        "INSERT INTO insurance_claims \
+         (tenant_id, invoice_id, patient_id, insurance_provider, claim_number, total_bill_amount) \
+         VALUES ($1, $2, $3, 'TestInsurer', $4, 100.005)",
     )
     .bind(tenant)
+    .bind(inv_id)
     .bind(patient)
     .bind(format!("CLM-SCL-{tag}"))
     .execute(&app.db)
