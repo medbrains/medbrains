@@ -23,6 +23,12 @@ import os
 import re
 import sys
 
+try:
+    import medignore
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import medignore
+
 MAX_LINES = 400
 MAX_LINES_TESTS = 650
 MAX_FILES = 10
@@ -36,12 +42,14 @@ MECHANICAL = re.compile(r"^[\s>*-]*mechanical\s*:\s*\S", re.I | re.M)
 SAFETY = re.compile(r"^[\s>*-]*risk class\s*:\s*safety\b", re.I | re.M)
 
 
-def count(lines):
+def count(lines, *, allow_medignore=True):
     """Return (changed lines, test lines, files) for hand-written files in numstat lines."""
     total = tests = files = 0
     for line in lines:
         parts = line.rstrip("\n").split("\t")
         if len(parts) != 3 or EXCLUDED.search(parts[2]):
+            continue
+        if allow_medignore and medignore.is_ignored("pr-size", parts[2]):
             continue
         added, removed, path = parts
         n = (int(added) if added.isdigit() else 0) + (int(removed) if removed.isdigit() else 0)
@@ -54,14 +62,15 @@ def count(lines):
 
 def problems(lines, body, mechanical_env=False):
     """List why this change is too big; empty when it is within the limits or exempt."""
-    total, tests, files = count(lines)
+    is_safety = bool(SAFETY.search(body))
+    total, tests, files = count(lines, allow_medignore=not is_safety)
     limit = MAX_LINES_TESTS if tests * 2 >= total else MAX_LINES
     found = []
     if total > limit:
         found.append(f"{total} hand-written lines changed (limit {limit})")
     if files > MAX_FILES:
         found.append(f"{files} hand-written files changed (limit {MAX_FILES})")
-    exempt = (mechanical_env or MECHANICAL.search(body)) and not SAFETY.search(body)
+    exempt = (mechanical_env or MECHANICAL.search(body)) and not is_safety
     return [] if exempt else found
 
 
@@ -80,6 +89,9 @@ def self_test():
     assert not problems(big, "mechanical: moved by git mv")
     assert problems(big, "mechanical: moved\nRisk class: safety")
     assert not problems(big, "", mechanical_env=True)
+    ignored = ["500\t0\tmedbrains/packages/react-to-gpui/src/map.ts"]
+    assert not problems(ignored, "")
+    assert problems(ignored, "Risk class: safety")
     print("check-pr-size: self-test ok")
 
 
@@ -88,14 +100,15 @@ def main():
     if sys.argv[1:] == ["--self-test"]:
         self_test()
         return 0
+    body = os.environ.get("PR_BODY", "")
     lines = sys.stdin.readlines()
-    found = problems(lines, os.environ.get("PR_BODY", ""), os.environ.get("MB_MECHANICAL") == "1")
+    found = problems(lines, body, os.environ.get("MB_MECHANICAL") == "1")
     if found:
         for f in found:
             print(f"::error title=PR size::{f}")
         print("Split it (refactor first, then the behaviour change; or schema, server, screen).")
         return 1
-    total, _, files = count(lines)
+    total, _, files = count(lines, allow_medignore=not SAFETY.search(body))
     print(f"PR size: ok ({total} hand-written lines, {files} files)")
     return 0
 
