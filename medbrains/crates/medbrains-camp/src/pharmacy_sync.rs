@@ -169,6 +169,80 @@ pub(crate) fn controlled_line_refusal(
     ))
 }
 
+/// Require `doctor_id` to be present and belong to an active doctor in `tenant_id` (#5300).
+///
+/// # Errors
+/// `BadRequest` when missing, unknown, inactive, or not a doctor.
+pub(crate) async fn resolve_active_doctor(
+    tx: &mut Transaction<'_, Postgres>,
+    tenant_id: Uuid,
+    doctor_id: Option<Uuid>,
+) -> Result<Uuid, AppError> {
+    let doctor_id = doctor_id.ok_or_else(|| AppError::BadRequest(NO_PRESCRIBER.to_owned()))?;
+    let active = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS ( \
+             SELECT 1 FROM users u \
+              WHERE u.id = $1 AND u.tenant_id = $2 \
+                AND u.is_active = true AND u.deleted_at IS NULL \
+                AND (u.role = 'doctor' OR EXISTS ( \
+                    SELECT 1 FROM doctor_profiles dp \
+                     WHERE dp.user_id = u.id AND dp.tenant_id = u.tenant_id \
+                       AND dp.is_active = true AND dp.deleted_at IS NULL \
+                )) \
+         )",
+    )
+    .bind(doctor_id)
+    .bind(tenant_id)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    if !active {
+        return Err(AppError::BadRequest(
+            "prescription sync requires an active doctor in this tenant".to_owned(),
+        ));
+    }
+    Ok(doctor_id)
+}
+
+/// Upsert a refused camp sync event on a fresh transaction after rollback so
+/// the failed attempt and its payload remain on record (#5300).
+///
+/// # Errors
+/// Database failure persisting the failed sync event row.
+pub(crate) async fn record_failed_sync_event(
+    tx: &mut Transaction<'_, Postgres>,
+    tenant_id: Uuid,
+    camp_id: Uuid,
+    device_id: &str,
+    event: &crate::CampSyncInboundEvent,
+    message: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO camp_sync_events \
+         (tenant_id, camp_id, device_id, idempotency_key, event_type, client_entity_id, \
+          payload, occurred_at, status, error) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'failed', $9) \
+         ON CONFLICT (tenant_id, idempotency_key) DO UPDATE SET \
+           event_type = EXCLUDED.event_type, \
+           payload = EXCLUDED.payload, \
+           occurred_at = EXCLUDED.occurred_at, \
+           status = 'failed', \
+           error = EXCLUDED.error",
+    )
+    .bind(tenant_id)
+    .bind(camp_id)
+    .bind(device_id)
+    .bind(&event.idempotency_key)
+    .bind(&event.event_type)
+    .bind(event.client_entity_id)
+    .bind(&event.payload)
+    .bind(event.occurred_at)
+    .bind(message)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use medbrains_core::pharmacy::PICK_FROM_CATALOGUE;
