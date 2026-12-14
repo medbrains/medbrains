@@ -6,75 +6,43 @@
 -- Drops: none
 -- ====================================================================
 -- Enforce health-data protection at the PostgreSQL layer (#5968):
--- 1. Reject unmasked 12-digit Aadhaar numbers on employees, patient_identifiers,
---    mrd_birth_register, and consent_signature_metadata via CHECK constraints
---    (NOT VALID + VALIDATE CONSTRAINT so no full-table rewrite lock is taken).
--- 2. Enforce that new/updated psychometric_tests.raw_data_encrypted rows store
---    either the empty default '{}' or a sealed AEAD envelope {"sealed_v1": "..."}
---    (NOT VALID so any legacy rows remain readable without failing migration).
--- 3. Record canonical 'phi:<class>' COMMENT ON COLUMN markers across core PHI
---    columns so automated privacy audits can watch them from pg_description.
+-- Aadhaar masking CHECKs (validated in 1530), psychometric AEAD envelope CHECK,
+-- and pg_description 'phi:<class>' markers on core PHI columns.
 
 SET LOCAL lock_timeout = '5s';
 
--- Defensively mask any remaining 12-digit Aadhaar values before validating constraints.
 UPDATE public.employees
    SET aadhaar_number = 'XXXX-XXXX-' || right(regexp_replace(aadhaar_number, '\D', '', 'g'), 4)
- WHERE aadhaar_number IS NOT NULL
-   AND length(regexp_replace(aadhaar_number, '\D', '', 'g')) >= 12;
+ WHERE aadhaar_number IS NOT NULL AND length(regexp_replace(aadhaar_number, '\D', '', 'g')) >= 12;
 
 UPDATE public.patient_identifiers
    SET id_number = 'XXXX-XXXX-' || right(regexp_replace(id_number, '\D', '', 'g'), 4)
- WHERE id_type = 'aadhaar'
-   AND id_number IS NOT NULL
-   AND length(regexp_replace(id_number, '\D', '', 'g')) >= 12;
+ WHERE id_type = 'aadhaar' AND id_number IS NOT NULL AND length(regexp_replace(id_number, '\D', '', 'g')) >= 12;
 
-ALTER TABLE public.employees
-    DROP CONSTRAINT IF EXISTS chk_employees_aadhaar_masked;
-ALTER TABLE public.employees
-    ADD CONSTRAINT chk_employees_aadhaar_masked
-    CHECK (aadhaar_number IS NULL OR length(regexp_replace(aadhaar_number, '\D', '', 'g')) < 12)
-    NOT VALID;
-ALTER TABLE public.employees VALIDATE CONSTRAINT chk_employees_aadhaar_masked;
+ALTER TABLE public.employees DROP CONSTRAINT IF EXISTS chk_employees_aadhaar_masked;
+ALTER TABLE public.employees ADD CONSTRAINT chk_employees_aadhaar_masked
+    CHECK (aadhaar_number IS NULL OR length(regexp_replace(aadhaar_number, '\D', '', 'g')) < 12) NOT VALID;
 
-ALTER TABLE public.patient_identifiers
-    DROP CONSTRAINT IF EXISTS chk_patient_identifiers_aadhaar_masked;
-ALTER TABLE public.patient_identifiers
-    ADD CONSTRAINT chk_patient_identifiers_aadhaar_masked
-    CHECK (id_type <> 'aadhaar' OR length(regexp_replace(COALESCE(id_number, ''), '\D', '', 'g')) < 12)
-    NOT VALID;
-ALTER TABLE public.patient_identifiers VALIDATE CONSTRAINT chk_patient_identifiers_aadhaar_masked;
+ALTER TABLE public.patient_identifiers DROP CONSTRAINT IF EXISTS chk_patient_identifiers_aadhaar_masked;
+ALTER TABLE public.patient_identifiers ADD CONSTRAINT chk_patient_identifiers_aadhaar_masked
+    CHECK (id_type <> 'aadhaar' OR length(regexp_replace(COALESCE(id_number, ''), '\D', '', 'g')) < 12) NOT VALID;
 
-ALTER TABLE public.mrd_birth_register
-    DROP CONSTRAINT IF EXISTS chk_mrd_birth_register_aadhaar_ref_not_raw;
-ALTER TABLE public.mrd_birth_register
-    ADD CONSTRAINT chk_mrd_birth_register_aadhaar_ref_not_raw
-    CHECK (aadhaar_ref IS NULL OR NOT (aadhaar_ref ~ '^\s*[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\s*$'))
-    NOT VALID;
-ALTER TABLE public.mrd_birth_register VALIDATE CONSTRAINT chk_mrd_birth_register_aadhaar_ref_not_raw;
+ALTER TABLE public.mrd_birth_register DROP CONSTRAINT IF EXISTS chk_mrd_birth_register_aadhaar_ref_not_raw;
+ALTER TABLE public.mrd_birth_register ADD CONSTRAINT chk_mrd_birth_register_aadhaar_ref_not_raw
+    CHECK (aadhaar_ref IS NULL OR NOT (aadhaar_ref ~ '^\s*[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\s*$')) NOT VALID;
 
-ALTER TABLE public.consent_signature_metadata
-    DROP CONSTRAINT IF EXISTS chk_consent_sig_aadhaar_esign_ref_not_raw;
-ALTER TABLE public.consent_signature_metadata
-    ADD CONSTRAINT chk_consent_sig_aadhaar_esign_ref_not_raw
-    CHECK (aadhaar_esign_ref IS NULL OR NOT (aadhaar_esign_ref ~ '^\s*[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\s*$'))
-    NOT VALID;
-ALTER TABLE public.consent_signature_metadata VALIDATE CONSTRAINT chk_consent_sig_aadhaar_esign_ref_not_raw;
+ALTER TABLE public.consent_signature_metadata DROP CONSTRAINT IF EXISTS chk_consent_sig_aadhaar_esign_ref_not_raw;
+ALTER TABLE public.consent_signature_metadata ADD CONSTRAINT chk_consent_sig_aadhaar_esign_ref_not_raw
+    CHECK (aadhaar_esign_ref IS NULL OR NOT (aadhaar_esign_ref ~ '^\s*[2-9][0-9]{3}[\s-]?[0-9]{4}[\s-]?[0-9]{4}\s*$')) NOT VALID;
 
--- Enforce AEAD-sealed envelope on all future writes to psychometric_tests.raw_data_encrypted.
-ALTER TABLE public.psychometric_tests
-    DROP CONSTRAINT IF EXISTS chk_psychometric_raw_data_sealed;
-ALTER TABLE public.psychometric_tests
-    ADD CONSTRAINT chk_psychometric_raw_data_sealed
-    CHECK (
-        raw_data_encrypted = '{}'::jsonb
-        OR (
-            jsonb_typeof(raw_data_encrypted) = 'object'
-            AND raw_data_encrypted ? 'sealed_v1'
-            AND jsonb_typeof(raw_data_encrypted -> 'sealed_v1') = 'string'
-        )
+ALTER TABLE public.psychometric_tests DROP CONSTRAINT IF EXISTS chk_psychometric_raw_data_sealed;
+ALTER TABLE public.psychometric_tests ADD CONSTRAINT chk_psychometric_raw_data_sealed CHECK (
+    raw_data_encrypted = '{}'::jsonb OR (
+        jsonb_typeof(raw_data_encrypted) = 'object'
+        AND raw_data_encrypted ? 'sealed_v1'
+        AND jsonb_typeof(raw_data_encrypted -> 'sealed_v1') = 'string'
     )
-    NOT VALID;
+) NOT VALID;
 
 -- Record schema-level PHI markers in pg_description for automated privacy checks.
 DO $$
