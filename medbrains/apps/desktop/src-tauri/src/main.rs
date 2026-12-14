@@ -1,7 +1,9 @@
 // Prevents additional console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::time::Duration;
 use tauri::menu::{Menu, MenuEvent, MenuItem, Submenu};
+use tauri::window::Color;
 use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
@@ -9,6 +11,14 @@ use tauri_plugin_updater::UpdaterExt;
 mod commands;
 
 use commands::server::{self, ChosenServer, MAIN_WINDOW, SETUP_PAGE};
+
+/// Seconds to wait after launch before checking GitHub Releases for updates so
+/// update TLS/DNS never competes with first interactive paint.
+const UPDATE_CHECK_DELAY_SECS: u64 = 15;
+
+/// Neutral dark paper background (`#111315`) matching the default MedBrains
+/// dark theme so the native window opens without a white WebView flash.
+const WINDOW_BG_DARK: Color = Color(17, 19, 21, 255);
 
 /// The menu item that sends the window back to the setup screen.
 const CHANGE_SERVER_MENU_ID: &str = "change-server";
@@ -52,6 +62,7 @@ fn main() -> tauri::Result<()> {
             if !cfg!(debug_assertions) {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(UPDATE_CHECK_DELAY_SECS)).await;
                     if let Err(error) = offer_update(handle).await {
                         tracing::warn!(%error, "update check failed");
                     }
@@ -109,6 +120,7 @@ fn open_main_window(app: &App) -> tauri::Result<()> {
     let lock = handle;
     WebviewWindowBuilder::new(app, MAIN_WINDOW, url)
         .title("MedBrains")
+        .background_color(WINDOW_BG_DARK)
         .inner_size(1440.0, 900.0)
         .min_inner_size(1024.0, 720.0)
         .center()
