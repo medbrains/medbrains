@@ -250,11 +250,6 @@ pub struct CreateWidgetTemplateRequest {
     pub category: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct WidgetAccessRequest {
-    pub widget_overrides: serde_json::Value,
-}
-
 // ══════════════════════════════════════════════════════════
 //  User-Facing Endpoints
 // ══════════════════════════════════════════════════════════
@@ -2549,109 +2544,6 @@ pub struct RecentActivityRow {
 // ══════════════════════════════════════════════════════════
 //  Self-service personal dashboard widget management
 // ══════════════════════════════════════════════════════════
-
-// ══════════════════════════════════════════════════════════
-//  Admin per-user / per-role widget access
-// ══════════════════════════════════════════════════════════
-
-/// GET /api/admin/users/{id}/widget-access
-pub async fn admin_get_user_widget_access(
-    Extension(claims): Extension<Claims>,
-    State(state): State<AppState>,
-    Path(user_id): Path<Uuid>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, medbrains_core::permissions::admin::users::LIST)?;
-
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let access = sqlx::query_scalar::<_, serde_json::Value>(
-        "SELECT COALESCE(access_matrix->'widget_access', '{}'::jsonb) FROM users WHERE id = $1",
-    )
-    .bind(user_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .unwrap_or_else(|| serde_json::json!({}));
-
-    tx.commit().await?;
-    Ok(Json(serde_json::json!({"widget_access": access})))
-}
-
-/// PUT /api/admin/users/{id}/widget-access
-pub async fn admin_set_user_widget_access(
-    Extension(claims): Extension<Claims>,
-    State(state): State<AppState>,
-    Path(user_id): Path<Uuid>,
-    Json(req): Json<WidgetAccessRequest>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, medbrains_core::permissions::admin::users::UPDATE)?;
-
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    sqlx::query(
-        "UPDATE users SET access_matrix = jsonb_set(
-            COALESCE(access_matrix, '{}'::jsonb),
-            '{widget_access}',
-            $1::jsonb
-         )
-         WHERE id = $2",
-    )
-    .bind(&req.widget_overrides)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
-    Ok(Json(serde_json::json!({"updated": true})))
-}
-
-/// GET /api/admin/roles/{id}/widget-access
-pub async fn admin_get_role_widget_access(
-    Extension(claims): Extension<Claims>,
-    State(state): State<AppState>,
-    Path(role_id): Path<Uuid>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, medbrains_core::permissions::admin::roles::LIST)?;
-
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let defaults = sqlx::query_scalar::<_, serde_json::Value>(
-        "SELECT COALESCE(widget_access_defaults, '{}'::jsonb) FROM roles WHERE id = $1",
-    )
-    .bind(role_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .unwrap_or_else(|| serde_json::json!({}));
-
-    tx.commit().await?;
-    Ok(Json(
-        serde_json::json!({"widget_access_defaults": defaults}),
-    ))
-}
-
-/// PUT /api/admin/roles/{id}/widget-access
-pub async fn admin_set_role_widget_access(
-    Extension(claims): Extension<Claims>,
-    State(state): State<AppState>,
-    Path(role_id): Path<Uuid>,
-    Json(req): Json<WidgetAccessRequest>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    require_permission(&claims, medbrains_core::permissions::admin::roles::UPDATE)?;
-
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    sqlx::query("UPDATE roles SET widget_access_defaults = $1::jsonb WHERE id = $2")
-        .bind(&req.widget_overrides)
-        .bind(role_id)
-        .execute(&mut *tx)
-        .await?;
-
-    tx.commit().await?;
-    Ok(Json(serde_json::json!({"updated": true})))
-}
 
 /// Ensure a personal dashboard exists for the user; create by cloning the best-match
 /// shared dashboard if needed. Returns the personal dashboard ID.
