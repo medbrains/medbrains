@@ -113,11 +113,11 @@ pub async fn auth_middleware(
 
     if let Some(ref token) = cookie_token {
         let mut claims = decode_and_validate(token, &state.jwt_decoding_key)?;
-        let account = verify_perm_version(&state.db, &claims).await?;
-        refuse_until_password_changed(account.must_change_password, request.uri().path())?;
+        let acct = verify_perm_version(&state.db, &claims).await?;
+        super::mfa_gate::check(acct.must_change, acct.mfa_required, request.uri().path())?;
         let device_variant = verify_device_not_revoked(&state.db, &claims).await?;
         request.extensions_mut().insert(AuthMethod::Cookie);
-        if account.is_vendor {
+        if acct.is_vendor {
             return Ok(super::vendor_access::serve(&state, claims, request, next).await);
         }
         hydrate_permissions(&state.db, &mut claims, device_variant.as_deref()).await?;
@@ -175,11 +175,11 @@ pub async fn auth_middleware(
 
     if let Some(token) = bearer_token {
         let mut claims = decode_and_validate(token, &state.jwt_decoding_key)?;
-        let account = verify_perm_version(&state.db, &claims).await?;
-        refuse_until_password_changed(account.must_change_password, request.uri().path())?;
+        let acct = verify_perm_version(&state.db, &claims).await?;
+        super::mfa_gate::check(acct.must_change, acct.mfa_required, request.uri().path())?;
         let device_variant = verify_device_not_revoked(&state.db, &claims).await?;
         request.extensions_mut().insert(AuthMethod::Bearer);
-        if account.is_vendor {
+        if acct.is_vendor {
             return Ok(super::vendor_access::serve(&state, claims, request, next).await);
         }
         hydrate_permissions(&state.db, &mut claims, device_variant.as_deref()).await?;
@@ -201,16 +201,12 @@ pub async fn auth_middleware(
 /// # Errors
 /// Any refusal above, or a database failure.
 pub async fn verify_decoded(db: &PgPool, claims: &mut Claims) -> Result<(), AppError> {
-    let account = verify_perm_version(db, claims).await?;
-    if account.must_change_password {
-        return Err(AppError::ForbiddenReason(
-            "Change your temporary password to continue.".to_owned(),
-        ));
-    }
+    let acct = verify_perm_version(db, claims).await?;
+    super::mfa_gate::check(acct.must_change, acct.mfa_required, "")?;
     // A path that decodes its own token (a socket) cannot be masked or
     // recorded per request the way the vendor gate does, so a vendor account
     // is refused on it outright.
-    if account.is_vendor {
+    if acct.is_vendor {
         return Err(AppError::ForbiddenReason(
             "This is not available to MedBrains accounts.".to_owned(),
         ));
@@ -369,10 +365,12 @@ const fn device_admitted(live: Option<bool>) -> bool {
 /// What the per-request `users` lookup says about the account.
 struct AccountState {
     /// A temporary password still has to be changed.
-    must_change_password: bool,
+    must_change: bool,
     /// A vendor account: served only under a hospital grant
     /// (`vendor_access`), whatever its role.
     is_vendor: bool,
+    /// Role mandates MFA and user has not activated it yet.
+    mfa_required: bool,
 }
 
 /// Reject tokens whose `perm_version` is stale, or whose user is gone.
@@ -392,11 +390,17 @@ async fn verify_perm_version(db: &PgPool, claims: &Claims) -> Result<AccountStat
         return Err(AppError::Unauthorized);
     }
 
-    let current: Option<(i32, bool, bool)> = sqlx::query_as(
-        "SELECT perm_version, must_change_password, \
-                COALESCE(is_vendor_staff OR public.app_email_is_vendor(email, $3), false) \
-           FROM users \
-         WHERE id = $1 AND tenant_id = $2 AND is_active AND deleted_at IS NULL",
+    let current: Option<(i32, bool, bool, bool)> = sqlx::query_as(
+        "SELECT u.perm_version, u.must_change_password, \
+                COALESCE(u.is_vendor_staff OR public.app_email_is_vendor(u.email, $3), false), \
+                (NOT u.mfa_enabled AND EXISTS ( \
+                    SELECT 1 FROM tenant_settings ts \
+                     WHERE ts.tenant_id = u.tenant_id AND ts.category = 'security' \
+                       AND ts.key = 'mfa_required_roles' AND jsonb_typeof(ts.value) = 'array' \
+                       AND ts.value ? u.role::text \
+                )) \
+           FROM users u \
+          WHERE u.id = $1 AND u.tenant_id = $2 AND u.is_active AND u.deleted_at IS NULL",
     )
     .bind(claims.sub)
     .bind(claims.tenant_id)
@@ -405,48 +409,30 @@ async fn verify_perm_version(db: &PgPool, claims: &Claims) -> Result<AccountStat
     .await?;
 
     match current {
-        Some((version, must_change_password, is_vendor)) if version == claims.perm_version => {
+        Some((version, must_change, is_vendor, mfa_required)) if version == claims.perm_version => {
             Ok(AccountState {
-                must_change_password,
+                must_change,
                 is_vendor,
+                mfa_required,
             })
         }
         Some(_) | None => Err(AppError::Unauthorized),
     }
 }
 
-/// What someone who still owes a password change may call: who they are, the
-/// change itself, and leaving.
-const BEFORE_PASSWORD_CHANGE: [&str; 4] = [
-    "/api/auth/me",
-    "/api/auth/change-password",
-    "/api/auth/logout",
-    "/api/auth/logout-all",
-];
-
-/// Refuse everything else until a required password change is made. The browser
-/// shows the change screen, but the temporary password must not work on the API.
-fn refuse_until_password_changed(must_change: bool, path: &str) -> Result<(), AppError> {
-    if must_change && !BEFORE_PASSWORD_CHANGE.contains(&path) {
-        return Err(AppError::ForbiddenReason(
-            "Change your temporary password to continue.".to_owned(),
-        ));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{device_admitted, device_permissions, refuse_until_password_changed};
+    use super::{device_admitted, device_permissions};
 
     /// A temporary password opens the change screen and nothing else.
     #[test]
     fn a_temporary_password_reaches_only_the_password_change() {
-        assert!(refuse_until_password_changed(true, "/api/patients").is_err());
-        assert!(refuse_until_password_changed(true, "/api/admin/users").is_err());
-        assert!(refuse_until_password_changed(true, "/api/auth/me").is_ok());
-        assert!(refuse_until_password_changed(true, "/api/auth/change-password").is_ok());
-        assert!(refuse_until_password_changed(false, "/api/patients").is_ok());
+        let check = super::super::mfa_gate::check;
+        assert!(check(true, false, "/api/patients").is_err());
+        assert!(check(true, false, "/api/admin/users").is_err());
+        assert!(check(true, false, "/api/auth/me").is_ok());
+        assert!(check(true, false, "/api/auth/change-password").is_ok());
+        assert!(check(false, false, "/api/patients").is_ok());
     }
 
     /// A paired screen reads boards; any other service-account device, and a

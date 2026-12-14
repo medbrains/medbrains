@@ -16,6 +16,7 @@ pub mod entitlement_access;
 pub mod etag_304;
 pub mod field_access;
 pub mod ip_restrict;
+pub mod mfa_gate;
 pub mod payload_size_log;
 pub mod rate_limit;
 pub mod request_id;
