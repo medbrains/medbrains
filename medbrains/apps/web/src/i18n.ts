@@ -27,10 +27,7 @@ void i18n
     ns: [...NS],
     defaultNS: "common",
     backend: {
-      loadPath: "/locales/{{lng}}/{{ns}}.json",
-      // Ask the server each time, so newly-added keys never show as raw strings, but let an
-      // unchanged file answer 304 instead of downloading it again.
-      requestOptions: { cache: "no-cache" },
+      loadPath: `/locales/{{lng}}/{{ns}}.json?v=${encodeURIComponent(typeof __APP_COMMIT__ === "string" ? __APP_COMMIT__ : "dev")}`,
     },
     interpolation: {
       escapeValue: false,

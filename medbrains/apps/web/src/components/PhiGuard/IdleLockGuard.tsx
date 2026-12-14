@@ -10,7 +10,7 @@ import { PasskeyStepUpAction, useHasEnrolledPasskey } from "@/components/StepUpP
 import { Button, Input, Modal } from "@/components/ui";
 import { sessionService } from "@/services/session.service";
 
-const EVENTS = ["pointerdown", "keydown", "touchstart", "wheel"] as const;
+const PASSIVE_EVENTS = ["pointerdown", "touchstart", "wheel"] as const;
 stores.registerSessionReset(() => ai.setState(ai.getInitialState()));
 /** Wipes client PHI stores & cache; calls server logout when initiated locally. */
 function wipeWorkstation(qc: QueryClient, broadcast: boolean) {
@@ -60,12 +60,14 @@ function useWorkstationLock(idle: number, hard: number, onLock?: (v: boolean) =>
     if (locked) t = setTimeout(() => wipeWorkstation(qc, true), hard > idle ? hard - idle : hard);
     else {
       arm();
-      for (const e of EVENTS) window.addEventListener(e, onAct);
+      window.addEventListener("keydown", onAct);
+      for (const e of PASSIVE_EVENTS) window.addEventListener(e, onAct, { passive: true });
     }
     return () => {
       ch?.close();
       clearTimeout(t);
-      for (const e of EVENTS) window.removeEventListener(e, onAct);
+      window.removeEventListener("keydown", onAct);
+      for (const e of PASSIVE_EVENTS) window.removeEventListener(e, onAct);
     };
   }, [idle, hard, locked, qc, setLock]);
   return { locked, unlock: () => setLock(false), wipe: () => wipeWorkstation(qc, true) };

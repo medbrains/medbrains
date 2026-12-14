@@ -16,11 +16,9 @@
 .navbarRail,
 .navbarExpanded {
   transition:
-    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    padding 180ms ease,
-    box-shadow 180ms ease;
-  will-change: width, transform;
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 180ms ease;
 }
 
 // ── Nav content area ──
