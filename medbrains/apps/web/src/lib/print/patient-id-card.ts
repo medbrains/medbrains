@@ -95,20 +95,20 @@ const ID_CARD_CSS = `${PRINT_FONT_FACES}
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 85.6mm; height: 54mm; overflow: hidden; background: ${COLOUR.paper}; }
   body { font-family: "MedBrains Sans", "IBM Plex Sans", Arial, sans-serif; color: ${COLOUR.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .card { width: 85.6mm; height: 54mm; padding: 3mm; display: grid; grid-template-rows: 11mm minmax(0, 1fr); border: 0.3mm solid ${COLOUR.edge}; border-radius: 3mm; overflow: hidden; }
+  .card { width: 85.6mm; height: 54mm; padding: 3mm; display: grid; grid-template-rows: 13mm minmax(0, 1fr); border: 0.3mm solid ${COLOUR.edge}; border-radius: 3mm; overflow: hidden; }
   .head { display: flex; align-items: center; gap: 2mm; min-width: 0; padding-bottom: 1mm; border-bottom: 0.4mm solid ${COLOUR.brand}; }
-  .head-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 0.4mm; }
+  .head-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 0.3mm; }
   .head-top { display: flex; align-items: baseline; gap: 1.5mm; min-width: 0; }
-  .logo { width: 6.5mm; height: 6.5mm; flex: none; object-fit: contain; border-radius: 1mm; }
-  .card.with-banner { grid-template-rows: 15mm minmax(0, 1fr); }
+  .logo { width: 7.5mm; height: 7.5mm; flex: none; object-fit: contain; border-radius: 1mm; }
+  .card.with-banner { grid-template-rows: 16.5mm minmax(0, 1fr); }
   .with-banner .head { gap: 1.5mm; padding-bottom: 1mm; }
-  .emblem, .banner { height: 10mm; object-fit: contain; }
+  .emblem, .banner { height: 9.5mm; object-fit: contain; }
   .emblem { flex: none; max-width: 11mm; }
   .banner { flex: 1 1 auto; min-width: 0; object-position: left center; }
   .initial { display: grid; place-items: center; background: ${COLOUR.brand}; color: ${COLOUR.paper}; font-weight: 700; font-size: 4mm; }
   .initial[hidden] { display: none; }
-  .hospital { font-size: 3.5mm; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hospital-address { font-size: 2.1mm; color: ${COLOUR.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hospital { font-size: 3.4mm; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hospital-address { font-size: 1.9mm; line-height: 1.15; color: ${COLOUR.muted}; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .kind { margin-left: auto; flex: none; font-size: 2.1mm; color: ${COLOUR.muted}; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 19mm; column-gap: 2mm; padding-top: 2mm; min-height: 0; }
   .who { min-width: 0; }

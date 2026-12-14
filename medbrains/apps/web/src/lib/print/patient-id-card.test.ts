@@ -115,17 +115,17 @@ describe("renderPatientIdCard", () => {
       hospital_name_banner_url: "data:image/webp;base64,BBBB",
     });
     expect(body).toContain('<main class="card with-banner">');
-    expect(css).toContain(".card.with-banner { grid-template-rows: 15mm minmax(0, 1fr); }");
-    expect(css).toContain(".emblem, .banner { height: 10mm; object-fit: contain; }");
+    expect(css).toContain(".card.with-banner { grid-template-rows: 16.5mm minmax(0, 1fr); }");
+    expect(css).toContain(".emblem, .banner { height: 9.5mm; object-fit: contain; }");
     expect(css).toMatch(/\.banner \{[^}]*flex: 1 1 auto;[^}]*object-position: left center;/);
   });
 
-  it("keeps the 11 mm header with no banner, with or without an emblem", () => {
+  it("keeps the 13 mm header with no banner, with or without an emblem", () => {
     for (const logo of [null, "data:image/png;base64,AAAA"]) {
       const { body, css } = renderPatientIdCard({ ...CARD, hospital_logo_url: logo });
       expect(body).toContain('<main class="card"><header class="head">');
       expect(body).not.toContain('class="emblem"');
-      expect(css).toContain("grid-template-rows: 11mm minmax(0, 1fr)");
+      expect(css).toContain("grid-template-rows: 13mm minmax(0, 1fr)");
     }
   });
 
