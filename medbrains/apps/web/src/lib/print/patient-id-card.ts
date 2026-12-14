@@ -33,24 +33,34 @@ function logo(data: OpdCardPrintData): string {
   );
 }
 
+/** The hospital's address line under the logo/name when configured. */
+function hospitalAddressLine(data: OpdCardPrintData): string {
+  const address = data.hospital_address?.trim();
+  if (!address) return "";
+  return `<div class="hospital-address">${esc(address)}</div>`;
+}
+
 /**
- * The slim header: logo, hospital name, and what the card is. With a name
- * banner the header grows to one 11 mm row: the emblem at the banner's own
- * height, right beside it, and the banner filling the rest, scaled to fit.
+ * The slim header: logo, hospital name, and hospital address underneath. With a
+ * name banner the header grows to fit the emblem + banner, plus the address row
+ * when set.
  */
 function header(data: OpdCardPrintData): string {
+  const address = hospitalAddressLine(data);
   if (data.hospital_name_banner_url) {
     const emblem = data.hospital_logo_url
       ? `<img class="emblem" src="${esc(data.hospital_logo_url)}" alt="">`
       : "";
     return (
-      `<header class="head">${emblem}<img class="banner" src="${esc(data.hospital_name_banner_url)}" ` +
-      `alt="${esc(data.hospital_name)}"></header>`
+      `<header class="head">${emblem}<div class="head-text">` +
+      `<img class="banner" src="${esc(data.hospital_name_banner_url)}" alt="${esc(data.hospital_name)}">` +
+      `${address}</div></header>`
     );
   }
   return (
-    `<header class="head">${logo(data)}<div class="hospital">${esc(data.hospital_name)}</div>` +
-    `<div class="kind">Patient ID card</div></header>`
+    `<header class="head">${logo(data)}<div class="head-text">` +
+    `<div class="head-top"><div class="hospital">${esc(data.hospital_name)}</div>` +
+    `<div class="kind">Patient ID card</div></div>${address}</div></header>`
   );
 }
 
@@ -66,8 +76,8 @@ function identity(data: OpdCardPrintData): string {
   const meta = [data.age, genderLabel(data.gender), data.phone].filter(Boolean).join(" · ");
   return (
     `<section class="body"><div class="who">` +
-    `<div class="name">${esc(data.patient_name)}</div>` +
-    `<div class="label">UHID</div><div class="uhid">${esc(data.uhid)}</div>` +
+    `<div class="name"><span class="field-label">Name:</span> ${esc(data.patient_name)}</div>` +
+    `<div class="uhid"><span class="field-label">UHID:</span> ${esc(data.uhid)}</div>` +
     opdLine(data) +
     `<div class="meta">${esc(meta || null)}</div>` +
     `</div><div class="qr" role="img" aria-label="QR code of UHID ${esc(data.uhid)}">` +
@@ -85,23 +95,26 @@ const ID_CARD_CSS = `${PRINT_FONT_FACES}
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 85.6mm; height: 54mm; overflow: hidden; background: ${COLOUR.paper}; }
   body { font-family: "MedBrains Sans", "IBM Plex Sans", Arial, sans-serif; color: ${COLOUR.ink}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .card { width: 85.6mm; height: 54mm; padding: 3mm; display: grid; grid-template-rows: 9mm minmax(0, 1fr); border: 0.3mm solid ${COLOUR.edge}; border-radius: 3mm; overflow: hidden; }
-  .head { display: flex; align-items: center; gap: 2mm; min-width: 0; border-bottom: 0.4mm solid ${COLOUR.brand}; }
-  .logo { width: 6mm; height: 6mm; flex: none; object-fit: contain; border-radius: 1mm; }
-  .card.with-banner { grid-template-rows: 13mm minmax(0, 1fr); }
+  .card { width: 85.6mm; height: 54mm; padding: 3mm; display: grid; grid-template-rows: 11mm minmax(0, 1fr); border: 0.3mm solid ${COLOUR.edge}; border-radius: 3mm; overflow: hidden; }
+  .head { display: flex; align-items: center; gap: 2mm; min-width: 0; padding-bottom: 1mm; border-bottom: 0.4mm solid ${COLOUR.brand}; }
+  .head-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; gap: 0.4mm; }
+  .head-top { display: flex; align-items: baseline; gap: 1.5mm; min-width: 0; }
+  .logo { width: 6.5mm; height: 6.5mm; flex: none; object-fit: contain; border-radius: 1mm; }
+  .card.with-banner { grid-template-rows: 15mm minmax(0, 1fr); }
   .with-banner .head { gap: 1.5mm; padding-bottom: 1mm; }
-  .emblem, .banner { height: 11mm; object-fit: contain; }
+  .emblem, .banner { height: 10mm; object-fit: contain; }
   .emblem { flex: none; max-width: 11mm; }
   .banner { flex: 1 1 auto; min-width: 0; object-position: left center; }
   .initial { display: grid; place-items: center; background: ${COLOUR.brand}; color: ${COLOUR.paper}; font-weight: 700; font-size: 4mm; }
   .initial[hidden] { display: none; }
-  .hospital { font-size: 3.6mm; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kind { margin-left: auto; flex: none; font-size: 2.2mm; color: ${COLOUR.muted}; }
+  .hospital { font-size: 3.5mm; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hospital-address { font-size: 2.1mm; color: ${COLOUR.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kind { margin-left: auto; flex: none; font-size: 2.1mm; color: ${COLOUR.muted}; }
   .body { display: grid; grid-template-columns: minmax(0, 1fr) 19mm; column-gap: 2mm; padding-top: 2mm; min-height: 0; }
   .who { min-width: 0; }
-  .name { font-size: 3.8mm; font-weight: 700; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; max-height: 2.3em; }
-  .label { margin-top: 1.6mm; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 1.9mm; letter-spacing: 0.3mm; color: ${COLOUR.muted}; }
-  .uhid { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 4.6mm; font-weight: 600; line-height: 1.2; }
+  .field-label { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 2.3mm; font-weight: 600; color: ${COLOUR.muted}; margin-right: 0.6mm; }
+  .name { font-size: 3.6mm; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; max-height: 2.4em; }
+  .uhid { margin-top: 1.4mm; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 4.1mm; font-weight: 600; line-height: 1.2; }
   .meta { margin-top: 1mm; font-size: 2.6mm; }
   .opd { font-weight: 600; }
   .uhid, .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
