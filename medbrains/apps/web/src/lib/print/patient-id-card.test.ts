@@ -28,27 +28,51 @@ const CARD: OpdCardPrintData = {
 };
 
 describe("renderPatientIdCard", () => {
-  it("heads the card with the hospital's own name, never a product name", () => {
+  it("heads the card with the hospital's own name and shows small footer attribution", () => {
     const { body } = renderPatientIdCard(CARD);
-    expect(body).toContain("Sample Hospital");
-    expect(body).not.toMatch(/MedBrains/i);
+    expect(body).toContain('<div class="hospital">Sample Hospital</div>');
+    expect(body).toContain('<span class="powered">Powered by <strong>MedBrains</strong></span>');
+    expect(body.split("</header>")[0]).not.toMatch(/MedBrains/i);
   });
 
-  it("carries the hospital address under the header and labels Name and UHID explicitly", () => {
-    const { body } = renderPatientIdCard(CARD);
+  it("renders the hospital address under the header, table fields with bold UHID and Mobile, and separate Age and Sex cells", () => {
+    const { body, css } = renderPatientIdCard(CARD);
     expect(body).toContain('<div class="hospital-address">1 Example Street, Sample Town</div>');
-    expect(body).toContain('<span class="field-label">Name:</span> Asha Sample');
-    expect(body).toContain('<span class="field-label">UHID:</span> SH-000123');
+    expect(body).toContain(
+      '<tr><th>Name</th><td class="val-name" colspan="3">Asha Sample</td></tr>',
+    );
+    expect(body).toContain('<tr><th>UHID</th><td class="val-uhid" colspan="3">SH-000123</td></tr>');
+    expect(body).toContain(
+      '<tr><th>Mobile</th><td class="val-mobile" colspan="3">9000012345</td></tr>',
+    );
+    expect(body).toContain(
+      '<tr><th>Age</th><td class="val-meta">34 Y</td><th class="sub-th">Sex</th><td class="val-meta">Female</td></tr>',
+    );
     expect(body).toContain("<svg");
-    expect(body).toContain("34 Y · Female · 9000012345");
-    expect(body).toContain("Patient ID card");
-    expect(body).toContain("9000012345");
+    expect(body).toContain("Reg: 17-Nov-2026");
+    expect(css).toMatch(/\.val-uhid \{[^}]*font-weight: 700;/);
+    expect(css).toMatch(/\.val-mobile \{[^}]*font-weight: 700;/);
     expect(renderPatientIdCard({ ...CARD, hospital_address: null }).body).not.toContain(
       "hospital-address",
     );
   });
 
-  it("is permanent: no token, visit date, doctor, department or next visit, even fetched with a visit", () => {
+  it("handles missing optional patient demographics cleanly with dashes", () => {
+    const { body } = renderPatientIdCard({
+      ...CARD,
+      age: null,
+      gender: "",
+      phone: "",
+      registered_on: "",
+    });
+    expect(body).toContain('<tr><th>Mobile</th><td class="val-mobile" colspan="3">—</td></tr>');
+    expect(body).toContain(
+      '<tr><th>Age</th><td class="val-meta">—</td><th class="sub-th">Sex</th><td class="val-meta">—</td></tr>',
+    );
+    expect(body).not.toContain("Reg:");
+  });
+
+  it("is permanent: no token, visit date, doctor, department or patient address, even fetched with a visit", () => {
     const { body } = renderPatientIdCard(CARD);
     for (const absent of [
       "Token",
@@ -67,12 +91,12 @@ describe("renderPatientIdCard", () => {
     expect(renderPatientIdCard(CARD).css).toContain("@page { size: 85.6mm 54mm; margin: 0; }");
   });
 
-  it("clamps a long name to two lines and ellipsises every other line", () => {
+  it("clamps a long name to two lines and ellipsises other cells", () => {
     const long = "Asha Venkatalakshmi Ramasubramanian Sundaravadivelu Chandrasekharan Iyer";
     const { body, css } = renderPatientIdCard({ ...CARD, patient_name: long });
     expect(body).toContain(long);
-    expect(css).toMatch(/\.name \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/);
-    expect(css).toMatch(/\.uhid, \.meta \{[^}]*text-overflow: ellipsis;/);
+    expect(css).toMatch(/\.kv-table td\.val-name \{[^}]*-webkit-line-clamp: 2;/);
+    expect(css).toMatch(/\.kv-table td \{[^}]*text-overflow: ellipsis;/);
     expect(css).toMatch(/\.hospital \{[^}]*text-overflow: ellipsis;/);
   });
 
@@ -87,9 +111,14 @@ describe("renderPatientIdCard", () => {
     expect(withLogo).toContain('<img class="logo" src="/logo.png"');
     expect(withLogo).toContain('<div class="logo initial" hidden>S</div>');
   });
-  it("carries the hospital's OPD number and its register date, only when there is one", () => {
-    const numbered = renderPatientIdCard({ ...CARD, opd_number: "1042", opd_date: "15-Aug-2026" });
-    expect(numbered.body).toContain("OPD 1042 · 15-Aug-2026");
+
+  it("shows a separate OPD number only when configured and distinct from UHID", () => {
+    const separate = renderPatientIdCard({ ...CARD, opd_number: "1042", opd_date: "15-Aug-2026" });
+    expect(separate.body).toContain("Reg: 17-Nov-2026 · OPD 1042 · 15-Aug-2026");
+
+    const sameAsUhid = renderPatientIdCard({ ...CARD, opd_number: CARD.uhid, opd_date: null });
+    expect(sameAsUhid.body).not.toContain("OPD ");
+
     expect(renderPatientIdCard(CARD).body).not.toContain("OPD ");
   });
 
@@ -102,39 +131,20 @@ describe("renderPatientIdCard", () => {
       hospital_name_banner_url: banner,
     });
     expect(body).toContain(
-      `<header class="head"><img class="emblem" src="${emblem}" alt=""><div class="head-text"><img class="banner" src="${banner}"`,
+      `<header class="head"><img class="emblem" src="${emblem}" alt=""><div class="head-text"><div class="head-top"><img class="banner" src="${banner}"`,
     );
     expect(body).toMatch(/<img class="banner" src="data:image\/webp;base64,BBBB" alt="[^"]+">/);
     expect(body).not.toContain('class="hospital"');
   });
 
-  it("sets the emblem to the banner's height in one row, the banner filling the rest", () => {
+  it("keeps the typed name beside the logo when there is no banner", () => {
     const { body, css } = renderPatientIdCard({
       ...CARD,
       hospital_logo_url: "data:image/png;base64,AAAA",
-      hospital_name_banner_url: "data:image/webp;base64,BBBB",
     });
-    expect(body).toContain('<main class="card with-banner">');
-    expect(css).toContain(".card.with-banner { grid-template-rows: 16.5mm minmax(0, 1fr); }");
-    expect(css).toContain(".emblem, .banner { height: 9.5mm; object-fit: contain; }");
-    expect(css).toMatch(/\.banner \{[^}]*flex: 1 1 auto;[^}]*object-position: left center;/);
-  });
-
-  it("keeps the 13 mm header with no banner, with or without an emblem", () => {
-    for (const logo of [null, "data:image/png;base64,AAAA"]) {
-      const { body, css } = renderPatientIdCard({ ...CARD, hospital_logo_url: logo });
-      expect(body).toContain('<main class="card"><header class="head">');
-      expect(body).not.toContain('class="emblem"');
-      expect(css).toContain("grid-template-rows: 13mm minmax(0, 1fr)");
-    }
-  });
-
-  it("keeps the typed name beside the emblem when there is no banner", () => {
-    const { body } = renderPatientIdCard({
-      ...CARD,
-      hospital_logo_url: "data:image/png;base64,AAAA",
-    });
+    expect(body).toContain('<main class="card"><header class="head">');
     expect(body).toContain('class="hospital"');
     expect(body).not.toContain('class="banner"');
+    expect(css).toContain(".card.with-banner { grid-template-rows: 12.8mm minmax(0, 1fr) 4.4mm; }");
   });
 });
