@@ -5530,7 +5530,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-abdm"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "reqwest",
  "serde",
@@ -5542,7 +5542,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-abdm-fake-gateway"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5554,7 +5554,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-adapter-sdk"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5581,7 +5581,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-agent"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5989,7 +5989,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-bridge"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6107,7 +6107,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-clinical-core"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6275,7 +6275,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-control-plane"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
  "medbrains-core",
@@ -6286,7 +6286,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-control-plane-api"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -6306,7 +6306,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-core"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -6405,7 +6405,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-db"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "chrono",
  "hex",
@@ -6449,7 +6449,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-desktop"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
  "reqwest",
@@ -6473,7 +6473,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-desktop-vault"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "argon2",
  "hkdf 0.13.0",
@@ -6657,7 +6657,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-edge"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6682,7 +6682,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-edge-app"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -6706,7 +6706,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-edge-rn"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "getrandom 0.4.3",
  "hex",
@@ -6751,7 +6751,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-error-tracking"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "hex",
@@ -6799,7 +6799,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-fastdb"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -6821,7 +6821,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-fhir-api"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "chrono",
@@ -6891,7 +6891,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-health-services"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "chrono",
  "medbrains-authz-gate",
@@ -6963,7 +6963,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-hrms-gateway"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "chrono",
@@ -7080,7 +7080,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-integration-hub"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -7174,7 +7174,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-kernel"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "chrono",
  "medbrains-authz",
@@ -7258,7 +7258,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-loadtest"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "goose",
  "reqwest",
@@ -7327,7 +7327,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-mbz"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "aws-lc-rs",
  "sha2 0.11.1",
@@ -7539,7 +7539,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-offline-core"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "ed25519-dalek",
  "lru",
@@ -7642,7 +7642,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-os-setup"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "argon2",
  "data-encoding",
@@ -7657,14 +7657,14 @@ dependencies = [
 
 [[package]]
 name = "medbrains-os-test"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "medbrains-os-update"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -8089,7 +8089,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-printing"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "printers",
  "serde",
@@ -8099,7 +8099,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-proxy"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8280,7 +8280,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-security-intel"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -8319,7 +8319,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-server"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "argon2",
