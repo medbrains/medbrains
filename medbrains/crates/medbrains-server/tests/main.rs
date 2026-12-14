@@ -226,6 +226,7 @@ mod marketing_messaging_test;
 mod marketing_outreach_test;
 mod marketing_public_enquiry_test;
 mod mfa_code_reuse_test;
+mod mfa_mandatory_enforcement_test;
 mod mlc_case_access_test;
 mod mlc_documentation_print_test;
 mod mlc_injuries_test;
