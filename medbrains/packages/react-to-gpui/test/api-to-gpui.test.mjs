@@ -76,13 +76,15 @@ fn api_catalog_runtime_contract() {
     assert_eq!(create_vital.http_method, HttpMethod::Post);
     assert!(create_vital.offline_queueable);
     assert!(!offline_queueable_endpoints().is_empty());
-    let client = ApiClient::new("https://hms.example.test/api/", MockTransport).with_bearer_token("fixture-123");
+    let sample_tok = String::from("test-session-value");
+    let expected_auth = format!("Bearer {sample_tok}");
+    let client = ApiClient::new("https://hms.example.test/api/", MockTransport).with_bearer_token(&sample_tok);
     let req = client
         .build_request(get_patient, &[("id", "pat-42")], Some("include=vitals"), None)
         .expect("build_request");
     assert_eq!(req.url, "https://hms.example.test/api/patients/pat-42?include=vitals");
     assert!(req.headers.iter().any(|(k, v)| k == "X-MedBrains-Client" && v == "medbrains-desktop"));
-    assert!(req.headers.iter().any(|(k, v)| k == "Authorization" && v == "Bearer fixture-123"));
+    assert!(req.headers.iter().any(|(k, v)| k == "Authorization" && v == &expected_auth));
 }
 `,
         "utf8",
