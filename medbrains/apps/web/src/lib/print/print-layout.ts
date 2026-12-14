@@ -10,6 +10,7 @@
  * heading and its first lines, and the signature block together.
  */
 import { esc, PRINT_FONT_FACES, type PrintPage } from "./print-html";
+import { printHtmlDocument } from "./print-transport";
 import { HAND_SIGN_CSS } from "./signature-html";
 
 /** The hospital as a printed letterhead shows it. */
@@ -125,18 +126,12 @@ export function framedPage(frame: DocumentFrame, body: string, closing: string):
 /**
  * Prints an on-screen preview inside the frame: running patient header on every
  * page, page numbers, break rules, plus the preview's own `css`. Returns false
- * when the browser blocked the print window.
+ * only when neither an iframe nor a fallback print window can be created.
  */
 export function printFramed(frame: DocumentFrame, contentHtml: string, css: string): boolean {
   const page = framedPage({ ...frame, bodyHasHeading: true }, contentHtml, "");
-  const win = window.open("", "_blank", "width=900,height=700");
-  if (!win) return false;
-  win.document.write(
+  const html =
     `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(frame.title)} — ${esc(frame.patient.name)}</title>` +
-      `<style>${page.css}</style>${css}</head><body>${page.body}` +
-      `<script>window.onload=function(){document.fonts.ready.then(function(){window.print();window.close();});};</script>` +
-      `</body></html>`,
-  );
-  win.document.close();
-  return true;
+    `<style>${page.css}</style>${css}</head><body>${page.body}</body></html>`;
+  return printHtmlDocument(html, "width=900,height=700");
 }
