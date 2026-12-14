@@ -357,3 +357,93 @@ async fn after_local_midnight_payments_land_in_the_hospitals_local_day() -> R<()
     assert_eq!(rupees(&prev_close["advances_total"])?, 0);
     Ok(())
 }
+
+/// Seed one cash payment of `amount` at an explicit RFC-3339 UTC timestamp.
+async fn seed_cash_payment_utc(
+    app: &TestApp,
+    tenant: Uuid,
+    paid_at_utc: &str,
+    counter: &str,
+    amount: i64,
+) -> R<()> {
+    let tag = Uuid::new_v4().simple().to_string()[..10].to_uppercase();
+    let patient: Uuid = sqlx::query_scalar(
+        "INSERT INTO patients (tenant_id, uhid, first_name, last_name, gender, phone) \
+         VALUES ($1, $2, 'Dst', 'Patient', 'male'::gender, '9000001230') RETURNING id",
+    )
+    .bind(tenant)
+    .bind(format!("UH-DST-{tag}"))
+    .fetch_one(&app.db)
+    .await?;
+    let invoice: Uuid = sqlx::query_scalar(
+        "INSERT INTO invoices (tenant_id, invoice_number, patient_id, total_amount, status, issued_at) \
+         VALUES ($1, $2, $3, $4, 'issued'::invoice_status, $5::timestamptz) RETURNING id",
+    )
+    .bind(tenant)
+    .bind(format!("INV-DST-{tag}"))
+    .bind(patient)
+    .bind(amount)
+    .bind(paid_at_utc)
+    .fetch_one(&app.db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO payments (tenant_id, invoice_id, amount, mode, paid_at, counter_id) \
+         VALUES ($1, $2, $3, 'cash'::payment_mode, $4::timestamptz, $5)",
+    )
+    .bind(tenant)
+    .bind(invoice)
+    .bind(amount)
+    .bind(paid_at_utc)
+    .bind(counter)
+    .execute(&app.db)
+    .await?;
+    Ok(())
+}
+
+/// Given hospitals in DST-observing zones (`America/New_York` 23h spring-forward & 25h
+/// fall-back, plus `America/Havana` midnight fall-back where 00:00 occurs twice),
+/// When payments arrive during each transition hour, Then every payment lands in its
+/// true local calendar day with zero gaps or double-counting.
+#[tokio::test]
+async fn day_close_handles_dst_spring_forward_fall_back_and_midnight_transitions() -> R<()> {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let cashier = common::provision_staff(&app, &csrf, "billing_clerk", &[]).await;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
+        .fetch_one(&app.db)
+        .await?;
+
+    // 1. America/New_York: 2026-03-08 (23h spring-forward) and 2026-11-01 (25h fall-back).
+    sqlx::query("UPDATE tenants SET timezone = 'America/New_York' WHERE id = $1")
+        .bind(tenant)
+        .execute(&app.db)
+        .await?;
+    let ny_counter = format!("NY-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    // 2026-03-08 23:30 EDT = 2026-03-09T03:30:00Z -> still 2026-03-08 locally.
+    seed_cash_payment_utc(&app, tenant, "2026-03-09T03:30:00Z", &ny_counter, 400).await?;
+    let spring_day = NaiveDate::from_ymd_opt(2026, 3, 8).ok_or("spring date")?;
+    let spring_close = close(&app, &cashier, spring_day, &ny_counter, 400, 0, 0).await?;
+    assert_eq!(rupees(&spring_close["expected_cash"])?, 400);
+
+    // 2026-11-01 01:30 EDT (05:30Z) AND 01:30 EST (06:30Z) -> both on 2026-11-01.
+    seed_cash_payment_utc(&app, tenant, "2026-11-01T05:30:00Z", &ny_counter, 500).await?;
+    seed_cash_payment_utc(&app, tenant, "2026-11-01T06:30:00Z", &ny_counter, 300).await?;
+    let fall_day = NaiveDate::from_ymd_opt(2026, 11, 1).ok_or("fall date")?;
+    let fall_close = close(&app, &cashier, fall_day, &ny_counter, 800, 0, 0).await?;
+    assert_eq!(rupees(&fall_close["expected_cash"])?, 800);
+
+    // 2. America/Havana: midnight DST fall-back on 2026-11-01 (00:00 CDT & 00:00 CST).
+    // 00:30 CDT = 2026-11-01T04:30:00Z must land on 2026-11-01, NOT 2026-10-31.
+    sqlx::query("UPDATE tenants SET timezone = 'America/Havana' WHERE id = $1")
+        .bind(tenant)
+        .execute(&app.db)
+        .await?;
+    let hav_counter = format!("CU-{}", &Uuid::new_v4().simple().to_string()[..8]);
+    seed_cash_payment_utc(&app, tenant, "2026-11-01T04:30:00Z", &hav_counter, 250).await?;
+    let oct31 = NaiveDate::from_ymd_opt(2026, 10, 31).ok_or("oct31")?;
+    let oct31_close = close(&app, &cashier, oct31, &hav_counter, 0, 0, 0).await?;
+    assert_eq!(rupees(&oct31_close["expected_cash"])?, 0);
+    let nov1_close = close(&app, &cashier, fall_day, &hav_counter, 250, 0, 0).await?;
+    assert_eq!(rupees(&nov1_close["expected_cash"])?, 250);
+    Ok(())
+}
