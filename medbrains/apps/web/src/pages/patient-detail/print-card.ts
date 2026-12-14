@@ -2,6 +2,7 @@
 
 import { notifications } from "@mantine/notifications";
 import type { RegistrationCardPrintData } from "@medbrains/types";
+import { printHtmlDocument } from "@/lib/print/print-transport";
 import { patientDetailService } from "@/services/patientDetail.service";
 import { buildCopyPrintHtml, copyPrintStyles, PRINT_COPY_PACKETS } from "@/utils/printCopies";
 import { escapeHtml } from "./shared";
@@ -69,10 +70,10 @@ function buildRegistrationCardContent(data: RegistrationCardPrintData) {
   `;
 }
 
-function writeRegistrationCardPrintPacket(win: Window, data: RegistrationCardPrintData) {
+/** Builds the printable HTML packet for a patient registration card. */
+function buildRegistrationCardHtml(data: RegistrationCardPrintData): string {
   const content = buildRegistrationCardContent(data);
-  win.document.open();
-  win.document.write(`
+  return `
     <!DOCTYPE html>
     <html>
       <head>
@@ -102,37 +103,25 @@ function writeRegistrationCardPrintPacket(win: Window, data: RegistrationCardPri
       </head>
       <body>
         ${buildCopyPrintHtml(content, PATIENT_CARD_PRINT_COPIES)}
-        <script>window.onload = function() { window.print(); window.close(); }</script>
       </body>
     </html>
-  `);
-  win.document.close();
+  `;
 }
 
+/** Loads patient registration card print data and prints via hidden iframe (no pop-ups). */
 export async function handlePrintPatientCard(patientId: string): Promise<boolean> {
-  const win = window.open("", "_blank", "width=520,height=720");
-  if (!win) {
-    notifications.show({
-      title: "Print blocked",
-      message: "Allow pop-ups to print the patient card packet.",
-      color: "warning",
-    });
-    return false;
-  }
-
-  win.document.write(`
-    <!DOCTYPE html>
-    <html><head><title>Preparing patient card</title></head>
-    <body style="font-family:Arial,sans-serif;padding:20px;">Preparing patient card...</body></html>
-  `);
-  win.document.close();
-
   try {
     const data = await patientDetailService.getRegistrationCardPrintData(patientId);
-    writeRegistrationCardPrintPacket(win, data);
-    return true;
+    const printed = printHtmlDocument(buildRegistrationCardHtml(data), "width=520,height=720");
+    if (!printed) {
+      notifications.show({
+        title: "Print blocked",
+        message: "Allow pop-ups to print the patient card packet.",
+        color: "warning",
+      });
+    }
+    return printed;
   } catch (error) {
-    win.close();
     notifications.show({
       title: "Print failed",
       message: error instanceof Error ? error.message : "Unable to load patient card print data.",
