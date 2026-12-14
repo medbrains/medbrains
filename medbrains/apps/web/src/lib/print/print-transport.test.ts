@@ -95,6 +95,39 @@ describe("printHtmlDocument", () => {
     expect(closeWin).toHaveBeenCalledTimes(1);
   });
 
+  it("uses top-level #mb-print-root and invokes desktop_print_window inside Tauri Desktop", async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    const tauriWin = window as Window & {
+      __TAURI_INTERNALS__?: { invoke?: (cmd: string) => Promise<unknown> };
+    };
+    tauriWin.__TAURI_INTERNALS__ = { invoke };
+    const origRaf = window.requestAnimationFrame;
+    window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    }) as typeof window.requestAnimationFrame;
+
+    try {
+      const ok = printHtmlDocument(
+        "<!DOCTYPE html><html><head><style>.card{color:black}</style></head><body><div class='card'>UHID-1</div></body></html>",
+      );
+      expect(ok).toBe(true);
+      await Promise.resolve();
+
+      const root = document.getElementById("mb-print-root");
+      expect(root?.textContent).toContain("UHID-1");
+      expect(document.body.classList.contains("mb-printing")).toBe(true);
+      expect(invoke).toHaveBeenCalledWith("desktop_print_window");
+
+      window.dispatchEvent(new Event("afterprint"));
+      expect(document.getElementById("mb-print-root")).toBeNull();
+      expect(document.body.classList.contains("mb-printing")).toBe(false);
+    } finally {
+      delete tauriWin.__TAURI_INTERNALS__;
+      window.requestAnimationFrame = origRaf;
+    }
+  });
+
   it("returns false when both hidden iframe and window.open are unavailable", () => {
     const fakeIframe = document.createElement("div") as unknown as HTMLIFrameElement;
     Object.defineProperty(fakeIframe, "contentDocument", { value: null });

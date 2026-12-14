@@ -54,6 +54,7 @@ fn main() -> tauri::Result<()> {
             server::desktop_server_read_code,
             server::desktop_server_connect,
             server::desktop_server_forget,
+            server::desktop_print_window,
         ])
         .menu(app_menu)
         .on_menu_event(|app, event| on_menu_event(app, &event))

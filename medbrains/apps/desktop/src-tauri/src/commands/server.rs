@@ -43,10 +43,23 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 pub(crate) const SETUP_PAGE: &str = "index.html?desktopSetup=1";
 
 /// What the chosen server's pages may call: forget the server (the sign-in
-/// page's "Change server") and show notifications. Nothing that prints, reads
-/// or writes files, holds secrets or opens other programs; a command is added
-/// here only with the web app code that calls it.
-const REMOTE_PERMISSIONS: &[&str] = &["allow-desktop-server-forget", "notification:default"];
+/// page's "Change server"), trigger the native OS print sheet (needed on macOS
+/// `WKWebView` where subframe/JS `print()` is ignored), and show notifications.
+/// Nothing that reads or writes files, holds secrets, or opens other programs.
+const REMOTE_PERMISSIONS: &[&str] = &[
+    "allow-desktop-server-forget",
+    "allow-desktop-print-window",
+    "notification:default",
+];
+
+/// Opens the native OS print sheet for the current main webview window.
+/// macOS `WKWebView` ignores `iframe.contentWindow.print()`, so the web app
+/// renders the printable card inside `@media print` and calls this command.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn desktop_print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|error| error.to_string())
+}
 
 /// The server this window may open, once one is chosen.
 #[derive(Debug, Default)]
