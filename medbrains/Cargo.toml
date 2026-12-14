@@ -171,6 +171,7 @@ members = [
     "apps/edge",
     "crates/medbrains-printing",
     "crates/medbrains-mbz",
+    "crates/medbrains-desktop-vault",
     "apps/desktop/src-tauri",
 ]
 # The fuzz crate needs nightly and libFuzzer; kept out so normal builds,
