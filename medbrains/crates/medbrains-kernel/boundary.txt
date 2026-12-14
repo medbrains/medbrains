@@ -46,7 +46,7 @@ medbrains-control-plane-api on_facade 0 -
 medbrains-crypto not_yet 0 -
 medbrains-cssd not_yet 52 medbrains-db
 medbrains-custom-code not_yet 9 medbrains-db
-medbrains-dashboard partial 46 medbrains-db
+medbrains-dashboard partial 38 medbrains-db
 medbrains-db-migrations not_yet 0 -
 medbrains-db-topology not_yet 1 medbrains-db
 medbrains-device-pairing partial 42 medbrains-db
