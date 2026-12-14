@@ -15,8 +15,8 @@ use uuid::Uuid;
 /// (`scripts/kernel_codemod.py`) can point any app here.
 pub use medbrains_authz_gate::{
     AdmissionCareTeam, BILLING, HandOff, PATHOLOGY, PHARMACY, ParentKind, ParentLink,
-    grant_admission_care_team, grant_encounter_owner, hand_off, hand_visit_to_billing, links,
-    mental_health, patient_filter, require_access_via, require_access_via_optional,
+    grant_admission_care_team, grant_encounter_owner, hand_off, hand_visit_to_billing, handoff,
+    links, mental_health, patient_filter, require_access_via, require_access_via_optional,
     require_admission_access, require_admission_billing_access, require_encounter_access,
     require_order_cancel, require_patient_access, require_patient_billing_access,
     require_patient_billing_filter, require_patient_pharmacy_access, visible_patient_ids,

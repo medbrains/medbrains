@@ -1750,13 +1750,10 @@ pub async fn create_admission(
         (None, None)
     };
 
-    tx.commit().await?;
-
-    // Post-commit ReBAC grant is required by `medbrains-authz-gate::grant_admission_care_team`
-    // and must propagate errors: swallowing it would leave the admitting doctor and ward
-    // silently unable to open the admission.
-    gate::grant_admission_care_team(
-        &state,
+    // Write ReBAC care-team grants inside the admission transaction so a grant
+    // failure rolls back the admission, bed, and events atomically (#5539).
+    gate::handoff::grant_admission_care_team_in_tx(
+        &mut tx,
         &claims,
         gate::AdmissionCareTeam {
             encounter_id: encounter.id,
@@ -1767,6 +1764,8 @@ pub async fn create_admission(
         },
     )
     .await?;
+
+    tx.commit().await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,
