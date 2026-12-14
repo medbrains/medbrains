@@ -293,3 +293,50 @@ fn tracing_error_field_survives_scrubbed_without_phi() -> TestResult {
     assert_clean(&sent);
     Ok(())
 }
+
+/// Verifies INFO events become scrubbed breadcrumbs (not standalone error events)
+/// while ERROR events are emitted through `ScrubbingHttp` with breadcrumbs attached.
+#[test]
+fn info_logs_are_breadcrumbs_only_and_error_logs_carry_them_scrubbed() -> TestResult {
+    let transport = TestTransport::new();
+    let sink: Arc<dyn Transport> = Arc::<TestTransport>::clone(&transport);
+    let factory = move |_: &ClientOptions| scrubbing(Arc::clone(&sink));
+    let client = Arc::new(sentry::Client::from(client_options(
+        &settings()?,
+        Arc::new(factory),
+    )));
+    let hub = Arc::new(Hub::new(
+        Some(Arc::clone(&client)),
+        Arc::new(Scope::default()),
+    ));
+
+    Hub::run(hub, || {
+        let subscriber = tracing_subscriber::registry().with(crate::tracing_layer());
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(
+                patient = NAME,
+                phone = PHONE,
+                "info breadcrumb before error"
+            );
+            tracing::error!(uhid = UHID, "error event after breadcrumb");
+        });
+    });
+    client.flush(None);
+
+    let sent = serialized(&transport)?;
+    assert!(
+        sent.contains("error event after breadcrumb"),
+        "ERROR log must produce a Sentry error event:\n{sent}"
+    );
+    assert!(
+        sent.contains("info breadcrumb before error"),
+        "INFO log must attach as a breadcrumb on the error event:\n{sent}"
+    );
+    assert_eq!(
+        sent.matches("\"type\":\"event\"").count(),
+        1,
+        "INFO log must not emit its own Sentry error event:\n{sent}"
+    );
+    assert_clean(&sent);
+    Ok(())
+}
