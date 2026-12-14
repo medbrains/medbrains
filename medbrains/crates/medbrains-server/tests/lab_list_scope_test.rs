@@ -116,11 +116,12 @@ async fn home_collections_and_critical_alerts_filter_by_patient_access() {
     let (_p_hidden, alert_hidden, hc_hidden) =
         seed_lab_records(&app, tenant, dept, admin_id, test_id, "HIDE").await;
 
-    let tech = common::provision_staff(
+    let tech = common::provision_staff_with(
         &app,
         &csrf,
         "lab_technician",
         &["lab.orders.list", "lab.samples.list"],
+        &[],
     )
     .await;
     sqlx::query(
