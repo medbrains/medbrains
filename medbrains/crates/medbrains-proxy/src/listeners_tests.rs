@@ -1,7 +1,8 @@
 //! Both address families on one port, without the `[::]` socket claiming the IPv4 one.
 
-use super::{LISTENER_PANIC, ipv6_available, ipv6_only};
+use super::{LISTENER_PANIC, ipv6_available, ipv6_only, request_host};
 use pingora_core::listeners::TcpSocketOptions;
+use pingora_http::RequestHeader;
 use socket2::{Domain, Socket, Type};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 
@@ -70,4 +71,21 @@ fn a_dual_stack_ipv6_listener_collides_with_the_ipv4_one() -> anyhow::Result<()>
 fn the_vendored_pingora_still_words_a_listener_failure_as_the_hook_expects() {
     let source = include_str!("../../../vendor/pingora-core-0.9.1/src/services/listening.rs");
     assert!(source.contains(&format!(".expect(\"{LISTENER_PANIC}\")")));
+}
+
+/// HTTP/1.1 requests carry `Host`, while HTTP/2 requests carry `:authority` on the URI; both must
+/// resolve to the same target host so H2 traffic routes instead of returning 421.
+#[test]
+fn request_host_reads_http1_host_header_and_http2_authority() -> anyhow::Result<()> {
+    let mut h1 = RequestHeader::build("GET", b"/api/health", None)?;
+    h1.insert_header("host", "clinic.medbrains.in:443")?;
+    assert_eq!(request_host(&h1), Some("clinic.medbrains.in:443"));
+
+    let mut h2 = RequestHeader::build("GET", b"/api/health", None)?;
+    h2.set_uri("https://clinic.medbrains.in/api/health".parse()?);
+    assert_eq!(request_host(&h2), Some("clinic.medbrains.in"));
+
+    let bare = RequestHeader::build("GET", b"/api/health", None)?;
+    assert_eq!(request_host(&bare), None);
+    Ok(())
 }
