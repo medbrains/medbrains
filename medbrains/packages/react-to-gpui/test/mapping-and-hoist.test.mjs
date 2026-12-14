@@ -9,9 +9,9 @@ import { collectHoistedState, emitHoistedView } from "../src/state-hoist.mjs";
 
 const SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 const MAPPING = JSON.parse(fs.readFileSync(path.join(SRC_DIR, "mapping.json"), "utf8"));
-const SEAM = "Box Stack Group Flex Center SimpleGrid Grid Text Title Button IconButton Input PasswordField NewPasswordField NumberField TextArea Select MultiSelect Checkbox Switch Slider Chip ChipGroup SegmentedControl OverflowTabBar Tabs Modal Alert Badge Table DataTable Card Panel Divider Breadcrumb Tooltip ThemeIcon Image PermissionGate DateInput DatePickerInput".split(" ");
-const KIT = "ClinicalAlert FreshnessBanner WaitingOnBadge TileGroup TokenDashboard SignaturePad RichTextEditor FloorMap FloorMapTable Abbr AiLabel AiOrb AiThinkingLoader Crab ModuleBadge SignatureHero ShortcutLegendModal".split(" ");
-const HOOKS = "useQuery useMutation useForm useNavigate useHotkeys toast printHtmlDocument".split(" ");
+const SEAM = "Box Stack Group Flex Center SimpleGrid Grid Grid.Col Affix Fragment Text Title Button UnstyledButton Anchor Link IconButton Input TextInput PasswordField NewPasswordField NumberField TextArea Textarea Select MultiSelect Checkbox Switch Slider Chip ChipGroup SegmentedControl OverflowTabBar Tabs Tabs.List Tabs.Tab Tabs.Panel Modal Alert Loader Skeleton Badge Table Table.Thead Table.Tbody Table.Tr Table.Th Table.Td DataTable Timeline Timeline.Item List List.Item Card Panel Divider Breadcrumb Tooltip ThemeIcon Image PermissionGate DateInput DatePickerInput Controller Navigate Suspense".split(" ");
+const KIT = "ClinicalAlert FreshnessBanner WaitingOnBadge TileGroup TokenDashboard SignaturePad RichTextEditor FloorMap FloorMapTable Abbr AiLabel AiOrb AiThinkingLoader Crab ModuleBadge SignatureHero ShortcutLegendModal PageHeader QueryError OperationalSignal VitalsRecorder DoctorSearchSelect PatientContextBanner PrintDocumentIconMenu RecordAccessNotice ClinicalText PhiGuard OrderBasketWorkspace PatientFlowNavigator ClinicalEventProvider".split(" ");
+const HOOKS = "useQuery useMutation useForm useNavigate useHotkeys toast printHtmlDocument useRequirePermission useHasPermission useHasAnyPermission useProtectedFieldAccess".split(" ");
 
 test("mapping.json covers every MedBrains seam component, kit widget, and hook marker", () => {
   for (const name of SEAM) assert.ok(MAPPING.seam[name]?.gpui, `missing seam component: ${name}`);
@@ -57,6 +57,33 @@ test("collectHoistedState hoists all 8 GPUI stateful types, deduplicates snake_c
   }
 });
 
+test("collectHoistedState unwraps t() hints, caps bases to 24 chars on word boundary, hoists TextInput/Textarea, and wraps >100-col initializers", () => {
+  const tree = {
+    component: "Stack", props: { id: "queueFilters" }, focusable: true,
+    children: [
+      { component: "TextInput", props: { placeholder: 't("frontOffice.tokenConsole.searchPatientByNameOrUhid")' } },
+      { component: "Textarea", props: { label: "t('opd.notes.clinicalAssessmentSummary')" } },
+      { component: "Select", props: { label: "t(\"frontOffice.tokenConsole.departmentFilter\")" } },
+      { component: "Select", props: { label: "start_a_consultation_room" } },
+      { component: "DoctorSearchSelect", props: { id: "attendingDoctor" } },
+    ],
+  };
+  const hoisted = collectHoistedState(tree);
+  assert.deepEqual(hoisted.entries.map((e) => [e.field, e.rustType]), [
+    ["queue_filters_focus", "FocusHandle"],
+    ["search_patient_by_name_input", "Entity<InputState>"],
+    ["clinical_assessment_textarea", "Entity<TextareaState>"],
+    ["department_filter_select", "Entity<SelectState>"],
+    ["start_a_consultation_select", "Entity<SelectState>"],
+    ["attending_doctor_select", "Entity<SelectState>"],
+  ]);
+  const wrapped = hoisted.entries.find((e) => e.field === "start_a_consultation_select");
+  assert.ok(wrapped.initializer.includes("cx\n                .new("), "long initializer should wrap for 100-col rustfmt");
+  for (const line of emitHoistedView("QueueFiltersView", hoisted).split("\n")) {
+    assert.ok(line.length <= 100, `line exceeds 100 cols (${line.length}): ${line}`);
+  }
+});
+
 test("parseCssModule maps --mb-*/--code-* vars to GPUI Styled chains, blocks raw hex, and flags unsupported rules", () => {
   const scss = `// Card layout
     .patientCard { display: flex; flex-direction: column; gap: 16px; padding: var(--mb-space-md); background: var(--mb-surface); border: 1px solid var(--mb-border); border-radius: var(--mb-radius-none); color: var(--code-red); backdrop-filter: blur(8px); :global(.inner) { svg { width: 16px; } } }
@@ -69,6 +96,21 @@ test("parseCssModule maps --mb-*/--code-* vars to GPUI Styled chains, blocks raw
   assert.ok(rules.badHex.todos[0].includes("raw colour disallowed"));
   assert.doesNotMatch(rules.patientCard.chain + rules.badHex.chain, /#[0-9a-f]{3,8}/i);
   assert.ok(emitStyledChain(rules.patientCard).includes(".bg(tokens.palette.surface)"));
+});
+
+test("parseCssModule supports expanded --mb-* tokens, border-bottom/border:none, white-space:nowrap, and min-height:100vh", () => {
+  const scss = `
+    .stage { min-height: 100vh; background: var(--mb-stage-bg); color: var(--mb-text-primary); border: 1px solid var(--mb-stage-line); box-shadow: var(--mb-stage-shadow); }
+    .chrome { background: var(--mb-bg-subtle); color: var(--mb-text-secondary); border-bottom: 1px solid var(--mb-border-subtle); white-space: nowrap; }
+    .flat { border: none; background: none; box-shadow: none; }
+  `;
+  const rules = parseCssModule(scss);
+  assert.equal(rules.stage.todos.length, 0);
+  assert.equal(rules.stage.chain, ".min_h_full().bg(tokens.palette.surface).text_color(tokens.palette.on_surface).border_1().border_color(tokens.palette.outline_variant).shadow_md()");
+  assert.equal(rules.chrome.todos.length, 0);
+  assert.equal(rules.chrome.chain, ".bg(tokens.palette.surface_container_low).text_color(tokens.palette.on_surface_variant).border_b_1().border_color(tokens.palette.outline_variant).whitespace_nowrap()");
+  assert.equal(rules.flat.todos.length, 0);
+  assert.equal(rules.flat.chain, ".border_0().bg(gpui::transparent_black()).shadow_none()");
 });
 
 test("icons.mjs resolves Tabler icons to SVG paths + MbIcon variants and emits documented Rust", () => {

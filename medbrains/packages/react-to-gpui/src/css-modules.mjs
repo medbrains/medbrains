@@ -17,8 +17,10 @@ const KEYWORD_MAP = {
   "justify-content": { center: ".justify_center()", "flex-start": ".justify_start()", start: ".justify_start()", "flex-end": ".justify_end()", end: ".justify_end()", "space-between": ".justify_between()", "space-around": ".justify_around()" },
   "font-weight": { "400": ".font_normal()", "440": ".font_normal()", normal: ".font_normal()", "500": ".font_medium()", "600": ".font_semibold()", "700": ".font_bold()", bold: ".font_bold()" },
   cursor: { pointer: ".cursor_pointer()", "not-allowed": ".cursor_not_allowed()" }, position: { relative: ".relative()", absolute: ".absolute()" }, "text-align": { left: ".text_left()", center: ".text_center()", right: ".text_right()" },
+  "white-space": { nowrap: ".whitespace_nowrap()", normal: ".whitespace_normal()" },
   overflow: { hidden: ".overflow_hidden()", auto: ".overflow_scroll()", scroll: ".overflow_scroll()" }, "overflow-x": { hidden: ".overflow_x_hidden()", auto: ".overflow_x_scroll()", scroll: ".overflow_x_scroll()" }, "overflow-y": { hidden: ".overflow_y_hidden()", auto: ".overflow_y_scroll()", scroll: ".overflow_y_scroll()" },
 };
+const BORDER_SIDES = { border: "", "border-top": "_t", "border-right": "_r", "border-bottom": "_b", "border-left": "_l" };
 const LENGTH_PROPS = Object.fromEntries(
   "gap:gap row-gap:gap_y column-gap:gap_x width:w min-width:min_w max-width:max_w height:h min-height:min_h max-height:max_h font-size:text_size padding-top:pt padding-right:pr padding-bottom:pb padding-left:pl padding-inline:px padding-block:py margin-top:mt margin-right:mr margin-bottom:mb margin-left:ml margin-inline:mx margin-block:my"
     .split(" ").map((p) => p.split(":")),
@@ -28,7 +30,7 @@ const COLOR_PROPS = { background: "bg", "background-color": "bg", color: "text_c
 /** Resolve a CSS `var(--mb-*)` or `var(--code-*)` colour reference to a `tokens.*` path. */
 export function resolveColorToken(raw) {
   const val = raw.trim();
-  if (val === "transparent") return "gpui::transparent_black()";
+  if (val === "transparent" || val === "none") return "gpui::transparent_black()";
   if (RAW_COLOR_RE.test(val)) return null;
   const m = /^var\(\s*(--[a-z0-9-]+)(?:\s*,[^)]*)?\)$/i.exec(val);
   return m && CSS_VARS[m[1]] ? `tokens.${CSS_VARS[m[1]]}` : null;
@@ -49,39 +51,13 @@ export function resolveLengthExpr(raw) {
   return m ? `${m[2].toLowerCase() === "px" ? "px" : "rems"}(${m[1].includes(".") ? m[1] : `${m[1]}.0`})` : null;
 }
 
-/** Split CSS shorthand values by whitespace outside `(...)` without backtracking regexes. */
-function splitCssTokens(value) {
-  const tokens = [];
-  let depth = 0;
-  let start = -1;
-  for (let i = 0; i < value.length; i += 1) {
-    const ch = value[i];
-    if (ch === "(") depth += 1;
-    else if (ch === ")" && depth > 0) depth -= 1;
-    const isSpace = ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
-    if (depth === 0 && isSpace) {
-      if (start !== -1) {
-        tokens.push(value.slice(start, i));
-        start = -1;
-      }
-    } else if (start === -1) {
-      start = i;
-    }
-  }
-  if (start !== -1) tokens.push(value.slice(start));
-  return tokens;
-}
-
 /** Translate one CSS `property: value` declaration into GPUI `Styled` calls or a `css-todo` flag. */
 function translateDeclaration(prop, rawValue) {
-  let value = rawValue.trim();
-  if (value.toLowerCase().endsWith("!important")) {
-    value = value.slice(0, -10).trim();
-  }
+  const value = rawValue.replace(/\s*!important\s*$/i, "").trim();
   if (KEYWORD_MAP[prop]?.[value]) return { chains: [KEYWORD_MAP[prop][value]] };
   if (prop === "padding" || prop === "margin") {
     const pfx = prop[0];
-    const exprs = splitCssTokens(value).map((p) => (p === "auto" && pfx === "m" ? "auto" : resolveLengthExpr(p)));
+    const exprs = value.split(/\s+(?![^(]*\))/).map((p) => (p === "auto" && pfx === "m" ? "auto" : resolveLengthExpr(p)));
     if (exprs.every(Boolean) && [1, 2, 4].includes(exprs.length)) {
       const sides = exprs.length === 1 ? [pfx] : exprs.length === 2 ? [`${pfx}y`, `${pfx}x`] : [`${pfx}t`, `${pfx}r`, `${pfx}b`, `${pfx}l`];
       return { chains: sides.map((s, idx) => (exprs[idx] === "auto" ? `.${s}_auto()` : `.${s}(${exprs[idx]})`)) };
@@ -89,6 +65,7 @@ function translateDeclaration(prop, rawValue) {
   }
   if (LENGTH_PROPS[prop]) {
     if ((value === "100%" || value === "auto") && (prop === "width" || prop === "height")) return { chains: [`.${LENGTH_PROPS[prop]}_${value === "100%" ? "full" : "auto"}()`] };
+    if ((value === "100vh" || value === "100dvh") && (prop === "min-height" || prop === "height")) return { chains: [`.${LENGTH_PROPS[prop]}_full()`] };
     if (resolveLengthExpr(value)) return { chains: [`.${LENGTH_PROPS[prop]}(${resolveLengthExpr(value)})`] };
   }
   if (prop === "border-radius") {
@@ -99,12 +76,16 @@ function translateDeclaration(prop, rawValue) {
     if (RAW_COLOR_RE.test(value)) return { todo: `// css-todo: raw colour disallowed (${prop}: ${value}) — use --mb-* token` };
     if (resolveColorToken(value)) return { chains: [`.${COLOR_PROPS[prop]}(${resolveColorToken(value)})`] };
   }
-  if (prop === "border") {
-    const parts = splitCssTokens(value);
-    const widthMatch = parts.length >= 3 && parts[1].toLowerCase() === "solid" ? /^(\d+)px$/i.exec(parts[0]) : null;
-    const borderColor = widthMatch ? parts.slice(2).join(" ") : null;
-    if (borderColor && RAW_COLOR_RE.test(borderColor)) return { todo: `// css-todo: raw colour disallowed (${prop}: ${value}) — use --mb-* token` };
-    if (widthMatch && borderColor && resolveColorToken(borderColor)) return { chains: [`.border_${widthMatch[1]}()`, `.border_color(${resolveColorToken(borderColor)})`] };
+  if (prop in BORDER_SIDES) {
+    const side = BORDER_SIDES[prop];
+    if (value === "none" || value === "0" || value === "0px") return { chains: [`.border${side}_0()`] };
+    const m = /^(\d+)px\s+solid\s+(.+)$/i.exec(value);
+    if (m && RAW_COLOR_RE.test(m[2])) return { todo: `// css-todo: raw colour disallowed (${prop}: ${value}) — use --mb-* token` };
+    if (m && resolveColorToken(m[2])) return { chains: [`.border${side}_${m[1]}()`, `.border_color(${resolveColorToken(m[2])})`] };
+  }
+  if (prop === "box-shadow") {
+    if (value === "none") return { chains: [".shadow_none()"] };
+    if (/^var\(\s*--mb-stage-shadow(?:\s*,[^)]*)?\)$/i.test(value)) return { chains: [".shadow_md()"] };
   }
   if (prop === "opacity" && /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(value)) return { chains: [`.opacity(${value.includes(".") ? value : `${value}.0`})`] };
   return { todo: `// css-todo: ${prop}: ${value}` };

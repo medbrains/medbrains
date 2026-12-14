@@ -120,7 +120,7 @@ export function parseControlHeights(themeSource) {
     const out = {};
     for (const part of themeSource.slice(open + 1, close).split(",")) {
       const pair = parseKvEntry(part.trim());
-      if (pair && pair[1].endsWith("px")) {
+      if (pair?.[1].endsWith("px")) {
         const num = Number.parseInt(pair[1].slice(0, -2), 10);
         if (!Number.isNaN(num)) out[pair[0]] = num;
       }
@@ -229,7 +229,10 @@ export function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.exit(main(process.argv.slice(2))); }
-  catch (err) { process.stderr.write(`tokens-to-gpui: ${err.message}\n`); process.exit(1); }
+/** Return true when invoked directly as a CLI, resolving symlinks (e.g. macOS `/tmp`). */
+const isDirectRun = () => { try { return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url); } };
+
+if (isDirectRun()) {
+  try { process.exitCode = main(process.argv.slice(2)); }
+  catch (err) { process.stderr.write(`tokens-to-gpui: ${err.message}\n`); process.exitCode = 1; }
 }
