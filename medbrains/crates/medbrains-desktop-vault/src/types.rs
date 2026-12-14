@@ -32,6 +32,12 @@ pub enum VaultError {
     /// Filesystem I/O error.
     #[error("vault filesystem error: {0}")]
     Io(#[from] std::io::Error),
+    /// OS keystore operation failed (never includes secret material).
+    #[error("vault keystore error: {0}")]
+    KeyStore(String),
+    /// Current OS lacks a supported native keystore backend (fail closed).
+    #[error("os keystore unsupported on this platform")]
+    UnsupportedOs,
 }
 
 /// Metadata issued by the hospital server when pairing a clinic PC ("Add a Device").
