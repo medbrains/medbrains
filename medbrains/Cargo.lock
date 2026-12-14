@@ -6472,6 +6472,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-desktop-vault"
+version = "3.36.0"
+dependencies = [
+ "argon2",
+ "hkdf 0.13.0",
+ "hmac 0.13.0",
+ "medbrains-crypto",
+ "rand 0.10.3",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "medbrains-device-pairing"
 version = "0.1.0"
 dependencies = [
