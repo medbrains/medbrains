@@ -318,6 +318,26 @@ export default defineConfig(async () => {
       // `esbuild.pure`/`drop` options, so they had silently stopped working.)
       rolldownOptions: {
         treeshake: { manualPureFunctions: ["console.log", "console.info", "console.debug"] },
+        output: {
+          // Group tightly coupled UI/runtime packages into two cacheable vendor chunks
+          // (keeping React + Mantine + Floating-UI together avoids cross-chunk TDZ cycles)
+          // so entry HTML stops preloading 90+ sub-2 KiB micro-chunks.
+          codeSplitting: {
+            minSize: 20_000,
+            groups: [
+              {
+                name: "vendor-ui",
+                test: /node_modules\/(react|react-dom|scheduler|@mantine|@floating-ui|@tabler\/icons-react|clsx)/,
+                priority: 20,
+              },
+              {
+                name: "vendor-data",
+                test: /node_modules\/(@tanstack|zustand|zod|i18next|react-i18next|react-router|dayjs)/,
+                priority: 10,
+              },
+            ],
+          },
+        },
       },
       // No custom manualChunks. A hand-rolled split forced interdependent
       // modules (Mantine family, dayjs, and app barrel-file re-exports) into
