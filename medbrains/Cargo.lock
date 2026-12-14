@@ -8702,8 +8702,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "hex",
  "medbrains-authz-gate",
  "medbrains-core",
+ "medbrains-crypto",
  "medbrains-db",
  "medbrains-server-core",
  "medbrains-server-services",
