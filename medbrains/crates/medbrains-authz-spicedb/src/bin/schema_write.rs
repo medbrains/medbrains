@@ -12,13 +12,33 @@ const DEFAULT_ENDPOINT: &str = "http://localhost:50051";
 const DEFAULT_TOKEN: &str = "devsecret";
 const MAX_ATTEMPTS: u8 = 40;
 
+/// Resolves `SPICEDB_TOKEN`, allowing the local `"devsecret"` fallback only in development.
+fn resolve_token(token: Option<String>, medbrains_env: Option<&str>) -> anyhow::Result<String> {
+    let is_dev = match medbrains_env.map(str::trim) {
+        Some("development") => true,
+        Some(_) => false,
+        None => cfg!(debug_assertions),
+    };
+    match token.filter(|t| !t.trim().is_empty()) {
+        Some(t) if !is_dev && t.trim().eq_ignore_ascii_case(DEFAULT_TOKEN) => {
+            bail!("SPICEDB_TOKEN cannot be '{DEFAULT_TOKEN}' outside development");
+        }
+        Some(t) => Ok(t),
+        None if is_dev => Ok(DEFAULT_TOKEN.to_owned()),
+        None => bail!("SPICEDB_TOKEN must be set outside development"),
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let schema_path = env::args()
         .nth(1)
         .map_or_else(|| PathBuf::from(DEFAULT_SCHEMA_PATH), PathBuf::from);
     let endpoint = env::var("SPICEDB_ENDPOINT").unwrap_or_else(|_| DEFAULT_ENDPOINT.to_owned());
-    let token = env::var("SPICEDB_TOKEN").unwrap_or_else(|_| DEFAULT_TOKEN.to_owned());
+    let token = resolve_token(
+        env::var("SPICEDB_TOKEN").ok(),
+        env::var("MEDBRAINS_ENV").ok().as_deref(),
+    )?;
     let schema = tokio::fs::read_to_string(&schema_path)
         .await
         .with_context(|| format!("read SpiceDB schema file {}", schema_path.display()))?;
@@ -69,4 +89,26 @@ async fn write_schema_once(endpoint: &str, token: &str, schema: &str) -> anyhow:
         })?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_token;
+
+    #[test]
+    fn refuses_missing_or_devsecret_outside_development() {
+        assert!(resolve_token(None, Some("production")).is_err());
+        assert!(resolve_token(Some("devsecret".to_owned()), Some("production")).is_err());
+        assert!(resolve_token(Some("DEVSECRET".to_owned()), Some("staging")).is_err());
+        assert_eq!(
+            resolve_token(None, Some("development")).ok().as_deref(),
+            Some("devsecret")
+        );
+        assert_eq!(
+            resolve_token(Some("real-key".to_owned()), Some("production"))
+                .ok()
+                .as_deref(),
+            Some("real-key")
+        );
+    }
 }
