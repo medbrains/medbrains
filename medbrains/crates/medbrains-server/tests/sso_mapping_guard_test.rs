@@ -408,13 +408,15 @@ async fn sso_resync_and_hr_offboarding_revoke_stale_access_group_relation_tuples
         .expect("seed group");
         sqlx::query(
             "INSERT INTO relation_tuples \
-             (tuple_id, tenant_id, object_type, object_id, relation, subject_type, subject_id, source, status) \
-             VALUES ($1, $2, 'access_group', $3, 'editor', 'user', $4, 'explicit', 'active')",
+             (tuple_id, tenant_id, object_type, object_id, relation, subject_type, subject_id, \
+              granted_by, source, status) \
+             VALUES ($1, $2, 'access_group', $3, 'editor', 'user', $4, $5, 'explicit', 'active')",
         )
         .bind(Uuid::new_v4())
         .bind(tenant)
         .bind(gid)
         .bind(staff.user_id.to_string())
+        .bind(staff.user_id)
         .execute(&app.db)
         .await
         .expect("seed tuple");
