@@ -46,7 +46,7 @@ medbrains-control-plane-api on_facade 0 -
 medbrains-crypto not_yet 0 -
 medbrains-cssd not_yet 52 medbrains-db
 medbrains-custom-code not_yet 9 medbrains-db
-medbrains-dashboard partial 46 medbrains-db
+medbrains-dashboard partial 38 medbrains-db
 medbrains-db-migrations not_yet 0 -
 medbrains-db-topology not_yet 1 medbrains-db
 medbrains-desktop-vault not_yet 0 -
@@ -60,7 +60,7 @@ medbrains-documents partial 115 medbrains-db,medbrains-authz,medbrains-authz-gat
 medbrains-documents-render not_yet 21 medbrains-db
 medbrains-edge not_yet 0 -
 medbrains-edge-rn not_yet 0 -
-medbrains-emergency not_yet 112 medbrains-db,medbrains-authz,medbrains-authz-gate
+medbrains-emergency not_yet 111 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-error-tracking on_facade 0 -
 medbrains-facilities not_yet 188 medbrains-db,medbrains-authz,medbrains-authz-gate
 medbrains-fastdb not_yet 0 -
