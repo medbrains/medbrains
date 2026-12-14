@@ -1,0 +1,7 @@
+# .medignore — scoped path ignores for hygiene/size checks (never security, authz, or safety gates).
+# Format: <rule>: <glob>  # <reason>
+# Allowed rules: pr-size, rust-size, web-size, docs-new-fn
+
+pr-size: medbrains/packages/react-to-gpui/**              # React-to-GPUI converter & mapping tables
+pr-size: medbrains/docs/desktop-parity-manifest.json      # generated desktop screen parity manifest
+rust-size: medbrains/apps/desktop-native/src/generated/** # generated GPUI screen scaffolding

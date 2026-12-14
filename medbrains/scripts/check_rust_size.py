@@ -32,6 +32,12 @@ import re
 import subprocess
 import sys
 
+try:
+    import medignore
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import medignore
+
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 BASELINE = os.path.join(ROOT, "scripts", "rust_size.baseline.json")
 MAX_FUNCTION_LINES = 60
@@ -206,7 +212,14 @@ def measure_file(path: str) -> dict[str, int]:
 def rust_files() -> list[str]:
     """Every tracked .rs file under crates/*/src, relative to ROOT."""
     out = subprocess.run(["git", "ls-files", "crates"], cwd=ROOT, capture_output=True, text=True, check=True)
-    return [f for f in out.stdout.split() if f.endswith(".rs") and "/src/" in f and "/tests/" not in f]
+    return [
+        f
+        for f in out.stdout.split()
+        if f.endswith(".rs")
+        and "/src/" in f
+        and "/tests/" not in f
+        and not medignore.is_ignored("rust-size", f"medbrains/{f}")
+    ]
 
 
 def measure(files: list[str]) -> dict[str, dict[str, int]]:
@@ -242,7 +255,13 @@ def tightened(now: dict, base: dict) -> dict:
 def relative(arg: str) -> str | None:
     """`arg` relative to ROOT when it is a measured Rust file, else None."""
     rel = os.path.relpath(os.path.realpath(arg), ROOT)
-    ok = rel.startswith("crates" + os.sep) and rel.endswith(".rs") and "/src/" in rel and "/tests/" not in rel
+    ok = (
+        rel.startswith("crates" + os.sep)
+        and rel.endswith(".rs")
+        and "/src/" in rel
+        and "/tests/" not in rel
+        and not medignore.is_ignored("rust-size", f"medbrains/{rel}")
+    )
     return rel if ok else None
 
 
