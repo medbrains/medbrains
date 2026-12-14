@@ -10,6 +10,7 @@
 use pingora_core::listeners::TcpSocketOptions;
 use pingora_core::listeners::tls::TlsSettings;
 use pingora_core::services::listening::Service;
+use pingora_http::RequestHeader;
 use std::net::{Ipv6Addr, TcpListener};
 
 /// How Pingora's service thread words the panic when it cannot open a listener.
@@ -35,6 +36,29 @@ pub(crate) fn ipv6_available() -> bool {
     TcpListener::bind((Ipv6Addr::UNSPECIFIED, 0)).is_ok()
 }
 
+/// Builds TLS listener settings with ALPN `h2` and `http/1.1` enabled so browsers and desktop
+/// clients multiplex static chunks and API calls over one HTTP/2 connection instead of queuing
+/// behind the 6-connection HTTP/1.1 limit.
+pub(crate) fn build_tls_settings(
+    cert: &str,
+    key: &str,
+    address: &str,
+) -> anyhow::Result<TlsSettings> {
+    let mut settings = TlsSettings::intermediate(cert, key)
+        .map_err(|e| anyhow::anyhow!("failed to initialize TLS for {address}: {e}"))?;
+    settings.enable_h2();
+    Ok(settings)
+}
+
+/// Extracts the request target host from the HTTP/1.1 `Host` header or the HTTP/2 `:authority`
+/// pseudo-header stored on `req.uri`.
+pub(crate) fn request_host(req: &RequestHeader) -> Option<&str> {
+    req.headers
+        .get("host")
+        .and_then(|value| value.to_str().ok())
+        .or_else(|| req.uri.authority().map(|auth| auth.as_str()))
+}
+
 /// Listens on `port` on `0.0.0.0` and, where the machine has IPv6, on `[::]` IPv6-only.
 ///
 /// `tls` is the certificate and key paths for an HTTPS port, `None` for plain HTTP.
@@ -52,8 +76,7 @@ pub(crate) fn add_listeners<A>(
     }
     for (address, options) in addresses {
         if let Some((cert, key)) = tls {
-            let settings = TlsSettings::intermediate(cert, key)
-                .map_err(|e| anyhow::anyhow!("failed to initialize TLS for {address}: {e}"))?;
+            let settings = build_tls_settings(cert, key, &address)?;
             service.add_tls_with_settings(&address, options, settings);
         } else if let Some(options) = options {
             service.add_tcp_with_settings(&address, options);

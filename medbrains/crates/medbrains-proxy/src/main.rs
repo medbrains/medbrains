@@ -564,6 +564,9 @@ impl ProxyHttp for MedBrainsProxy {
         req.insert_header("X-Forwarded-Proto", "https")?;
         if let Some(host) = host_header(session) {
             req.insert_header("X-Forwarded-Host", host)?;
+            if req.headers.get("host").is_none() {
+                req.insert_header("Host", host)?;
+            }
         }
         req.insert_header("X-Request-Id", ctx.request_id.as_str())?;
         req.insert_header("X-MedBrains-Edge-Class", ctx.edge_policy.class.as_str())?;
@@ -845,11 +848,7 @@ fn https_redirect(allowed_domains: &[String], host: Option<&str>, uri: &str) -> 
 }
 
 fn host_header(session: &Session) -> Option<&str> {
-    session
-        .req_header()
-        .headers
-        .get("host")
-        .and_then(|value| value.to_str().ok())
+    listeners::request_host(session.req_header())
 }
 
 fn host_without_port(session: &Session) -> Option<&str> {
