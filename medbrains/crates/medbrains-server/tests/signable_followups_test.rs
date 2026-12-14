@@ -175,7 +175,7 @@ async fn parent_side_guard_refuses_when_child_is_hidden_by_rls_but_allows_empty_
     let other_tenant: Uuid = sqlx::query_scalar(
         "INSERT INTO tenants (code, name, hospital_type) VALUES ($1, 'RLS Other', 'multi_specialty') RETURNING id",
     )
-    .bind(format!("RLS{tag}"))
+    .bind(format!("RLS{}", tag.to_uppercase()))
     .fetch_one(&app.db)
     .await
     .expect("other tenant");
