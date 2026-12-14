@@ -110,6 +110,7 @@ mod catalog_merge_test;
 mod chronic_programs_test;
 mod claim_settlement_backfill_test;
 mod claim_settlement_test;
+mod clinical_core_fks_test;
 mod clinical_notes_test;
 mod code_blue_delivery_test;
 mod code_pink_test;
