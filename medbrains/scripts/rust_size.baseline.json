@@ -144,7 +144,7 @@
   "file_lines": 505
  },
  "crates/medbrains-billing/src/cash_closing.rs": {
-  "function_lines": 63,
+  "function_lines": 45,
   "file_lines": 0
  },
  "crates/medbrains-billing/src/catalog.rs": {
@@ -200,8 +200,8 @@
   "file_lines": 0
  },
  "crates/medbrains-blood-bank/src/lib.rs": {
-  "function_lines": 268,
-  "file_lines": 1931
+  "function_lines": 266,
+  "file_lines": 1929
  },
  "crates/medbrains-blood-bank/src/tti.rs": {
   "function_lines": 4,
@@ -421,7 +421,7 @@
  },
  "crates/medbrains-dashboard/src/lib.rs": {
   "function_lines": 465,
-  "file_lines": 1890
+  "file_lines": 1812
  },
  "crates/medbrains-dashboard/src/management_kpis.rs": {
   "function_lines": 5,
@@ -536,8 +536,8 @@
   "file_lines": 0
  },
  "crates/medbrains-emergency/src/lib.rs": {
-  "function_lines": 595,
-  "file_lines": 2778
+  "function_lines": 594,
+  "file_lines": 2777
  },
  "crates/medbrains-emergency/src/mlc_record.rs": {
   "function_lines": 5,
@@ -660,8 +660,8 @@
   "file_lines": 307
  },
  "crates/medbrains-hr/src/lib.rs": {
-  "function_lines": 96,
-  "file_lines": 1906
+  "function_lines": 85,
+  "file_lines": 1895
  },
  "crates/medbrains-hrms-gateway/src/sync.rs": {
   "function_lines": 0,
@@ -757,7 +757,7 @@
  },
  "crates/medbrains-loadtest/src/main.rs": {
   "function_lines": 74,
-  "file_lines": 1033
+  "file_lines": 995
  },
  "crates/medbrains-marketing/src/consent.rs": {
   "function_lines": 0,
@@ -1237,7 +1237,7 @@
  },
  "crates/medbrains-quality/src/lib.rs": {
   "function_lines": 40,
-  "file_lines": 1852
+  "file_lines": 1850
  },
  "crates/medbrains-radiology/src/lib.rs": {
   "function_lines": 264,
@@ -1512,8 +1512,8 @@
   "file_lines": 358
  },
  "crates/medbrains-server/src/routes/mod.rs": {
-  "function_lines": 581,
-  "file_lines": 702
+  "function_lines": 579,
+  "file_lines": 701
  },
  "crates/medbrains-server/src/routes/portal.rs": {
   "function_lines": 0,
@@ -1709,7 +1709,7 @@
  },
  "crates/medbrains-sso-login/src/lib.rs": {
   "function_lines": 113,
-  "file_lines": 969
+  "file_lines": 956
  },
  "crates/medbrains-telehealth/src/cds.rs": {
   "function_lines": 44,
