@@ -1,4 +1,5 @@
 import plexMonoSemibold from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2?url";
+import plexMonoBold from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-700-normal.woff2?url";
 import sansLatin from "@medbrains/design-system/assets/fonts/MedBrainsSans-latin.woff2?url";
 
 /** A print window's document: its stylesheet (with its own `@page`) and body. */
@@ -32,4 +33,5 @@ export function genderLabel(gender: string): string {
 export const PRINT_FONT_FACES = `
   @font-face { font-family: "MedBrains Sans"; font-weight: 400 700; src: url("${sansLatin}") format("woff2"); }
   @font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url("${plexMonoSemibold}") format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 700; src: url("${plexMonoBold}") format("woff2"); }
 `;
