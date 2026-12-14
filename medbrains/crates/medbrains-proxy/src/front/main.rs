@@ -12,6 +12,8 @@
 #![allow(clippy::significant_drop_tightening, clippy::suboptimal_flops)]
 
 mod config;
+#[path = "../cookies.rs"]
+mod cookies;
 mod head;
 mod limits;
 mod listen;

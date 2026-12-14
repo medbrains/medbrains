@@ -8,7 +8,10 @@ use axum::{
     response::Response,
 };
 
-use crate::{error::AppError, middleware::auth::AuthMethod};
+use crate::{
+    error::AppError,
+    middleware::auth::{AuthMethod, cookie_from_headers},
+};
 
 /// Header browsers attach to indicate the relationship between initiator and target origin.
 const SEC_FETCH_SITE: &str = "sec-fetch-site";
@@ -51,13 +54,7 @@ pub async fn csrf_middleware(request: Request, next: Next) -> Result<Response, A
     }
 
     // For cookie-authenticated mutations: validate double-submit
-    let cookie_header = request
-        .headers()
-        .get(COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-
-    let csrf_cookie = parse_cookie_value(cookie_header, "csrf_token");
+    let csrf_cookie = cookie_from_headers(request.headers(), "csrf_token");
     let csrf_header = request
         .headers()
         .get("x-csrf-token")
@@ -72,19 +69,6 @@ pub async fn csrf_middleware(request: Request, next: Next) -> Result<Response, A
             Err(AppError::Forbidden)
         }
     }
-}
-
-/// Parse a specific cookie value from the raw `Cookie` header string.
-fn parse_cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
-    for pair in header.split(';') {
-        let trimmed = pair.trim();
-        if let Some(val) = trimmed.strip_prefix(name)
-            && let Some(val) = val.strip_prefix('=')
-        {
-            return Some(val.trim());
-        }
-    }
-    None
 }
 
 /// Returns true when `request` is a browser cross-site mutation that must be blocked.
@@ -203,6 +187,42 @@ mod fetch_metadata_tests {
             call(Method::POST, "/api/patients", xs, tok).await?.0,
             StatusCode::OK
         );
+        Ok(())
+    }
+
+    /// Sends a POST request through `csrf_middleware` with multiple separate `Cookie` headers.
+    async fn call_csrf_split(
+        cookies: &[&str],
+        csrf_header: Option<&str>,
+    ) -> Result<StatusCode, Box<dyn std::error::Error>> {
+        let app = Router::new()
+            .route("/api/patients", any(|| async { StatusCode::OK }))
+            .layer(from_fn(super::csrf_middleware));
+        let mut req = Request::builder().method(Method::POST).uri("/api/patients");
+        for cookie in cookies {
+            req = req.header("cookie", *cookie);
+        }
+        if let Some(token) = csrf_header {
+            req = req.header("x-csrf-token", token);
+        }
+        let resp = app.oneshot(req.body(Body::empty())?).await?;
+        Ok(resp.status())
+    }
+
+    /// CSRF double-submit succeeds when `csrf_token` arrives in a later HTTP/2 `Cookie` header.
+    #[tokio::test]
+    async fn csrf_middleware_finds_token_in_split_cookie_headers()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let split = ["refresh_token=r", "access_token=a", "csrf_token=tok123"];
+        assert_eq!(
+            call_csrf_split(&split, Some("tok123")).await?,
+            StatusCode::OK
+        );
+        assert_eq!(
+            call_csrf_split(&split, Some("wrong")).await?,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(call_csrf_split(&split, None).await?, StatusCode::FORBIDDEN);
         Ok(())
     }
 }

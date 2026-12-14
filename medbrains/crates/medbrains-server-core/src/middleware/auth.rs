@@ -104,12 +104,7 @@ pub async fn auth_middleware(
     next: Next,
 ) -> Result<Response, AppError> {
     // Try 1: access_token cookie
-    let cookie_token = request
-        .headers()
-        .get(axum::http::header::COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|cookie_str| parse_cookie_value(cookie_str, "access_token"))
-        .map(str::to_owned);
+    let cookie_token = cookie_from_headers(request.headers(), "access_token").map(str::to_owned);
 
     if let Some(ref token) = cookie_token {
         let mut claims = decode_and_validate(token, &state.jwt_decoding_key)?;
@@ -222,6 +217,16 @@ pub fn decode_and_validate(token: &str, key: &DecodingKey) -> Result<Claims, App
     let token_data =
         decode::<Claims>(token, key, &validation).map_err(|_| AppError::Unauthorized)?;
     Ok(token_data.claims)
+}
+
+/// Extract a named cookie across all `Cookie` headers (handles HTTP/2 split cookie frames per
+/// RFC 9113 §8.2.3).
+pub fn cookie_from_headers<'a>(headers: &'a axum::http::HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(axum::http::header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find_map(|s| parse_cookie_value(s, name))
 }
 
 /// Parse a specific cookie value from the raw `Cookie` header string.
@@ -467,5 +472,47 @@ mod tests {
     #[test]
     fn a_device_that_is_not_there_is_refused() {
         assert!(!device_admitted(None));
+    }
+
+    /// Cookies split across multiple HTTP/2 `Cookie` header frames must all be discoverable.
+    #[test]
+    fn cookie_from_headers_finds_cookies_in_subsequent_cookie_headers() {
+        use axum::http::{HeaderMap, HeaderValue, header::COOKIE};
+
+        let mut headers = HeaderMap::new();
+        headers.append(COOKIE, HeaderValue::from_static("refresh_token=r"));
+        headers.append(COOKIE, HeaderValue::from_static("access_token=a"));
+        headers.append(COOKIE, HeaderValue::from_static("csrf_token=c"));
+
+        assert_eq!(
+            super::cookie_from_headers(&headers, "refresh_token"),
+            Some("r")
+        );
+        assert_eq!(
+            super::cookie_from_headers(&headers, "access_token"),
+            Some("a")
+        );
+        assert_eq!(
+            super::cookie_from_headers(&headers, "csrf_token"),
+            Some("c")
+        );
+        assert_eq!(super::cookie_from_headers(&headers, "missing"), None);
+    }
+
+    /// A non-UTF-8 `Cookie` header before a valid `Cookie` header must not hide later cookies.
+    #[test]
+    fn cookie_from_headers_skips_non_utf8_cookie_header() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use axum::http::{HeaderMap, HeaderValue, header::COOKIE};
+
+        let mut headers = HeaderMap::new();
+        headers.append(COOKIE, HeaderValue::from_bytes(&[0xff, 0xfe])?);
+        headers.append(COOKIE, HeaderValue::from_static("access_token=tok123"));
+
+        assert_eq!(
+            super::cookie_from_headers(&headers, "access_token"),
+            Some("tok123")
+        );
+        Ok(())
     }
 }
