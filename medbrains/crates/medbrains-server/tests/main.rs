@@ -179,6 +179,7 @@ mod iam_access_request_notify_test;
 mod icu_score_types_test;
 mod ihip_line_list_test;
 mod immunization_schedule_test;
+mod index_hygiene_test;
 mod insurance_claim_money_test;
 mod ipd_admission_guard_test;
 mod ipd_bed_transfer_test;
