@@ -10,6 +10,10 @@
 pub mod crypto;
 #[cfg(test)]
 mod crypto_tests;
+/// OS-native keystore (`macOS Keychain`, `Windows DPAPI`) and in-memory test store.
+pub mod keystore;
+#[cfg(test)]
+mod keystore_tests;
 /// Idempotent SQLite DDL and hardened security pragmas (`WAL`, `FULL`, `secure_delete`).
 pub mod schema;
 /// Encrypted local SQLite CRUD store for patients, sync outbox, offline IDs, and wipe.
@@ -20,6 +24,7 @@ mod store_tests;
 pub mod types;
 
 pub use crypto::{SALT_LEN, VaultKeys, chain_hash};
+pub use keystore::{DeviceKeyStore, InMemoryKeyStore, OsKeyStore};
 pub use schema::initialize as init_schema;
 pub use store::EncryptedVault;
 pub use types::{
