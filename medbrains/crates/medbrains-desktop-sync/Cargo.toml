@@ -1,0 +1,19 @@
+[package]
+name = "medbrains-desktop-sync"
+publish = false
+description = "Local-first, sync-later outbox engine and HTTP/2 transport for MedBrains Desktop."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+[dependencies]
+async-trait.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+url.workspace = true
+uuid.workspace = true
+[dev-dependencies]
+tokio.workspace = true
+[lints]
+workspace = true

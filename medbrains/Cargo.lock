@@ -6472,6 +6472,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-desktop-sync"
+version = "3.36.0"
+dependencies = [
+ "async-trait",
+ "reqwest",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "medbrains-desktop-vault"
 version = "3.36.0"
 dependencies = [
