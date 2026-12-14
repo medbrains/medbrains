@@ -17,6 +17,7 @@ const DEFAULT_SERVICE: &str = "com.medbrains.desktop.vault";
 /// Maximum character length allowed for keystore identifiers.
 const MAX_IDENT_LEN: usize = 128;
 /// Standard RFC 4648 base64 alphabet.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// Persistence boundary for a device's OS-protected wrapped vault key material.
@@ -233,6 +234,7 @@ fn validate_ident(val: &str) -> Result<(), VaultError> {
 }
 
 /// Encodes `bytes` using standard RFC 4648 base64 into zeroizing memory.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) fn encode_base64(bytes: &[u8]) -> Zeroizing<String> {
     let mut out = Zeroizing::new(String::with_capacity(bytes.len().div_ceil(3) * 4));
     let (chunks, rem) = bytes.as_chunks::<3>();
@@ -259,6 +261,7 @@ pub(crate) fn encode_base64(bytes: &[u8]) -> Zeroizing<String> {
 }
 
 /// Strictly decodes standard RFC 4648 base64 into zeroizing bytes, rejecting malformed padding.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) fn decode_base64(input: &str) -> Result<Zeroizing<Vec<u8>>, VaultError> {
     let (chunks, rem) = input.as_bytes().as_chunks::<4>();
     if !rem.is_empty() {
@@ -289,6 +292,7 @@ pub(crate) fn decode_base64(input: &str) -> Result<Zeroizing<Vec<u8>>, VaultErro
 }
 
 /// Maps one standard RFC 4648 base64 byte to its 6-bit value.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 const fn b64_val(byte: u8) -> Result<u8, VaultError> {
     match byte {
         b'A'..=b'Z' => Ok(byte - b'A'),
