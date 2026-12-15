@@ -69,6 +69,7 @@ import { OperationsSettings } from "@/pages/admin/settings/OperationsSettings";
 import { PaymentExceptionsSettings } from "@/pages/admin/settings/PaymentExceptionsSettings";
 import { PaymentTerminalsSettings } from "@/pages/admin/settings/PaymentTerminalsSettings";
 import { PrintTemplateSettings } from "@/pages/admin/settings/PrintTemplateSettings";
+import { SecuritySettings } from "@/pages/admin/settings/SecuritySettings";
 import { SequencesSettings } from "@/pages/admin/settings/SequencesSettings";
 import { ServicesSettings } from "@/pages/admin/settings/ServicesSettings";
 import { SnomedSettings } from "@/pages/admin/settings/SnomedSettings";
@@ -89,28 +90,25 @@ export interface SettingsTabConfig {
   component: ComponentType;
 }
 
+const GENERAL_MANAGE_TABS: SettingsTabConfig[] = (
+  [
+    ["general", "settings.general", "IconSettings", GeneralSettings],
+    ["security", "settings.security", "IconShieldLock", SecuritySettings],
+    ["operations", "settings.operations", "IconClockCog", OperationsSettings],
+    ["tokens", "settings.tokens", "IconLayoutGrid", TokensSettings],
+    ["geo", "settings.geo", "IconWorld", GeoSettings],
+    ["units", "settings.units", "IconRuler2", UnitsLocaleSettings],
+  ] as const
+).map(([value, i18nKey, icon, component]) => ({
+  value,
+  i18nKey,
+  icon,
+  requiredPermission: "admin.settings.general.manage",
+  component,
+}));
+
 export const SETTINGS_TABS: SettingsTabConfig[] = [
-  {
-    value: "general",
-    i18nKey: "settings.general",
-    icon: "IconSettings",
-    requiredPermission: "admin.settings.general.manage",
-    component: GeneralSettings,
-  },
-  {
-    value: "operations",
-    i18nKey: "settings.operations",
-    icon: "IconClockCog",
-    requiredPermission: "admin.settings.general.manage",
-    component: OperationsSettings,
-  },
-  {
-    value: "tokens",
-    i18nKey: "settings.tokens",
-    icon: "IconLayoutGrid",
-    requiredPermission: "admin.settings.general.manage",
-    component: TokensSettings,
-  },
+  ...GENERAL_MANAGE_TABS,
   {
     value: "master-data",
     i18nKey: "settings.masterData",
@@ -172,20 +170,6 @@ export const SETTINGS_TABS: SettingsTabConfig[] = [
     icon: "IconShieldLock",
     requiredPermissions: ["admin.roles.list", "admin.users.list"],
     component: AccessMatrixSettings,
-  },
-  {
-    value: "geo",
-    i18nKey: "settings.geo",
-    icon: "IconWorld",
-    requiredPermission: "admin.settings.general.manage",
-    component: GeoSettings,
-  },
-  {
-    value: "units",
-    i18nKey: "settings.units",
-    icon: "IconRuler2",
-    requiredPermission: "admin.settings.general.manage",
-    component: UnitsLocaleSettings,
   },
   {
     value: "facilities",
