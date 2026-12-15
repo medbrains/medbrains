@@ -92,3 +92,67 @@ async fn server_blocks_api_until_mandated_role_activates_mfa() {
         .expect("patients after activate");
     assert_eq!(unblocked.status(), StatusCode::OK);
 }
+
+/// `#6060` acceptance: `GET/PUT /api/auth/mfa/policy` rejects callers without
+/// `admin.settings.general.manage`, reports unenrolled counts per role, forces
+/// `mfa_enrollment_required` on `/api/auth/me`, and keeps the policy per-tenant.
+#[tokio::test]
+async fn mfa_policy_endpoint_enforces_permission_counts_and_tenant_scope() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let nurse = common::provision_staff(&app, &csrf, "nurse", &[]).await;
+    let hosp_admin = common::provision_staff(&app, &csrf, "hospital_admin", &[]).await;
+
+    let denied_get = nurse
+        .client
+        .get(app.url("/api/auth/mfa/policy"))
+        .send()
+        .await
+        .expect("get");
+    assert_eq!(denied_get.status(), StatusCode::FORBIDDEN);
+    let denied_put = nurse
+        .client
+        .put(app.url("/api/auth/mfa/policy"))
+        .header("x-csrf-token", &nurse.csrf)
+        .json(&json!({ "required_roles": ["hospital_admin"] }))
+        .send()
+        .await
+        .expect("put");
+    assert_eq!(denied_put.status(), StatusCode::FORBIDDEN);
+
+    let updated: Value = app
+        .client
+        .put(app.url("/api/auth/mfa/policy"))
+        .header("x-csrf-token", &csrf)
+        .json(&json!({ "required_roles": ["hospital_admin"] }))
+        .send()
+        .await
+        .expect("admin put")
+        .json()
+        .await
+        .expect("policy json");
+    assert_eq!(updated["required_roles"], json!(["hospital_admin"]));
+    let role_row = updated["roles"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|r| r["role"] == "hospital_admin"))
+        .expect("hospital_admin row");
+    assert!(role_row["unenrolled_users"].as_i64().unwrap_or(0) >= 1);
+
+    let me: Value = hosp_admin
+        .client
+        .get(app.url("/api/auth/me"))
+        .send()
+        .await
+        .expect("me")
+        .json()
+        .await
+        .expect("me json");
+    assert_eq!(me["mfa_enrollment_required"], json!(true));
+
+    let other_tenant = Uuid::new_v4();
+    assert!(
+        !medbrains_mfa::mfa_required_for_role(&app.db, other_tenant, "hospital_admin")
+            .await
+            .expect("other tenant check")
+    );
+}

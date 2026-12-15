@@ -12,6 +12,7 @@
 //! and the frontend blocks the app until enrollment completes.
 
 pub mod passkeys;
+mod policy;
 mod seal;
 
 use axum::routing::post;
@@ -354,5 +355,6 @@ pub fn router() -> axum::Router<AppState> {
         .route("/api/auth/mfa/enroll", post(enroll))
         .route("/api/auth/mfa/activate", post(activate))
         .route("/api/auth/mfa/disable", post(disable))
+        .merge(policy::router())
         .merge(passkeys::router())
 }

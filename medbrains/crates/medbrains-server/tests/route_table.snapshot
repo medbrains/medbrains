@@ -224,6 +224,7 @@ GET /api/audit/stats anon=401 nocsrf=-
 GET /api/audit/timeline/{entity_type}/{entity_id} anon=401 nocsrf=-
 GET /api/audit/user/{id}/activity anon=401 nocsrf=-
 GET /api/auth/me anon=401 nocsrf=-
+GET /api/auth/mfa/policy anon=401 nocsrf=-
 GET /api/auth/passkeys anon=401 nocsrf=-
 GET /api/auth/revocations anon=401 nocsrf=-
 GET /api/auth/sign-in-options anon=200 nocsrf=-
@@ -2985,6 +2986,7 @@ PUT /api/assets/categories/{id} anon=401 nocsrf=403
 PUT /api/assets/movements/{id}/complete anon=401 nocsrf=403
 PUT /api/assets/movements/{id}/reject anon=401 nocsrf=403
 PUT /api/assets/store-categories/{id} anon=401 nocsrf=403
+PUT /api/auth/mfa/policy anon=401 nocsrf=403
 PUT /api/bedside/nurse-requests/{id}/status anon=401 nocsrf=403
 PUT /api/bedside/sessions/{id}/end anon=401 nocsrf=403
 PUT /api/bedside/videos/{id} anon=401 nocsrf=403
