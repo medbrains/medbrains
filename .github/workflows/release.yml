@@ -811,11 +811,13 @@ jobs:
       || (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped'))
     permissions:
       contents: write  # desktop.yml uploads the installers to the draft
-    # No secrets passed: the desktop job reads its signing secrets from the
-    # `release` environment (tag-only), which a caller cannot pass anyway.
+    # `secrets: inherit` is required by GitHub Actions so the called job's own
+    # `release` environment secrets (TAURI_SIGNING_PRIVATE_KEY, Apple/Windows
+    # signing) resolve instead of silently evaluating to empty strings.
     uses: $/.github/workflows/desktop.yml
     with:
       release-id: ${{ needs.release.outputs.release-id }}
+    secrets: inherit # zizmor: ignore[secrets-inherit] required for desktop.yml release environment secrets
 
   release-files:
     # The last step of a tag run, once the desktop installers are on the draft: one SHA256SUMS

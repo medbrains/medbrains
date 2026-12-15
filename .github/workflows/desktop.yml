@@ -16,8 +16,9 @@ name: Desktop Build
 # The signing secrets live only in the `release` environment, whose
 # deployment rule admits `v*` tags; a job joins it only when it has a release
 # to upload to, so a manual run never signs and never sees the secrets.
-# release.yml passes no secrets: a caller cannot hand environment secrets to a
-# reusable workflow, the job reads them from the environment itself.
+# release.yml must set `secrets: inherit` when calling this reusable workflow:
+# without it, GitHub Actions silently evaluates this job's `release` environment
+# secrets to empty strings even after joining the `release` environment.
 on:
   workflow_call:
     inputs:
