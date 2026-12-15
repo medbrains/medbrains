@@ -1,5 +1,5 @@
-import { classifyScanPayload, type ScanPayload } from "@medbrains/utils";
 import { useEffect, useRef } from "react";
+import { classifyScanPayload, type ScanPayload } from "@/lib/scan-payload";
 
 /** Maximum buffered characters before a runaway burst is discarded. */
 export const MAX_SCAN_BUFFER = 4096;
