@@ -1,4 +1,9 @@
 export { applyServerErrors, ValidationError } from "./form-errors.js";
+export {
+  classifyScanPayload,
+  MAX_SCAN_PAYLOAD_LENGTH,
+  type ScanPayload,
+} from "./scan-payload.js";
 
 /**
  * Deep clone an object. Uses structuredClone when available,

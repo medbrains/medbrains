@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useInterval } from "react-use";
 import { Alert, Button, Modal, TextArea } from "@/components/ui";
+import { useGlobalScanner } from "@/hooks/useGlobalScanner";
 import { abhaService } from "@/services/abha.service";
 import classes from "./abha-qr-scan.module.scss";
 
@@ -52,6 +53,22 @@ function ScanFlow({ onRead }: Pick<AbhaQrScanModalProps, "onRead">) {
     read.mutate(payload);
   });
 
+  /** Submit a non-empty QR payload when no request is already running. */
+  const submitPayload = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed || read.isPending) return;
+    read.mutate(trimmed);
+  };
+
+  useGlobalScanner({
+    enabled: !read.isPending,
+    allowInInputs: false,
+    onScan: (_classified, raw) => {
+      setTyped(raw);
+      submitPayload(raw);
+    },
+  });
+
   return (
     <Stack>
       {read.isError && (
@@ -73,17 +90,25 @@ function ScanFlow({ onRead }: Pick<AbhaQrScanModalProps, "onRead">) {
       )}
       <TextArea
         label="Or scan with the desk's QR scanner"
-        description="Click here, then scan the card; the scanner types what the QR holds."
+        description="Ready for the desk scanner — scan the card to submit, or paste the QR text and press Enter."
         autosize
         minRows={2}
+        data-autofocus
+        autoFocus
         value={typed}
         onChange={(e) => setTyped(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !read.isPending && e.currentTarget.value.trim()) {
+            e.preventDefault();
+            submitPayload(e.currentTarget.value);
+          }
+        }}
       />
       <Button
         tone="primary"
         disabled={!typed.trim()}
         loading={read.isPending}
-        onClick={() => read.mutate(typed)}
+        onClick={() => submitPayload(typed)}
       >
         Read the card
       </Button>
