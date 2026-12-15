@@ -25,11 +25,13 @@ import {
   DEFAULT_OPD_QUEUE_VISIT_FORM_VALUES,
   OPD_VISIT_TYPE_OPTIONS,
   toCreateEncounterRequest,
-} from "@/forms/opd.form";
+  toEncounterCreatedEvent,
+} from "@/forms/opd-visit.form";
 import { soleOption } from "@/lib/sole-option";
 import { ipdService } from "@/services/ipd.service";
 import { opdService } from "@/services/opd.service";
 import { LastVisitHint } from "./LastVisitHint";
+import { useOpdFacilityOptions, VisitFacilityField } from "./opd-facility";
 import { useActiveCampOptions } from "./use-active-camp-options";
 import { useOpdDepartmentOptions } from "./use-opd-department-options";
 
@@ -105,11 +107,14 @@ export function OpdVisitForm({ initialPatientId = "", onCancel, onCreated }: Opd
   });
 
   const { options: departmentOptions, unavailable } = useOpdDepartmentOptions();
-  // One department (a single-clinic hospital): it is filled in, not asked for.
+  const { options: facilityOptions, unavailable: facilityUnavailable } = useOpdFacilityOptions();
+  // One department or facility (a single-campus hospital): filled silently, not asked for.
   const soleDepartment = soleOption(departmentOptions, watch("department_id"));
-  /** Submits the visit, first filling in the hospital's only department when the picker is hidden. */
+  const soleFacility = soleOption(facilityOptions, watch("facility_id") ?? null);
+  /** Submits the visit, filling sole department/facility silently when pickers are hidden. */
   const submitVisit = (event?: BaseSyntheticEvent) => {
     if (soleDepartment) setValue("department_id", soleDepartment.value);
+    if (visitType !== "emergency" && soleFacility) setValue("facility_id", soleFacility.value);
     return handleSubmit((values) => createMutation.mutate(values))(event);
   };
 
@@ -136,19 +141,8 @@ export function OpdVisitForm({ initialPatientId = "", onCancel, onCreated }: Opd
         { title: "Visit created" },
       );
       void collectAtCheckIn(result.encounter.patient_id, result.encounter.id);
-      emit("opd.encounter.created", {
-        encounter_id: result.encounter.id,
-        patient_id: result.encounter.patient_id,
-        department_id: result.encounter.department_id,
-        doctor_id: result.encounter.doctor_id,
-        queue_entry_id: result.queue.id,
-        token_number: result.queue.token_number,
-        visit_type: result.encounter.visit_type,
-      });
-      reset({
-        ...DEFAULT_OPD_QUEUE_VISIT_FORM_VALUES,
-        patient_id: initialPatientId,
-      });
+      emit("opd.encounter.created", toEncounterCreatedEvent(result));
+      reset({ ...DEFAULT_OPD_QUEUE_VISIT_FORM_VALUES, patient_id: initialPatientId });
       onCreated(result);
     },
     onError: (error: Error) => {
@@ -176,9 +170,8 @@ export function OpdVisitForm({ initialPatientId = "", onCancel, onCreated }: Opd
             onChange={(value) => {
               const nextValue = value ?? "walk_in";
               field.onChange(nextValue);
-              if (nextValue !== "camp") {
-                setValue("camp_id", null, { shouldValidate: true });
-              }
+              if (nextValue !== "camp") setValue("camp_id", null, { shouldValidate: true });
+              if (nextValue === "emergency") setValue("facility_id", null);
             }}
             error={errors.visit_type?.message}
             required
@@ -226,6 +219,13 @@ export function OpdVisitForm({ initialPatientId = "", onCancel, onCreated }: Opd
       />
       {selectedPatientId && <LastVisitHint visit={lastVisit.data} isError={lastVisit.isError} />}
       <VisitOpdNumberField patientId={selectedPatientId} entry={opdEntry} onChange={setOpdEntry} />
+      <VisitFacilityField
+        control={control}
+        visitType={visitType}
+        options={facilityOptions}
+        unavailable={facilityUnavailable}
+        error={errors.facility_id?.message}
+      />
       {!soleDepartment && (
         <Controller
           control={control}

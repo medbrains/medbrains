@@ -10,20 +10,17 @@ import type {
   OpdProcedureConsentTypeFormValue,
   OpdProcedureOrderFormInput,
   OpdProcedureOrderPriorityFormValue,
-  OpdQueueVisitFormInput,
   OpdRatingFormValue,
   OpdReferralFormInput,
   OpdReferralUrgencyFormValue,
   OpdReminderFormInput,
   OpdReminderPriorityFormValue,
   OpdReminderTypeFormValue,
-  OpdVisitTypeFormValue,
 } from "@medbrains/schemas";
 import { optionalNumberFromFormValue, optionalTextFromFormValue } from "@medbrains/schemas";
 import type {
   BookAppointmentRequest,
   CreateConsentRequest,
-  CreateEncounterRequest,
   CreateFeedbackRequest,
   CreateLabOrderRequest,
   CreateMedicalCertificateRequest,
@@ -100,25 +97,6 @@ export const OPD_CERTIFICATE_TYPE_OPTIONS: Array<SelectOption<OpdCertificateType
   { value: "birth", label: "Birth Certificate" },
   { value: "custom", label: "Custom Certificate" },
 ];
-
-export const OPD_VISIT_TYPE_OPTIONS: Array<SelectOption<OpdVisitTypeFormValue>> = [
-  { value: "walk_in", label: "Walk-in" },
-  { value: "booked", label: "Booked appointment" },
-  { value: "follow_up", label: "Follow-up" },
-  { value: "referral", label: "Referral" },
-  { value: "emergency", label: "Emergency walk-in" },
-  { value: "camp", label: "Camp / outreach" },
-];
-
-export const DEFAULT_OPD_QUEUE_VISIT_FORM_VALUES: OpdQueueVisitFormInput = {
-  patient_id: "",
-  department_id: null,
-  doctor_id: null,
-  visit_type: "walk_in",
-  camp_id: null,
-  chief_complaint: "",
-  notes: "",
-};
 
 export const DEFAULT_OPD_FOLLOW_UP_FORM_VALUES: OpdFollowUpAppointmentFormInput = {
   appointment_date: "",
@@ -199,18 +177,6 @@ function commaList(value: string): string[] | undefined {
     .map((item) => item.trim())
     .filter(Boolean);
   return items.length > 0 ? items : undefined;
-}
-
-export function toCreateEncounterRequest(values: OpdQueueVisitFormInput): CreateEncounterRequest {
-  return {
-    patient_id: values.patient_id.trim(),
-    department_id: selectedValue(values.department_id),
-    doctor_id: optionalTextFromFormValue(values.doctor_id ?? ""),
-    visit_type: values.visit_type,
-    camp_id: optionalTextFromFormValue(values.camp_id ?? ""),
-    chief_complaint: optionalTextFromFormValue(values.chief_complaint),
-    notes: optionalTextFromFormValue(values.notes),
-  };
 }
 
 export function toBookFollowUpAppointmentRequest(
