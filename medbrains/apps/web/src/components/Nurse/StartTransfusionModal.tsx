@@ -3,6 +3,7 @@ import { Group, Stack } from "@mantine/core";
 import { DateInput } from "@mantine/dates";
 import { useAuthStore } from "@medbrains/stores";
 import type { SetupUser, StartBedsideTransfusionRequest } from "@medbrains/types";
+import { BLOOD_GROUP_OPTIONS } from "@medbrains/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { Alert, Checkbox, Input, Modal, NumberField, Select, toast } from "@/com
 import { adminAccessService } from "@/services/adminAccess.service";
 import { ipdService } from "@/services/ipd.service";
 
-const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const CANONICAL_BLOOD_GROUP_VALUES = new Set<string>(BLOOD_GROUP_OPTIONS.map((o) => o.value));
 const PRODUCT_TYPES = [
   { value: "prbc", label: "PRBC" },
   { value: "whole_blood", label: "Whole Blood" },
@@ -25,7 +26,10 @@ const schema = z.object({
   wristband_uhid: z.string().trim().min(1, "Scan the patient's wristband"),
   product_type: z.string().min(1, "Choose the product"),
   bag_number: z.string().trim().min(1, "Scan or type the bag number"),
-  blood_group: z.string().min(1, "Choose the unit's group"),
+  blood_group: z
+    .string()
+    .min(1, "Choose the unit's group")
+    .refine((v) => CANONICAL_BLOOD_GROUP_VALUES.has(v), "Choose a valid blood group"),
   volume_ml: z.number().int().positive().optional(),
   expiry_date: z.string().min(1, "Enter the expiry on the bag"),
   product_verified_by_id: z.string().min(1, "A second nurse must check the bag"),
@@ -128,7 +132,7 @@ export function StartTransfusionModal({ admissionId, opened, onClose }: Props) {
               <Select
                 label="Unit blood group"
                 required
-                data={BLOOD_GROUPS}
+                data={BLOOD_GROUP_OPTIONS}
                 value={field.value ?? null}
                 onChange={(v) => field.onChange(v ?? "")}
                 error={errors.blood_group?.message}
