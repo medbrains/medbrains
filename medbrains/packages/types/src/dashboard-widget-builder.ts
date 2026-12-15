@@ -867,6 +867,10 @@ export interface Encounter {
   visit_type: string | null;
   /** The hospital OPD number for this visit, when it keeps one per visit. */
   encounter_number?: string | null;
+  /** Facility where this visit took place; null for unbackfilled multi-facility history (MB-205). */
+  facility_id?: string | null;
+  /** Provenance of `facility_id`: explicitly recorded or backfilled for a single-facility tenant. */
+  facility_source?: "recorded" | "backfill_single" | null;
   /** Recorded at reception. The doctor's clinical version lives on the consultation. */
   chief_complaint: string | null;
   created_at: string;
@@ -975,6 +979,8 @@ export interface EncounterListResponse {
 export interface CreateEncounterRequest {
   patient_id: string;
   department_id: string;
+  /** Facility where the visit is taking place (optional; auto-resolved for single-facility tenants). */
+  facility_id?: string;
   doctor_id?: string;
   appointment_id?: string | null;
   notes?: string;

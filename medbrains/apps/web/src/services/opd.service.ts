@@ -24,6 +24,7 @@ export const opdService = {
     patientsApi.getPatient(...args),
   listDepartments: (...args: Parameters<typeof setupApi.listDepartments>) =>
     setupApi.listDepartments(...args),
+  listFacilities: () => setupApi.listFacilities(),
   listQueue: (...args: Parameters<typeof opdApi.listQueue>) => opdApi.listQueue(...args),
   listAppointments: (...args: Parameters<typeof opdApi.listAppointments>) =>
     opdApi.listAppointments(...args),

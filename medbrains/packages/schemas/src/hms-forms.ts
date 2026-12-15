@@ -4087,6 +4087,7 @@ export const otUtilizationFilterFormSchema = z
 
 const startOpdVisitFormShape = {
   department_id: requiredNullableString("Pick the OPD department before starting the visit"),
+  facility_id: z.string().nullable().optional(),
   doctor_id: z.string().nullable(),
   visit_type: opdVisitTypeFormSchema,
   camp_id: z.string().nullable(),
