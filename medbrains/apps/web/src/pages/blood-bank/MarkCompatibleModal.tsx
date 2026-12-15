@@ -1,13 +1,22 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, Stack, Text } from "@mantine/core";
-import type { CrossmatchRequest } from "@medbrains/types";
+import type { BloodComponent, CrossmatchRequest } from "@medbrains/types";
 import { bloodGroupLabel } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
+import { QueryError } from "@/components/QueryError";
 import { Alert, Button, Modal, Select } from "@/components/ui";
 import { bloodBankService } from "@/services/bloodBank.service";
+
+interface CrossmatchRowActionsProps {
+  row: CrossmatchRequest;
+  canCreate: boolean;
+  onStartTesting: (id: string) => void;
+  onMarkCompatible: (row: CrossmatchRequest) => void;
+  onMarkIncompatible: (id: string) => void;
+}
 
 /** Row-level action controls for a crossmatch request in the Blood Bank table. */
 export function CrossmatchRowActions({
@@ -16,13 +25,7 @@ export function CrossmatchRowActions({
   onStartTesting,
   onMarkCompatible,
   onMarkIncompatible,
-}: {
-  row: CrossmatchRequest;
-  canCreate: boolean;
-  onStartTesting: (id: string) => void;
-  onMarkCompatible: (row: CrossmatchRequest) => void;
-  onMarkIncompatible: (id: string) => void;
-}) {
+}: CrossmatchRowActionsProps) {
   return (
     <Group gap={4}>
       {canCreate && row.status === "requested" && (
@@ -53,8 +56,6 @@ const markCompatibleSchema = z.object({
   component_id: z.string().min(1, "Select the compatible blood unit"),
 });
 
-type MarkCompatibleValues = z.infer<typeof markCompatibleSchema>;
-
 export interface MarkCompatibleModalProps {
   /** Crossmatch request being marked compatible, or null when closed. */
   request: CrossmatchRequest | null;
@@ -64,10 +65,45 @@ export interface MarkCompatibleModalProps {
   loading: boolean;
 }
 
-/**
- * Prompts the technician to pick the screened blood unit (`component_id`) that
- * tested compatible so bedside transfusion issue can verify the 72h link (#5982).
- */
+/** Formats screened blood components matching the requested component type for the picker. */
+function buildUnitOptions(req: CrossmatchRequest | null, items: BloodComponent[] | undefined) {
+  if (!req || !items) return [];
+  return items
+    .filter((u) => u.component_type === req.component_type)
+    .map((u) => ({
+      value: u.id,
+      label: `${u.bag_number} · ${bloodGroupLabel(u.blood_group)} ${u.component_type.toUpperCase()} · exp ${u.expiry_at.slice(0, 10)}`,
+    }));
+}
+
+/** Displays load errors or empty-stock warnings above the compatible blood unit selector. */
+function UnitNotice(p: {
+  componentType?: string;
+  loading: boolean;
+  isError: boolean;
+  error: unknown;
+  hasUnits: boolean;
+  onRetry: () => void;
+}) {
+  if (p.isError) {
+    return (
+      <QueryError
+        error={p.error}
+        title="Could not load available blood units"
+        onRetry={p.onRetry}
+      />
+    );
+  }
+  if (p.loading || p.hasUnits) return null;
+  return (
+    <Alert tone="warning" title="No matching available units">
+      No available {p.componentType?.toUpperCase() ?? "blood"} units are in stock. Screen and
+      release a matching component before marking this crossmatch compatible.
+    </Alert>
+  );
+}
+
+/** Prompts for the screened blood unit (`component_id`) so issue verifies the 72h link (#5982). */
 export function MarkCompatibleModal({
   request,
   opened,
@@ -75,38 +111,29 @@ export function MarkCompatibleModal({
   onConfirm,
   loading,
 }: MarkCompatibleModalProps) {
-  const {
-    control,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<MarkCompatibleValues>({
+  const form = useForm<z.infer<typeof markCompatibleSchema>>({
     resolver: zodResolver(markCompatibleSchema),
     defaultValues: { component_id: "" },
   });
-
-  const { data: components = [], isLoading: componentsLoading } = useQuery({
+  const unitsQ = useQuery({
     queryKey: ["blood-components", "available-for-crossmatch"],
     queryFn: () => bloodBankService.listBloodComponents({ status: "available" }),
     enabled: opened && request !== null,
   });
 
-  const unitOptions = (
-    request ? components.filter((u) => u.component_type === request.component_type) : []
-  ).map((u) => ({
-    value: u.id,
-    label: `${u.bag_number} · ${bloodGroupLabel(u.blood_group)} ${u.component_type.toUpperCase()} · exp ${u.expiry_at.slice(0, 10)}`,
-  }));
+  const unitOptions = buildUnitOptions(request, unitsQ.data);
+  const blocked = unitsQ.isError || unitOptions.length === 0;
 
+  /** Resets the selected blood unit and closes the modal. */
   const handleClose = () => {
-    reset({ component_id: "" });
+    form.reset({ component_id: "" });
     onClose();
   };
 
-  const submitForm = handleSubmit(({ component_id }) => {
+  const submitForm = form.handleSubmit(({ component_id }) => {
     if (!request) return;
     onConfirm(request.id, component_id);
-    reset({ component_id: "" });
+    form.reset({ component_id: "" });
   });
 
   return (
@@ -120,26 +147,28 @@ export function MarkCompatibleModal({
               crossmatch so issue can verify the 72-hour sample window.
             </Text>
           )}
-          {!componentsLoading && unitOptions.length === 0 && (
-            <Alert tone="warning" title="No matching available units">
-              No available {request?.component_type.toUpperCase() ?? "blood"} units are in stock.
-              Screen and release a matching component before marking this crossmatch compatible.
-            </Alert>
-          )}
+          <UnitNotice
+            componentType={request?.component_type}
+            loading={unitsQ.isLoading}
+            isError={unitsQ.isError}
+            error={unitsQ.error}
+            hasUnits={unitOptions.length > 0}
+            onRetry={() => void unitsQ.refetch()}
+          />
           <Controller
             name="component_id"
-            control={control}
+            control={form.control}
             render={({ field }) => (
               <Select
                 label="Compatible blood unit"
-                placeholder={componentsLoading ? "Loading available units..." : "Select bag"}
+                placeholder={unitsQ.isLoading ? "Loading available units..." : "Select bag"}
                 withAsterisk
                 searchable
-                disabled={componentsLoading || unitOptions.length === 0}
+                disabled={unitsQ.isLoading || blocked}
                 data={unitOptions}
                 value={field.value || null}
                 onChange={(val) => field.onChange(val ?? "")}
-                error={errors.component_id?.message}
+                error={form.formState.errors.component_id?.message}
               />
             )}
           />
@@ -147,12 +176,7 @@ export function MarkCompatibleModal({
             <Button tone="secondary" onClick={handleClose} disabled={loading}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              tone="primary"
-              loading={loading}
-              disabled={unitOptions.length === 0}
-            >
+            <Button type="submit" tone="primary" loading={loading} disabled={blocked}>
               Mark compatible
             </Button>
           </Group>
