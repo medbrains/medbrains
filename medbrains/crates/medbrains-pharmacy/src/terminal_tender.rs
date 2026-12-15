@@ -19,7 +19,7 @@ pub(crate) async fn claim(
         "UPDATE payment_gateway_transactions SET pharmacy_pos_sale_id = $3, updated_at = now() \
           WHERE id = $1 AND tenant_id = $2 AND status = 'captured' \
             AND pharmacy_pos_sale_id IS NULL AND invoice_id IS NULL \
-            AND COALESCE((notes->>'approved_amount')::numeric, amount) = $4 \
+            AND COALESCE(approved_amount, (notes->>'approved_amount')::numeric, amount) = $4 \
           RETURNING id",
     )
     .bind(txn_id)
