@@ -9,37 +9,90 @@
 //! every grant it holds.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use medbrains_authz::{
-    AuthzBackend, AuthzContext, AuthzError, backend_pg::PgAuthzBackend, relations::Relation,
+    AuthzBackend, AuthzContext, AuthzError, AuthzFallbackStats, backend_pg::PgAuthzBackend,
+    relations::Relation,
 };
 
 use crate::backend_durable_spicedb::set_tenant_ctx;
+
+/// Lock-free counter recording when `SpiceDB` failed and PostgreSQL answered instead.
+#[derive(Debug, Default)]
+pub(super) struct FallbackTracker {
+    count: AtomicU64,
+    last_epoch_millis: AtomicI64,
+}
+
+impl FallbackTracker {
+    /// Record one fallback from `SpiceDB` to PostgreSQL.
+    pub(super) fn record(&self) {
+        self.count.fetch_add(1, Ordering::Relaxed);
+        self.last_epoch_millis
+            .store(Utc::now().timestamp_millis(), Ordering::Relaxed);
+    }
+
+    /// Snapshot current fallback count and most recent fallback timestamp.
+    pub(super) fn snapshot(&self) -> AuthzFallbackStats {
+        let fallback_count = self.count.load(Ordering::Relaxed);
+        let millis = self.last_epoch_millis.load(Ordering::Relaxed);
+        let last_fallback_at = if fallback_count > 0 && millis > 0 {
+            DateTime::from_timestamp_millis(millis)
+        } else {
+            None
+        };
+        AuthzFallbackStats {
+            fallback_count,
+            last_fallback_at,
+        }
+    }
+}
+
+/// Borrowed handles shared by the three combined-read entry points.
+pub(super) struct Engines<'a> {
+    pub(super) index: &'a dyn AuthzBackend,
+    pub(super) pg: &'a PgAuthzBackend,
+    pub(super) pool: &'a PgPool,
+    pub(super) fallbacks: &'a FallbackTracker,
+}
 
 /// Answer one check from the index and the durable store together.
 ///
 /// Postgres "yes" stands on its own. An index "yes" that Postgres does not
 /// share stands only when no revocation for the caller is pending in the index.
 pub(super) async fn combined_check(
-    index: &dyn AuthzBackend,
-    pg: &PgAuthzBackend,
-    pool: &PgPool,
+    engines: Engines<'_>,
     ctx: &AuthzContext,
     (relation, object_type, object_id): (Relation, &str, Uuid),
 ) -> Result<bool, AuthzError> {
     if ctx.is_bypass {
         return Ok(true);
     }
-    match index.check(ctx, relation, object_type, object_id).await {
-        Ok(true) if !revocation_pending(pool, ctx).await? => Ok(true),
-        Ok(_) => pg.check(ctx, relation, object_type, object_id).await,
+    match engines
+        .index
+        .check(ctx, relation, object_type, object_id)
+        .await
+    {
+        Ok(true) if !revocation_pending(engines.pool, ctx).await? => Ok(true),
+        Ok(_) => {
+            engines
+                .pg
+                .check(ctx, relation, object_type, object_id)
+                .await
+        }
         Err(e) => {
+            engines.fallbacks.record();
             tracing::warn!(error = %e, object_type, object_id = %object_id,
                 "rebac: SpiceDB check failed; using relation_tuples fallback");
-            pg.check(ctx, relation, object_type, object_id).await
+            engines
+                .pg
+                .check(ctx, relation, object_type, object_id)
+                .await
         }
     }
 }
@@ -47,9 +100,7 @@ pub(super) async fn combined_check(
 /// The objects the caller may reach: Postgres's list, plus the index's extras
 /// unless a revocation for the caller is still pending in the index.
 pub(super) async fn combined_list_accessible(
-    index: &dyn AuthzBackend,
-    pg: &PgAuthzBackend,
-    pool: &PgPool,
+    engines: Engines<'_>,
     ctx: &AuthzContext,
     object_type: &str,
     relation: Relation,
@@ -57,17 +108,25 @@ pub(super) async fn combined_list_accessible(
     if ctx.is_bypass {
         return Ok(Vec::new());
     }
-    let mut out = pg.list_accessible(ctx, object_type, relation).await?;
+    let mut out = engines
+        .pg
+        .list_accessible(ctx, object_type, relation)
+        .await?;
     let mut seen: HashSet<Uuid> = out.iter().copied().collect();
-    let extra: Vec<Uuid> = match index.list_accessible(ctx, object_type, relation).await {
+    let extra: Vec<Uuid> = match engines
+        .index
+        .list_accessible(ctx, object_type, relation)
+        .await
+    {
         Ok(ids) => ids.into_iter().filter(|id| seen.insert(*id)).collect(),
         Err(e) => {
+            engines.fallbacks.record();
             tracing::warn!(error = %e, object_type,
                 "rebac: SpiceDB lookup failed; relation_tuples fallback used");
             Vec::new()
         }
     };
-    if !extra.is_empty() && !revocation_pending(pool, ctx).await? {
+    if !extra.is_empty() && !revocation_pending(engines.pool, ctx).await? {
         out.extend(extra);
     }
     Ok(out)
@@ -75,28 +134,28 @@ pub(super) async fn combined_list_accessible(
 
 /// Many checks in one round trip each, with the same rule as `combined_check`.
 pub(super) async fn combined_bulk_check(
-    index: &dyn AuthzBackend,
-    pg: &PgAuthzBackend,
-    pool: &PgPool,
+    engines: Engines<'_>,
     ctx: &AuthzContext,
     items: &[(String, Relation, Uuid)],
 ) -> Result<HashMap<(String, Relation, Uuid), bool>, AuthzError> {
-    let mut out = pg.bulk_check(ctx, items).await?;
+    let mut out = engines.pg.bulk_check(ctx, items).await?;
     if ctx.is_bypass {
         return Ok(out);
     }
-    let index_only: Vec<(String, Relation, Uuid)> = match index.bulk_check(ctx, items).await {
+    let index_only: Vec<(String, Relation, Uuid)> = match engines.index.bulk_check(ctx, items).await
+    {
         Ok(spice) => spice
             .into_iter()
             .filter(|(key, allowed)| *allowed && out.get(key) != Some(&true))
             .map(|(key, _)| key)
             .collect(),
         Err(e) => {
+            engines.fallbacks.record();
             tracing::warn!(error = %e, "rebac: SpiceDB bulk_check failed");
             Vec::new()
         }
     };
-    if !index_only.is_empty() && !revocation_pending(pool, ctx).await? {
+    if !index_only.is_empty() && !revocation_pending(engines.pool, ctx).await? {
         for key in index_only {
             out.insert(key, true);
         }
@@ -184,23 +243,45 @@ mod tests {
 
     async fn allowed(index: &InMemoryBackend, pool: &PgPool, ctx: &AuthzContext, id: Uuid) -> bool {
         let pg = PgAuthzBackend::new(pool.clone());
-        let one = combined_check(index, &pg, pool, ctx, (Relation::Viewer, "patient", id))
+        let fallbacks = FallbackTracker::default();
+        let engines = || Engines {
+            index,
+            pg: &pg,
+            pool,
+            fallbacks: &fallbacks,
+        };
+        let one = combined_check(engines(), ctx, (Relation::Viewer, "patient", id))
             .await
             .unwrap();
         let key = ("patient".to_owned(), Relation::Viewer, id);
-        let bulk = combined_bulk_check(index, &pg, pool, ctx, std::slice::from_ref(&key))
+        let bulk = combined_bulk_check(engines(), ctx, std::slice::from_ref(&key))
             .await
             .unwrap()
             .get(&key)
             .copied()
             .expect("bulk_check answers every item");
-        let listed = combined_list_accessible(index, &pg, pool, ctx, "patient", Relation::Viewer)
+        let listed = combined_list_accessible(engines(), ctx, "patient", Relation::Viewer)
             .await
             .unwrap()
             .contains(&id);
         assert_eq!(one, bulk, "check and bulk_check disagree");
         assert_eq!(one, listed, "check and list_accessible disagree");
         one
+    }
+
+    /// Fallback tracker starts at zero with no timestamp and increments on record.
+    #[test]
+    fn fallback_tracker_records_count_and_timestamp() {
+        let tracker = FallbackTracker::default();
+        let before = tracker.snapshot();
+        assert_eq!(before.fallback_count, 0);
+        assert!(before.last_fallback_at.is_none());
+
+        tracker.record();
+        tracker.record();
+        let after = tracker.snapshot();
+        assert_eq!(after.fallback_count, 2);
+        assert!(after.last_fallback_at.is_some());
     }
 
     #[tokio::test]
@@ -302,13 +383,17 @@ mod tests {
             .expect("lazy pool");
         gone.close().await;
         let broken = PgAuthzBackend::new(gone.clone());
+        let fallbacks = FallbackTracker::default();
         assert!(
             combined_check(
-                &index,
-                &broken,
-                &gone,
+                Engines {
+                    index: &index,
+                    pg: &broken,
+                    pool: &gone,
+                    fallbacks: &fallbacks,
+                },
                 &ctx,
-                (Relation::Viewer, "patient", index_only)
+                (Relation::Viewer, "patient", index_only),
             )
             .await
             .is_err(),
