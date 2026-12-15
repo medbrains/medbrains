@@ -152,6 +152,31 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  getMfaPolicy: () =>
+    request<{
+      required_roles: string[];
+      roles: Array<{
+        role: string;
+        display_name: string;
+        total_users: number;
+        enrolled_users: number;
+        unenrolled_users: number;
+      }>;
+    }>("/auth/mfa/policy"),
+  updateMfaPolicy: (data: { required_roles: string[]; reason?: string }) =>
+    request<{
+      required_roles: string[];
+      roles: Array<{
+        role: string;
+        display_name: string;
+        total_users: number;
+        enrolled_users: number;
+        unenrolled_users: number;
+      }>;
+    }>("/auth/mfa/policy", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
   // Pre-auth: confirm an email-verification token from the emailed link.
   verifyEmail: (token: string) =>
     request<{ verified: boolean }>("/auth/verify-email", {

@@ -67,6 +67,11 @@ const SETTINGS_NAV_META: Record<
     description: "Hospital identity and core defaults",
     kind: "configuration",
   },
+  security: {
+    group: "Start",
+    description: "Mandatory two-factor sign-in policy by role",
+    kind: "configuration",
+  },
   "access-matrix": {
     group: "Start",
     description: "Effective role, user, group, and SpiceDB access view",
