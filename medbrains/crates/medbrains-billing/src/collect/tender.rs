@@ -134,7 +134,7 @@ async fn gateway(
                 COALESCE((g.notes->>'held_for_finance')::boolean, false) AS held, \
                 g.notes ? 'collection_id' AS claimed, \
                 g.pharmacy_pos_sale_id IS NOT NULL AS pos_sale, \
-                COALESCE((g.notes->>'approved_amount')::numeric, g.amount) AS approved, \
+                COALESCE(g.approved_amount, (g.notes->>'approved_amount')::numeric, g.amount) AS approved, \
                 g.gateway_payment_id, g.payment_method, g.terminal_id IS NOT NULL AS on_machine \
            FROM payment_gateway_transactions g \
            LEFT JOIN invoices i ON i.id = g.invoice_id \
