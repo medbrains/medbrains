@@ -491,3 +491,107 @@ async fn sso_resync_and_hr_offboarding_revoke_stale_access_group_relation_tuples
     .expect("count active tuples");
     assert_eq!(active_left, 0);
 }
+
+/// `#5309` L-f: SSO group re-sync only touches `source = 'sso'` rows.
+///
+/// 1. An active manual membership that SSO also asserts keeps `source = 'manual'`
+///    and survives a subsequent SSO drop.
+/// 2. A soft-deleted manual membership (explicit admin removal) is NEVER revived
+///    or flipped to `'sso'` by a subsequent SSO sign-in.
+/// 3. A soft-deleted `'sso'` membership IS revived when the directory re-asserts it.
+#[tokio::test]
+async fn sso_resync_respects_manual_membership_ownership_and_removals() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
+        .fetch_one(&app.db)
+        .await
+        .expect("tenant");
+    let staff = common::provision_staff(&app, &csrf, "nurse", &[]).await;
+
+    let (manual_active, manual_removed, sso_revived) =
+        (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    for (gid, code) in [
+        (manual_active, "lf_manual_active"),
+        (manual_removed, "lf_manual_removed"),
+        (sso_revived, "lf_sso_revived"),
+    ] {
+        sqlx::query(
+            "INSERT INTO access_groups (id, tenant_id, code, name) VALUES ($1, $2, $3, $3)",
+        )
+        .bind(gid)
+        .bind(tenant)
+        .bind(code)
+        .execute(&app.db)
+        .await
+        .expect("seed group");
+    }
+
+    sqlx::query(
+        "INSERT INTO access_group_members (group_id, user_id, tenant_id, source, deleted_at) \
+         VALUES ($1, $4, $5, 'manual', NULL), \
+                ($2, $4, $5, 'manual', now()), \
+                ($3, $4, $5, 'sso', now())",
+    )
+    .bind(manual_active)
+    .bind(manual_removed)
+    .bind(sso_revived)
+    .bind(staff.user_id)
+    .bind(tenant)
+    .execute(&app.db)
+    .await
+    .expect("seed L-f memberships");
+
+    // Directory asserts all three groups on sign-in.
+    let mut tx = app.db.begin().await.expect("begin tx");
+    medbrains_db::pool::set_tenant_context(&mut tx, &tenant)
+        .await
+        .expect("tenant ctx");
+    medbrains_sso_login::sync_sso_memberships(
+        &mut tx,
+        tenant,
+        staff.user_id,
+        &[manual_active, manual_removed, sso_revived],
+    )
+    .await
+    .expect("sync L-f");
+    tx.commit().await.expect("commit L-f");
+
+    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(
+        "SELECT group_id, source, deleted_at IS NULL \
+           FROM access_group_members \
+          WHERE tenant_id = $1 AND user_id = $2 AND group_id = ANY($3)",
+    )
+    .bind(tenant)
+    .bind(staff.user_id)
+    .bind(vec![manual_active, manual_removed, sso_revived])
+    .fetch_all(&app.db)
+    .await
+    .expect("read L-f memberships");
+
+    assert!(rows.contains(&(manual_active, "manual".to_owned(), true)));
+    assert!(rows.contains(&(manual_removed, "manual".to_owned(), false)));
+    assert!(rows.contains(&(sso_revived, "sso".to_owned(), true)));
+
+    // Subsequent SSO drop of all groups must leave manual_active intact.
+    let mut tx2 = app.db.begin().await.expect("begin tx2");
+    medbrains_db::pool::set_tenant_context(&mut tx2, &tenant)
+        .await
+        .expect("tenant ctx2");
+    medbrains_sso_login::sync_sso_memberships(&mut tx2, tenant, staff.user_id, &[])
+        .await
+        .expect("sync empty");
+    tx2.commit().await.expect("commit tx2");
+
+    let still_manual: bool = sqlx::query_scalar(
+        "SELECT deleted_at IS NULL FROM access_group_members \
+          WHERE tenant_id = $1 AND user_id = $2 AND group_id = $3 AND source = 'manual'",
+    )
+    .bind(tenant)
+    .bind(staff.user_id)
+    .bind(manual_active)
+    .fetch_one(&app.db)
+    .await
+    .expect("still manual");
+    assert!(still_manual);
+}

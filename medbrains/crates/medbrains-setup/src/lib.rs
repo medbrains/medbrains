@@ -2142,12 +2142,11 @@ pub async fn update_role_field_access(
     .ok_or(AppError::NotFound)?;
     refuse_fields_beyond_own(&state, &claims, Some(&old), &body.field_access).await?;
 
-    let fa_json = serde_json::to_value(&body.field_access)
-        .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+    let fa_json = serde_json::json!(&body.field_access);
 
     let row = sqlx::query_as::<_, CustomRole>(
         "UPDATE roles SET field_access_defaults = $1, updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3 \
+         WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL \
          RETURNING *",
     )
     .bind(&fa_json)
@@ -2191,7 +2190,7 @@ pub async fn update_role_widget_access(
 
     let row = sqlx::query_as::<_, CustomRole>(
         "UPDATE roles SET widget_access_defaults = $1, updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3 \
+         WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL \
          RETURNING *",
     )
     .bind(&wa_json)
@@ -5412,10 +5411,11 @@ pub async fn completeness_check(
         .fetch_one(&mut *tx)
         .await?;
 
-    let (role_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM roles WHERE tenant_id = $1")
-        .bind(claims.tenant_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let (role_count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM roles WHERE tenant_id = $1 AND deleted_at IS NULL")
+            .bind(claims.tenant_id)
+            .fetch_one(&mut *tx)
+            .await?;
 
     let (service_count,): (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM services WHERE tenant_id = $1")
