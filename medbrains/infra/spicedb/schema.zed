@@ -84,11 +84,17 @@ definition patient {
     // Explicit per-user grants from the sharing API.
     relation viewer: user
     relation editor: user
+    relation consultant: user
+    relation attending_physician: user
+    relation nurse: user
+    relation referred_to: user
+    relation followup_assignee: user
+    relation auditor: user
 
-    permission view = owner + attending + dept_member + group_member + viewer + editor
-    permission edit = owner + attending + editor
+    permission view = owner + attending + attending_physician + dept_member + group_member + viewer + editor + consultant + nurse + referred_to + followup_assignee + auditor
+    permission edit = owner + attending + attending_physician + editor
     permission delete = owner
-    permission share = owner + attending
+    permission share = owner + attending + attending_physician
 }
 
 // ── Encounter (OPD visit) ──────────────────────────────────────────────────
@@ -109,11 +115,17 @@ definition encounter {
 
     relation viewer: user
     relation editor: user
+    relation consultant: user
+    relation attending_physician: user
+    relation nurse: user
+    relation referred_to: user
+    relation followup_assignee: user
+    relation auditor: user
 
-    permission view = owner + attending + dept_member + group_member + viewer + editor
-    permission edit = owner + attending + editor
+    permission view = owner + attending + attending_physician + dept_member + group_member + viewer + editor + consultant + nurse + referred_to + followup_assignee + auditor
+    permission edit = owner + attending + attending_physician + editor
     permission delete = owner
-    permission share = owner + attending
+    permission share = owner + attending + attending_physician
 }
 
 // ── Admission (IPD) ────────────────────────────────────────────────────────
@@ -134,11 +146,15 @@ definition admission {
 
     relation viewer: user
     relation editor: user
+    relation consultant: user
+    relation attending_physician: user
+    relation nurse: user
+    relation auditor: user
 
-    permission view = attending + dept_member + ward_member + group_member + viewer + editor
-    permission edit = attending + editor
-    permission discharge = attending
-    permission share = attending
+    permission view = attending + attending_physician + dept_member + ward_member + group_member + viewer + editor + consultant + nurse + auditor
+    permission edit = attending + attending_physician + editor
+    permission discharge = attending + attending_physician
+    permission share = attending + attending_physician
 }
 
 // ── Lab order ──────────────────────────────────────────────────────────────
@@ -156,6 +172,7 @@ definition lab_order {
 
     relation viewer: user
     relation editor: user
+    relation phlebotomist: user
 
     // FK: lab_orders.patient_id. Whoever may view the patient may read the
     // patient's orders, including a walk-in order placed at the lab desk
@@ -163,7 +180,7 @@ definition lab_order {
     // add_results stay with the order's own relations.
     relation patient: patient
 
-    permission view = ordering_provider + dept_member + group_member + viewer + editor + patient->view
+    permission view = ordering_provider + dept_member + group_member + viewer + editor + phlebotomist + patient->view
     permission edit = ordering_provider + editor
     permission cancel = ordering_provider
     permission add_results = ordering_provider + dept_member
@@ -224,9 +241,13 @@ definition invoice {
 
     relation viewer: user
     relation editor: user
+    relation billing_viewer: user
+    relation billing_editor: user
+    relation approver: user
+    relation auditor: user
 
-    permission view = owner + dept_member + viewer + editor
-    permission edit = owner + editor
+    permission view = owner + dept_member + viewer + editor + billing_viewer + billing_editor + approver + auditor
+    permission edit = owner + editor + billing_editor + approver
     permission record_payment = owner + dept_member
     permission cancel = owner
     permission share = owner
@@ -255,9 +276,11 @@ definition clinical_document {
     relation dept_member: user | department#member
     relation viewer: user
     relation editor: user
+    relation approver: user
+    relation auditor: user
 
-    permission view = owner + patient_attending + dept_member + viewer + editor
-    permission edit = owner + editor
+    permission view = owner + patient_attending + dept_member + viewer + editor + approver + auditor
+    permission edit = owner + editor + approver
     permission sign = owner + patient_attending
     permission delete = owner
 }

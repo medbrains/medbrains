@@ -627,6 +627,7 @@ check-marketing-wall: ## Keep clinical data out of the mkt_* schema
 check-patient-filter-bind: ## Ban a uuid[] patient predicate with no permitted set bound to it
 	python3 scripts/check_patient_filter_bind.py
 
+check-all: check-relation-parity
 check-relation-parity: ## Verify schema.zed and the Relation enum name the same relations
 	python3 scripts/check_relation_parity.py
 
