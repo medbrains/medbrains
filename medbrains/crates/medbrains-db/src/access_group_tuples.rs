@@ -97,7 +97,12 @@ pub async fn offboard_user_access(
 
 /// Replace `user_id`'s SSO-sourced `access_group_members` rows with `groups`
 /// and revoke any `relation_tuples` for groups the user no longer belongs to
-/// (preserving active manual memberships and their tuples) (#5309 L-c).
+/// (#5309 L-c, L-f).
+///
+/// Ownership rule: SSO re-sync touches ONLY `source = 'sso'` rows. Active
+/// manual rows stay `source = 'manual'` (never flipped to `'sso'`), and
+/// soft-deleted manual rows (explicit manual removals) are never revived or
+/// reclaimed by a later SSO sign-in.
 ///
 /// # Errors
 /// Database failure updating memberships or revoking stale relation tuples.
@@ -118,9 +123,8 @@ pub async fn sync_sso_group_memberships(
         "INSERT INTO access_group_members (group_id, user_id, tenant_id, source) \
          SELECT g, $2, $3, 'sso' FROM unnest($1::uuid[]) AS g \
          ON CONFLICT (group_id, user_id) DO UPDATE SET \
-           source = CASE WHEN access_group_members.deleted_at IS NULL \
-                         THEN access_group_members.source ELSE 'sso' END, \
-           deleted_at = NULL, deleted_by = NULL, delete_reason = NULL",
+           deleted_at = NULL, deleted_by = NULL, delete_reason = NULL \
+         WHERE access_group_members.source = 'sso'",
     )
     .bind(groups)
     .bind(user_id)
