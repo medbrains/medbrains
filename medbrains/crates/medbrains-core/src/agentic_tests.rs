@@ -3,7 +3,8 @@
 
 use crate::agentic::{
     AutonomyMode, AutonomyModule, AutonomyPolicy, OpdLifecycleDecision, OpdLifecycleInput,
-    StatutoryHardLock, TriageAcuity, TriageVitalsInput, classify_triage, evaluate_opd_lifecycle,
+    StatutoryHardLock, TriageAcuity, TriageInputError, TriageVitalsInput, classify_triage,
+    evaluate_opd_lifecycle,
 };
 
 /// Returns all six workflow modules for exhaustive switchboard checks.
@@ -42,7 +43,7 @@ const fn signed_off_input(mode: AutonomyMode) -> OpdLifecycleInput {
     }
 }
 
-/// Verifies fail-safe `Off` defaults across every module for both `new()` and `Default`.
+/// Proves REQ-AGT-001: fail-safe `Off` defaults across every module for `new()` and `Default`.
 #[test]
 fn policy_defaults_to_off_fail_safe() {
     let from_new = AutonomyPolicy::new();
@@ -57,30 +58,21 @@ fn policy_defaults_to_off_fail_safe() {
 /// Verifies setting one module mode leaves all sibling modules unchanged.
 #[test]
 fn policy_sets_and_reads_each_module_independently() {
+    use {AutonomyMode as Mo, AutonomyModule as Mod};
     let mut policy = AutonomyPolicy::new();
     let updates = [
-        (
-            AutonomyModule::RegistrationIntake,
-            AutonomyMode::DraftAndConfirm,
-        ),
-        (AutonomyModule::TriageVitals, AutonomyMode::Off),
-        (AutonomyModule::OpdLifecycle, AutonomyMode::HandsFree),
-        (AutonomyModule::LabNormalDispatch, AutonomyMode::HandsFree),
-        (
-            AutonomyModule::PharmacyStaging,
-            AutonomyMode::DraftAndConfirm,
-        ),
-        (
-            AutonomyModule::HousekeepingTurnover,
-            AutonomyMode::HandsFree,
-        ),
+        (Mod::RegistrationIntake, Mo::DraftAndConfirm),
+        (Mod::TriageVitals, Mo::Off),
+        (Mod::OpdLifecycle, Mo::HandsFree),
+        (Mod::LabNormalDispatch, Mo::HandsFree),
+        (Mod::PharmacyStaging, Mo::DraftAndConfirm),
+        (Mod::HousekeepingTurnover, Mo::HandsFree),
     ];
-
-    for (module, mode) in updates {
-        policy.set_module_mode(module, mode);
+    for (m, mode) in updates {
+        policy.set_module_mode(m, mode);
     }
-    for (module, expected) in updates {
-        assert_eq!(policy.mode_for(module), expected);
+    for (m, expected) in updates {
+        assert_eq!(policy.mode_for(m), expected);
     }
 }
 
@@ -106,7 +98,7 @@ fn policy_partial_json_defaults_missing_modules_to_off() {
     }
 }
 
-/// Verifies all five statutory hard locks refuse `HandsFree` while permitting `Off` and `DraftAndConfirm`.
+/// Proves REQ-AGT-002: all five statutory hard locks refuse `HandsFree` while permitting `Off` and `DraftAndConfirm`.
 #[test]
 fn statutory_hard_locks_always_refuse_hands_free() {
     for lock in all_statutory_locks() {
@@ -127,126 +119,142 @@ fn statutory_hard_locks_always_refuse_hands_free() {
     }
 }
 
-/// Verifies empty (`None`) vitals and normal boundary values classify as `GreenRoutine`.
-#[test]
-fn triage_none_and_green_boundaries() {
-    let empty = classify_triage(&TriageVitalsInput::default());
-    assert_eq!(empty.acuity, TriageAcuity::GreenRoutine);
-    assert!(!empty.escalate_immediately);
-
-    let green_edge = classify_triage(&TriageVitalsInput {
-        spo2_pct: Some(92),
-        systolic_bp: Some(90),
-        heart_rate: Some(109),
-        temp_tenths_c: Some(382),
-        red_flag_symptom: false,
-    });
-    assert_eq!(green_edge.acuity, TriageAcuity::GreenRoutine);
-    assert!(!green_edge.escalate_immediately);
-
-    let green_upper_bp = classify_triage(&TriageVitalsInput {
-        spo2_pct: Some(99),
-        systolic_bp: Some(159),
-        heart_rate: Some(72),
-        temp_tenths_c: Some(370),
-        red_flag_symptom: false,
-    });
-    assert_eq!(green_upper_bp.acuity, TriageAcuity::GreenRoutine);
-    assert!(!green_upper_bp.escalate_immediately);
+/// Builds a `TriageVitalsInput` concisely for boundary and validation tests.
+const fn vitals(
+    spo2_pct: Option<u8>,
+    systolic_bp: Option<u16>,
+    heart_rate: Option<u16>,
+    temp_tenths_c: Option<u16>,
+    red_flag_symptom: bool,
+) -> TriageVitalsInput {
+    TriageVitalsInput {
+        spo2_pct,
+        systolic_bp,
+        heart_rate,
+        temp_tenths_c,
+        red_flag_symptom,
+    }
 }
 
-/// Verifies all four red-tier triggers and boundary transitions escalate immediately.
+/// Proves REQ-AGT-003: empty/out-of-range vitals are rejected; valid boundaries classify `GreenRoutine`.
+#[test]
+fn triage_validation_and_green_boundaries() {
+    assert_eq!(
+        classify_triage(&TriageVitalsInput::default()),
+        Err(TriageInputError::NoMeasurements)
+    );
+    let invalid = [
+        (vitals(Some(0), None, None, None, false), "spo2_pct"),
+        (vitals(Some(101), None, None, None, false), "spo2_pct"),
+        (vitals(Some(255), None, None, None, false), "spo2_pct"),
+        (vitals(None, Some(29), None, None, false), "systolic_bp"),
+        (vitals(None, Some(301), None, None, false), "systolic_bp"),
+        (vitals(None, None, Some(19), None, false), "heart_rate"),
+        (vitals(None, None, Some(301), None, false), "heart_rate"),
+        (vitals(None, None, None, Some(249), false), "temp_tenths_c"),
+        (vitals(None, None, None, Some(451), false), "temp_tenths_c"),
+    ];
+    for (input, field) in invalid {
+        assert!(
+            matches!(classify_triage(&input), Err(TriageInputError::OutOfRange(m)) if m.starts_with(field))
+        );
+    }
+    for input in [
+        vitals(Some(92), Some(90), Some(109), Some(382), false),
+        vitals(Some(100), Some(159), Some(72), Some(370), false),
+    ] {
+        assert!(
+            matches!(classify_triage(&input), Ok(a) if a.acuity == TriageAcuity::GreenRoutine && !a.escalate_immediately)
+        );
+    }
+}
+
+/// Proves REQ-AGT-004: all four red-tier triggers and boundaries escalate immediately.
 #[test]
 fn triage_red_immediate_triggers_and_boundaries() {
     let cases = [
-        TriageVitalsInput {
-            red_flag_symptom: true,
-            ..TriageVitalsInput::default()
-        },
-        TriageVitalsInput {
-            spo2_pct: Some(91),
-            ..TriageVitalsInput::default()
-        },
-        TriageVitalsInput {
-            systolic_bp: Some(89),
-            ..TriageVitalsInput::default()
-        },
-        TriageVitalsInput {
-            heart_rate: Some(131),
-            ..TriageVitalsInput::default()
-        },
+        vitals(None, None, None, None, true),
+        vitals(Some(91), None, None, None, false),
+        vitals(None, Some(89), None, None, false),
+        vitals(None, None, Some(131), None, false),
     ];
-
     for input in cases {
-        let assessment = classify_triage(&input);
-        assert_eq!(assessment.acuity, TriageAcuity::RedImmediate);
-        assert!(assessment.escalate_immediately);
-        assert_ne!(assessment.reason, "");
+        assert!(
+            matches!(classify_triage(&input), Ok(a) if a.acuity == TriageAcuity::RedImmediate && a.escalate_immediately && !a.reason.is_empty())
+        );
     }
 }
 
-/// Verifies all three yellow-tier triggers and confirms red takes precedence over yellow.
+/// Proves REQ-AGT-004: all three yellow-tier triggers classify urgent and red overrides yellow.
 #[test]
 fn triage_yellow_urgent_boundaries_and_red_precedence() {
     let yellow_cases = [
-        TriageVitalsInput {
-            temp_tenths_c: Some(383),
-            ..TriageVitalsInput::default()
-        },
-        TriageVitalsInput {
-            systolic_bp: Some(160),
-            ..TriageVitalsInput::default()
-        },
-        TriageVitalsInput {
-            heart_rate: Some(110),
-            ..TriageVitalsInput::default()
-        },
-        TriageVitalsInput {
-            heart_rate: Some(130),
-            ..TriageVitalsInput::default()
-        },
+        vitals(None, None, None, Some(383), false),
+        vitals(None, Some(160), None, None, false),
+        vitals(None, None, Some(110), None, false),
+        vitals(None, None, Some(130), None, false),
     ];
-
     for input in yellow_cases {
-        let assessment = classify_triage(&input);
-        assert_eq!(assessment.acuity, TriageAcuity::YellowUrgent);
-        assert!(!assessment.escalate_immediately);
+        assert!(
+            matches!(classify_triage(&input), Ok(a) if a.acuity == TriageAcuity::YellowUrgent && !a.escalate_immediately)
+        );
     }
-
-    let red_over_yellow = classify_triage(&TriageVitalsInput {
-        spo2_pct: Some(90),
-        systolic_bp: Some(170),
-        heart_rate: Some(115),
-        temp_tenths_c: Some(395),
-        red_flag_symptom: false,
-    });
-    assert_eq!(red_over_yellow.acuity, TriageAcuity::RedImmediate);
-    assert!(red_over_yellow.escalate_immediately);
+    let red_over_yellow =
+        classify_triage(&vitals(Some(90), Some(170), Some(115), Some(395), false));
+    assert!(
+        matches!(red_over_yellow, Ok(a) if a.acuity == TriageAcuity::RedImmediate && a.escalate_immediately)
+    );
 }
 
-/// Verifies critical lab alerts override `HandsFree` and unsigned encounters alike.
+/// Proves REQ-AGT-005: exhaustive lifecycle matrix invariant across all modes and order states.
 #[test]
-fn opd_lifecycle_critical_lab_overrides_all_modes() {
-    let critical_hands_free = OpdLifecycleInput {
-        has_critical_lab_value: true,
-        normal_diagnostic_results_arrived: true,
-        ..signed_off_input(AutonomyMode::HandsFree)
-    };
-    assert_eq!(
-        evaluate_opd_lifecycle(&critical_hands_free),
-        OpdLifecycleDecision::HardBlockedCriticalAlert
-    );
-
-    let critical_unsigned = OpdLifecycleInput {
-        policy_mode: AutonomyMode::Off,
-        clinician_signed_off: false,
-        has_critical_lab_value: true,
-        ..OpdLifecycleInput::default()
-    };
-    assert_eq!(
-        evaluate_opd_lifecycle(&critical_unsigned),
-        OpdLifecycleDecision::HardBlockedCriticalAlert
-    );
+fn opd_lifecycle_exhaustive_safety_invariants() {
+    let modes = [
+        AutonomyMode::Off,
+        AutonomyMode::DraftAndConfirm,
+        AutonomyMode::HandsFree,
+    ];
+    for mode in modes {
+        for signed in [false, true] {
+            for critical in [false, true] {
+                for normal_ready in [false, true] {
+                    for lab in [0, 1] {
+                        for rad in [0, 1] {
+                            for rx in [0, 1] {
+                                let input = OpdLifecycleInput {
+                                    policy_mode: mode,
+                                    clinician_signed_off: signed,
+                                    pending_lab_orders: lab,
+                                    pending_radiology_orders: rad,
+                                    pending_pharmacy_orders: rx,
+                                    normal_diagnostic_results_arrived: normal_ready,
+                                    has_critical_lab_value: critical,
+                                };
+                                let decision = evaluate_opd_lifecycle(&input);
+                                if critical {
+                                    assert_eq!(
+                                        decision,
+                                        OpdLifecycleDecision::HardBlockedCriticalAlert
+                                    );
+                                }
+                                let can_auto_close = !critical
+                                    && signed
+                                    && mode == AutonomyMode::HandsFree
+                                    && !normal_ready
+                                    && lab == 0
+                                    && rad == 0
+                                    && rx == 0;
+                                assert_eq!(
+                                    decision == OpdLifecycleDecision::AutoCloseEncounter,
+                                    can_auto_close
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Verifies clinician sign-off and `Off` mode gates precede order-based transitions.
@@ -272,50 +280,48 @@ fn opd_lifecycle_signoff_and_off_mode_guards() {
 /// Verifies diagnostic holds, zero-fee report review queuing, pharmacy holds, and auto-finish.
 #[test]
 fn opd_lifecycle_order_aware_transitions() {
-    let lab_pending = OpdLifecycleInput {
-        pending_lab_orders: 1,
-        normal_diagnostic_results_arrived: true,
-        ..signed_off_input(AutonomyMode::HandsFree)
-    };
-    assert_eq!(
-        evaluate_opd_lifecycle(&lab_pending),
-        OpdLifecycleDecision::HoldForDiagnostics
-    );
-
-    let rad_pending = OpdLifecycleInput {
-        pending_radiology_orders: 2,
-        ..signed_off_input(AutonomyMode::DraftAndConfirm)
-    };
-    assert_eq!(
-        evaluate_opd_lifecycle(&rad_pending),
-        OpdLifecycleDecision::HoldForDiagnostics
-    );
-
-    let normal_ready = OpdLifecycleInput {
-        normal_diagnostic_results_arrived: true,
-        pending_pharmacy_orders: 1,
-        ..signed_off_input(AutonomyMode::HandsFree)
-    };
-    assert_eq!(
-        evaluate_opd_lifecycle(&normal_ready),
-        OpdLifecycleDecision::QueueZeroFeeReportReview
-    );
-
-    let pharmacy_pending = OpdLifecycleInput {
-        pending_pharmacy_orders: 1,
-        ..signed_off_input(AutonomyMode::HandsFree)
-    };
-    assert_eq!(
-        evaluate_opd_lifecycle(&pharmacy_pending),
-        OpdLifecycleDecision::HoldForPharmacyDispense
-    );
-
-    assert_eq!(
-        evaluate_opd_lifecycle(&signed_off_input(AutonomyMode::HandsFree)),
-        OpdLifecycleDecision::AutoCloseEncounter
-    );
-    assert_eq!(
-        evaluate_opd_lifecycle(&signed_off_input(AutonomyMode::DraftAndConfirm)),
-        OpdLifecycleDecision::DraftAutoClosePrompt
-    );
+    use OpdLifecycleDecision as D;
+    let cases = [
+        (
+            OpdLifecycleInput {
+                pending_lab_orders: 1,
+                normal_diagnostic_results_arrived: true,
+                ..signed_off_input(AutonomyMode::HandsFree)
+            },
+            D::HoldForDiagnostics,
+        ),
+        (
+            OpdLifecycleInput {
+                pending_radiology_orders: 2,
+                ..signed_off_input(AutonomyMode::DraftAndConfirm)
+            },
+            D::HoldForDiagnostics,
+        ),
+        (
+            OpdLifecycleInput {
+                normal_diagnostic_results_arrived: true,
+                pending_pharmacy_orders: 1,
+                ..signed_off_input(AutonomyMode::HandsFree)
+            },
+            D::QueueZeroFeeReportReview,
+        ),
+        (
+            OpdLifecycleInput {
+                pending_pharmacy_orders: 1,
+                ..signed_off_input(AutonomyMode::HandsFree)
+            },
+            D::HoldForPharmacyDispense,
+        ),
+        (
+            signed_off_input(AutonomyMode::HandsFree),
+            D::AutoCloseEncounter,
+        ),
+        (
+            signed_off_input(AutonomyMode::DraftAndConfirm),
+            D::DraftAutoClosePrompt,
+        ),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(evaluate_opd_lifecycle(&input), expected);
+    }
 }

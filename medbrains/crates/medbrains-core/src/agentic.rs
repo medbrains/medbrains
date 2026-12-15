@@ -1,21 +1,13 @@
 //! Deterministic base agentic autonomy engine for clinical OPD workflows.
-//!
-//! Provides the module autonomy switchboard (fail-safe [`AutonomyMode::Off`] default),
-//! immovable statutory hard locks, deterministic clinical triage classification, and
-//! order-aware OPD lifecycle evaluation.
-
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// Execution autonomy mode for an individual hospital workflow module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum AutonomyMode {
-    /// Fail-safe default: no automated transitions or drafts are executed.
     #[default]
     Off,
-    /// Prepares a deterministic draft or prompt for explicit staff confirmation.
     DraftAndConfirm,
-    /// Executes eligible low-risk transitions automatically without click-through.
     HandsFree,
 }
 
@@ -44,33 +36,18 @@ impl StatutoryHardLock {
     /// Concise clinical and regulatory rationale for why this lock cannot be bypassed.
     pub const fn statutory_basis(self) -> &'static str {
         match self {
-            Self::ControlledSubstanceDispense => {
-                "controlled substance dispensing requires licensed pharmacist verification and register sign-off"
-            }
-            Self::StatutoryDiagnosticForm => {
-                "statutory diagnostic declarations require authorised clinician signature before imaging"
-            }
-            Self::BloodCrossmatch => {
-                "blood crossmatch and transfusion release require two-person clinical verification"
-            }
-            Self::CriticalLabValue => {
-                "critical laboratory values require immediate clinician read-back and escalation"
-            }
-            Self::ClinicalSignOff => {
-                "clinical consultation records and orders require explicit clinician sign-off"
-            }
+            Self::ControlledSubstanceDispense => "pharmacist verification and register sign-off",
+            Self::StatutoryDiagnosticForm => "authorised clinician signature before imaging",
+            Self::BloodCrossmatch => "two-person clinical verification before blood release",
+            Self::CriticalLabValue => "immediate clinician read-back and escalation",
+            Self::ClinicalSignOff => "explicit clinician sign-off on consults and orders",
         }
     }
 
     /// Always returns `false`: statutory locks never permit [`AutonomyMode::HandsFree`].
     pub const fn allows_hands_free(self) -> bool {
-        match self {
-            Self::ControlledSubstanceDispense
-            | Self::StatutoryDiagnosticForm
-            | Self::BloodCrossmatch
-            | Self::CriticalLabValue
-            | Self::ClinicalSignOff => false,
-        }
+        let _ = self;
+        false
     }
 }
 
@@ -98,13 +75,14 @@ pub struct AutonomyPolicy {
 impl AutonomyPolicy {
     /// Constructs a policy with every module set to fail-safe [`AutonomyMode::Off`].
     pub const fn new() -> Self {
+        let off = AutonomyMode::Off;
         Self {
-            registration_intake: AutonomyMode::Off,
-            triage_vitals: AutonomyMode::Off,
-            opd_lifecycle: AutonomyMode::Off,
-            lab_normal_dispatch: AutonomyMode::Off,
-            pharmacy_staging: AutonomyMode::Off,
-            housekeeping_turnover: AutonomyMode::Off,
+            registration_intake: off,
+            triage_vitals: off,
+            opd_lifecycle: off,
+            lab_normal_dispatch: off,
+            pharmacy_staging: off,
+            housekeeping_turnover: off,
         }
     }
 
@@ -138,10 +116,11 @@ impl AutonomyPolicy {
         requested: AutonomyMode,
     ) -> Result<(), StatutoryLockError> {
         if matches!(requested, AutonomyMode::HandsFree) && !lock.allows_hands_free() {
+            let basis = lock.statutory_basis();
             return Err(StatutoryLockError {
                 lock,
                 requested,
-                basis: lock.statutory_basis(),
+                basis,
             });
         }
         Ok(())
@@ -175,57 +154,88 @@ pub struct TriageAssessment {
 }
 
 /// Returns a red-tier clinical reason if any immediate-escalation threshold is breached.
-const fn red_triage_reason(input: &TriageVitalsInput) -> Option<&'static str> {
-    if input.red_flag_symptom {
-        return Some("red-flag presenting symptom reported");
+const fn red_triage_reason(i: &TriageVitalsInput) -> Option<&'static str> {
+    match i {
+        _ if i.red_flag_symptom => Some("red-flag presenting symptom reported"),
+        _ if matches!(i.spo2_pct, Some(v) if v < 92) => Some("hypoxemia: SpO2 below 92%"),
+        _ if matches!(i.systolic_bp, Some(v) if v < 90) => Some("hypotension: systolic BP < 90"),
+        _ if matches!(i.heart_rate, Some(v) if v > 130) => Some("severe tachycardia: HR > 130 bpm"),
+        _ => None,
     }
-    if matches!(input.spo2_pct, Some(spo2) if spo2 < 92) {
-        return Some("hypoxemia: SpO2 below 92%");
-    }
-    if matches!(input.systolic_bp, Some(sbp) if sbp < 90) {
-        return Some("hypotension: systolic BP below 90 mmHg");
-    }
-    if matches!(input.heart_rate, Some(hr) if hr > 130) {
-        return Some("severe tachycardia: heart rate above 130 bpm");
-    }
-    None
 }
 
 /// Returns a yellow-tier clinical reason if any urgent-evaluation threshold is breached.
-const fn yellow_triage_reason(input: &TriageVitalsInput) -> Option<&'static str> {
-    if matches!(input.temp_tenths_c, Some(temp) if temp >= 383) {
-        return Some("high fever: temperature at or above 38.3 C");
+const fn yellow_triage_reason(i: &TriageVitalsInput) -> Option<&'static str> {
+    match i {
+        _ if matches!(i.temp_tenths_c, Some(v) if v >= 383) => Some("high fever: temp >= 38.3 C"),
+        _ if matches!(i.systolic_bp, Some(v) if v >= 160) => {
+            Some("hypertensive urgency: BP >= 160")
+        }
+        _ if matches!(i.heart_rate, Some(v) if v >= 110) => Some("tachycardia: HR >= 110 bpm"),
+        _ => None,
     }
-    if matches!(input.systolic_bp, Some(sbp) if sbp >= 160) {
-        return Some("hypertensive urgency: systolic BP at or above 160 mmHg");
+}
+
+/// Error returned when triage inputs are missing or physiologically out of range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Error)]
+pub enum TriageInputError {
+    #[error("triage requires at least one recorded vital sign or red-flag symptom")]
+    NoMeasurements,
+    #[error("invalid triage measurement: {0}")]
+    OutOfRange(&'static str),
+}
+
+/// Validates that at least one measurement or red flag is present and all values are in range.
+const fn validate_triage_input(i: &TriageVitalsInput) -> Result<(), TriageInputError> {
+    use TriageInputError as E;
+    match i {
+        _ if matches!(i.spo2_pct, Some(v) if v == 0 || v > 100) => {
+            Err(E::OutOfRange("spo2_pct: 1..=100%"))
+        }
+        _ if matches!(i.systolic_bp, Some(v) if v < 30 || v > 300) => {
+            Err(E::OutOfRange("systolic_bp: 30..=300"))
+        }
+        _ if matches!(i.heart_rate, Some(v) if v < 20 || v > 300) => {
+            Err(E::OutOfRange("heart_rate: 20..=300"))
+        }
+        _ if matches!(i.temp_tenths_c, Some(v) if v < 250 || v > 450) => {
+            Err(E::OutOfRange("temp_tenths_c: 250..=450"))
+        }
+        _ if i.spo2_pct.is_none()
+            && i.systolic_bp.is_none()
+            && i.heart_rate.is_none()
+            && i.temp_tenths_c.is_none()
+            && !i.red_flag_symptom =>
+        {
+            Err(E::NoMeasurements)
+        }
+        _ => Ok(()),
     }
-    if matches!(input.heart_rate, Some(hr) if hr >= 110) {
-        return Some("tachycardia: heart rate at or above 110 bpm");
-    }
-    None
 }
 
 /// Deterministically classifies patient triage acuity from recorded vitals and red flags.
-pub const fn classify_triage(input: &TriageVitalsInput) -> TriageAssessment {
-    if let Some(reason) = red_triage_reason(input) {
-        return TriageAssessment {
-            acuity: TriageAcuity::RedImmediate,
-            reason,
-            escalate_immediately: true,
-        };
+pub const fn classify_triage(
+    input: &TriageVitalsInput,
+) -> Result<TriageAssessment, TriageInputError> {
+    if let Err(err) = validate_triage_input(input) {
+        return Err(err);
     }
-    if let Some(reason) = yellow_triage_reason(input) {
-        return TriageAssessment {
-            acuity: TriageAcuity::YellowUrgent,
-            reason,
-            escalate_immediately: false,
-        };
-    }
-    TriageAssessment {
-        acuity: TriageAcuity::GreenRoutine,
-        reason: "vitals within routine triage thresholds",
-        escalate_immediately: false,
-    }
+    let (acuity, reason, escalate_immediately) = if let Some(r) = red_triage_reason(input) {
+        (TriageAcuity::RedImmediate, r, true)
+    } else if let Some(r) = yellow_triage_reason(input) {
+        (TriageAcuity::YellowUrgent, r, false)
+    } else {
+        (
+            TriageAcuity::GreenRoutine,
+            "recorded vitals within routine thresholds",
+            false,
+        )
+    };
+    Ok(TriageAssessment {
+        acuity,
+        reason,
+        escalate_immediately,
+    })
 }
 
 /// Inputs governing the order-aware OPD encounter lifecycle state machine.
@@ -254,29 +264,17 @@ pub enum OpdLifecycleDecision {
 }
 
 /// Evaluates the next deterministic OPD lifecycle transition with hard safety precedence.
-pub const fn evaluate_opd_lifecycle(input: &OpdLifecycleInput) -> OpdLifecycleDecision {
-    if input.has_critical_lab_value {
-        return OpdLifecycleDecision::HardBlockedCriticalAlert;
-    }
-    if !input.clinician_signed_off {
-        return OpdLifecycleDecision::AwaitingClinicianSignOff;
-    }
-    if matches!(input.policy_mode, AutonomyMode::Off) {
-        return OpdLifecycleDecision::StayOpenManual;
-    }
-    let pending_diagnostics = input.pending_lab_orders > 0 || input.pending_radiology_orders > 0;
-    if input.normal_diagnostic_results_arrived && !pending_diagnostics {
-        return OpdLifecycleDecision::QueueZeroFeeReportReview;
-    }
-    if pending_diagnostics {
-        return OpdLifecycleDecision::HoldForDiagnostics;
-    }
-    if input.pending_pharmacy_orders > 0 {
-        return OpdLifecycleDecision::HoldForPharmacyDispense;
-    }
-    match input.policy_mode {
-        AutonomyMode::HandsFree => OpdLifecycleDecision::AutoCloseEncounter,
-        AutonomyMode::DraftAndConfirm => OpdLifecycleDecision::DraftAutoClosePrompt,
-        AutonomyMode::Off => OpdLifecycleDecision::StayOpenManual,
+pub const fn evaluate_opd_lifecycle(i: &OpdLifecycleInput) -> OpdLifecycleDecision {
+    use OpdLifecycleDecision as D;
+    let diag = i.pending_lab_orders > 0 || i.pending_radiology_orders > 0;
+    match i {
+        _ if i.has_critical_lab_value => D::HardBlockedCriticalAlert,
+        _ if !i.clinician_signed_off => D::AwaitingClinicianSignOff,
+        _ if matches!(i.policy_mode, AutonomyMode::Off) => D::StayOpenManual,
+        _ if i.normal_diagnostic_results_arrived && !diag => D::QueueZeroFeeReportReview,
+        _ if diag => D::HoldForDiagnostics,
+        _ if i.pending_pharmacy_orders > 0 => D::HoldForPharmacyDispense,
+        _ if matches!(i.policy_mode, AutonomyMode::HandsFree) => D::AutoCloseEncounter,
+        _ => D::DraftAutoClosePrompt,
     }
 }
