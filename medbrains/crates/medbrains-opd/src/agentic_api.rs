@@ -3,7 +3,7 @@
 //! Stores per-hospital [`AutonomyPolicy`] in `tenant_settings` (`opd/agentic_policy`) through
 //! `medbrains_kernel::config`, defaulting every module to fail-safe [`AutonomyMode::Off`].
 
-use axum::extract::State;
+use axum::extract::{State, rejection::JsonRejection};
 use axum::{Extension, Json};
 use medbrains_core::agentic::{
     AutonomyMode, AutonomyPolicy, OpdLifecycleDecision, OpdLifecycleInput, StatutoryHardLock,
@@ -180,9 +180,10 @@ pub async fn update_agentic_policy(
 /// `POST /api/opd/agentic/triage/classify` — validates vitals and returns deterministic triage acuity.
 pub async fn classify_opd_triage(
     Extension(claims): Extension<Claims>,
-    Json(body): Json<TriageVitalsInput>,
+    body: Result<Json<TriageVitalsInput>, JsonRejection>,
 ) -> Result<Json<TriageAssessment>, AppError> {
     require_permission(&claims, permissions::opd::vitals::CREATE)?;
+    let Json(body) = body?;
     let assessment = classify_triage(&body).map_err(|err| AppError::BadRequest(err.to_string()))?;
     Ok(Json(assessment))
 }
