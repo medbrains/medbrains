@@ -43,13 +43,13 @@ export function lifecycleDecisionMeta(decision: OpdLifecycleDecision): Lifecycle
   ): LifecycleDecisionMeta => ({ tone, label, guidance, canApproveFinish, hardBlocked });
   switch (decision) {
     case "HardBlockedCriticalAlert":
-      return m("danger", "Critical Lab Block", "Read back critical lab value first.", false, true);
+      return m("danger", "Critical Block", "Read back critical lab value first.", false, true);
     case "AwaitingClinicianSignOff":
-      return m("warning", "Sign-Off Required", "Clinician sign-off required first.", false, true);
+      return m("warning", "Sign-Off Needed", "Clinician sign-off required first.", false, true);
     case "AutoCloseEncounter":
-      return m("success", "Auto-Close Ready", "Zero pending orders (Hands-Free).", true);
+      return m("success", "Auto-Close", "Zero pending orders (Hands-Free).", true);
     case "DraftAutoClosePrompt":
-      return m("accent", "Draft Close (HITL)", "Zero pending orders; confirm close.", true);
+      return m("accent", "Draft Close", "Zero pending orders; confirm close.", true);
     case "StayOpenManual":
       return m("neutral", "Manual Policy", "OPD autonomy is Off; close manually when ready.");
     case "HoldForDiagnostics":
@@ -62,9 +62,9 @@ export function lifecycleDecisionMeta(decision: OpdLifecycleDecision): Lifecycle
 }
 
 const ORDER_FIELDS = [
-  ["pending_lab_orders", "Pending lab"],
-  ["pending_radiology_orders", "Pending radiology"],
-  ["pending_pharmacy_orders", "Pending pharmacy"],
+  ["pending_lab_orders", "Lab orders"],
+  ["pending_radiology_orders", "Radiology"],
+  ["pending_pharmacy_orders", "Pharmacy"],
 ] as const;
 
 const FLAG_FIELDS = [

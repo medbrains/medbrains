@@ -90,7 +90,7 @@ describe("OpdLifecycleHitlButton", () => {
     render(<OpdLifecycleHitlButton finishing={false} onApproveFinish={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: /Check Auto-Finish/i }));
-    await user.type(await screen.findByLabelText("Pending lab"), "2");
+    await user.type(await screen.findByLabelText("Lab orders"), "2");
     await user.click(screen.getByRole("checkbox", { name: /Normal diagnostic results/i }));
     await user.click(screen.getByRole("checkbox", { name: /Critical lab value/i }));
     await user.click(screen.getByRole("button", { name: /Evaluate Lifecycle/i }));
