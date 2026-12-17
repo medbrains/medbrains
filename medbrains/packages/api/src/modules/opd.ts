@@ -4,6 +4,7 @@ import { opdReportResponseSchema } from "@medbrains/schemas";
 import type {
   AdmitFromOpdRequest,
   AdmitFromOpdResponse,
+  AgenticPolicyResponse,
   Appointment,
   AppointmentWithPatient,
   AvailableSlot,
@@ -71,6 +72,7 @@ import type {
   SnomedCode,
   TransferVisitRequest,
   TransferVisitResponse,
+  UpdateAgenticPolicyRequest,
   UpdateClinicalCorpusEntryRequest,
   UpdateDiagnosisRequest,
   UpdateEncounterRequest,
@@ -541,6 +543,16 @@ export const opdApi = {
   getOpdAppointmentReminderConfig: () => request<unknown>("/opd/appointments/reminder-config"),
   updateOpdAppointmentReminderConfig: (data: Record<string, unknown>) =>
     request<unknown>("/opd/appointments/reminder-config", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  // ── Agentic Autonomy Policy ──────────────────────────────
+  /** Read the tenant's per-module AI autonomy switchboard and statutory hard locks. */
+  getAgenticPolicy: () => request<AgenticPolicyResponse>("/opd/agentic/policy"),
+  /** Save updated per-module AI autonomy settings (audit-logged by the kernel). */
+  updateAgenticPolicy: (data: UpdateAgenticPolicyRequest) =>
+    request<AgenticPolicyResponse>("/opd/agentic/policy", {
       method: "PUT",
       body: JSON.stringify(data),
     }),

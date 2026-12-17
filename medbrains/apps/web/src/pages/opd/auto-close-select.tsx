@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
+import { OpdAgenticPolicyControl } from "./agentic-policy-control";
 import { OpdRegistrationPolicyToggle } from "./registration-policy-toggle";
 
 const PRESET_MINUTES = [30, 45, 60, 90, 120, 180, 240];
@@ -77,12 +78,13 @@ export function OpdAutoCloseSelect() {
   );
 }
 
-/** The OPD page header's admin policies: the registration lock and auto-close. */
+/** The OPD page header's admin policies: registration lock, auto-close, and AI autonomy. */
 export function OpdHeaderPolicies() {
   return (
     <>
       <OpdRegistrationPolicyToggle />
       <OpdAutoCloseSelect />
+      <OpdAgenticPolicyControl />
     </>
   );
 }
