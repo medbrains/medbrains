@@ -19,6 +19,8 @@ export const opdService = {
   getAgenticPolicy: () => opdApi.getAgenticPolicy(),
   updateAgenticPolicy: (data: Parameters<typeof opdApi.updateAgenticPolicy>[0]) =>
     opdApi.updateAgenticPolicy(data),
+  classifyOpdTriage: (data: Parameters<typeof opdApi.classifyOpdTriage>[0]) =>
+    opdApi.classifyOpdTriage(data),
   opdReportSummary: (from: string, to: string) => opdApi.opdReportSummary(from, to),
   getRegistrationPolicy: () => opdApi.getRegistrationPolicy(),
   updateRegistrationPolicy: (data: Parameters<typeof opdApi.updateRegistrationPolicy>[0]) =>
