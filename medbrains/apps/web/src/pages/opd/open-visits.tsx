@@ -12,6 +12,7 @@ import { QueryError } from "@/components/QueryError";
 import { Alert, Badge, Button, Modal, toast } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
 import { finishableQueueRow, finishVisitWarnings } from "../opd-queue-actions";
+import { OpdLifecycleHitlButton } from "./lifecycle-hitl-button";
 import { isStaleRowError } from "./queue-action-error";
 
 type VisitRef = Pick<Encounter, "id" | "encounter_date">;
@@ -47,7 +48,8 @@ function useFinishVisitData(encounter: VisitRef) {
   });
   const row = queue.data ? finishableQueueRow(queue.data, encounter.id, userId) : null;
   const warnings = finishVisitWarnings(diagnoses.data, prescriptions.data);
-  return { canFinish, queue, row, warnings };
+  const pendingPharmacyOrders = prescriptions.data ? prescriptions.data.length : 0;
+  return { canFinish, queue, row, warnings, pendingPharmacyOrders };
 }
 
 /**
@@ -58,7 +60,7 @@ export function FinishVisitBar({ encounter, onFinished }: FinishVisitBarProps) {
   const { t } = useTranslation("opd");
   const queryClient = useQueryClient();
   const [checkOpened, check] = useDisclosure(false);
-  const { canFinish, queue, row, warnings } = useFinishVisitData(encounter);
+  const { canFinish, queue, row, warnings, pendingPharmacyOrders } = useFinishVisitData(encounter);
   const finish = useMutation({
     mutationFn: (entry: QueueEntry) => opdService.completeQueueEntry(entry.id),
     onSuccess: () => {
@@ -85,14 +87,21 @@ export function FinishVisitBar({ encounter, onFinished }: FinishVisitBarProps) {
     >
       <Stack gap="xs" align="flex-end">
         {error && <Alert tone="danger">{error}</Alert>}
-        <Button
-          tone="primary"
-          leftSection={<IconCheck size={16} />}
-          loading={finish.isPending}
-          onClick={warnings.length > 0 ? check.open : finishNow}
-        >
-          Finish visit
-        </Button>
+        <Group gap="xs">
+          <OpdLifecycleHitlButton
+            pendingPharmacyOrders={pendingPharmacyOrders}
+            finishing={finish.isPending}
+            onApproveFinish={finishNow}
+          />
+          <Button
+            tone="primary"
+            leftSection={<IconCheck size={16} />}
+            loading={finish.isPending}
+            onClick={warnings.length > 0 ? check.open : finishNow}
+          >
+            Finish visit
+          </Button>
+        </Group>
         <Modal
           opened={checkOpened}
           onClose={check.close}

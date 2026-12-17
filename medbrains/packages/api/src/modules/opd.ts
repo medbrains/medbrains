@@ -42,6 +42,8 @@ import type {
   DuplicateOrderInfo,
   Encounter,
   EncounterListResponse,
+  EvaluateOpdLifecycleRequest,
+  EvaluateOpdLifecycleResponse,
   FollowupComplianceRow,
   LastOpdVisit,
   LiveStewardshipRequest,
@@ -561,6 +563,12 @@ export const opdApi = {
   /** Classify patient triage acuity deterministically from validated vitals. */
   classifyOpdTriage: (data: TriageVitalsInput) =>
     request<TriageAssessment>("/opd/agentic/triage/classify", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  /** Evaluate order-aware OPD visit lifecycle under the hospital's authoritative policy. */
+  evaluateOpdLifecycle: (data: EvaluateOpdLifecycleRequest) =>
+    request<EvaluateOpdLifecycleResponse>("/opd/agentic/lifecycle/evaluate", {
       method: "POST",
       body: JSON.stringify(data),
     }),

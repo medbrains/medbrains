@@ -928,6 +928,33 @@ export interface UpdateAgenticPolicyRequest {
   reason?: string;
 }
 
+/** Encounter order snapshot for POST /api/opd/agentic/lifecycle/evaluate. */
+export interface EvaluateOpdLifecycleRequest {
+  clinician_signed_off: boolean;
+  pending_lab_orders: number;
+  pending_radiology_orders: number;
+  pending_pharmacy_orders: number;
+  normal_diagnostic_results_arrived: boolean;
+  has_critical_lab_value: boolean;
+}
+
+/** Deterministic next transition returned by the OPD lifecycle state machine. */
+export type OpdLifecycleDecision =
+  | "HardBlockedCriticalAlert"
+  | "AwaitingClinicianSignOff"
+  | "AutoCloseEncounter"
+  | "DraftAutoClosePrompt"
+  | "StayOpenManual"
+  | "HoldForDiagnostics"
+  | "QueueZeroFeeReportReview"
+  | "HoldForPharmacyDispense";
+
+/** Response payload for POST /api/opd/agentic/lifecycle/evaluate. */
+export interface EvaluateOpdLifecycleResponse {
+  policy_mode: AutonomyMode;
+  decision: OpdLifecycleDecision;
+}
+
 export interface OpdQueue {
   id: string;
   tenant_id: string;
