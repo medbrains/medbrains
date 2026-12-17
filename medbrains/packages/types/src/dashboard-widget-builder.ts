@@ -888,6 +888,46 @@ export interface OpdAutoCloseSetting {
   after_minutes: number | null;
 }
 
+/** Execution autonomy mode for an individual hospital workflow module. */
+export type AutonomyMode = "Off" | "DraftAndConfirm" | "HandsFree";
+
+/** Immovable clinical/statutory checkpoint that can never run in HandsFree mode. */
+export type StatutoryHardLock =
+  | "ControlledSubstanceDispense"
+  | "StatutoryDiagnosticForm"
+  | "BloodCrossmatch"
+  | "CriticalLabValue"
+  | "ClinicalSignOff";
+
+/** Per-module autonomy policy with fail-safe Off defaults. */
+export interface AutonomyPolicy {
+  registration_intake: AutonomyMode;
+  triage_vitals: AutonomyMode;
+  opd_lifecycle: AutonomyMode;
+  lab_normal_dispatch: AutonomyMode;
+  pharmacy_staging: AutonomyMode;
+  housekeeping_turnover: AutonomyMode;
+}
+
+/** Descriptor for an immovable statutory hard lock returned alongside policy. */
+export interface StatutoryLockDescriptor {
+  lock: StatutoryHardLock;
+  allows_hands_free: boolean;
+  basis: string;
+}
+
+/** Response payload for GET and PUT /api/opd/agentic/policy. */
+export interface AgenticPolicyResponse {
+  policy: AutonomyPolicy;
+  statutory_locks: StatutoryLockDescriptor[];
+}
+
+/** Request payload for PUT /api/opd/agentic/policy. */
+export interface UpdateAgenticPolicyRequest {
+  policy: AutonomyPolicy;
+  reason?: string;
+}
+
 export interface OpdQueue {
   id: string;
   tenant_id: string;

@@ -16,6 +16,9 @@ export const opdService = {
   getOpdAutoClose: () => opdApi.getOpdAutoClose(),
   updateOpdAutoClose: (data: Parameters<typeof opdApi.updateOpdAutoClose>[0]) =>
     opdApi.updateOpdAutoClose(data),
+  getAgenticPolicy: () => opdApi.getAgenticPolicy(),
+  updateAgenticPolicy: (data: Parameters<typeof opdApi.updateAgenticPolicy>[0]) =>
+    opdApi.updateAgenticPolicy(data),
   opdReportSummary: (from: string, to: string) => opdApi.opdReportSummary(from, to),
   getRegistrationPolicy: () => opdApi.getRegistrationPolicy(),
   updateRegistrationPolicy: (data: Parameters<typeof opdApi.updateRegistrationPolicy>[0]) =>
