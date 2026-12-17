@@ -64,7 +64,7 @@ function StatutoryLocksPanel({ locks }: { locks: readonly StatutoryLockDescripto
   return (
     <Panel
       title={t("agentic.hardLocksTitle", "Immovable Statutory Hard Locks")}
-      actions={<Badge tone="danger">{t("agentic.hardLocksBadge", "Always Human-Locked")}</Badge>}
+      actions={<Badge tone="danger">{t("agentic.hardLocksBadge", "Human-Locked")}</Badge>}
     >
       <Stack gap="xs">
         {locks.map((item) => (

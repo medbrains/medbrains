@@ -92,7 +92,7 @@ describe("OpdAgenticPolicyControl", () => {
     const user = userEvent.setup();
     render(<OpdAgenticPolicyControl />);
     await selectOpdHandsFree(user);
-    expect(screen.getByText("Always Human-Locked")).toBeInTheDocument();
+    expect(screen.getByText("Human-Locked")).toBeInTheDocument();
     expect(screen.getByText("ClinicalSignOff")).toBeInTheDocument();
     await waitFor(() =>
       expect(updateAgenticPolicy).toHaveBeenCalledWith({
