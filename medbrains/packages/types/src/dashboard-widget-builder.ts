@@ -1731,6 +1731,25 @@ export interface Vital {
   created_at: string;
 }
 
+/** Vitals and red-flag payload for POST /api/opd/agentic/triage/classify. */
+export interface TriageVitalsInput {
+  spo2_pct?: number | null;
+  systolic_bp?: number | null;
+  heart_rate?: number | null;
+  temp_tenths_c?: number | null;
+  red_flag_symptom: boolean;
+}
+
+/** Deterministic clinical triage acuity bucket. */
+export type TriageAcuity = "RedImmediate" | "YellowUrgent" | "GreenRoutine";
+
+/** Response payload for POST /api/opd/agentic/triage/classify. */
+export interface TriageAssessment {
+  acuity: TriageAcuity;
+  reason: string;
+  escalate_immediately: boolean;
+}
+
 /** A nursing reading with the early-warning score charted with it. */
 export interface ScoredVital extends Vital, EwsReadingFields {}
 
