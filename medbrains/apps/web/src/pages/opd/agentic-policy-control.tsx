@@ -125,6 +125,7 @@ export function OpdAgenticPolicyControl() {
         defaultValue: `AI Autonomy: ${autonomyModeShortLabel(opdMode)}`,
       });
 
+  /** Persist a validated autonomy mode change for a single workflow module. */
   const handleModeChange = (key: PolicyKey, next: string | null) => {
     const valid = MODE_OPTIONS.find((opt) => opt.value === next)?.value;
     if (policy && canManage && valid) mutation.mutate({ ...policy, [key]: valid });
@@ -179,7 +180,7 @@ export function OpdAgenticPolicyControl() {
                   allowDeselect={false}
                 />
               ))}
-              <StatutoryLocksPanel locks={data?.statutory_locks ?? []} />
+              {data?.statutory_locks && <StatutoryLocksPanel locks={data.statutory_locks} />}
             </Stack>
           )}
         </Stack>
