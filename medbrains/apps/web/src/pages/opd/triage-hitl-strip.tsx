@@ -74,14 +74,14 @@ function TriageAssessmentCard({
         </Group>
         <Group gap="xs">
           {acknowledged ? (
-            <Badge tone="success" leftSection={<IconCheck size={12} aria-hidden="true" />}>
+            <Badge tone="success" leftSection={<IconCheck size={16} aria-hidden="true" />}>
               Clinician acknowledged
             </Badge>
           ) : (
             <Button
               tone={assessment.escalate_immediately ? "danger" : "primary"}
               size="xs"
-              leftSection={<IconCheck size={14} aria-hidden="true" />}
+              leftSection={<IconCheck size={16} aria-hidden="true" />}
               onClick={onAcknowledge}
             >
               {assessment.escalate_immediately ? "Acknowledge Escalation" : "Acknowledge Triage"}
@@ -139,7 +139,7 @@ export function OpdTriageHitlStrip({ latestVital }: { latestVital: Vital }) {
         <Button
           tone="accent"
           size="xs"
-          leftSection={<IconSparkles size={14} aria-hidden="true" />}
+          leftSection={<IconSparkles size={16} aria-hidden="true" />}
           loading={mutation.isPending}
           onClick={handleClassify}
         >
