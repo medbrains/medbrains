@@ -1037,6 +1037,7 @@ GET /api/occ-health/vaccinations anon=401 nocsrf=-
 GET /api/occ-health/vaccinations/compliance anon=401 nocsrf=-
 GET /api/onboarding/progress anon=401 nocsrf=-
 GET /api/onboarding/status anon=200 nocsrf=-
+GET /api/opd/agentic/policy anon=401 nocsrf=-
 GET /api/opd/analytics/followup anon=401 nocsrf=-
 GET /api/opd/appointment-groups/{group_id} anon=401 nocsrf=-
 GET /api/opd/appointments anon=401 nocsrf=-
@@ -2519,6 +2520,8 @@ POST /api/onboarding/complete anon=401 nocsrf=403
 POST /api/onboarding/init anon=415 nocsrf=415
 POST /api/onboarding/setup anon=401 nocsrf=403
 POST /api/onboarding/sizing anon=415 nocsrf=415
+POST /api/opd/agentic/lifecycle/evaluate anon=401 nocsrf=403
+POST /api/opd/agentic/triage/classify anon=401 nocsrf=403
 POST /api/opd/appointment-groups anon=401 nocsrf=403
 POST /api/opd/appointments anon=401 nocsrf=403
 POST /api/opd/certificates anon=401 nocsrf=403
@@ -3277,6 +3280,7 @@ PUT /api/occ-health/injuries/{id} anon=401 nocsrf=403
 PUT /api/occ-health/screenings/{id} anon=401 nocsrf=403
 PUT /api/occ-health/vaccinations/{id} anon=401 nocsrf=403
 PUT /api/onboarding/progress anon=401 nocsrf=403
+PUT /api/opd/agentic/policy anon=401 nocsrf=403
 PUT /api/opd/appointments/reminder-config anon=401 nocsrf=403
 PUT /api/opd/appointments/{id}/cancel anon=401 nocsrf=403
 PUT /api/opd/appointments/{id}/check-in anon=401 nocsrf=403

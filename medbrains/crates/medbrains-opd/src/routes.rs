@@ -210,6 +210,19 @@ pub fn opd_only_router() -> axum::Router<AppState> {
             "/api/opd/auto-close",
             get(crate::auto_close::get_auto_close).put(crate::auto_close::update_auto_close),
         )
+        .route(
+            "/api/opd/agentic/policy",
+            get(crate::agentic_api::get_agentic_policy)
+                .put(crate::agentic_api::update_agentic_policy),
+        )
+        .route(
+            "/api/opd/agentic/triage/classify",
+            post(crate::agentic_api::classify_opd_triage),
+        )
+        .route(
+            "/api/opd/agentic/lifecycle/evaluate",
+            post(crate::agentic_api::evaluate_opd_lifecycle_endpoint),
+        )
         .route("/api/opd/queue", get(list_queue))
         .route("/api/opd/queue/{id}/call", put(call_queue_entry))
         .route("/api/opd/queue/{id}/start", put(start_consultation))

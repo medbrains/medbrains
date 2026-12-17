@@ -4,6 +4,7 @@ use medbrains_health_services::patient as gate;
 use medbrains_kernel as kernel;
 use std::collections::HashMap;
 
+pub mod agentic_api;
 pub mod auto_close;
 pub mod consult_pricing;
 mod corpus_cache;
