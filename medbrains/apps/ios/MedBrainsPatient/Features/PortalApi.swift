@@ -46,7 +46,24 @@ struct PortalPrescriptionItem: Decodable, Sendable {
     let dosage: String
     let frequency: String
     let duration: String
+    let buyOutside: Bool
     let prescribedAt: String
+
+    private enum CodingKeys: String, CodingKey {
+        case prescriptionId, drugName, dosage, frequency, duration, buyOutside, prescribedAt
+    }
+
+    /// Decodes a portal prescription line, defaulting `buyOutside` to `false` when omitted.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        prescriptionId = try c.decode(String.self, forKey: .prescriptionId)
+        drugName = try c.decode(String.self, forKey: .drugName)
+        dosage = try c.decode(String.self, forKey: .dosage)
+        frequency = try c.decode(String.self, forKey: .frequency)
+        duration = try c.decode(String.self, forKey: .duration)
+        buyOutside = try c.decodeIfPresent(Bool.self, forKey: .buyOutside) ?? false
+        prescribedAt = try c.decode(String.self, forKey: .prescribedAt)
+    }
 }
 
 struct PortalInvoice: Decodable, Identifiable, Sendable {

@@ -377,9 +377,8 @@ pub async fn verify_portal_otp(
 
     spend_code(&mut tx, otp_id).await?;
     tx.commit().await?;
-    Ok(Json(PortalVerifyResponse::Session(issue_session(
-        &state, tenant_id, patient_id,
-    )?)))
+    let session = issue_session(&state, tenant_id, patient_id)?;
+    Ok(Json(PortalVerifyResponse::Session(session)))
 }
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -487,6 +486,7 @@ pub struct PortalPrescriptionItem {
     pub dosage: String,
     pub frequency: String,
     pub duration: String,
+    pub buy_outside: bool,
     pub prescribed_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -510,7 +510,7 @@ pub async fn portal_prescriptions(
     let rows = sqlx::query_as::<_, PortalPrescriptionItem>(
         // allow-raw-sql: dynamic patient portal queries
         "SELECT p.id AS prescription_id, i.drug_name, i.dosage, i.frequency, i.duration, \
-                p.created_at AS prescribed_at \
+                i.buy_outside, p.created_at AS prescribed_at \
          FROM prescriptions p \
          JOIN prescription_items i \
            ON i.prescription_id = p.id AND i.tenant_id = p.tenant_id \
