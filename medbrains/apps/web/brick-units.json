@@ -103,6 +103,7 @@
     "components/SepsisBundlePanel": "core",
     "components/Sharing": "core",
     "components/Signatures": "core",
+    "components/SpotlightParts": "core",
     "components/SpotlightProvider": "core",
     "components/SsoLoginButtons": "core",
     "components/StatCard": "core",
