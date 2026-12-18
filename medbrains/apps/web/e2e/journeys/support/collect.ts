@@ -44,13 +44,20 @@ export async function billOf(
   return invoice.id;
 }
 
-/** The desk may see this patient: the care grant the desk that serves them holds. */
+/**
+ * The desk may see this patient: the care grant the desk that serves them holds. Granted by an
+ * administrator of the patient's own hospital (per-worker hospitals have no user named `admin`),
+ * and refused loudly when no row is written, so a missing grant is not read later as a 404.
+ */
 export function grantView(userId: string, patientId: string): void {
-  db(
+  const out = db(
     `INSERT INTO relation_tuples (tuple_id, tenant_id, object_type, object_id, relation, subject_type, subject_id, granted_by, granted_reason, source)
      SELECT gen_random_uuid(), p.tenant_id, 'patient', p.id, 'viewer', 'user', '${userId}', u.id, 'e2e collect', 'explicit'
-       FROM patients p, users u WHERE p.id = '${patientId}' AND u.username = 'admin' AND u.tenant_id = p.tenant_id`,
+       FROM patients p
+       JOIN LATERAL (SELECT id FROM users WHERE tenant_id = p.tenant_id AND role IN ('super_admin', 'hospital_admin') LIMIT 1) u ON true
+      WHERE p.id = '${patientId}'`,
   );
+  if (!out.includes("INSERT 0 1")) throw new Error(`no view grant written for patient ${patientId}`);
 }
 
 /** What the server saved for a bill: status and paid. */
