@@ -442,7 +442,10 @@ jobs:
             --exclude-rule rust.lang.security.args-os.args-os \
             --sarif --output /out/semgrep.sarif || status=$?
           if [ -s "$RUNNER_TEMP/semgrep/semgrep.sarif" ]; then
-            cp "$RUNNER_TEMP/semgrep/semgrep.sarif" semgrep.sarif
+            # Semgrep writes inline `# nosemgrep` suppressions into SARIF `.results[].suppressions`,
+            # which GitHub Code Scanning opens as alerts unless dropped (matching Checkov above).
+            jq '.runs |= map(.results |= map(select((.suppressions // []) | length == 0)))' \
+              "$RUNNER_TEMP/semgrep/semgrep.sarif" > semgrep.sarif
           else
             echo "::warning::Semgrep produced no SARIF output (exit $status)"
             echo "Semgrep produced no SARIF output (exit $status)." >> "$GITHUB_STEP_SUMMARY"
