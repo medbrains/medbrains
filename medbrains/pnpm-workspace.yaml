@@ -39,3 +39,9 @@ overrides:
   "fast-xml-parser@<5.12.1": "5.12.1"
   "terser@>=5.0.0 <5.51.3": "5.51.3"
   "css-what@<8.1.0": "8.1.0"
+  # CVE-2026-140097 (critical): Vite dev server RCE when network-exposed.
+  "vite@>=7.0.0 <7.3.8": "7.3.8"
+  "vite@>=8.0.0 <8.3.7": "8.3.7"
+  # CVE-2026-137201 (medium): node-semver ReDoS in range parsing.
+  "semver@>=6.0.0 <6.3.2": "6.3.2"
+  "semver@>=7.0.0 <7.8.6": "7.8.6"
