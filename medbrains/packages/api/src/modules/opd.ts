@@ -4,6 +4,7 @@ import { opdReportResponseSchema } from "@medbrains/schemas";
 import type {
   AdmitFromOpdRequest,
   AdmitFromOpdResponse,
+  AgenticObservabilitySummary,
   AgenticPolicyResponse,
   Appointment,
   AppointmentWithPatient,
@@ -572,4 +573,6 @@ export const opdApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  /** Read bounded tenant-scoped agentic telemetry metrics and hash-chained recent traces. */
+  getAgenticObservability: () => request<AgenticObservabilitySummary>("/opd/agentic/observability"),
 };
