@@ -241,6 +241,7 @@ export function AttendersTab({ admissionId }: { admissionId: string }) {
         </Text>
       )}
       <AttenderPassModal
+        key={passAttender?.id ?? "closed"}
         admissionId={admissionId}
         attender={passAttender}
         onClose={() => setPassAttender(null)}
