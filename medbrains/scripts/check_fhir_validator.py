@@ -167,6 +167,29 @@ def judge(by_file: dict[str, list[dict]], rules: list[dict]) -> list[str]:
     return failures
 
 
+def _run_fhir_validator(tmp: Path, jar: Path, bundles: list[Path], ig: Path, tx: str, report: Path) -> None:
+    """Invoke the pinned HL7 FHIR validator JAR with resolved paths and a validated --tx target."""
+    if tx != "n/a" and not tx.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise ValueError(f"invalid terminology server argument: {tx}")
+    java_bin = shutil.which("java") or "java"
+    cmd = [
+        java_bin,
+        f"-Djava.io.tmpdir={tmp.resolve()}",
+        "-jar",
+        str(jar.resolve()),
+        *[str(b.resolve()) for b in bundles],
+        "-version",
+        "4.0.1",
+        "-ig",
+        str(ig.resolve()),
+        "-tx",
+        tx,
+        "-output",
+        str(report.resolve()),
+    ]
+    subprocess.run(cmd, check=False, shell=False, stdout=subprocess.DEVNULL)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--tx", default="n/a", help="terminology server (n/a = offline)")
@@ -200,12 +223,8 @@ def main() -> int:
     tmp = out.parent / "fhir-validator-tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    if args.tx != "n/a" and not args.tx.startswith(("https://", "http://127.0.0.1", "http://localhost")):
-        raise ValueError(f"invalid terminology server argument: {args.tx}")
-    cmd = ["java", f"-Djava.io.tmpdir={tmp.resolve()}", "-jar", str(jar.resolve()), *[str(b.resolve()) for b in bundles],
-           "-version", "4.0.1", "-ig", str(ig.resolve()), "-tx", args.tx, "-output", str(report.resolve())]
     print(f"validating {len(bundles)} bundles ({len(goldens)} golden), tx={args.tx}")
-    subprocess.run(cmd, check=False, shell=False, stdout=subprocess.DEVNULL)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args,python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+    _run_fhir_validator(tmp, jar, bundles, ig, args.tx, report)
     if not report.exists():
         print("validator produced no report")
         return 1
