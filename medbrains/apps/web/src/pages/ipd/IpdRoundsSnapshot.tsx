@@ -81,7 +81,7 @@ function SnapshotCard({
 }
 
 /** Renders the MAR due/overdue/high-alert tile with honest error state. */
-function MarTile({ rows, isError }: { rows: readonly MarListRow[]; isError: boolean }) {
+function MarTile({ rows, isError }: { rows?: readonly MarListRow[]; isError: boolean }) {
   if (isError) {
     return (
       <SnapshotCard
@@ -94,7 +94,7 @@ function MarTile({ rows, isError }: { rows: readonly MarListRow[]; isError: bool
       />
     );
   }
-  const mar = summarizeMarSnapshot(rows);
+  const mar = summarizeMarSnapshot(rows ?? []);
   const detail =
     mar.highAlert > 0
       ? `${mar.highAlert} high-alert dose(s) pending`
@@ -204,7 +204,7 @@ export function IpdRoundsSnapshot({
         badge={pendingTasks > 0 ? "Action" : "Clear"}
         tone={pendingTasks > 0 ? "warning" : "success"}
       />
-      {canViewMar && <MarTile rows={marQuery.data ?? []} isError={marQuery.isError} />}
+      {canViewMar && <MarTile rows={marQuery.data} isError={marQuery.isError} />}
       <InvestigationsTile data={invQuery.data} isError={invQuery.isError} />
       {canViewBilling && <BillingTile data={billQuery.data} isError={billQuery.isError} />}
     </SimpleGrid>
