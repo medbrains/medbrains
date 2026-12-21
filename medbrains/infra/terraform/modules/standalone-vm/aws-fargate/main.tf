@@ -204,8 +204,7 @@ resource "aws_lb_listener" "http" {
   #checkov:skip=CKV_AWS_103: TLS policy applies to the HTTPS listener above
   load_balancer_arn = aws_lb.this.arn
   port              = 80
-  # nosemgrep: terraform.aws.security.insecure-load-balancer-tls-version.insecure-load-balancer-tls-version
-  protocol = "HTTP" # NOSONAR(S5332): redirect-only unless allow_plain_http is set
+  protocol          = "HTTP" # NOSONAR(S5332) nosemgrep: terraform.aws.security.insecure-load-balancer-tls-version,terraform.aws.security.insecure-load-balancer-tls-version.insecure-load-balancer-tls-version
 
   default_action {
     type             = local.has_certificate ? "redirect" : "forward"
