@@ -80,7 +80,7 @@ describe("DeIdCohortExplorerPanel (Cross-Linked De-Identified Cohort Builder)", 
     fireEvent.click(screen.getByRole("combobox", { name: "Clinical Outcome" }));
     fireEvent.click(screen.getByText("90-day biomarker delta"));
     expect(screen.getByText("Dataset: medicines")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Request IEC Export for Cohort/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Request IEC Export/i }));
     expect(onRequestExport).toHaveBeenCalledWith(
       expect.objectContaining({
         dataset: "medicines",
@@ -101,7 +101,7 @@ describe("DeIdCohortExplorerPanel (Cross-Linked De-Identified Cohort Builder)", 
       </MemoryRouter>,
     );
     expect(screen.getByText("Research data exports")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Request IEC Export for Cohort/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Request IEC Export/i }));
     expect(await screen.findByText("Request a research export")).toBeTruthy();
     expect(
       (await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /Purpose of the study/i }))
