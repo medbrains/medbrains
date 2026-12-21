@@ -32,100 +32,59 @@ pub struct DicomWindowPreset {
     pub level: i32,
 }
 
+impl DicomWindowPreset {
+    /// Constructs a static DICOM Window/Level preset.
+    #[must_use]
+    pub const fn new(code: &'static str, label: &'static str, width: i32, level: i32) -> Self {
+        Self {
+            code,
+            label,
+            width,
+            level,
+        }
+    }
+}
+
+const CT_PRESETS: &[DicomWindowPreset] = &[
+    DicomWindowPreset::new("brain", "CT Brain", 80, 40),
+    DicomWindowPreset::new("subdural", "CT Subdural", 200, 80),
+    DicomWindowPreset::new("stroke", "CT Stroke", 40, 40),
+    DicomWindowPreset::new("lung", "CT Lung", 1500, -600),
+    DicomWindowPreset::new("mediastinum", "CT Chest/Med", 350, 50),
+    DicomWindowPreset::new("bone", "CT Bone", 2000, 500),
+    DicomWindowPreset::new("abdomen", "CT Abdomen", 400, 40),
+    DicomWindowPreset::new("liver", "CT Liver", 150, 30),
+];
+
+const XR_PRESETS: &[DicomWindowPreset] = &[
+    DicomWindowPreset::new("chest", "Chest X-Ray", 4096, 2048),
+    DicomWindowPreset::new("bone_xr", "Bone Detail", 2500, 1800),
+];
+
+const MR_PRESETS: &[DicomWindowPreset] = &[
+    DicomWindowPreset::new("mr_std", "MR Standard", 1200, 600),
+    DicomWindowPreset::new("mr_high", "MR High Contrast", 600, 300),
+];
+
+const US_PRESETS: &[DicomWindowPreset] = &[DicomWindowPreset::new(
+    "us_bmode",
+    "B-Mode Grayscale",
+    255,
+    128,
+)];
+
+const MG_PRESETS: &[DicomWindowPreset] =
+    &[DicomWindowPreset::new("mg_std", "Mammography", 4096, 2048)];
+
 /// Returns standard grayscale Window/Level presets for a DICOM modality (bounded, static slice).
 #[must_use]
 pub const fn dicom_window_presets(modality: DicomModality) -> &'static [DicomWindowPreset] {
     match modality {
-        DicomModality::Ct => &[
-            DicomWindowPreset {
-                code: "brain",
-                label: "CT Brain",
-                width: 80,
-                level: 40,
-            },
-            DicomWindowPreset {
-                code: "subdural",
-                label: "CT Subdural",
-                width: 200,
-                level: 80,
-            },
-            DicomWindowPreset {
-                code: "stroke",
-                label: "CT Stroke",
-                width: 40,
-                level: 40,
-            },
-            DicomWindowPreset {
-                code: "lung",
-                label: "CT Lung",
-                width: 1500,
-                level: -600,
-            },
-            DicomWindowPreset {
-                code: "mediastinum",
-                label: "CT Chest/Med",
-                width: 350,
-                level: 50,
-            },
-            DicomWindowPreset {
-                code: "bone",
-                label: "CT Bone",
-                width: 2000,
-                level: 500,
-            },
-            DicomWindowPreset {
-                code: "abdomen",
-                label: "CT Abdomen",
-                width: 400,
-                level: 40,
-            },
-            DicomWindowPreset {
-                code: "liver",
-                label: "CT Liver",
-                width: 150,
-                level: 30,
-            },
-        ],
-        DicomModality::Cr | DicomModality::Dx => &[
-            DicomWindowPreset {
-                code: "chest",
-                label: "Chest X-Ray",
-                width: 4096,
-                level: 2048,
-            },
-            DicomWindowPreset {
-                code: "bone_xr",
-                label: "Bone Detail",
-                width: 2500,
-                level: 1800,
-            },
-        ],
-        DicomModality::Mr => &[
-            DicomWindowPreset {
-                code: "mr_std",
-                label: "MR Standard",
-                width: 1200,
-                level: 600,
-            },
-            DicomWindowPreset {
-                code: "mr_high",
-                label: "MR High Contrast",
-                width: 600,
-                level: 300,
-            },
-        ],
-        DicomModality::Us => &[DicomWindowPreset {
-            code: "us_bmode",
-            label: "B-Mode Grayscale",
-            width: 255,
-            level: 128,
-        }],
-        DicomModality::Mg => &[DicomWindowPreset {
-            code: "mg_std",
-            label: "Mammography",
-            width: 4096,
-            level: 2048,
-        }],
+        DicomModality::Ct => CT_PRESETS,
+        DicomModality::Cr | DicomModality::Dx => XR_PRESETS,
+        DicomModality::Mr => MR_PRESETS,
+        DicomModality::Us => US_PRESETS,
+        DicomModality::Mg => MG_PRESETS,
     }
 }
 
