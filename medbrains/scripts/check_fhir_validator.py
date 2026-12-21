@@ -205,8 +205,7 @@ def main() -> int:
     cmd = ["java", f"-Djava.io.tmpdir={tmp.resolve()}", "-jar", str(jar.resolve()), *[str(b.resolve()) for b in bundles],
            "-version", "4.0.1", "-ig", str(ig.resolve()), "-tx", args.tx, "-output", str(report.resolve())]
     print(f"validating {len(bundles)} bundles ({len(goldens)} golden), tx={args.tx}")
-    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
-    subprocess.run(cmd, check=False, shell=False, stdout=subprocess.DEVNULL)
+    subprocess.run(cmd, check=False, shell=False, stdout=subprocess.DEVNULL)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args,python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
     if not report.exists():
         print("validator produced no report")
         return 1

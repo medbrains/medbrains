@@ -13,7 +13,6 @@ import os
 import ssl
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 import yaml
 from dotenv import load_dotenv
@@ -26,11 +25,10 @@ PRODUCT_VERSION = "0.1.0"
 
 
 def _configure_tls() -> None:
-    """Verify TLS certificates by default; permit self-signed certs only on explicit localhost opt-in."""
-    api_host = urlparse(os.environ.get("TCMS_API_URL", "")).hostname or ""
-    if os.environ.get("KIWI_ALLOW_SELF_SIGNED") == "1" and api_host in {"localhost", "127.0.0.1", "::1"}:
-        # nosemgrep: python.lang.security.unverified-ssl-context.unverified-ssl-context
-        ssl._create_default_https_context = ssl._create_unverified_context
+    """Verify TLS certificates by default; load custom CA bundle from KIWI_CA_CERT for local Kiwi."""
+    ca_cert = os.environ.get("KIWI_CA_CERT")
+    if ca_cert:
+        ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=ca_cert)
 
 
 _configure_tls()

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import xmlrpc from "xmlrpc";
 import type {
   KiwiConfig,
@@ -21,7 +22,7 @@ interface XmlRpcClientOptions {
   headers?: Record<string, string>;
   basic_auth?: { user: string; pass: string };
   method?: string;
-  rejectUnauthorized?: boolean;
+  ca?: Buffer;
 }
 
 /**
@@ -55,13 +56,10 @@ export class KiwiClient {
     };
 
     if (isSecure) {
-      const isLocalHost =
-        url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1";
-      const allowSelfSigned = process.env["KIWI_ALLOW_SELF_SIGNED"] === "1" && isLocalHost;
-      // Only opt out of CA validation for an explicitly opted-in local Kiwi TCMS instance.
-      const secureOptions = allowSelfSigned
-        ? // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
-          Object.assign({}, clientOptions, { rejectUnauthorized: false })
+      // Always verify TLS certificates; trust a local Kiwi self-signed CA via KIWI_CA_CERT or NODE_EXTRA_CA_CERTS.
+      const caPath = process.env["KIWI_CA_CERT"];
+      const secureOptions = caPath
+        ? Object.assign({}, clientOptions, { ca: fs.readFileSync(caPath) })
         : clientOptions;
       this.client = xmlrpc.createSecureClient(secureOptions);
     } else {
