@@ -170,7 +170,7 @@ export function AdmissionPacketModal({
   /** Closes the modal and navigates to the chosen workspace route. */
   const go = (to: string) => {
     onClose();
-    navigate(to);
+    void navigate(to);
   };
 
   return (
