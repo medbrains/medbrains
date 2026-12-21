@@ -1,9 +1,9 @@
 import { Box, Group, Select, Stack, Text, TextInput } from "@mantine/core";
 import type { LabTestDefaults, ResultInput } from "@medbrains/types";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, IconButton } from "@/components/ui";
-import { suggestLabResultFlag } from "./lab-result-flag";
+import { Alert, Badge, Button, IconButton } from "@/components/ui";
+import { suggestLabResultFlag, summarizeLabDraftFlags } from "./lab-result-flag";
 import styles from "./lab-workbench.module.scss";
 import { flagColors, toLabResultFlag } from "./shared";
 
@@ -140,16 +140,35 @@ export function LabResultEntryGrid(p: {
   const removeRow = (idx: number) =>
     p.onChangeRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
 
+  const hydratedRows = p.rows.map((raw, idx) => (idx === 0 ? hydrateRow(raw, p.test) : raw));
+  const { criticalLabels, abnormalCount } = summarizeLabDraftFlags(hydratedRows);
+
   return (
     <Box className={styles.subPanel}>
       <Stack gap="xs">
-        <Text size="xs" fw={700} c="dimmed" ff="monospace">
-          FAST RESULT ENTRY · LIVE RANGE AUTO-FLAG · PRESS ENTER FOR NEXT ROW
-        </Text>
-        {p.rows.map((raw, idx) => (
+        <Group justify="space-between" wrap="wrap" gap="xs">
+          <Text size="xs" fw={700} c="dimmed" ff="monospace">
+            FAST RESULT ENTRY · LIVE RANGE AUTO-FLAG · PRESS ENTER FOR NEXT ROW
+          </Text>
+          {(criticalLabels.length > 0 || abnormalCount > 0) && (
+            <Group gap={6}>
+              {criticalLabels.length > 0 && (
+                <Badge size="xs" tone="danger">
+                  {`${criticalLabels.length} critical`}
+                </Badge>
+              )}
+              {abnormalCount > 0 && (
+                <Badge size="xs" tone="warning">
+                  {`${abnormalCount} abnormal`}
+                </Badge>
+              )}
+            </Group>
+          )}
+        </Group>
+        {hydratedRows.map((ri, idx) => (
           <ResultRowEditor
-            key={raw.rowId}
-            ri={idx === 0 ? hydrateRow(raw, p.test) : raw}
+            key={ri.rowId}
+            ri={ri}
             first={idx === 0}
             last={idx === p.rows.length - 1}
             canRemove={p.rows.length > 1}
@@ -159,6 +178,15 @@ export function LabResultEntryGrid(p: {
             onSubmit={p.onSubmit}
           />
         ))}
+        {criticalLabels.length > 0 && (
+          <Alert
+            tone="danger"
+            icon={<IconAlertTriangle size={16} />}
+            title="Critical value detected — clinician read-back required (IPSG 2)"
+          >
+            {`${criticalLabels.join(", ")} — saving flags this result for mandatory clinician read-back before release.`}
+          </Alert>
+        )}
         <Group justify="space-between" wrap="wrap" gap="xs">
           <Button
             tone="secondary"

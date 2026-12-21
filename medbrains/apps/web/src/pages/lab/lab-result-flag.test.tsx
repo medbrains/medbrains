@@ -3,7 +3,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LabResultDraftRow, LabResultEntryGrid } from "./LabResultEntryGrid";
-import { parseReferenceRange, suggestLabResultFlag } from "./lab-result-flag";
+import {
+  computeDeltaPercent,
+  parseReferenceRange,
+  suggestLabResultFlag,
+  summarizeLabDraftFlags,
+} from "./lab-result-flag";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
@@ -52,6 +57,18 @@ describe("Lab fast bench auto-flagging & grid", () => {
       "normal",
       "normal",
     ]);
+    expect(computeDeltaPercent("6.4", "4.0")).toBe(60);
+    expect(computeDeltaPercent("3.0", "4.0")).toBe(-25);
+    expect([computeDeltaPercent("4.0", "0"), computeDeltaPercent("Pos", "4.0")]).toEqual([
+      null,
+      null,
+    ]);
+    expect(
+      summarizeLabDraftFlags([
+        { parameter_name: "", value: "6.4", flag: "critical_high" },
+        { parameter_name: "Na+", value: "148", flag: "high" },
+      ]),
+    ).toEqual({ criticalLabels: ["Parameter 6.4"], abnormalCount: 1 });
   });
   it("hydrates catalog defaults, auto-flags critical values, adds/edits/removes rows, and submits", () => {
     const onSubmit = vi.fn();
@@ -64,8 +81,11 @@ describe("Lab fast bench auto-flagging & grid", () => {
     fireEvent.change(screen.getByPlaceholderText("13.0-17.0"), { target: { value: "3.5-5.0" } });
     const valueInput = screen.getByPlaceholderText("13.4");
     fireEvent.change(valueInput, { target: { value: "6.4" } });
+    expect(screen.getByText(/Critical value detected/i)).toBeTruthy();
+    expect(screen.getByText("1 critical")).toBeTruthy();
     fireEvent.click(screen.getByPlaceholderText("Auto"));
     fireEvent.click(screen.getByText("abnormal"));
+    expect(screen.getByText("1 abnormal")).toBeTruthy();
     fireEvent.keyDown(valueInput, { key: "Tab" });
     fireEvent.keyDown(valueInput, { key: "Enter" });
     const removeBtns = screen.getAllByLabelText("Remove result row");
