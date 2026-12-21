@@ -23,20 +23,29 @@ const schema = z
 
 interface RequestFormProps {
   submitting: boolean;
+  initialDataset?: NewResearchExport["dataset"];
+  initialPurpose?: string;
   onSubmit: (values: NewResearchExport) => void;
   onCancel: () => void;
 }
 
 const DATASETS = Object.entries(DATASET_LABEL).map(([value, label]) => ({ value, label }));
 
-export function RequestForm({ submitting, onSubmit, onCancel }: RequestFormProps) {
+/** IEC-approved de-identified research export request form supporting cohort pre-fill. */
+export function RequestForm({
+  submitting,
+  initialDataset = "diagnoses",
+  initialPurpose = "",
+  onSubmit,
+  onCancel,
+}: RequestFormProps) {
   const { control, handleSubmit, formState } = useForm<NewResearchExport>({
     resolver: zodResolver(schema),
     defaultValues: {
-      dataset: "diagnoses",
+      dataset: initialDataset,
       period_from: "",
       period_to: "",
-      purpose: "",
+      purpose: initialPurpose,
       iec_reference: "",
     },
   });
