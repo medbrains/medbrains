@@ -7,10 +7,8 @@
 
 use std::collections::HashMap;
 
-use axum::{
-    Extension, Json,
-    extract::{Path, Query, State},
-};
+use axum::extract::{Path, Query, State};
+use axum::{Extension, Json};
 use chrono::{DateTime, NaiveDate, Utc};
 use medbrains_core::permissions;
 use medbrains_core::pharmacy_phase3::{PharmacyPaymentMode, PharmacyPosSale};
@@ -39,11 +37,11 @@ const DISCOUNT_REASON_MIN_CHARS: usize = 5;
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 pub struct PosLinePrice {
     pub catalog_item_id: Uuid,
-    /// MRP of the batch FEFO will issue; the catalogue base price when no
-    /// batch carries one. `None` when neither is known.
+    /// MRP of the batch FEFO will issue; catalogue base price when unset.
     pub mrp: Option<Decimal>,
     pub gst_rate: Decimal,
     pub hsn_code: Option<String>,
+    pub expiry_date: Option<NaiveDate>,
 }
 
 #[derive(Debug, Serialize)]
@@ -69,15 +67,13 @@ pub(crate) async fn line_prices_in_tx(
         return Ok(HashMap::new());
     }
     let rows = sqlx::query_as::<_, PosLinePrice>(
-        // Never above the batch's printed MRP or the NPPA ceiling (DPCO
-        // 2013): LEAST skips whichever is not recorded.
+        // Never above the batch's printed MRP or the NPPA ceiling (DPCO 2013).
         "SELECT c.id AS catalog_item_id, \
-                LEAST(COALESCE(b.selling_rate, NULLIF(c.base_price, 0)), b.mrp, \
-                      c.nppa_ceiling_price) AS mrp, \
-                c.tax_percent AS gst_rate, c.hsn_code \
+                LEAST(COALESCE(b.selling_rate, NULLIF(c.base_price, 0)), b.mrp, c.nppa_ceiling_price) AS mrp, \
+                c.tax_percent AS gst_rate, c.hsn_code, b.expiry_date \
            FROM pharmacy_catalog c \
            LEFT JOIN LATERAL ( \
-                SELECT pb.selling_rate, pb.mrp FROM pharmacy_batches pb \
+                SELECT pb.selling_rate, pb.mrp, pb.expiry_date FROM pharmacy_batches pb \
                  WHERE pb.tenant_id = c.tenant_id AND pb.catalog_item_id = c.id \
                    AND pb.deleted_at IS NULL AND pb.quantity_on_hand > 0 \
                    AND pb.expiry_date > CURRENT_DATE AND pb.quarantine_status = 'cleared' \

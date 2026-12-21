@@ -10,9 +10,15 @@ describe("PharmacyCounterSafetyStrip (FEFO, Batch-Expiry & Schedule X/H1/NDPS gu
   it("classifies Schedule X/NDPS, H1, H, FEFO shortages, expiry windows, and MRP violations", () => {
     const now = new Date("2026-12-21T00:00:00Z");
     expect(classifyBatchExpiry("2026-12-20", now)).toEqual({ status: "expired", daysLeft: -1 });
+    expect(classifyBatchExpiry("2026-12-21", now)).toEqual({ status: "expired", daysLeft: 0 });
     expect(classifyBatchExpiry("2027-01-05", now)).toEqual({ status: "near_expiry", daysLeft: 15 });
     expect(classifyBatchExpiry("2027-06-01", now).status).toBe("ok");
+    expect(classifyBatchExpiry("2028-02-29", new Date("2028-02-15T00:00:00Z")).daysLeft).toBe(14);
+    expect(classifyBatchExpiry("2027-02-30", now)).toEqual({ status: "unknown", daysLeft: null });
     expect(classifyBatchExpiry("invalid", now)).toEqual({ status: "unknown", daysLeft: null });
+    const lateUtc = new Date("2026-12-20T19:00:00Z");
+    expect(classifyBatchExpiry("2026-12-21", lateUtc, "Asia/Tokyo").status).toBe("expired");
+    expect(classifyBatchExpiry("2026-12-21", lateUtc, "Invalid/Zone").daysLeft).toBe(1);
 
     const res = classifyBasketCompliance(
       [

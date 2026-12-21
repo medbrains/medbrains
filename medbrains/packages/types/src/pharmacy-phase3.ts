@@ -166,6 +166,7 @@ export interface PosLinePrice {
   mrp: string | number | null;
   gst_rate: string | number;
   hsn_code: string | null;
+  expiry_date?: string | null;
 }
 
 export interface PosPricesResponse {

@@ -1,4 +1,5 @@
 import { Group, Stack, Text } from "@mantine/core";
+import { useLocaleStore } from "@medbrains/stores";
 import { IconAlertTriangle, IconPill, IconShieldCheck, IconShieldLock } from "@tabler/icons-react";
 import { Alert, Badge, Card } from "@/components/ui";
 import { classifyBatchExpiry, type PosCheckoutLine } from "./pos-checkout";
@@ -36,6 +37,7 @@ function classifyLineStockAndExpiry(
   line: PosCheckoutLine,
   now: Date,
   summary: BasketComplianceSummary,
+  timeZone?: string,
 ): void {
   if (line.stock != null && line.quantity > line.stock) {
     summary.shortageDrugs.push(`${line.drugName} (${line.quantity} req / ${line.stock} avail)`);
@@ -43,7 +45,7 @@ function classifyLineStockAndExpiry(
   if (line.mrp != null && line.mrp > 0 && line.unitPrice > line.mrp + 1e-9) {
     summary.mrpViolations.push(`${line.drugName} (> MRP ${line.mrp.toFixed(2)})`);
   }
-  const exp = classifyBatchExpiry(line.expiryDate, now);
+  const exp = classifyBatchExpiry(line.expiryDate, now, timeZone);
   if (exp.status === "expired") {
     summary.expiredDrugs.push(`${line.drugName} (${line.expiryDate})`);
   } else if (exp.status === "near_expiry" && exp.daysLeft !== null) {
@@ -58,6 +60,7 @@ function classifyLineStockAndExpiry(
 export function classifyBasketCompliance(
   lines: readonly PosCheckoutLine[],
   now: Date = new Date(),
+  timeZone?: string,
 ): BasketComplianceSummary {
   const summary: BasketComplianceSummary = {
     controlledDrugs: [],
@@ -70,7 +73,7 @@ export function classifyBasketCompliance(
   };
   for (const line of lines) {
     classifyLineSchedule(line, summary);
-    classifyLineStockAndExpiry(line, now, summary);
+    classifyLineStockAndExpiry(line, now, summary, timeZone);
   }
   return summary;
 }
@@ -131,9 +134,16 @@ function CounterSafetyBadges({ summary }: { summary: BasketComplianceSummary }) 
  * Surfaces Schedule X/NDPS hard locks, expired-batch blocks, near-expiry warnings, Schedule H1
  * register requirements, FEFO stock shortages, and MRP ceiling violations before payment.
  */
-export function PharmacyCounterSafetyStrip({ lines }: { lines: readonly PosCheckoutLine[] }) {
+export function PharmacyCounterSafetyStrip({
+  lines,
+  timeZone,
+}: {
+  lines: readonly PosCheckoutLine[];
+  timeZone?: string;
+}) {
+  const storeTimeZone = useLocaleStore((s) => s.config.timezone);
   if (lines.length === 0) return null;
-  const summary = classifyBasketCompliance(lines);
+  const summary = classifyBasketCompliance(lines, new Date(), timeZone ?? storeTimeZone);
   const warningText = formatGuardrailWarning(summary);
 
   return (
