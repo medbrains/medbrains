@@ -50,6 +50,46 @@ export interface RadiologySafetyPanelProps {
   onInsertRadsTag: (tag: string) => void;
 }
 
+/** IPSG 2 critical imaging finding read-back confirmation card. */
+function CriticalReadbackAlert({
+  notifiedClinician,
+  readbackConfirmed,
+  onNotifiedClinicianChange,
+  onReadbackConfirmedChange,
+}: {
+  notifiedClinician: string;
+  readbackConfirmed: boolean;
+  onNotifiedClinicianChange: (v: string) => void;
+  onReadbackConfirmedChange: (v: boolean) => void;
+}) {
+  return (
+    <Alert
+      tone="danger"
+      icon={<IconShieldCheck size={16} />}
+      title="Critical Imaging Finding — Read-Back Lock (IPSG 2)"
+    >
+      <Stack gap="xs" mt={4}>
+        <Text size="xs">
+          Record the clinician verbally notified and confirm read-back before releasing a critical
+          report.
+        </Text>
+        <Input
+          label="Notified clinician name & role"
+          placeholder="e.g. Dr. Arvind Rao (ER Duty MO)"
+          required
+          value={notifiedClinician}
+          onChange={(e) => onNotifiedClinicianChange(e.currentTarget.value)}
+        />
+        <Switch
+          label="Clinician read-back confirmed (documented in report audit)"
+          checked={readbackConfirmed}
+          onChange={(e) => onReadbackConfirmedChange(e.currentTarget.checked)}
+        />
+      </Stack>
+    </Alert>
+  );
+}
+
 /**
  * DICOM Window/Level preset selector, ACR BI-RADS/TI-RADS severity selector (0–6),
  * and NABH/IPSG 2 critical finding read-back guard for Radiology report authoring.
@@ -159,30 +199,12 @@ export function RadiologyDicomRadsPanel({
         </Stack>
 
         {isCritical && (
-          <Alert
-            tone="danger"
-            icon={<IconShieldCheck size={16} />}
-            title="Critical Imaging Finding — Read-Back Lock (IPSG 2)"
-          >
-            <Stack gap="xs" mt={4}>
-              <Text size="xs">
-                Record the clinician verbally notified and confirm read-back before releasing a
-                critical report.
-              </Text>
-              <Input
-                label="Notified clinician name & role"
-                placeholder="e.g. Dr. Arvind Rao (ER Duty MO)"
-                required
-                value={notifiedClinician}
-                onChange={(e) => onNotifiedClinicianChange(e.currentTarget.value)}
-              />
-              <Switch
-                label="Clinician read-back confirmed (documented in report audit)"
-                checked={readbackConfirmed}
-                onChange={(e) => onReadbackConfirmedChange(e.currentTarget.checked)}
-              />
-            </Stack>
-          </Alert>
+          <CriticalReadbackAlert
+            notifiedClinician={notifiedClinician}
+            readbackConfirmed={readbackConfirmed}
+            onNotifiedClinicianChange={onNotifiedClinicianChange}
+            onReadbackConfirmedChange={onReadbackConfirmedChange}
+          />
         )}
       </Stack>
     </Card>
