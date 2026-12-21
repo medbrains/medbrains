@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AttenderPassModal, buildAttenderPassHtml, maskIdProof } from "./AttenderPassModal";
+import { AttenderRowActions } from "./attenders";
 
 const mockGetWristband = vi.fn<() => Promise<WristbandPrintData>>();
 
@@ -88,5 +89,24 @@ describe("AttenderPassModal & CR80 printable badge", () => {
     mockGetWristband.mockRejectedValue(new Error("offline"));
     wrap(<AttenderPassModal admissionId="adm-1" attender={ATTENDER} onClose={vi.fn()} />);
     expect(await screen.findByText("Could not load admission pass details")).toBeTruthy();
+  });
+
+  it("wires AttenderRowActions Pass and Delete controls and returns null when closed", () => {
+    const [onOpenPass, onDelete] = [vi.fn(), vi.fn()];
+    const { container } = wrap(
+      <>
+        <AttenderPassModal admissionId="adm-1" attender={null} onClose={vi.fn()} />
+        <AttenderRowActions
+          attender={ATTENDER}
+          canManage
+          onOpenPass={onOpenPass}
+          onDelete={onDelete}
+        />
+      </>,
+    );
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
+    expect(onOpenPass).toHaveBeenCalledWith(ATTENDER);
+    fireEvent.click(screen.getByRole("button", { name: "Delete attender" }));
   });
 });
