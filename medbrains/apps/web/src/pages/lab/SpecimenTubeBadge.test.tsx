@@ -1,7 +1,13 @@
 import { MantineProvider } from "@mantine/core";
+import type { LabOrder } from "@medbrains/types";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CollectSampleModal } from "./CollectSampleModal";
 import { resolveIso6710Tube, SpecimenTubeBadge } from "./SpecimenTubeBadge";
+
+vi.mock("@/components/PatientNameCell", () => ({
+  PatientNameCell: () => <span>Ramesh Kumar</span>,
+}));
 
 describe("SpecimenTubeBadge (ISO 6710 vacutainer cap colors)", () => {
   afterEach(() => cleanup());
@@ -39,5 +45,23 @@ describe("SpecimenTubeBadge (ISO 6710 vacutainer cap colors)", () => {
       </MantineProvider>,
     );
     expect(screen.getByText("Urine")).toBeTruthy();
+
+    rerender(
+      <MantineProvider>
+        <CollectSampleModal
+          opened
+          onClose={vi.fn()}
+          order={{ id: "ord-12345678", patient_id: "pat-1", priority: "stat" } as LabOrder}
+          test={{ name: "CBC", code: "HEM-CBC", sample_type: "EDTA Whole Blood" }}
+          scannedId=""
+          onScannedIdChange={vi.fn()}
+          tubeBarcode=""
+          onTubeBarcodeChange={vi.fn()}
+          pending={false}
+          onConfirm={vi.fn()}
+        />
+      </MantineProvider>,
+    );
+    expect(screen.getByText("Lavender (EDTA)")).toBeTruthy();
   });
 });
