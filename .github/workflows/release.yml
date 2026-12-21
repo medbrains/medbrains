@@ -817,6 +817,7 @@ jobs:
     uses: $/.github/workflows/desktop.yml
     with:
       release-id: ${{ needs.release.outputs.release-id }}
+    # nosemgrep: yaml.github-actions.security.secrets-inherit.secrets-inherit
     secrets: inherit # zizmor: ignore[secrets-inherit] required for desktop.yml release environment secrets
 
   release-files:

@@ -1,6 +1,9 @@
 # pnpm 9 refuses a workspace file without packages; this site is one package.
 packages:
   - "."
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+minimumReleaseAge: 10080
 allowBuilds:
   '@parcel/watcher': false
   esbuild: true

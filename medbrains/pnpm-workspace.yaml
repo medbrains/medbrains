@@ -2,6 +2,12 @@ packages:
   - "packages/*"
   - "apps/*"
 
+# Supply-chain hardening (pnpm v10.26+): block exotic transitive deps, prevent trust downgrades,
+# and require a 7-day cooldown on newly published versions when resolving updates.
+blockExoticSubdeps: true
+trustPolicy: no-downgrade
+minimumReleaseAge: 10080
+
 overrides:
   "@opentelemetry/core@<2.8.0": "2.12.0"
   "brace-expansion@<1.1.21": "1.1.21"
