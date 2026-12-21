@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IpdNewAdmissionPage } from "../ipd";
 import { AdmissionForm } from "./admission-form";
 import { VacantBedFooter } from "./BedCardFooters";
 import { WardsTab } from "./wards";
@@ -58,6 +59,8 @@ vi.mock("@medbrains/stores", async (importOriginal) => {
 });
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+
+vi.mock("@/hooks/useRequirePermission", () => ({ useRequirePermission: () => {} }));
 
 vi.mock("@/components", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components")>();
@@ -143,9 +146,35 @@ describe("IPD interconnected admission links", () => {
 
     fireEvent.click(screen.getByRole("combobox", { name: "Admission Source" }));
     fireEvent.click(await screen.findByText("Referral"));
-    expect(await screen.findByLabelText("Referral From")).toBeTruthy();
-    expect(screen.getByLabelText("Referral Doctor")).toBeTruthy();
-    expect(screen.getByLabelText("Referral Notes")).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("Referral From"), {
+      target: { value: "City Clinic" },
+    });
+    fireEvent.change(screen.getByLabelText("Referral Doctor"), { target: { value: "Dr. Sen" } });
+    fireEvent.change(screen.getByLabelText("Referral Notes"), { target: { value: "Stable" } });
+    fireEvent.change(screen.getByLabelText("Weight (kg)"), { target: { value: "68" } });
+    fireEvent.change(screen.getByLabelText("Height (cm)"), { target: { value: "172" } });
+
+    const deptInput = screen.getByPlaceholderText("Select department...");
+    fireEvent.click(deptInput);
+    fireEvent.click(await screen.findByText("Medicine"));
+    await waitFor(() =>
+      expect((screen.getByPlaceholderText("Select ward...") as HTMLInputElement).value).toBe(""),
+    );
+  });
+
+  it("IpdNewAdmissionPage reads ward_id and bed_id query params into the admission form", async () => {
+    mockListWards.mockResolvedValue(WARDS);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <MantineProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/ipd/new?ward_id=w-obg&bed_id=b-1"]}>
+            <IpdNewAdmissionPage />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </MantineProvider>,
+    );
+    expect(await screen.findByDisplayValue("Maternity (general) · 4/10 free")).toBeTruthy();
   });
 
   it("WardsTab edit modal exposes linked department and saves department_id", async () => {
