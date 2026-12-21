@@ -106,66 +106,82 @@ fn summarize_panel(params: &[LabParameterObservation]) -> (usize, usize, usize, 
     (crit, invalid, abnormal, delta)
 }
 
+/// Resolves the dispatch decision, hard lock, review queue flag, and rationale for a summarized panel.
+fn decide_lab_dispatch(
+    mode: AutonomyMode,
+    controls: LabPanelControls,
+    empty: bool,
+    counts: (usize, usize, usize, usize),
+) -> (
+    LabDispatchDecision,
+    Option<StatutoryHardLock>,
+    bool,
+    &'static str,
+) {
+    use LabDispatchDecision as D;
+    let (crit, invalid, abnormal, delta) = counts;
+    if crit > 0 && !controls.critical_readback_recorded {
+        (
+            D::HardBlockedCriticalReadback,
+            Some(StatutoryHardLock::CriticalLabValue),
+            false,
+            "critical panic value requires documented clinician read-back",
+        )
+    } else if !controls.westgard_qc_passed {
+        (D::HoldWestgardQcFailed, None, false, "Westgard QC failed")
+    } else if invalid > 0 || empty {
+        (
+            D::HoldSpecimenInvalid,
+            None,
+            false,
+            "invalid or empty specimen",
+        )
+    } else if delta > 0 && !controls.pathologist_verified {
+        (
+            D::HoldDeltaCheckReview,
+            None,
+            false,
+            "delta check exceeded; verify sample",
+        )
+    } else if (abnormal > 0 || crit > 0) && !controls.pathologist_verified {
+        (
+            D::HoldAbnormalPathologistReview,
+            None,
+            false,
+            "abnormal panel requires sign-off",
+        )
+    } else if mode == AutonomyMode::Off {
+        (D::ManualPolicy, None, false, "lab dispatch autonomy is Off")
+    } else if mode == AutonomyMode::HandsFree && crit == 0 && abnormal == 0 && delta == 0 {
+        (
+            D::AutoDispatchNormalAndQueueReview,
+            None,
+            true,
+            "normal panel auto-dispatched with zero-fee review queued",
+        )
+    } else {
+        (
+            D::DraftDispatchAwaitingConfirm,
+            None,
+            crit == 0 && abnormal == 0,
+            "panel drafted for pathologist confirmation",
+        )
+    }
+}
+
 /// Evaluates whether a lab panel may auto-dispatch, draft-dispatch, or must hard-block.
 pub fn evaluate_lab_dispatch(policy: &AutonomyPolicy, input: &LabDispatchInput) -> LabDispatchPlan {
-    use LabDispatchDecision as D;
     let mode = policy.mode_for(AutonomyModule::LabNormalDispatch);
-    let (crit, invalid, abnormal, delta) = summarize_panel(&input.parameters);
+    let counts = summarize_panel(&input.parameters);
     let (decision, hard_lock, queue_review, rationale) =
-        if crit > 0 && !input.controls.critical_readback_recorded {
-            (
-                D::HardBlockedCriticalReadback,
-                Some(StatutoryHardLock::CriticalLabValue),
-                false,
-                "critical panic value requires documented clinician read-back",
-            )
-        } else if !input.controls.westgard_qc_passed {
-            (D::HoldWestgardQcFailed, None, false, "Westgard QC failed")
-        } else if invalid > 0 || input.parameters.is_empty() {
-            (
-                D::HoldSpecimenInvalid,
-                None,
-                false,
-                "invalid or empty specimen",
-            )
-        } else if delta > 0 && !input.controls.pathologist_verified {
-            (
-                D::HoldDeltaCheckReview,
-                None,
-                false,
-                "delta check exceeded; verify sample",
-            )
-        } else if (abnormal > 0 || crit > 0) && !input.controls.pathologist_verified {
-            (
-                D::HoldAbnormalPathologistReview,
-                None,
-                false,
-                "abnormal panel requires sign-off",
-            )
-        } else if mode == AutonomyMode::Off {
-            (D::ManualPolicy, None, false, "lab dispatch autonomy is Off")
-        } else if mode == AutonomyMode::HandsFree && crit == 0 && abnormal == 0 && delta == 0 {
-            (
-                D::AutoDispatchNormalAndQueueReview,
-                None,
-                true,
-                "normal panel auto-dispatched with zero-fee review queued",
-            )
-        } else {
-            (
-                D::DraftDispatchAwaitingConfirm,
-                None,
-                crit == 0 && abnormal == 0,
-                "panel drafted for pathologist confirmation",
-            )
-        };
+        decide_lab_dispatch(mode, input.controls, input.parameters.is_empty(), counts);
     LabDispatchPlan {
         decision,
         policy_mode: mode,
         hard_lock,
-        critical_count: crit,
-        abnormal_count: abnormal,
-        delta_breach_count: delta,
+        critical_count: counts.0,
+        abnormal_count: counts.2,
+        delta_breach_count: counts.3,
         queue_zero_fee_review: queue_review,
         rationale,
     }
