@@ -55,23 +55,14 @@ export function buildCohortExportDraft(input: {
   therapy: string;
   outcome: string;
 }): { dataset: ResearchDataset; purpose: string; linkedDomains: number } {
-  const parts: string[] = [];
-  let singleDataset: ResearchDataset = "diagnoses";
-  if (input.diagnosis) {
-    parts.push(`Diagnosis: ${input.diagnosis}`);
-    singleDataset = "diagnoses";
-  }
-  if (input.biomarker) {
-    parts.push(`Biomarker: ${input.biomarker}`);
-    singleDataset = "labs";
-  }
-  if (input.therapy) {
-    parts.push(`Therapy: ${input.therapy}`);
-    singleDataset = "medicines";
-  }
-  const linkedDomains = parts.length;
-  const dataset: ResearchDataset = linkedDomains >= 2 ? "omop" : singleDataset;
-  const criteria = parts.length > 0 ? parts.join("; ") : "General hospital clinical cohort";
+  const entries: Array<[string, ResearchDataset]> = [];
+  if (input.diagnosis) entries.push([`Diagnosis: ${input.diagnosis}`, "diagnoses"]);
+  if (input.biomarker) entries.push([`Biomarker: ${input.biomarker}`, "labs"]);
+  if (input.therapy) entries.push([`Therapy: ${input.therapy}`, "medicines"]);
+  const linkedDomains = entries.length;
+  const dataset: ResearchDataset = linkedDomains >= 2 ? "omop" : (entries[0]?.[1] ?? "diagnoses");
+  const criteria =
+    entries.length > 0 ? entries.map(([p]) => p).join("; ") : "General hospital clinical cohort";
   const purpose = `Cross-linked de-identified cohort study (${criteria}) evaluating ${input.outcome}. Export enforces zero PHI, 5-year age bands, month-only dates, and k>=5 cell suppression.`;
   return { dataset, purpose, linkedDomains };
 }
@@ -92,6 +83,17 @@ export function DeIdCohortExplorerPanel({
   const [outcome, setOutcome] = useState(DEFAULT_OUTCOME);
 
   const draft = buildCohortExportDraft({ diagnosis, biomarker, therapy, outcome });
+  const filters = [
+    { label: "Diagnosis (ICD-10)", data: DIAGNOSIS_OPTIONS, value: diagnosis, set: setDiagnosis },
+    { label: "Biochemistry / Lab", data: BIOMARKER_OPTIONS, value: biomarker, set: setBiomarker },
+    { label: "Therapy / Drug Class", data: THERAPY_OPTIONS, value: therapy, set: setTherapy },
+    {
+      label: "Clinical Outcome",
+      data: OUTCOME_OPTIONS,
+      value: outcome,
+      set: (v: string) => setOutcome(v || DEFAULT_OUTCOME),
+    },
+  ];
 
   return (
     <Card withBorder padding="md">
@@ -116,38 +118,17 @@ export function DeIdCohortExplorerPanel({
         </Group>
 
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="xs">
-          <Select
-            size="xs"
-            label="Diagnosis (ICD-10)"
-            data={DIAGNOSIS_OPTIONS}
-            value={diagnosis}
-            onChange={(v) => setDiagnosis(v ?? "")}
-            allowDeselect={false}
-          />
-          <Select
-            size="xs"
-            label="Biochemistry / Lab"
-            data={BIOMARKER_OPTIONS}
-            value={biomarker}
-            onChange={(v) => setBiomarker(v ?? "")}
-            allowDeselect={false}
-          />
-          <Select
-            size="xs"
-            label="Therapy / Drug Class"
-            data={THERAPY_OPTIONS}
-            value={therapy}
-            onChange={(v) => setTherapy(v ?? "")}
-            allowDeselect={false}
-          />
-          <Select
-            size="xs"
-            label="Clinical Outcome"
-            data={OUTCOME_OPTIONS}
-            value={outcome}
-            onChange={(v) => setOutcome(v ?? DEFAULT_OUTCOME)}
-            allowDeselect={false}
-          />
+          {filters.map((f) => (
+            <Select
+              key={f.label}
+              size="xs"
+              label={f.label}
+              data={f.data}
+              value={f.value}
+              onChange={(v) => f.set(v ?? "")}
+              allowDeselect={false}
+            />
+          ))}
         </SimpleGrid>
 
         <Group justify="space-between" align="center" wrap="wrap" gap="xs">
