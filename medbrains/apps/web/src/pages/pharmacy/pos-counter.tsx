@@ -17,7 +17,12 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import type { PharmacyPosSaleFormInput } from "@medbrains/schemas";
 import { pharmacyPosSaleFormSchema } from "@medbrains/schemas";
-import { useFieldAccess, useHasAnyPermission, useHasPermission } from "@medbrains/stores";
+import {
+  useFieldAccess,
+  useHasAnyPermission,
+  useHasPermission,
+  useLocaleStore,
+} from "@medbrains/stores";
 import type { CollectTender, PharmacyCatalog, PharmacyPosSale } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { fieldAccessText } from "@medbrains/utils";
@@ -73,15 +78,13 @@ import {
   statusColors,
 } from "./shared";
 
-/** Catalogue facts about a basket line the sale payload does not carry. */
 interface PosLineMeta {
   schedule: string | null;
   isControlled: boolean;
   stock: number;
-  /** The drug's GST rate from the catalogue (`tax_percent`). */
   gstRate: number;
-  /** MRP of the batch FEFO will issue, as the server priced it. */
   mrp: number;
+  expiryDate?: string | null;
 }
 
 /** Literal until the permission catalogue is regenerated from Rust. */
@@ -293,6 +296,7 @@ export function PosCounterTab({
     unitPrice: posSaleLinePrice(item),
     ...lineMeta[item.catalog_item_id],
   }));
+  const timeZone = useLocaleStore((s) => s.config.timezone);
   const checkoutBlocker = posCheckoutBlocker({
     canEditAmounts: canEditPosAmounts,
     rx: {
@@ -310,6 +314,7 @@ export function PosCounterTab({
     },
     allergyBlocked: posAllergyBlocked,
     safetyBlocked: Boolean(safetyBlock) && (!canOverrideSafety || safetyReason.trim().length < 5),
+    timeZone,
   });
 
   /** The server's price for a line: FEFO batch MRP and the drug's GST. */
@@ -343,6 +348,7 @@ export function PosCounterTab({
         stock: Number(drug.current_stock),
         gstRate: Number(price?.gst_rate ?? drug.tax_percent) || 0,
         mrp,
+        expiryDate: price?.expiry_date ?? null,
       },
     }));
     addToCart(drug.id, drug.name, mrp);
