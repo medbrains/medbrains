@@ -12,15 +12,18 @@ import { useAuthStore } from "@medbrains/stores";
 import {
   type NewResearchExport,
   P,
+  type ResearchDataset,
   type ResearchExport,
   type ResearchExportFile,
 } from "@medbrains/types";
 import { IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { PageHeader } from "@/components";
 import { Alert, Button, Modal, toast } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { researchExportsService } from "@/services/researchExports.service";
+import { DeIdCohortExplorerPanel } from "./research-exports/DeIdCohortExplorerPanel";
 import { ExportsTable } from "./research-exports/exports-table";
 import { RequestForm } from "./research-exports/request-form";
 
@@ -40,19 +43,59 @@ function save({ filename, content, encoding }: ResearchExportFile) {
   URL.revokeObjectURL(url);
 }
 
-export function ResearchExportsPage() {
-  useRequirePermission(P.RESEARCH.DATASET.EXPORT);
-  const userId = useAuthStore((s) => s.user?.id);
-  const qc = useQueryClient();
-  const [opened, { open, close }] = useDisclosure(false);
-  const list = useQuery({ queryKey: KEY, queryFn: researchExportsService.list });
-  const refresh = () => qc.invalidateQueries({ queryKey: KEY });
+/** Static DPDP/ICMR privacy and dual-approval notice shown on the research exports page. */
+function ResearchExportsNotice() {
+  return (
+    <Alert tone="info">
+      Each export needs the study's purpose and IEC approval, and a second person to approve it.
+      Patients appear only under a key that works within one export; ages are in five-year bands,
+      dates are months, values and groups shared by fewer than five patients are suppressed, and
+      restricted clinical records are never included. Files can be downloaded by the requester and
+      the approver for 24 hours, and every download is recorded.
+    </Alert>
+  );
+}
 
+/** Modal wrapper for creating a new IEC-approved research data export request. */
+function ResearchExportRequestModal({
+  opened,
+  draft,
+  submitting,
+  onSubmit,
+  onClose,
+}: {
+  opened: boolean;
+  draft: { dataset: ResearchDataset; purpose: string } | null;
+  submitting: boolean;
+  onSubmit: (values: NewResearchExport) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal opened={opened} onClose={onClose} title="Request a research export" size="lg">
+      <Text size="sm" c="dimmed" mb="sm">
+        Ask only for what the study needs. The request waits for a second approver.
+      </Text>
+      <RequestForm
+        key={`${draft?.dataset ?? "default"}-${draft?.purpose ?? ""}`}
+        submitting={submitting}
+        initialDataset={draft?.dataset}
+        initialPurpose={draft?.purpose}
+        onSubmit={onSubmit}
+        onCancel={onClose}
+      />
+    </Modal>
+  );
+}
+
+/** Encapsulates research export create, approve/reject, and file download mutations. */
+function useResearchExportMutations(onCreated: () => void) {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: KEY });
   const create = useMutation({
     mutationFn: (values: NewResearchExport) => researchExportsService.create(values),
     onSuccess: () => {
       toast.success("Requested. A second approver must approve it.");
-      close();
+      onCreated();
       void refresh();
     },
   });
@@ -75,7 +118,16 @@ export function ResearchExportsPage() {
       researchExportsService.file(row.id, file),
     onSuccess: save,
   });
-  const failure = create.error ?? decide.error ?? download.error;
+  return { create, decide, download, failure: create.error ?? decide.error ?? download.error };
+}
+
+export function ResearchExportsPage() {
+  useRequirePermission(P.RESEARCH.DATASET.EXPORT);
+  const userId = useAuthStore((s) => s.user?.id);
+  const [opened, { open, close }] = useDisclosure(false);
+  const [draft, setDraft] = useState<{ dataset: ResearchDataset; purpose: string } | null>(null);
+  const list = useQuery({ queryKey: KEY, queryFn: researchExportsService.list });
+  const { create, decide, download, failure } = useResearchExportMutations(close);
 
   return (
     <Stack gap="md">
@@ -83,18 +135,25 @@ export function ResearchExportsPage() {
         title="Research data exports"
         subtitle="De-identified datasets for studies with ethics approval"
         actions={
-          <Button tone="primary" leftSection={<IconPlus size={16} />} onClick={open}>
+          <Button
+            tone="primary"
+            leftSection={<IconPlus size={16} />}
+            onClick={() => {
+              setDraft(null);
+              open();
+            }}
+          >
             New request
           </Button>
         }
       />
-      <Alert tone="info">
-        Each export needs the study's purpose and IEC approval, and a second person to approve it.
-        Patients appear only under a key that works within one export; ages are in five-year bands,
-        dates are months, values and groups shared by fewer than five patients are suppressed, and
-        restricted clinical records are never included. Files can be downloaded by the requester and
-        the approver for 24 hours, and every download is recorded.
-      </Alert>
+      <DeIdCohortExplorerPanel
+        onRequestExport={(nextDraft) => {
+          setDraft(nextDraft);
+          open();
+        }}
+      />
+      <ResearchExportsNotice />
       {failure && (
         <Alert tone="danger" role="alert">
           {failure.message}
@@ -109,16 +168,13 @@ export function ResearchExportsPage() {
         onDecide={(row, action) => decide.mutate({ row, action })}
         onDownload={(row, file) => download.mutate({ row, file })}
       />
-      <Modal opened={opened} onClose={close} title="Request a research export" size="lg">
-        <Text size="sm" c="dimmed" mb="sm">
-          Ask only for what the study needs. The request waits for a second approver.
-        </Text>
-        <RequestForm
-          submitting={create.isPending}
-          onSubmit={(v) => create.mutate(v)}
-          onCancel={close}
-        />
-      </Modal>
+      <ResearchExportRequestModal
+        opened={opened}
+        draft={draft}
+        submitting={create.isPending}
+        onSubmit={(v) => create.mutate(v)}
+        onClose={close}
+      />
     </Stack>
   );
 }
