@@ -1,4 +1,4 @@
-import { Box, Group, Stack, Text } from "@mantine/core";
+import { Box, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { BedDashboardRow, BedReservation } from "@medbrains/types";
 import { IconBookmark } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -75,9 +75,21 @@ export function BedCensusCard({
         {admissionId ? (
           <Stack gap={2}>
             <Group justify="space-between" align="baseline" wrap="nowrap" gap="xs">
-              <Text size="sm" fw={700} lineClamp={1}>
-                {patientName}
-              </Text>
+              {canViewAdmissions ? (
+                <UnstyledButton
+                  type="button"
+                  onClick={() => navigate(`/ipd/admissions/${admissionId}`)}
+                  style={{ textAlign: "left", minWidth: 0 }}
+                >
+                  <Text size="sm" fw={700} lineClamp={1}>
+                    {patientName}
+                  </Text>
+                </UnstyledButton>
+              ) : (
+                <Text size="sm" fw={700} lineClamp={1}>
+                  {patientName}
+                </Text>
+              )}
               <Text size="xs" c="dimmed" ff="monospace">
                 {patientUhid}
               </Text>
