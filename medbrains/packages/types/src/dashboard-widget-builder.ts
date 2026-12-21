@@ -955,6 +955,49 @@ export interface EvaluateOpdLifecycleResponse {
   decision: OpdLifecycleDecision;
 }
 
+/** Recorded outcome for a single agentic evaluation or action. */
+export type AgenticRunOutcome =
+  | "AutoApplied"
+  | "HitlDrafted"
+  | "HitlApproved"
+  | "HitlRejected"
+  | "StatutoryBlocked"
+  | "Failed";
+
+/** Persisted trace entry returned inside GET /api/opd/agentic/observability. */
+export interface AgenticTraceEntry {
+  id: string;
+  created_at: string;
+  actor_id?: string | null;
+  record: {
+    module_key: string;
+    action: string;
+    autonomy_mode: AutonomyMode;
+    outcome: AgenticRunOutcome;
+    statutory_lock?: string | null;
+    model_provider: string;
+    latency_ms: number;
+    input_tokens: number;
+    output_tokens: number;
+    rationale: string;
+  };
+}
+
+/** Response payload for GET /api/opd/agentic/observability. */
+export interface AgenticObservabilitySummary {
+  total_runs: number;
+  auto_applied: number;
+  hitl_drafted: number;
+  hitl_approved: number;
+  hitl_rejected: number;
+  statutory_blocked: number;
+  failed: number;
+  p95_latency_ms: number;
+  total_tokens: number;
+  by_module: Array<{ module_key: string; total_runs: number }>;
+  recent_traces: AgenticTraceEntry[];
+}
+
 export interface OpdQueue {
   id: string;
   tenant_id: string;

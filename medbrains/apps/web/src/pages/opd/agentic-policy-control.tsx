@@ -12,9 +12,11 @@ import {
 } from "@medbrains/types";
 import { IconShieldLock, IconSparkles } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Badge, Button, Modal, Panel, Select } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
+import { AgenticObservabilityPanel } from "./AgenticObservabilityPanel";
 
 const QUERY_KEY = ["opd-agentic-policy"] as const;
 type PolicyKey = keyof AutonomyPolicy;
@@ -92,15 +94,70 @@ export function autonomyModeShortLabel(mode: AutonomyMode | undefined): string {
   return "Off";
 }
 
+/** Renders the per-module autonomy selects, alerts, and statutory locks panel. */
+function SwitchboardBody({
+  data,
+  isError,
+  saveError,
+  canManage,
+  saving,
+  onModeChange,
+}: {
+  data?: AgenticPolicyResponse;
+  isError: boolean;
+  saveError: boolean;
+  canManage: boolean;
+  saving: boolean;
+  onModeChange: (key: PolicyKey, next: string | null) => void;
+}) {
+  const { t } = useTranslation("opd");
+  const policy = data?.policy;
+  return (
+    <>
+      {isError && (
+        <Alert tone="danger" title={t("agentic.loadFailedTitle", "Could not load autonomy policy")}>
+          {t(
+            "agentic.loadFailedBody",
+            "Policy read failed. Controls stay disabled until the server responds.",
+          )}
+        </Alert>
+      )}
+      {saveError && (
+        <Alert tone="danger" title={t("agentic.saveFailedTitle", "Could not save change")}>
+          {t("agentic.saveFailedBody", "The updated autonomy mode was not saved. Try again.")}
+        </Alert>
+      )}
+      {policy && (
+        <Stack gap="sm">
+          {MODULE_META.map((mod) => (
+            <Select
+              key={mod.key}
+              label={mod.label}
+              description={mod.hint}
+              data={[...MODE_OPTIONS]}
+              value={policy[mod.key]}
+              onChange={(val) => onModeChange(mod.key, val)}
+              disabled={!canManage || saving}
+              allowDeselect={false}
+            />
+          ))}
+          {data?.statutory_locks && <StatutoryLocksPanel locks={data.statutory_locks} />}
+        </Stack>
+      )}
+    </>
+  );
+}
+
 /**
  * In-place header trigger + Modal showing the hospital's per-module AI autonomy
- * switchboard and immovable statutory hard locks.
+ * switchboard, immovable statutory hard locks, and hash-chained activity audit.
  */
 export function OpdAgenticPolicyControl() {
   const { t } = useTranslation("opd");
   const canView = useHasPermission(P.OPD.QUEUE.VIEW);
   const canManage = useHasPermission(P.ADMIN.SETTINGS.GENERAL_MANAGE);
   const [opened, { open, close }] = useDisclosure(false);
+  const [section, setSection] = useState<"policy" | "activity">("policy");
   const queryClient = useQueryClient();
 
   const { data, isError, isLoading } = useQuery({
@@ -147,41 +204,36 @@ export function OpdAgenticPolicyControl() {
         opened={opened}
         onClose={close}
         title={t("agentic.modalTitle", "Hospital AI Autonomy & HITL Switchboard")}
-        size="md"
+        size="lg"
       >
         <Stack gap="md">
-          {isError && (
-            <Alert
-              tone="danger"
-              title={t("agentic.loadFailedTitle", "Could not load autonomy policy")}
+          <Group gap="xs">
+            <Button
+              size="xs"
+              tone={section === "policy" ? "primary" : "secondary"}
+              onClick={() => setSection("policy")}
             >
-              {t(
-                "agentic.loadFailedBody",
-                "Policy read failed. Controls stay disabled until the server responds.",
-              )}
-            </Alert>
-          )}
-          {mutation.isError && (
-            <Alert tone="danger" title={t("agentic.saveFailedTitle", "Could not save change")}>
-              {t("agentic.saveFailedBody", "The updated autonomy mode was not saved. Try again.")}
-            </Alert>
-          )}
-          {policy && (
-            <Stack gap="sm">
-              {MODULE_META.map((mod) => (
-                <Select
-                  key={mod.key}
-                  label={mod.label}
-                  description={mod.hint}
-                  data={[...MODE_OPTIONS]}
-                  value={policy[mod.key]}
-                  onChange={(val) => handleModeChange(mod.key, val)}
-                  disabled={!canManage || mutation.isPending}
-                  allowDeselect={false}
-                />
-              ))}
-              {data?.statutory_locks && <StatutoryLocksPanel locks={data.statutory_locks} />}
-            </Stack>
+              Switchboard
+            </Button>
+            <Button
+              size="xs"
+              tone={section === "activity" ? "primary" : "secondary"}
+              onClick={() => setSection("activity")}
+            >
+              Activity &amp; Audit
+            </Button>
+          </Group>
+          {section === "activity" ? (
+            <AgenticObservabilityPanel enabled={opened} />
+          ) : (
+            <SwitchboardBody
+              data={data}
+              isError={isError}
+              saveError={mutation.isError}
+              canManage={canManage}
+              saving={mutation.isPending}
+              onModeChange={handleModeChange}
+            />
           )}
         </Stack>
       </Modal>

@@ -23,6 +23,7 @@ export const opdService = {
     opdApi.classifyOpdTriage(data),
   evaluateOpdLifecycle: (data: Parameters<typeof opdApi.evaluateOpdLifecycle>[0]) =>
     opdApi.evaluateOpdLifecycle(data),
+  getAgenticObservability: () => opdApi.getAgenticObservability(),
   opdReportSummary: (from: string, to: string) => opdApi.opdReportSummary(from, to),
   getRegistrationPolicy: () => opdApi.getRegistrationPolicy(),
   updateRegistrationPolicy: (data: Parameters<typeof opdApi.updateRegistrationPolicy>[0]) =>
