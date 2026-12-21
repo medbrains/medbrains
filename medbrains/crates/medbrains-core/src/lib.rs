@@ -18,6 +18,9 @@
 
 pub mod access;
 pub mod agentic;
+pub mod agentic_pharmacy;
+#[cfg(test)]
+mod agentic_pharmacy_tests;
 pub mod agentic_telemetry;
 #[cfg(test)]
 mod agentic_telemetry_tests;
