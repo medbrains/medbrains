@@ -1,9 +1,11 @@
 #![cfg(test)]
 
 use super::clinical_palette::{
-    iso_6710_tube_spec, lab_flag_print_spec, news2_band_print_spec, rads_category_print_spec,
-    render_lab_range_bar_svg,
+    iso_6710_tube_spec, lab_flag_print_spec, news2_band_print_spec, parse_numeric_range,
+    rads_category_print_spec, render_lab_range_bar_svg,
 };
+use super::engine::render_html;
+use super::templates::find_template;
 
 #[test]
 fn lab_flags_pair_distinct_high_and_low_ink_with_monochrome_symbols() {
@@ -61,4 +63,23 @@ fn lab_range_bar_svg_plots_dot_and_rejects_invalid_bounds() {
         crit.as_deref()
             .is_some_and(|s| s.contains("cx='114'") && s.contains("#C8102E"))
     );
+}
+
+#[test]
+fn lab_report_template_renders_range_bars_for_numeric_rows_and_skips_ambiguous_ranges()
+-> Result<(), Box<dyn std::error::Error>> {
+    assert_eq!(parse_numeric_range("70 - 110"), Some((70.0, 110.0)));
+    assert_eq!(parse_numeric_range("3.5–5.1"), Some((3.5, 5.1)));
+    assert_eq!(
+        parse_numeric_range("Male : 60 - 165\nFemale : 40 - 140"),
+        None
+    );
+    assert_eq!(parse_numeric_range("Reactive"), None);
+
+    let tpl = find_template("lab_report").ok_or("missing lab_report template")?;
+    let ctx: serde_json::Value = serde_json::from_str(tpl.sample_context)?;
+    let html = render_html(tpl.html, &ctx)?;
+    assert_eq!(html.matches("aria-label='Reference range bar'").count(), 2);
+    assert!(html.contains("#C8102E"));
+    Ok(())
 }

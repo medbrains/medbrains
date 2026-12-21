@@ -931,7 +931,11 @@ const LAB_REPORT_HTML: &str = r#"{% extends "base.html" %}
         {% endif %}
       </td>
       <td>{{ r.unit | default(value="") }}</td>
-      <td class="range">{{ r.reference_range | default(value="") }}</td>
+      <td class="range">
+        {{ r.reference_range | default(value="") }}
+        {% set bar = lab_range_bar(value=r.result_value | default(value=""), range=r.reference_range | default(value=""), flag=r.critical_flag | default(value="normal")) %}
+        {% if bar %}<div style="margin-top:2px;">{{ bar | safe }}</div>{% endif %}
+      </td>
     </tr>
   {% endfor %}
   </tbody>
