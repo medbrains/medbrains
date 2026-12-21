@@ -21,6 +21,9 @@ pub mod agentic;
 pub mod agentic_billing;
 #[cfg(test)]
 mod agentic_billing_tests;
+pub mod agentic_lab;
+#[cfg(test)]
+mod agentic_lab_tests;
 pub mod agentic_pharmacy;
 #[cfg(test)]
 mod agentic_pharmacy_tests;
