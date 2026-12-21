@@ -31,6 +31,7 @@ resource "aws_s3_bucket_public_access_block" "assets" {
   restrict_public_buckets = true
 }
 
+#trivy:ignore:AWS-0132 Public anatomy reference assets with no PHI, read solely by CloudFront OAC; SSE-S3 avoids per-cache-miss KMS calls (see CKV_AWS_145).
 resource "aws_s3_bucket_server_side_encryption_configuration" "assets" {
   bucket = aws_s3_bucket.assets.id
   rule {
@@ -92,6 +93,7 @@ resource "aws_cloudfront_response_headers_policy" "cors" {
   }
 }
 
+#trivy:ignore:AWS-0011 Public immutable anatomy reference assets (GET/HEAD only, no login or API); WAF would inspect no dynamic traffic (see CKV_AWS_68).
 # nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
 resource "aws_cloudfront_distribution" "assets" { # NOSONAR(S6258): public, immutable reference assets; CloudFront metrics cover traffic
   #checkov:skip=CKV_AWS_86: public, immutable reference assets with no user data in requests; CloudFront metrics cover traffic and errors
