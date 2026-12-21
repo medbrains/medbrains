@@ -6,7 +6,7 @@ import { useHasPermission } from "@medbrains/stores";
 import type { AdmissionRow } from "@medbrains/types";
 import { P, PATIENT_BASIC_IDENTITY_FIELD_ACCESS_KEYS } from "@medbrains/types";
 import { snakeToTitle } from "@medbrains/utils";
-import { IconEye, IconPlus, IconSearch } from "@tabler/icons-react";
+import { IconBarcode, IconEye, IconPlus, IconSearch } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -16,7 +16,51 @@ import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu"
 import { Button, IconButton, Input } from "@/components/ui";
 import { statusColor } from "@/lib/status-colors";
 import { ipdService } from "@/services/ipd.service";
+import { AdmissionPacketModal, type AdmissionPacketTarget } from "./AdmissionPacketModal";
 import { AdmissionRiskBadges } from "./admission-risk-badges";
+
+/** Row action buttons: open inpatient chart, Admission Packet (IP#/labels/consents), and print menu. */
+function AdmissionRowActions({
+  row,
+  onOpenChart,
+  onOpenPacket,
+}: {
+  row: AdmissionRow;
+  onOpenChart: (id: string) => void;
+  onOpenPacket: (target: AdmissionPacketTarget) => void;
+}) {
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <Tooltip label="View details">
+        <IconButton onClick={() => onOpenChart(row.id)} aria-label={`Open admission ${row.id}`}>
+          <IconEye size={16} />
+        </IconButton>
+      </Tooltip>
+      <Tooltip label="Admission packet, barcodes & consents">
+        <IconButton
+          onClick={() =>
+            onOpenPacket({
+              admissionId: row.id,
+              admissionNumber: row.admission_number ?? null,
+              patientId: row.patient_id,
+              patientName: row.patient_name,
+              uhid: row.uhid,
+              wardName: row.ward_name,
+            })
+          }
+          aria-label={`Admission packet for ${row.admission_number ?? row.id}`}
+        >
+          <IconBarcode size={16} />
+        </IconButton>
+      </Tooltip>
+      <PrintDocumentIconMenu
+        idKind="admission"
+        recordId={row.id}
+        recordLabel={`admission of ${new Date(row.admitted_at).toLocaleDateString()}`}
+      />
+    </Group>
+  );
+}
 
 export function AdmissionsTab() {
   const canCreate = useHasPermission(P.IPD.ADMISSIONS_CREATE);
@@ -25,6 +69,7 @@ export function AdmissionsTab() {
   const [page, setPage] = useState(1);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [packetTarget, setPacketTarget] = useState<AdmissionPacketTarget | null>(null);
   const [debouncedSearch] = useDebouncedValue(search.trim(), 300);
 
   const params: Record<string, string> = { page: String(page), per_page: "20" };
@@ -92,21 +137,11 @@ export function AdmissionsTab() {
       label: "Actions",
       requiredPermissions: [P.IPD.ADMISSIONS_VIEW],
       render: (row: AdmissionRow) => (
-        <Group gap="xs" wrap="nowrap">
-          <Tooltip label="View details">
-            <IconButton
-              onClick={() => navigate(`/ipd/admissions/${row.id}`)}
-              aria-label={`Open admission ${row.id}`}
-            >
-              <IconEye size={16} />
-            </IconButton>
-          </Tooltip>
-          <PrintDocumentIconMenu
-            idKind="admission"
-            recordId={row.id}
-            recordLabel={`admission of ${new Date(row.admitted_at).toLocaleDateString()}`}
-          />
-        </Group>
+        <AdmissionRowActions
+          row={row}
+          onOpenChart={(id) => navigate(`/ipd/admissions/${id}`)}
+          onOpenPacket={setPacketTarget}
+        />
       ),
     },
   ] satisfies Column<AdmissionRow>[];
@@ -165,6 +200,7 @@ export function AdmissionsTab() {
         virtualRowHeight={58}
         tableMaxHeight="calc(100vh - 360px)"
       />
+      <AdmissionPacketModal target={packetTarget} onClose={() => setPacketTarget(null)} />
     </>
   );
 }
