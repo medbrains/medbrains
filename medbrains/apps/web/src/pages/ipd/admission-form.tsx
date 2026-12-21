@@ -22,6 +22,7 @@ import {
   toCreateAdmissionRequest,
 } from "@/forms/ipd.form";
 import { ipdService } from "@/services/ipd.service";
+import { AdmissionBedPicker } from "./AdmissionBedPicker";
 import { RoomEligibilityNotice, useRoomConsent } from "./room-eligibility-notice";
 
 interface AdmissionFormProps {
@@ -150,24 +151,16 @@ export function AdmissionForm({
     onSuccess: (result, variables) => {
       void queryClient.invalidateQueries({ queryKey: ["admissions"] });
       toast.success("Patient admitted successfully", { title: "Admitted" });
-      emit("ipd.admission.created", {
+      const eventPayload = {
         admission_id: result.admission.id,
         patient_id: variables.patient_id,
         department_id: variables.department_id,
         bed_id: result.admission.bed_id,
         encounter_id: result.admission.encounter_id,
         source_record_id: result.admission.id,
-      });
-      if (result.admission.bed_id) {
-        emit("bed.assigned", {
-          admission_id: result.admission.id,
-          patient_id: variables.patient_id,
-          department_id: variables.department_id,
-          bed_id: result.admission.bed_id,
-          encounter_id: result.admission.encounter_id,
-          source_record_id: result.admission.id,
-        });
-      }
+      };
+      emit("ipd.admission.created", eventPayload);
+      if (result.admission.bed_id) emit("bed.assigned", eventPayload);
       resetAdmissionForm();
       onCreated?.(result);
     },
@@ -222,6 +215,21 @@ export function AdmissionForm({
             required
           />
         )}
+      />
+      <AdmissionBedPicker
+        departmentId={departmentId}
+        wardId={wardId ?? ""}
+        bedId={bedId}
+        onSelectWard={(w, d) => {
+          if (w !== wardId) setValue("bed_id", "");
+          setValue("ward_id", w);
+          if (d && !departmentId) setValue("department_id", d);
+        }}
+        onSelectBed={({ bedId: b, wardId: w, departmentId: d }) => {
+          setValue("bed_id", b);
+          if (w) setValue("ward_id", w);
+          if (d && !departmentId) setValue("department_id", d);
+        }}
       />
       <Controller
         control={control}
