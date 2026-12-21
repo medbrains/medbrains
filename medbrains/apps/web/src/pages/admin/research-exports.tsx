@@ -121,6 +121,7 @@ function useResearchExportMutations(onCreated: () => void) {
   return { create, decide, download, failure: create.error ?? decide.error ?? download.error };
 }
 
+/** De-identified clinical research data exports page with cross-linked cohort builder and IEC approval. */
 export function ResearchExportsPage() {
   useRequirePermission(P.RESEARCH.DATASET.EXPORT);
   const userId = useAuthStore((s) => s.user?.id);

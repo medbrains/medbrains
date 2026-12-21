@@ -31,6 +31,7 @@ interface RequestFormProps {
 
 const DATASETS = Object.entries(DATASET_LABEL).map(([value, label]) => ({ value, label }));
 
+/** IEC-approved de-identified research export request form supporting cohort pre-fill. */
 export function RequestForm({
   submitting,
   initialDataset = "diagnoses",
