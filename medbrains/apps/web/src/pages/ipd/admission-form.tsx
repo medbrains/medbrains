@@ -7,7 +7,7 @@ import { Group, NumberInput, Select, Stack, Textarea, TextInput } from "@mantine
 import type { IpdAdmissionFormInput } from "@medbrains/schemas";
 import { ipdAdmissionFormSchema } from "@medbrains/schemas";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Controller, useForm } from "react-hook-form";
+import { type Control, Controller, type FieldErrors, useForm } from "react-hook-form";
 import { useClinicalEmit } from "@/components";
 import { BedSelect } from "@/components/BedSelect";
 import { DepartmentSelect } from "@/components/DepartmentSelect";
@@ -26,17 +26,96 @@ import { RoomEligibilityNotice, useRoomConsent } from "./room-eligibility-notice
 
 interface AdmissionFormProps {
   initialPatientId?: string;
+  initialDepartmentId?: string;
+  initialWardId?: string;
+  initialBedId?: string;
   onCancel?: () => void;
   onCreated?: (result: CreateAdmissionResponse) => void;
 }
 
-export function AdmissionForm({ initialPatientId = "", onCancel, onCreated }: AdmissionFormProps) {
+/** Renders optional referral details when admission_source is "referral". */
+function ReferralFields({ control }: { control: Control<IpdAdmissionFormInput> }) {
+  return (
+    <>
+      <Controller
+        control={control}
+        name="referral_from"
+        render={({ field }) => <TextInput label="Referral From" {...field} />}
+      />
+      <Controller
+        control={control}
+        name="referral_doctor"
+        render={({ field }) => <TextInput label="Referral Doctor" {...field} />}
+      />
+      <Controller
+        control={control}
+        name="referral_notes"
+        render={({ field }) => <Textarea label="Referral Notes" {...field} />}
+      />
+    </>
+  );
+}
+
+/** Renders optional admission weight and height fields side-by-side. */
+function AnthropometricsFields({
+  control,
+  errors,
+}: {
+  control: Control<IpdAdmissionFormInput>;
+  errors: FieldErrors<IpdAdmissionFormInput>;
+}) {
+  return (
+    <Group grow>
+      <Controller
+        control={control}
+        name="admission_weight_kg"
+        render={({ field }) => (
+          <NumberInput
+            label="Weight (kg)"
+            value={field.value}
+            onChange={field.onChange}
+            error={errors.admission_weight_kg?.message}
+            min={0}
+            max={500}
+            decimalScale={2}
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="admission_height_cm"
+        render={({ field }) => (
+          <NumberInput
+            label="Height (cm)"
+            value={field.value}
+            onChange={field.onChange}
+            error={errors.admission_height_cm?.message}
+            min={0}
+            max={300}
+            decimalScale={2}
+          />
+        )}
+      />
+    </Group>
+  );
+}
+
+/** Interconnected IPD Admission form linking Department -> Doctor -> Ward -> Bed. */
+export function AdmissionForm({
+  initialPatientId = "",
+  initialDepartmentId = "",
+  initialWardId = "",
+  initialBedId = "",
+  onCancel,
+  onCreated,
+}: AdmissionFormProps) {
   const emit = useClinicalEmit();
   const queryClient = useQueryClient();
   const {
     control,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors },
   } = useForm<IpdAdmissionFormInput>({
@@ -44,9 +123,13 @@ export function AdmissionForm({ initialPatientId = "", onCancel, onCreated }: Ad
     defaultValues: {
       ...DEFAULT_IPD_ADMISSION_VALUES,
       patient_id: initialPatientId,
+      department_id: initialDepartmentId,
+      ward_id: initialWardId,
+      bed_id: initialBedId,
     },
   });
   const admissionSource = watch("admission_source");
+  const departmentId = watch("department_id");
   const wardId = watch("ward_id");
   const patientId = watch("patient_id");
   const bedId = watch("bed_id") ?? "";
@@ -114,7 +197,13 @@ export function AdmissionForm({ initialPatientId = "", onCancel, onCreated }: Ad
           <DepartmentSelect
             departmentType="clinical"
             value={field.value}
-            onChange={field.onChange}
+            onChange={(nextDeptId) => {
+              if (nextDeptId !== field.value) {
+                setValue("ward_id", "");
+                setValue("bed_id", "");
+              }
+              field.onChange(nextDeptId);
+            }}
             error={errors.department_id?.message}
             required
           />
@@ -126,6 +215,7 @@ export function AdmissionForm({ initialPatientId = "", onCancel, onCreated }: Ad
         render={({ field }) => (
           <DoctorSearchSelect
             label="Admitting doctor"
+            departmentIds={departmentId ? [departmentId] : []}
             value={field.value}
             onChange={field.onChange}
             error={errors.doctor_id?.message}
@@ -136,7 +226,16 @@ export function AdmissionForm({ initialPatientId = "", onCancel, onCreated }: Ad
       <Controller
         control={control}
         name="ward_id"
-        render={({ field }) => <WardSelect value={field.value} onChange={field.onChange} />}
+        render={({ field }) => (
+          <WardSelect
+            departmentId={departmentId || undefined}
+            value={field.value}
+            onChange={(nextWardId) => {
+              if (nextWardId !== field.value) setValue("bed_id", "");
+              field.onChange(nextWardId);
+            }}
+          />
+        )}
       />
       <Controller
         control={control}
@@ -160,57 +259,8 @@ export function AdmissionForm({ initialPatientId = "", onCancel, onCreated }: Ad
           />
         )}
       />
-      {admissionSource === "referral" && (
-        <>
-          <Controller
-            control={control}
-            name="referral_from"
-            render={({ field }) => <TextInput label="Referral From" {...field} />}
-          />
-          <Controller
-            control={control}
-            name="referral_doctor"
-            render={({ field }) => <TextInput label="Referral Doctor" {...field} />}
-          />
-          <Controller
-            control={control}
-            name="referral_notes"
-            render={({ field }) => <Textarea label="Referral Notes" {...field} />}
-          />
-        </>
-      )}
-      <Group grow>
-        <Controller
-          control={control}
-          name="admission_weight_kg"
-          render={({ field }) => (
-            <NumberInput
-              label="Weight (kg)"
-              value={field.value}
-              onChange={field.onChange}
-              error={errors.admission_weight_kg?.message}
-              min={0}
-              max={500}
-              decimalScale={2}
-            />
-          )}
-        />
-        <Controller
-          control={control}
-          name="admission_height_cm"
-          render={({ field }) => (
-            <NumberInput
-              label="Height (cm)"
-              value={field.value}
-              onChange={field.onChange}
-              error={errors.admission_height_cm?.message}
-              min={0}
-              max={300}
-              decimalScale={2}
-            />
-          )}
-        />
-      </Group>
+      {admissionSource === "referral" && <ReferralFields control={control} />}
+      <AnthropometricsFields control={control} errors={errors} />
       <Controller
         control={control}
         name="expected_discharge_date"

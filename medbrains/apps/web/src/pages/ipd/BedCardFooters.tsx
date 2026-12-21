@@ -115,7 +115,12 @@ export function VacantBedFooter({
           size="xs"
           fullWidth
           leftSection={<IconUserPlus size={16} />}
-          onClick={() => onNavigate("/ipd/new")}
+          onClick={() => {
+            const q = new URLSearchParams();
+            if (bed.ward_id) q.set("ward_id", bed.ward_id);
+            if (bed.bed_location_id) q.set("bed_id", bed.bed_location_id);
+            onNavigate(`/ipd/new?${q.toString()}`);
+          }}
         >
           Assign Patient
         </Button>

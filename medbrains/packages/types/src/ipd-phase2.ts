@@ -164,6 +164,7 @@ export interface WardListRow {
   id: string;
   code: string;
   name: string;
+  department_id: string | null;
   department_name: string | null;
   ward_type: string;
   total_beds: number;
