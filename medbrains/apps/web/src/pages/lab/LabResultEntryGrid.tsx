@@ -10,14 +10,13 @@ import { flagColors, toLabResultFlag } from "./shared";
 /** One editable result row in the fast inline Lab Bench result entry grid. */
 export type LabResultDraftRow = ResultInput & { rowId: string };
 
-const FLAG_OPTIONS = ["normal", "low", "high", "critical_low", "critical_high", "abnormal"];
+const FLAG_OPTIONS = "normal,low,high,critical_low,critical_high,abnormal".split(",");
 const PLACEHOLDER_RE = /^(?:--?|see\b)/i;
 
 /** Merges single-analyte catalog defaults into an untouched initial row on deep-link arrival. */
 function hydrateRow(row: LabResultDraftRow, test?: LabTestDefaults | null): LabResultDraftRow {
   if (!test || row.parameter_name || row.unit || row.normal_range) return row;
-  const u = test.unit?.trim();
-  const r = test.normal_range?.trim();
+  const [u, r] = [test.unit?.trim(), test.normal_range?.trim()];
   const unit = u && !PLACEHOLDER_RE.test(u) ? u : undefined;
   const normal_range = r && !PLACEHOLDER_RE.test(r) ? r : undefined;
   return unit || normal_range
@@ -144,15 +143,9 @@ export function LabResultEntryGrid(p: {
   return (
     <Box className={styles.subPanel}>
       <Stack gap="xs">
-        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-          <Text size="xs" fw={700} c="dimmed" ff="monospace">
-            FAST RESULT ENTRY · LIVE RANGE AUTO-FLAG · PRESS ENTER FOR NEXT ROW
-          </Text>
-          <Badge
-            size="xs"
-            tone="neutral"
-          >{`${p.rows.length} row${p.rows.length === 1 ? "" : "s"}`}</Badge>
-        </Group>
+        <Text size="xs" fw={700} c="dimmed" ff="monospace">
+          FAST RESULT ENTRY · LIVE RANGE AUTO-FLAG · PRESS ENTER FOR NEXT ROW
+        </Text>
         {p.rows.map((raw, idx) => (
           <ResultRowEditor
             key={raw.rowId}
