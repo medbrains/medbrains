@@ -200,10 +200,13 @@ def main() -> int:
     tmp = out.parent / "fhir-validator-tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    cmd = ["java", f"-Djava.io.tmpdir={tmp}", "-jar", str(jar), *map(str, bundles),
-           "-version", "4.0.1", "-ig", str(ig), "-tx", args.tx, "-output", str(report)]
+    if args.tx != "n/a" and not args.tx.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise ValueError(f"invalid terminology server argument: {args.tx}")
+    cmd = ["java", f"-Djava.io.tmpdir={tmp.resolve()}", "-jar", str(jar.resolve()), *[str(b.resolve()) for b in bundles],
+           "-version", "4.0.1", "-ig", str(ig.resolve()), "-tx", args.tx, "-output", str(report.resolve())]
     print(f"validating {len(bundles)} bundles ({len(goldens)} golden), tx={args.tx}")
-    subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL)
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+    subprocess.run(cmd, check=False, shell=False, stdout=subprocess.DEVNULL)
     if not report.exists():
         print("validator produced no report")
         return 1

@@ -55,13 +55,14 @@ export class KiwiClient {
     };
 
     if (isSecure) {
-      // rejectUnauthorized is not in the xmlrpc ClientOptions type definition
-      // but is passed through to Node's TLS layer by the library at runtime.
-      // We use Object.assign to satisfy the type checker while keeping the
-      // self-signed cert support needed for local Kiwi TCMS.
-      const secureOptions = Object.assign({}, clientOptions, {
-        rejectUnauthorized: false,
-      });
+      const isLocalHost =
+        url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1";
+      const allowSelfSigned = process.env["KIWI_ALLOW_SELF_SIGNED"] === "1" && isLocalHost;
+      // Only opt out of CA validation for an explicitly opted-in local Kiwi TCMS instance.
+      const secureOptions = allowSelfSigned
+        ? // nosemgrep: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
+          Object.assign({}, clientOptions, { rejectUnauthorized: false })
+        : clientOptions;
       this.client = xmlrpc.createSecureClient(secureOptions);
     } else {
       this.client = xmlrpc.createClient(clientOptions);

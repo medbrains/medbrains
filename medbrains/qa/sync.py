@@ -13,6 +13,7 @@ import os
 import ssl
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 import yaml
 from dotenv import load_dotenv
@@ -23,8 +24,16 @@ load_dotenv(Path(__file__).parent / ".env")
 PRODUCT_NAME = "MedBrains"
 PRODUCT_VERSION = "0.1.0"
 
-# Allow self-signed certs for local Kiwi
-ssl._create_default_https_context = ssl._create_unverified_context
+
+def _configure_tls() -> None:
+    """Verify TLS certificates by default; permit self-signed certs only on explicit localhost opt-in."""
+    api_host = urlparse(os.environ.get("TCMS_API_URL", "")).hostname or ""
+    if os.environ.get("KIWI_ALLOW_SELF_SIGNED") == "1" and api_host in {"localhost", "127.0.0.1", "::1"}:
+        # nosemgrep: python.lang.security.unverified-ssl-context.unverified-ssl-context
+        ssl._create_default_https_context = ssl._create_unverified_context
+
+
+_configure_tls()
 
 PRIORITY_MAP = {
     "high": "P1",
