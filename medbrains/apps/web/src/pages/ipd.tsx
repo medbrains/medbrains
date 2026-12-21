@@ -130,19 +130,23 @@ function IpdPageInner() {
 // ── Admissions Tab ───────────────────────────────────────
 // ═══════════════════════════════════════════════════════════
 
+/** Dedicated IPD New Admission page honoring pre-selected patient, department, ward, and bed query params. */
 export function IpdNewAdmissionPage() {
   useRequirePermission(P.IPD.ADMISSIONS_CREATE);
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const initialPatientId = searchParams.get("patient_id") ?? "";
+  const initialDepartmentId = searchParams.get("department_id") ?? "";
+  const initialWardId = searchParams.get("ward_id") ?? "";
+  const initialBedId = searchParams.get("bed_id") ?? "";
 
   return (
     <ClinicalEventProvider moduleCode="ipd" contextCode="ipd-new-admission">
       <Stack>
         <PageHeader
           title="New IPD admission"
-          subtitle="Admit a registered patient into an inpatient bed and care team."
+          subtitle="Admit a registered patient into an interconnected department, ward, bed, and care team."
           icon={<IconBed size={20} stroke={1.5} />}
           color="primary"
           actions={
@@ -156,8 +160,11 @@ export function IpdNewAdmissionPage() {
         )}
         <Card withBorder p="md">
           <AdmissionForm
-            key={initialPatientId}
+            key={`${initialPatientId}-${initialDepartmentId}-${initialWardId}-${initialBedId}`}
             initialPatientId={initialPatientId}
+            initialDepartmentId={initialDepartmentId}
+            initialWardId={initialWardId}
+            initialBedId={initialBedId}
             onCancel={() => navigate("/ipd")}
             onCreated={(result) => navigate(`/ipd/admissions/${result.admission.id}`)}
           />

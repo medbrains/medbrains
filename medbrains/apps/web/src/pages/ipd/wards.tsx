@@ -27,6 +27,8 @@ function CreateWardDrawer({ opened, onClose }: { opened: boolean; onClose: () =>
     mutationFn: (d: CreateWardRequest) => ipdService.createWard(d),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["ipd-wards"] });
+      void queryClient.invalidateQueries({ queryKey: ["wards-list"] });
+      void queryClient.invalidateQueries({ queryKey: ["ipd-bed-dashboard-summary"] });
       onClose();
       setCode("");
       setName("");
@@ -88,9 +90,11 @@ function CreateWardDrawer({ opened, onClose }: { opened: boolean; onClose: () =>
   );
 }
 
+/** Modal form for updating a ward's name, linked department, type, and active status. */
 function EditWardDrawer({ ward, onClose }: { ward: WardListRow | null; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(ward?.name ?? "");
+  const [departmentId, setDepartmentId] = useState(ward?.department_id ?? "");
   const [wardType, setWardType] = useState(ward?.ward_type ?? "general");
   const [genderRestriction, setGenderRestriction] = useState(ward?.gender_restriction ?? "any");
   const [isActive, setIsActive] = useState(ward?.is_active ?? true);
@@ -99,6 +103,8 @@ function EditWardDrawer({ ward, onClose }: { ward: WardListRow | null; onClose: 
     mutationFn: (d: UpdateWardRequest) => ipdService.updateWard(ward?.id ?? "", d),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["ipd-wards"] });
+      void queryClient.invalidateQueries({ queryKey: ["wards-list"] });
+      void queryClient.invalidateQueries({ queryKey: ["ipd-bed-dashboard-summary"] });
       onClose();
     },
   });
@@ -106,9 +112,15 @@ function EditWardDrawer({ ward, onClose }: { ward: WardListRow | null; onClose: 
   if (!ward) return null;
 
   return (
-    <Modal opened={!!ward} onClose={onClose} title={`Edit Ward: ${ward.code}`} fullScreen>
+    <Modal opened={!!ward} onClose={onClose} title={`Edit Ward: ${ward.code}`} size="md">
       <Stack>
         <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+        <DepartmentSelect
+          label="Linked department"
+          placeholder="Shared / hospital-wide ward"
+          value={departmentId}
+          onChange={(id) => setDepartmentId(id)}
+        />
         <Select
           label="Ward Type"
           data={["general", "icu", "nicu", "picu", "isolation", "hdu", "private", "semi_private"]}
@@ -135,6 +147,7 @@ function EditWardDrawer({ ward, onClose }: { ward: WardListRow | null; onClose: 
           onClick={() =>
             mutation.mutate({
               name: name || undefined,
+              department_id: departmentId || undefined,
               ward_type: wardType || undefined,
               gender_restriction: genderRestriction || undefined,
               is_active: isActive,
@@ -241,7 +254,11 @@ export function WardsTab() {
       <DataTable columns={columns} data={wards} loading={isLoading} rowKey={(row) => row.id} />
 
       <CreateWardDrawer opened={createOpened} onClose={closeCreate} />
-      <EditWardDrawer ward={editWard} onClose={() => setEditWard(null)} />
+      <EditWardDrawer
+        key={editWard?.id ?? "none"}
+        ward={editWard}
+        onClose={() => setEditWard(null)}
+      />
 
       <Modal
         opened={!!selectedWardId}
