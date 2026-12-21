@@ -136,6 +136,7 @@ export function classifyBatchExpiry(
   return { status: "ok", daysLeft };
 }
 
+/** Returns the first counter-level blocker for one POS basket line, or `null` if sellable. */
 function lineBlocker(line: PosCheckoutLine, timeZone?: string): string | null {
   if (line.isControlled || NEVER_AT_COUNTER.has(line.schedule ?? "")) {
     const label = line.schedule ? `Schedule ${line.schedule}` : "a controlled drug";
