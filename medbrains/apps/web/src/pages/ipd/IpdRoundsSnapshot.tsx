@@ -12,6 +12,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 
+type BadgeTone = "primary" | "success" | "warning" | "danger" | "neutral";
+
 /** Summarizes due, overdue, and high-alert counts from an admission's MAR rows. */
 export function summarizeMarSnapshot(rows: readonly MarListRow[], nowMs = Date.now()) {
   let due = 0;
@@ -19,9 +21,8 @@ export function summarizeMarSnapshot(rows: readonly MarListRow[], nowMs = Date.n
   let highAlert = 0;
   for (const m of rows) {
     if (m.is_high_alert && m.status === "scheduled") highAlert += 1;
-    if (m.status === "missed") {
-      overdue += 1;
-    } else if (m.status === "scheduled") {
+    if (m.status === "missed") overdue += 1;
+    else if (m.status === "scheduled") {
       if (new Date(m.scheduled_at).getTime() < nowMs) overdue += 1;
       else due += 1;
     }
@@ -43,7 +44,7 @@ function SnapshotCard({
   metric: string;
   detail: string;
   badge?: string;
-  tone?: "primary" | "success" | "warning" | "danger" | "neutral";
+  tone?: BadgeTone;
 }) {
   return (
     <Box
@@ -79,6 +80,88 @@ function SnapshotCard({
   );
 }
 
+/** Renders the MAR due/overdue/high-alert tile with honest error state. */
+function MarTile({ rows, isError }: { rows: readonly MarListRow[]; isError: boolean }) {
+  if (isError) {
+    return (
+      <SnapshotCard
+        icon={<IconPill size={16} aria-hidden />}
+        title="MAR Schedule"
+        metric="Unavailable"
+        detail="MAR could not be loaded — open MAR tab to retry"
+        badge="Error"
+        tone="danger"
+      />
+    );
+  }
+  const mar = summarizeMarSnapshot(rows);
+  const detail =
+    mar.highAlert > 0
+      ? `${mar.highAlert} high-alert dose(s) pending`
+      : `${mar.total} scheduled records`;
+  return (
+    <SnapshotCard
+      icon={<IconPill size={16} aria-hidden />}
+      title="MAR Schedule"
+      metric={`${mar.overdue} overdue · ${mar.due} due`}
+      detail={detail}
+      badge={mar.overdue > 0 ? "Overdue" : "On track"}
+      tone={mar.overdue > 0 ? "danger" : "success"}
+    />
+  );
+}
+
+/** Renders the inpatient investigations (lab + radiology) tile with honest error state. */
+function InvestigationsTile({
+  data,
+  isError,
+}: {
+  data?: InvestigationsResponse;
+  isError: boolean;
+}) {
+  const labCount = data?.lab_orders?.length ?? 0;
+  const radCount = data?.radiology_orders?.length ?? 0;
+  return (
+    <SnapshotCard
+      icon={<IconFlask size={16} aria-hidden />}
+      title="Investigations"
+      metric={isError ? "Unavailable" : `${labCount + radCount} orders`}
+      detail={isError ? "Could not load investigations" : `${labCount} lab · ${radCount} radiology`}
+      badge={isError ? "Error" : "Active"}
+      tone={isError ? "danger" : "primary"}
+    />
+  );
+}
+
+/** Renders the inpatient running-bill vs payments tile with honest error state. */
+function BillingTile({ data, isError }: { data?: BillingSummaryResponse; isError: boolean }) {
+  if (isError) {
+    return (
+      <SnapshotCard
+        icon={<IconReceipt size={16} aria-hidden />}
+        title="Running Bill"
+        metric="Unavailable"
+        detail="Billing summary unavailable"
+        badge="Error"
+        tone="danger"
+      />
+    );
+  }
+  const hasDue = Boolean(data && data.outstanding_balance > 0);
+  return (
+    <SnapshotCard
+      icon={<IconReceipt size={16} aria-hidden />}
+      title="Running Bill"
+      metric={data ? `${data.total_charges}` : "—"}
+      detail={
+        data ? `Paid ${data.total_payments} · Bal ${data.outstanding_balance}` : "Loading charges…"
+      }
+      badge={hasDue ? "Balance due" : "Covered"}
+      tone={hasDue ? "warning" : "success"}
+    />
+  );
+}
+
 /**
  * Epic-style Inpatient Rounds Snapshot shown at the top of the default IPD Overview tab:
  * consolidates pending nursing tasks, MAR due/overdue status, investigations count,
@@ -93,7 +176,6 @@ export function IpdRoundsSnapshot({
 }) {
   const canViewMar = useHasPermission(P.IPD.MAR_LIST);
   const canViewBilling = useHasPermission(P.BILLING.INVOICES_LIST);
-
   const marQuery = useQuery<MarListRow[]>({
     queryKey: ["ipd-mar", admissionId],
     queryFn: () => ipdService.listMar(admissionId),
@@ -111,13 +193,9 @@ export function IpdRoundsSnapshot({
 
   const pendingTasks = tasks.filter((t) => !t.is_completed).length;
   const doneTasks = tasks.length - pendingTasks;
-  const mar = summarizeMarSnapshot(marQuery.data ?? []);
-  const labCount = invQuery.data?.lab_orders?.length ?? 0;
-  const radCount = invQuery.data?.radiology_orders?.length ?? 0;
-  const bill = billQuery.data;
 
   return (
-    <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="xs">
+    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
       <SnapshotCard
         icon={<IconChecklist size={16} aria-hidden />}
         title="Nursing Tasks"
@@ -126,65 +204,9 @@ export function IpdRoundsSnapshot({
         badge={pendingTasks > 0 ? "Action" : "Clear"}
         tone={pendingTasks > 0 ? "warning" : "success"}
       />
-
-      {canViewMar && (
-        <SnapshotCard
-          icon={<IconPill size={16} aria-hidden />}
-          title="MAR Schedule"
-          metric={marQuery.isError ? "Unavailable" : `${mar.overdue} overdue · ${mar.due} due`}
-          detail={
-            marQuery.isError
-              ? "MAR could not be loaded — open MAR tab to retry"
-              : mar.highAlert > 0
-                ? `${mar.highAlert} high-alert dose(s) pending`
-                : `${mar.total} scheduled records`
-          }
-          badge={marQuery.isError ? "Error" : mar.overdue > 0 ? "Overdue" : "On track"}
-          tone={marQuery.isError || mar.overdue > 0 ? "danger" : "success"}
-        />
-      )}
-
-      <SnapshotCard
-        icon={<IconFlask size={16} aria-hidden />}
-        title="Investigations"
-        metric={invQuery.isError ? "Unavailable" : `${labCount + radCount} orders`}
-        detail={
-          invQuery.isError
-            ? "Could not load investigations"
-            : `${labCount} lab · ${radCount} radiology`
-        }
-        badge={invQuery.isError ? "Error" : "Active"}
-        tone={invQuery.isError ? "danger" : "primary"}
-      />
-
-      {canViewBilling && (
-        <SnapshotCard
-          icon={<IconReceipt size={16} aria-hidden />}
-          title="Running Bill"
-          metric={billQuery.isError ? "Unavailable" : bill ? `${bill.total_charges}` : "—"}
-          detail={
-            billQuery.isError
-              ? "Billing summary unavailable"
-              : bill
-                ? `Paid ${bill.total_payments} · Bal ${bill.outstanding_balance}`
-                : "Loading charges…"
-          }
-          badge={
-            billQuery.isError
-              ? "Error"
-              : bill && bill.outstanding_balance > 0
-                ? "Balance due"
-                : "Covered"
-          }
-          tone={
-            billQuery.isError
-              ? "danger"
-              : bill && bill.outstanding_balance > 0
-                ? "warning"
-                : "success"
-          }
-        />
-      )}
+      {canViewMar && <MarTile rows={marQuery.data ?? []} isError={marQuery.isError} />}
+      <InvestigationsTile data={invQuery.data} isError={invQuery.isError} />
+      {canViewBilling && <BillingTile data={billQuery.data} isError={billQuery.isError} />}
     </SimpleGrid>
   );
 }
