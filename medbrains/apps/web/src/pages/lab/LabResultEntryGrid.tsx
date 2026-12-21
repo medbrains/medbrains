@@ -11,14 +11,15 @@ import { flagColors, toLabResultFlag } from "./shared";
 export type LabResultDraftRow = ResultInput & { rowId: string };
 
 const FLAG_OPTIONS = ["normal", "low", "high", "critical_low", "critical_high", "abnormal"];
+const PLACEHOLDER_RE = /^(?:--?|see\b)/i;
 
 /** Merges single-analyte catalog defaults into an untouched initial row on deep-link arrival. */
 function hydrateRow(row: LabResultDraftRow, test?: LabTestDefaults | null): LabResultDraftRow {
   if (!test || row.parameter_name || row.unit || row.normal_range) return row;
-  const rawU = test.unit?.trim();
-  const rawR = test.normal_range?.trim();
-  const unit = rawU && !/^(?:--?|see\b)/i.test(rawU) ? rawU : undefined;
-  const normal_range = rawR && !/^(?:--?|see\b)/i.test(rawR) ? rawR : undefined;
+  const u = test.unit?.trim();
+  const r = test.normal_range?.trim();
+  const unit = u && !PLACEHOLDER_RE.test(u) ? u : undefined;
+  const normal_range = r && !PLACEHOLDER_RE.test(r) ? r : undefined;
   return unit || normal_range
     ? { ...row, parameter_name: test.name ?? "", unit, normal_range }
     : row;
@@ -49,7 +50,7 @@ function ResultRowEditor(p: {
   onSubmit: () => void;
 }) {
   const { t } = useTranslation("lab");
-  const { ri, first, last, canRemove, onPatch, onAdd, onRemove, onSubmit } = p;
+  const { ri, first } = p;
   return (
     <Group align="flex-end" gap="xs" wrap="nowrap">
       <TextInput
@@ -59,7 +60,7 @@ function ResultRowEditor(p: {
         aria-label={t("parameter")}
         placeholder="Haemoglobin"
         value={ri.parameter_name}
-        onChange={(e) => onPatch({ parameter_name: e.currentTarget.value })}
+        onChange={(e) => p.onPatch({ parameter_name: e.currentTarget.value })}
       />
       <TextInput
         style={{ flex: 1 }}
@@ -71,9 +72,9 @@ function ResultRowEditor(p: {
         onChange={(e) => {
           const value = e.currentTarget.value;
           const flag = suggestLabResultFlag(value, ri.normal_range);
-          onPatch({ value, ...(flag ? { flag } : {}) });
+          p.onPatch({ value, ...(flag ? { flag } : {}) });
         }}
-        onKeyDown={(e) => onValueKey(e, last, onAdd, onSubmit)}
+        onKeyDown={(e) => onValueKey(e, p.last, p.onAdd, p.onSubmit)}
       />
       <TextInput
         style={{ flex: 0.7 }}
@@ -82,7 +83,7 @@ function ResultRowEditor(p: {
         aria-label={t("unit")}
         placeholder="g/dL"
         value={ri.unit ?? ""}
-        onChange={(e) => onPatch({ unit: e.currentTarget.value || undefined })}
+        onChange={(e) => p.onPatch({ unit: e.currentTarget.value || undefined })}
       />
       <TextInput
         style={{ flex: 1 }}
@@ -94,7 +95,7 @@ function ResultRowEditor(p: {
         onChange={(e) => {
           const normal_range = e.currentTarget.value || undefined;
           const flag = suggestLabResultFlag(ri.value, normal_range);
-          onPatch({ normal_range, ...(flag ? { flag } : {}) });
+          p.onPatch({ normal_range, ...(flag ? { flag } : {}) });
         }}
       />
       <Select
@@ -106,15 +107,15 @@ function ResultRowEditor(p: {
         data={FLAG_OPTIONS}
         clearable
         value={ri.flag ?? null}
-        onChange={(v) => onPatch({ flag: toLabResultFlag(v) })}
+        onChange={(v) => p.onPatch({ flag: toLabResultFlag(v) })}
       />
       {ri.flag && (
         <Badge size="xs" tone={flagColors[ri.flag] ?? "neutral"} mb={4}>
           {ri.flag.replace(/_/g, " ")}
         </Badge>
       )}
-      {canRemove && (
-        <IconButton size="xs" tone="danger" aria-label="Remove result row" onClick={onRemove}>
+      {p.canRemove && (
+        <IconButton size="xs" tone="danger" aria-label="Remove result row" onClick={p.onRemove}>
           <IconTrash size={16} />
         </IconButton>
       )}
@@ -123,14 +124,7 @@ function ResultRowEditor(p: {
 }
 
 /** Keyboard-first inline Lab result entry grid with live reference-range auto-flagging. */
-export function LabResultEntryGrid({
-  rows,
-  test,
-  pending,
-  onChangeRows,
-  onAddRow,
-  onSubmit,
-}: {
+export function LabResultEntryGrid(p: {
   rows: LabResultDraftRow[];
   test?: LabTestDefaults | null;
   pending: boolean;
@@ -140,13 +134,12 @@ export function LabResultEntryGrid({
 }) {
   /** Applies a partial field edit onto one row after hydrating catalog defaults. */
   const patchRow = (idx: number, change: Partial<LabResultDraftRow>) =>
-    onChangeRows((prev) =>
-      prev.map((row, i) => (i === idx ? { ...hydrateRow(row, test), ...change } : row)),
+    p.onChangeRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...hydrateRow(row, p.test), ...change } : row)),
     );
-
   /** Removes one editable row while keeping at least one row open. */
   const removeRow = (idx: number) =>
-    onChangeRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+    p.onChangeRows((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
 
   return (
     <Box className={styles.subPanel}>
@@ -158,19 +151,19 @@ export function LabResultEntryGrid({
           <Badge
             size="xs"
             tone="neutral"
-          >{`${rows.length} row${rows.length === 1 ? "" : "s"}`}</Badge>
+          >{`${p.rows.length} row${p.rows.length === 1 ? "" : "s"}`}</Badge>
         </Group>
-        {rows.map((raw, idx) => (
+        {p.rows.map((raw, idx) => (
           <ResultRowEditor
             key={raw.rowId}
-            ri={idx === 0 ? hydrateRow(raw, test) : raw}
+            ri={idx === 0 ? hydrateRow(raw, p.test) : raw}
             first={idx === 0}
-            last={idx === rows.length - 1}
-            canRemove={rows.length > 1}
+            last={idx === p.rows.length - 1}
+            canRemove={p.rows.length > 1}
             onPatch={(c) => patchRow(idx, c)}
-            onAdd={onAddRow}
+            onAdd={p.onAddRow}
             onRemove={() => removeRow(idx)}
-            onSubmit={onSubmit}
+            onSubmit={p.onSubmit}
           />
         ))}
         <Group justify="space-between" wrap="wrap" gap="xs">
@@ -178,11 +171,11 @@ export function LabResultEntryGrid({
             tone="secondary"
             size="xs"
             leftSection={<IconPlus size={16} />}
-            onClick={onAddRow}
+            onClick={p.onAddRow}
           >
             Add Row
           </Button>
-          <Button tone="primary" size="xs" onClick={onSubmit} loading={pending}>
+          <Button tone="primary" size="xs" onClick={p.onSubmit} loading={p.pending}>
             Save Results
           </Button>
         </Group>

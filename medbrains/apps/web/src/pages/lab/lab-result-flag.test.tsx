@@ -47,18 +47,23 @@ describe("Lab fast bench auto-flagging & grid", () => {
     ).toEqual(["normal", "low", "critical_low", "high", "critical_high", undefined]);
   });
 
-  it("hydrates catalog defaults, auto-flags critical values, adds rows on Enter, and submits", () => {
+  it("hydrates catalog defaults, auto-flags critical values, adds/edits/removes rows, and submits", () => {
     const onSubmit = vi.fn();
     render(<GridHarness onSubmit={onSubmit} />);
-    expect((screen.getByPlaceholderText("Haemoglobin") as HTMLInputElement).value).toBe(
-      "Serum Potassium (K+)",
-    );
+    const paramInput = screen.getByPlaceholderText("Haemoglobin") as HTMLInputElement;
+    expect(paramInput.value).toBe("Serum Potassium (K+)");
+    fireEvent.change(paramInput, { target: { value: "Potassium" } });
+    fireEvent.change(screen.getByPlaceholderText("g/dL"), { target: { value: "mmol/L" } });
+    fireEvent.change(screen.getByPlaceholderText("13.0-17.0"), { target: { value: "3.5-5.0" } });
     const valueInput = screen.getByPlaceholderText("13.4");
     fireEvent.change(valueInput, { target: { value: "6.4" } });
     expect(screen.getByText("critical high")).toBeTruthy();
     fireEvent.keyDown(valueInput, { key: "Enter" });
     expect(screen.getByText("2 rows")).toBeTruthy();
-    fireEvent.click(screen.getByText("Save Results"));
+    const removeBtns = screen.getAllByLabelText("Remove result row");
+    if (removeBtns[1]) fireEvent.click(removeBtns[1]);
+    expect(screen.getByText("1 row")).toBeTruthy();
+    fireEvent.keyDown(valueInput, { key: "Enter", ctrlKey: true });
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });
