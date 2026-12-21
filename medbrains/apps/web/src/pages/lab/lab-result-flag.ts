@@ -36,3 +36,35 @@ export function suggestLabResultFlag(
     return num - bounds.max >= span * 0.5 ? "critical_high" : "high";
   return "normal";
 }
+
+/** Computes signed percentage change from a prior numeric lab value (null if invalid or zero). */
+export function computeDeltaPercent(
+  currentRaw: string,
+  previousRaw: string | null | undefined,
+): number | null {
+  const cur = Number(currentRaw.trim());
+  const prev = Number((previousRaw ?? "").trim());
+  if (!currentRaw.trim() || !previousRaw?.trim() || !Number.isFinite(cur) || !Number.isFinite(prev))
+    return null;
+  if (Math.abs(prev) < 1e-9) return null;
+  return Math.round(((cur - prev) / Math.abs(prev)) * 1000) / 10;
+}
+
+/** Summarizes critical and non-critical abnormal counts across draft lab result rows. */
+export function summarizeLabDraftFlags(
+  rows: readonly { parameter_name: string; value: string; unit?: string; flag?: LabResultFlag }[],
+): { criticalLabels: string[]; abnormalCount: number } {
+  const criticalLabels: string[] = [];
+  let abnormalCount = 0;
+  for (const row of rows) {
+    if (row.flag === "critical_high" || row.flag === "critical_low") {
+      const label = [row.parameter_name || "Parameter", row.value, row.unit]
+        .filter(Boolean)
+        .join(" ");
+      criticalLabels.push(label);
+    } else if (row.flag === "high" || row.flag === "low" || row.flag === "abnormal") {
+      abnormalCount += 1;
+    }
+  }
+  return { criticalLabels, abnormalCount };
+}
