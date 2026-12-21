@@ -1,16 +1,6 @@
 // Billing DayCloseTab — split from billing.tsx (pure move).
 
-import {
-  Card,
-  Group,
-  Modal,
-  NumberInput,
-  SimpleGrid,
-  Stack,
-  Text,
-  Textarea,
-  TextInput,
-} from "@mantine/core";
+import { Card, Group, Modal, NumberInput, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
 import { useAuthStore, useHasPermission } from "@medbrains/stores";
 import type { CreateDayCloseRequest, DayEndClose } from "@medbrains/types";
 import { P } from "@medbrains/types";
@@ -21,6 +11,7 @@ import { DataTable } from "@/components";
 import { Badge, Button, Table, toast } from "@/components/ui";
 import { statusColor } from "@/lib/status-colors";
 import { billingService } from "@/services/billing.service";
+import { DayCloseReconciliationStrip, DayCloseShiftMetaRow } from "./DayCloseReconciliationStrip";
 import { money, toBadgeTone } from "./shared";
 
 // Indian currency note/coin denominations, high to low.
@@ -270,29 +261,27 @@ export function DayCloseTab() {
         </Button>
       </Group>
 
+      <DayCloseReconciliationStrip
+        dayCloses={dayCloses}
+        viewerUserId={myUserId}
+        draftTender={
+          showForm
+            ? { cash: countedCash, card: Number(actualCard) || 0, upi: Number(actualUpi) || 0 }
+            : null
+        }
+      />
+
       {showForm && (
         <Card withBorder>
           <Stack gap="sm">
-            <Group grow>
-              <TextInput
-                label="Close date"
-                type="date"
-                value={closeDate}
-                onChange={(e) => setCloseDate(e.currentTarget.value)}
-              />
-              <TextInput
-                label="Counter"
-                placeholder="e.g. OPD-1"
-                value={counterId}
-                onChange={(e) => setCounterId(e.currentTarget.value)}
-              />
-              <TextInput
-                label="Shift"
-                placeholder="e.g. Morning"
-                value={shift}
-                onChange={(e) => setShift(e.currentTarget.value)}
-              />
-            </Group>
+            <DayCloseShiftMetaRow
+              closeDate={closeDate}
+              counterId={counterId}
+              shift={shift}
+              onCloseDateChange={setCloseDate}
+              onCounterIdChange={setCounterId}
+              onShiftChange={setShift}
+            />
 
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
               <DenominationGrid
@@ -398,5 +387,3 @@ export function DayCloseTab() {
     </Stack>
   );
 }
-
-// ── Audit Log Tab ─────────────────────────────────────────
