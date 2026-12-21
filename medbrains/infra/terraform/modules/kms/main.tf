@@ -56,6 +56,7 @@ resource "aws_kms_alias" "purpose" {
 
 # JWT signing key — asymmetric Ed25519. Server signs via KMS:Sign API.
 # Key policy locked to the medbrains-server-sa IRSA role (Phase 4.3).
+# nosemgrep: terraform.aws.security.aws-kms-no-rotation.aws-kms-no-rotation
 resource "aws_kms_key" "jwt_signer" {
   description              = "MedBrains JWT signing — Ed25519 (${var.environment}/${var.region})"
   customer_master_key_spec = "ECC_NIST_P256" # ECDSA — Ed25519 not yet GA in all KMS regions

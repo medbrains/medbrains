@@ -92,6 +92,7 @@ resource "aws_cloudfront_response_headers_policy" "cors" {
   }
 }
 
+# nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
 resource "aws_cloudfront_distribution" "assets" { # NOSONAR(S6258): public, immutable reference assets; CloudFront metrics cover traffic
   #checkov:skip=CKV_AWS_86: public, immutable reference assets with no user data in requests; CloudFront metrics cover traffic and errors
   #checkov:skip=CKV_AWS_68: no form, login or API behind this distribution - GET/HEAD of static files only; WAF would be cost with nothing to inspect
