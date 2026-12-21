@@ -23,8 +23,15 @@ load_dotenv(Path(__file__).parent / ".env")
 PRODUCT_NAME = "MedBrains"
 PRODUCT_VERSION = "0.1.0"
 
-# Allow self-signed certs for local Kiwi
-ssl._create_default_https_context = ssl._create_unverified_context
+
+def _configure_tls() -> None:
+    """Verify TLS certificates by default; load custom CA bundle from KIWI_CA_CERT for local Kiwi."""
+    ca_cert = os.environ.get("KIWI_CA_CERT")
+    if ca_cert:
+        ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=ca_cert)
+
+
+_configure_tls()
 
 PRIORITY_MAP = {
     "high": "P1",

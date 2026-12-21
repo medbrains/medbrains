@@ -100,13 +100,21 @@ def parallel_files_in(files) -> set:
     return {f for f in files if (WEB / "e2e" / f).is_file() and PARALLEL_FILE.search((WEB / "e2e" / f).read_text())}
 
 
+def _safe_parse_junit(xml_path: Path) -> ET.Element:
+    """Parse a Playwright JUnit XML file safely, rejecting DOCTYPE/ENTITY declarations."""
+    raw = xml_path.read_bytes()
+    if re.search(rb"<!(?:DOCTYPE|ENTITY)\b", raw, re.IGNORECASE):
+        raise ValueError(f"refusing XML with DOCTYPE/ENTITY declaration: {xml_path}")
+    return ET.fromstring(raw)  # nosemgrep: python.lang.security.use-defused-xml-parse,python.lang.security.use-defused-xml-parse.use-defused-xml-parse
+
+
 def timings_from_junit(xml_path: Path) -> dict:
     """Seconds per spec file, and per test of a parallel file, summed over projects and retries.
 
     Reads a merged Playwright JUnit file: a testsuite is one file in one project, and a
     testcase's name is its title path, its time every attempt's.
     """
-    suites = list(ET.parse(xml_path).getroot().iter("testsuite"))
+    suites = list(_safe_parse_junit(xml_path).iter("testsuite"))
     parallel = parallel_files_in({suite.get("name", "") for suite in suites})
     times: dict[str, float] = {}
     for suite in suites:
@@ -144,6 +152,15 @@ def self_test() -> None:
     assert weights["[p] › r.spec.ts › slow"] == 20.0, weights
     assert weights["[q] › r.spec.ts › fast"] == 2.0, weights
     assert weights["[p] › r.spec.ts › new"] == 10.0, weights
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        xxe = Path(td) / "xxe.xml"
+        xxe.write_text('<!DOCTYPE x [<!ENTITY a "b">]><testsuite/>')
+        try:
+            _safe_parse_junit(xxe)
+            raise AssertionError("expected XXE rejection")
+        except ValueError:
+            pass
     print("self-test passed")
 
 
