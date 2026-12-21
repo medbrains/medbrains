@@ -49,6 +49,7 @@ import { CounterReturnPolicy } from "./counter-return-policy";
 import { CounterRxFields } from "./counter-rx-fields";
 import { CounterSafetyBlock } from "./counter-safety-block";
 import { CounterSettings } from "./counter-settings";
+import { PharmacyCounterSafetyStrip } from "./PharmacyCounterSafetyStrip";
 import {
   type CounterRx,
   EMPTY_COUNTER_RX,
@@ -286,6 +287,12 @@ export function PosCounterTab({
   const rxMeta = cart.map((item) => lineMeta[item.catalog_item_id]).filter(Boolean);
   const hasRxLines = rxMeta.some((m) => m && needsCounterRx(m));
   const hasH1Lines = rxMeta.some((m) => m?.schedule === "H1" && !m.isControlled);
+  const checkoutLines = cart.map((item) => ({
+    drugName: item.drug_name,
+    quantity: posSaleLineQuantity(item),
+    unitPrice: posSaleLinePrice(item),
+    ...lineMeta[item.catalog_item_id],
+  }));
   const checkoutBlocker = posCheckoutBlocker({
     canEditAmounts: canEditPosAmounts,
     rx: {
@@ -294,12 +301,7 @@ export function PosCounterTab({
       name: watch("patient_name") ?? "",
       phone: watch("patient_phone") ?? "",
     },
-    lines: cart.map((item) => ({
-      drugName: item.drug_name,
-      quantity: posSaleLineQuantity(item),
-      unitPrice: posSaleLinePrice(item),
-      ...lineMeta[item.catalog_item_id],
-    })),
+    lines: checkoutLines,
     discount: {
       offMrpPercent: offMrpPercent(mrpValue, subtotal - discount),
       limitPercent: discountLimit,
@@ -760,6 +762,7 @@ export function PosCounterTab({
                 />
               )}
             </Group>
+            <PharmacyCounterSafetyStrip lines={checkoutLines} />
             {hasRxLines && (
               <CounterRxFields h1={hasH1Lines} value={counterRx} onChange={setCounterRx} />
             )}
