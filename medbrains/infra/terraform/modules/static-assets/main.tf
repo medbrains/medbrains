@@ -94,8 +94,7 @@ resource "aws_cloudfront_response_headers_policy" "cors" {
 }
 
 #trivy:ignore:AWS-0011 Public immutable anatomy reference assets (GET/HEAD only, no login or API); WAF would inspect no dynamic traffic (see CKV_AWS_68).
-# nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
-resource "aws_cloudfront_distribution" "assets" { # NOSONAR(S6258): public, immutable reference assets; CloudFront metrics cover traffic
+resource "aws_cloudfront_distribution" "assets" { # NOSONAR(S6258) nosemgrep: terraform.aws.security.aws-cloudfront-insecure-tls.aws-insecure-cloudfront-distribution-tls-version
   #checkov:skip=CKV_AWS_86: public, immutable reference assets with no user data in requests; CloudFront metrics cover traffic and errors
   #checkov:skip=CKV_AWS_68: no form, login or API behind this distribution - GET/HEAD of static files only; WAF would be cost with nothing to inspect
   #checkov:skip=CKV2_AWS_47: no WAF on this distribution (see CKV_AWS_68)

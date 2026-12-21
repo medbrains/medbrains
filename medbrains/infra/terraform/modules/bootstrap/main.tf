@@ -121,8 +121,7 @@ resource "aws_s3_bucket_policy" "tf_state" {
   depends_on = [aws_s3_bucket_public_access_block.tf_state]
 }
 
-# nosemgrep: terraform.aws.security.aws-dynamodb-table-unencrypted.aws-dynamodb-table-unencrypted
-resource "aws_dynamodb_table" "tf_locks" {
+resource "aws_dynamodb_table" "tf_locks" { # nosemgrep: terraform.aws.security.aws-dynamodb-table-unencrypted,terraform.aws.security.aws-dynamodb-table-unencrypted.aws-dynamodb-table-unencrypted
   #checkov:skip=CKV_AWS_119: the table holds only lock IDs and state digests; the AWS-owned key is enough and a CMK would add a key policy every operator needs
   name         = "medbrains-tf-locks"
   billing_mode = "PAY_PER_REQUEST"

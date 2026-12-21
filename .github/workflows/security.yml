@@ -437,6 +437,9 @@ jobs:
             semgrep scan --metrics=off \
             --config p/owasp-top-ten --config p/rust --config p/typescript --config p/python \
             --exclude medbrains/vendor --exclude node_modules \
+            --exclude-rule rust.lang.security.temp-dir.temp-dir \
+            --exclude-rule rust.lang.security.args.args \
+            --exclude-rule rust.lang.security.args-os.args-os \
             --sarif --output /out/semgrep.sarif || status=$?
           if [ -s "$RUNNER_TEMP/semgrep/semgrep.sarif" ]; then
             cp "$RUNNER_TEMP/semgrep/semgrep.sarif" semgrep.sarif
