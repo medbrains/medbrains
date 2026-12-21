@@ -123,23 +123,26 @@ export function LocalSeoPageGenerator({
 
         <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
           <Select
-            size="xs"
+            size="md"
             label="Service / Condition"
+            aria-label="Service / Condition"
             data={SPECIALTY_OPTIONS}
             value={specialty}
             onChange={(v) => setSpecialty(v ?? "orthopedics-knee-pain")}
             allowDeselect={false}
           />
           <Input
-            size="xs"
+            size="md"
             label="City / Locality"
+            aria-label="City / Locality"
             value={locality}
             onChange={(e) => setLocality(e.currentTarget.value)}
             placeholder="e.g. Downtown, Westside"
           />
           <Input
-            size="xs"
+            size="md"
             label="Hospital / Branch Name"
+            aria-label="Hospital / Branch Name"
             value={clinicName}
             onChange={(e) => setClinicName(e.currentTarget.value)}
             placeholder="e.g. City Care Hospital"
@@ -157,7 +160,7 @@ export function LocalSeoPageGenerator({
             {`/${draft.slug} · ${draft.title.length}/60 chars`}
           </Text>
           <Button
-            size="xs"
+            size="md"
             tone="primary"
             disabled={violations.length > 0}
             onClick={() => onApplyDraft(draft)}
