@@ -18,6 +18,8 @@ export interface PosCheckoutLine {
   stock?: number | null;
   /** MRP of the batch the line will come from; nothing may sell above it. */
   mrp?: number | null;
+  /** Earliest FEFO batch expiry date (`YYYY-MM-DD`); expired batches are blocked. */
+  expiryDate?: string | null;
 }
 
 /** A discount off MRP over the hospital's limit needs a reason and an approver. */
@@ -76,10 +78,31 @@ export function needsCounterRx(line: Pick<PosCheckoutLine, "schedule" | "isContr
   return !line.isControlled && (line.schedule === "H" || line.schedule === "H1");
 }
 
+const NEAR_EXPIRY_DAYS = 30;
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Classifies a batch expiry date (`YYYY-MM-DD`) into expired, near-expiry (<=30d), ok, or unknown. */
+export function classifyBatchExpiry(
+  expiryDate: string | null | undefined,
+  now: Date = new Date(),
+): { status: "expired" | "near_expiry" | "ok" | "unknown"; daysLeft: number | null } {
+  const m = ISO_DATE_RE.exec((expiryDate ?? "").trim());
+  if (!m) return { status: "unknown", daysLeft: null };
+  const expUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const daysLeft = Math.floor((expUtc - todayUtc) / 86_400_000);
+  if (daysLeft < 0) return { status: "expired", daysLeft };
+  if (daysLeft <= NEAR_EXPIRY_DAYS) return { status: "near_expiry", daysLeft };
+  return { status: "ok", daysLeft };
+}
+
 function lineBlocker(line: PosCheckoutLine): string | null {
   if (line.isControlled || NEVER_AT_COUNTER.has(line.schedule ?? "")) {
     const label = line.schedule ? `Schedule ${line.schedule}` : "a controlled drug";
     return `${line.drugName} is ${label} — dispense it against a prescription from the Rx queue.`;
+  }
+  if (classifyBatchExpiry(line.expiryDate).status === "expired") {
+    return `${line.drugName} batch expired on ${line.expiryDate} — select a non-expired FEFO batch.`;
   }
   if (!Number.isInteger(line.quantity) || line.quantity < 1) {
     return `Set a quantity of at least 1 for ${line.drugName}.`;
