@@ -223,6 +223,10 @@ pub fn opd_only_router() -> axum::Router<AppState> {
             "/api/opd/agentic/lifecycle/evaluate",
             post(crate::agentic_api::evaluate_opd_lifecycle_endpoint),
         )
+        .route(
+            "/api/opd/agentic/observability",
+            get(crate::agentic_api::get_agentic_observability),
+        )
         .route("/api/opd/queue", get(list_queue))
         .route("/api/opd/queue/{id}/call", put(call_queue_entry))
         .route("/api/opd/queue/{id}/start", put(start_consultation))

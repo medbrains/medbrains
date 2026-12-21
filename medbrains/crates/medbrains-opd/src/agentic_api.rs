@@ -3,15 +3,24 @@
 //! Stores per-hospital [`AutonomyPolicy`] in `tenant_settings` (`opd/agentic_policy`) through
 //! `medbrains_kernel::config`, defaulting every module to fail-safe [`AutonomyMode::Off`].
 
+use std::time::Instant;
+
 use axum::extract::{State, rejection::JsonRejection};
 use axum::{Extension, Json};
 use medbrains_core::agentic::{
     AutonomyMode, AutonomyPolicy, OpdLifecycleDecision, OpdLifecycleInput, StatutoryHardLock,
     TriageAssessment, TriageVitalsInput, classify_triage, evaluate_opd_lifecycle,
 };
+use medbrains_core::agentic_telemetry::{
+    AGENTIC_RUN_ENTITY_TYPE, AgenticObservabilitySummary, AgenticRunRecord, AgenticTraceEntry,
+    lifecycle_telemetry_outcome, summarize_agentic_runs, triage_telemetry_outcome,
+};
 use medbrains_core::permissions;
 use medbrains_kernel::{
-    self as kernel, Actor, authz::permit, config as kcfg, require_permission, tenant_tx,
+    self as kernel, Actor,
+    audit::{AuditEntry, AuditRow, list_by_entity_type},
+    authz::permit,
+    config as kcfg, require_permission, tenant_tx,
 };
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
@@ -177,27 +186,115 @@ pub async fn update_agentic_policy(
     }))
 }
 
-/// `POST /api/opd/agentic/triage/classify` — validates vitals and returns deterministic triage acuity.
+/// Converts elapsed wall time to saturated millisecond latency for run telemetry.
+fn elapsed_ms(started: Instant) -> u32 {
+    u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX)
+}
+
+/// Appends one structured [`AgenticRunRecord`] to the tenant's hash-chained audit log.
+async fn record_agentic_run(
+    tx: &mut kernel::Tx,
+    record: &AgenticRunRecord,
+) -> Result<(), AppError> {
+    let payload = serde_json::to_value(record)
+        .map_err(|err| AppError::Internal(format!("serialize agentic run: {err}")))?;
+    let actor = tx.actor();
+    let entry = AuditEntry {
+        tenant_id: actor.tenant_id,
+        user_id: Some(actor.user_id),
+        action: &record.action,
+        entity_type: AGENTIC_RUN_ENTITY_TYPE,
+        entity_id: None,
+        old_values: None,
+        new_values: Some(&payload),
+        ip_address: None,
+    };
+    kernel::audit(tx, &entry).await?;
+    Ok(())
+}
+
+/// Parses raw kernel [`AuditRow`]s into typed [`AgenticTraceEntry`] records, skipping malformed rows.
+pub fn parse_trace_entries(rows: Vec<AuditRow>) -> Vec<AgenticTraceEntry> {
+    rows.into_iter()
+        .filter_map(|row| {
+            let record: AgenticRunRecord = serde_json::from_value(row.new_values?).ok()?;
+            Some(AgenticTraceEntry {
+                id: row.id,
+                created_at: row.created_at,
+                actor_id: row.user_id,
+                record,
+            })
+        })
+        .collect()
+}
+
+/// `POST /api/opd/agentic/triage/classify` — validates vitals, classifies acuity, and logs run telemetry.
 pub async fn classify_opd_triage(
+    State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     body: Result<Json<TriageVitalsInput>, JsonRejection>,
 ) -> Result<Json<TriageAssessment>, AppError> {
     require_permission(&claims, permissions::opd::vitals::CREATE)?;
+    let started = Instant::now();
     let Json(body) = body?;
     let assessment = classify_triage(&body).map_err(|err| AppError::BadRequest(err.to_string()))?;
+    let mut tx = kernel::begin(&state.db, Actor::from_claims(&claims)).await?;
+    let policy = parse_policy_or_default(kernel::config::get(&mut tx, SETTINGS_PATH).await?);
+    let record = AgenticRunRecord {
+        module_key: "triage_vitals".to_owned(),
+        action: "opd.triage.classify".to_owned(),
+        autonomy_mode: policy.triage_vitals,
+        outcome: triage_telemetry_outcome(assessment.acuity),
+        statutory_lock: None,
+        model_provider: "deterministic_rust".to_owned(),
+        latency_ms: elapsed_ms(started),
+        input_tokens: 0,
+        output_tokens: 0,
+        rationale: assessment.reason.to_owned(),
+    };
+    record_agentic_run(&mut tx, &record).await?;
+    tx.commit().await?;
     Ok(Json(assessment))
 }
 
-/// `POST /api/opd/agentic/lifecycle/evaluate` — evaluates order-aware OPD lifecycle under hospital policy.
+/// `POST /api/opd/agentic/lifecycle/evaluate` — evaluates OPD lifecycle and logs hash-chained telemetry.
 pub async fn evaluate_opd_lifecycle_endpoint(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Json(body): Json<EvaluateOpdLifecycleRequest>,
 ) -> Result<Json<EvaluateOpdLifecycleResponse>, AppError> {
     require_permission(&claims, permissions::opd::queue::VIEW)?;
+    let started = Instant::now();
     let mut tx = kernel::begin(&state.db, Actor::from_claims(&claims)).await?;
-    let stored = kernel::config::get(&mut tx, SETTINGS_PATH).await?;
+    let policy = parse_policy_or_default(kernel::config::get(&mut tx, SETTINGS_PATH).await?);
+    let resp = evaluate_with_server_policy(&policy, &body);
+    let (outcome, statutory_lock) = lifecycle_telemetry_outcome(resp.decision);
+    let record = AgenticRunRecord {
+        module_key: "opd_lifecycle".to_owned(),
+        action: "opd.lifecycle.evaluate".to_owned(),
+        autonomy_mode: resp.policy_mode,
+        outcome,
+        statutory_lock,
+        model_provider: "deterministic_rust".to_owned(),
+        latency_ms: elapsed_ms(started),
+        input_tokens: 0,
+        output_tokens: 0,
+        rationale: format!("{:?}", resp.decision),
+    };
+    record_agentic_run(&mut tx, &record).await?;
     tx.commit().await?;
-    let policy = parse_policy_or_default(stored);
-    Ok(Json(evaluate_with_server_policy(&policy, &body)))
+    Ok(Json(resp))
+}
+
+/// `GET /api/opd/agentic/observability` — returns bounded tenant-scoped agentic telemetry summary.
+pub async fn get_agentic_observability(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+) -> Result<Json<AgenticObservabilitySummary>, AppError> {
+    require_permission(&claims, permissions::opd::queue::VIEW)?;
+    let mut tx = kernel::begin(&state.db, Actor::from_claims(&claims)).await?;
+    let rows = list_by_entity_type(&mut tx, AGENTIC_RUN_ENTITY_TYPE, 200).await?;
+    tx.commit().await?;
+    let entries = parse_trace_entries(rows);
+    Ok(Json(summarize_agentic_runs(&entries)))
 }

@@ -1037,6 +1037,7 @@ GET /api/occ-health/vaccinations anon=401 nocsrf=-
 GET /api/occ-health/vaccinations/compliance anon=401 nocsrf=-
 GET /api/onboarding/progress anon=401 nocsrf=-
 GET /api/onboarding/status anon=200 nocsrf=-
+GET /api/opd/agentic/observability anon=401 nocsrf=-
 GET /api/opd/agentic/policy anon=401 nocsrf=-
 GET /api/opd/analytics/followup anon=401 nocsrf=-
 GET /api/opd/appointment-groups/{group_id} anon=401 nocsrf=-
