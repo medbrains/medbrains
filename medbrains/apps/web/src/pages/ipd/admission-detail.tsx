@@ -73,9 +73,7 @@ import {
   ActionRailActionButton,
   ActionRailSectionHeading,
   actionRailSectionLabel,
-  firstIpdWorkspaceTabForSection,
   IPD_ACTION_RAIL_LOCAL_ACTION_IDS,
-  IPD_WORKSPACE_SECTIONS,
   IPD_WORKSPACE_TAB_VALUES,
   IPD_WORKSPACE_TABS,
   ipdWorkspaceSectionLabel,
@@ -108,6 +106,21 @@ import { PatientScoresPanel } from "./patient-scores";
 import { PrintAdmissionButton } from "./print-admission-button";
 import { TransferTab } from "./transfer";
 import { TransferLogTab } from "./transfer-log";
+
+/** Toggle button for expanding or hiding the inpatient quick actions side rail. */
+function QuickActionsToggleButton({ opened, onToggle }: { opened: boolean; onToggle: () => void }) {
+  return (
+    <Button
+      tone={opened ? "primary" : "secondary"}
+      size="xs"
+      leftSection={<IconClipboardList size={16} />}
+      aria-expanded={opened}
+      onClick={onToggle}
+    >
+      {opened ? "Hide actions" : "Quick actions"}
+    </Button>
+  );
+}
 
 export function AdmissionDetail({
   admissionId,
@@ -145,6 +158,7 @@ export function AdmissionDetail({
   const [wristbandOpened, { open: openWristband, close: closeWristband }] = useDisclosure(false);
   const [transferOutOpened, { open: openTransferOut, close: closeTransferOut }] =
     useDisclosure(false);
+  const [actionsRailOpened, { toggle: toggleActionsRail }] = useDisclosure(false);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useHashTabs(
     "overview",
     IPD_WORKSPACE_TAB_VALUES,
@@ -271,9 +285,6 @@ export function AdmissionDetail({
   const activePharmacyRxQueueId = activeIpdPharmacyRxQueueIdForJourney(admissionPrescriptions);
   const admissionIsActive = adm.status === "admitted";
   const admissionHasAssignedBed = Boolean(adm.bed_id);
-  const activeWorkspaceSection =
-    IPD_WORKSPACE_TABS.find((tab) => tab.value === activeWorkspaceTab)?.section ?? "Command";
-  const activeWorkspaceSectionLabel = ipdWorkspaceSectionLabel(t, activeWorkspaceSection);
   const focusedActionRailSections = ipdActionRailSectionsForTab(activeWorkspaceTab);
   const actionRailSectionFocused = (section: IpdActionRailSection) =>
     focusedActionRailSections.includes(section);
@@ -450,6 +461,7 @@ export function AdmissionDetail({
                   </Button>
                 </Tooltip>
               )}
+              <QuickActionsToggleButton opened={actionsRailOpened} onToggle={toggleActionsRail} />
             </Group>
           </Group>
         </Stack>
@@ -510,43 +522,6 @@ export function AdmissionDetail({
         </Text>
       )}
 
-      <Box className={classes.sectionSwitch}>
-        <Group justify="space-between" align="center" gap="sm">
-          <Stack gap={2}>
-            <Text size="xs" fw={700} c="dimmed">
-              {t("workspace.title")}
-            </Text>
-            <Text size="sm" fw={600}>
-              {activeWorkspaceSectionLabel}
-            </Text>
-            {focusedModeledActions > 0 && (
-              <Group gap={4}>
-                <Badge size="xs" tone="success">
-                  {t("actionRail.readyCount", { count: focusedReadyActions })}
-                </Badge>
-                {focusedBlockedActions > 0 && (
-                  <Badge size="xs" tone="warning">
-                    {t("actionRail.blockedCount", { count: focusedBlockedActions })}
-                  </Badge>
-                )}
-              </Group>
-            )}
-          </Stack>
-          <Group gap="xs">
-            {IPD_WORKSPACE_SECTIONS.map((section) => (
-              <Button
-                key={section}
-                tone={activeWorkspaceSection === section ? "primary" : "secondary"}
-                size="xs"
-                onClick={() => setActiveWorkspaceTab(firstIpdWorkspaceTabForSection(section))}
-              >
-                {ipdWorkspaceSectionLabel(t, section)}
-              </Button>
-            ))}
-          </Group>
-        </Group>
-      </Box>
-
       <Tabs value={activeWorkspaceTab} onChange={setActiveWorkspaceTab} keepMounted={false}>
         <OverflowTabBar
           mb="sm"
@@ -563,7 +538,10 @@ export function AdmissionDetail({
           })}
         />
         <Grid align="flex-start" className={classes.workspaceGrid}>
-          <Grid.Col span={{ base: 12, md: 12, lg: 9 }} className={classes.workspaceMain}>
+          <Grid.Col
+            span={{ base: 12, md: 12, lg: actionsRailOpened ? 9 : 12 }}
+            className={classes.workspaceMain}
+          >
             <Tabs.Panel value="overview" pt="md">
               <OverviewTab admissionId={admissionId} tasks={detail.tasks} />
             </Tabs.Panel>
@@ -678,7 +656,11 @@ export function AdmissionDetail({
             </Tabs.Panel>
           </Grid.Col>
 
-          <Grid.Col span={{ base: 12, lg: 3 }}>
+          <Grid.Col
+            span={{ base: 12, lg: 3 }}
+            display={actionsRailOpened ? undefined : "none"}
+            data-testid="ipd-action-rail-col"
+          >
             <Box className={classes.actionRail}>
               <Stack gap="sm">
                 <Stack gap={2}>
