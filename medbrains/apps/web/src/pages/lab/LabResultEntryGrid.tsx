@@ -3,7 +3,11 @@ import type { LabTestDefaults, ResultInput } from "@medbrains/types";
 import { IconAlertTriangle, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Alert, Badge, Button, IconButton } from "@/components/ui";
-import { suggestLabResultFlag, summarizeLabDraftFlags } from "./lab-result-flag";
+import {
+  evaluateLabAutoverifyReadiness,
+  suggestLabResultFlag,
+  summarizeLabDraftFlags,
+} from "./lab-result-flag";
 import styles from "./lab-workbench.module.scss";
 import { flagColors, toLabResultFlag } from "./shared";
 
@@ -142,6 +146,15 @@ export function LabResultEntryGrid(p: {
 
   const hydratedRows = p.rows.map((raw, idx) => (idx === 0 ? hydrateRow(raw, p.test) : raw));
   const { criticalLabels, abnormalCount } = summarizeLabDraftFlags(hydratedRows);
+  const readiness = evaluateLabAutoverifyReadiness(hydratedRows);
+  const readinessTone =
+    readiness.status === "autoverify_eligible"
+      ? "success"
+      : readiness.status === "critical_hold"
+        ? "danger"
+        : readiness.status === "review_required"
+          ? "warning"
+          : "neutral";
 
   return (
     <Box className={styles.subPanel}>
@@ -150,20 +163,21 @@ export function LabResultEntryGrid(p: {
           <Text size="xs" fw={700} c="dimmed" ff="monospace">
             FAST RESULT ENTRY · LIVE RANGE AUTO-FLAG · PRESS ENTER FOR NEXT ROW
           </Text>
-          {(criticalLabels.length > 0 || abnormalCount > 0) && (
-            <Group gap={6}>
-              {criticalLabels.length > 0 && (
-                <Badge size="xs" tone="danger">
-                  {`${criticalLabels.length} critical`}
-                </Badge>
-              )}
-              {abnormalCount > 0 && (
-                <Badge size="xs" tone="warning">
-                  {`${abnormalCount} abnormal`}
-                </Badge>
-              )}
-            </Group>
-          )}
+          <Group gap={6}>
+            <Badge size="xs" tone={readinessTone}>
+              {readiness.label}
+            </Badge>
+            {criticalLabels.length > 0 && (
+              <Badge size="xs" tone="danger">
+                {`${criticalLabels.length} critical`}
+              </Badge>
+            )}
+            {abnormalCount > 0 && (
+              <Badge size="xs" tone="warning">
+                {`${abnormalCount} abnormal`}
+              </Badge>
+            )}
+          </Group>
         </Group>
         {hydratedRows.map((ri, idx) => (
           <ResultRowEditor
