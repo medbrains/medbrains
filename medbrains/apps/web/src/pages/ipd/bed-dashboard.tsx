@@ -1,34 +1,23 @@
 // IPD BedDashboardTab — split from ipd.tsx (pure move).
 
-import { Card, Group, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { DateTimePicker } from "@mantine/dates";
 import { useHasPermission } from "@medbrains/stores";
 import type { BedDashboardRow, BedDashboardSummary, BedReservation } from "@medbrains/types";
-import {
-  BED_BOARD_STATUS_VALUES,
-  P,
-  PATIENT_NAME_FIELD_ACCESS_KEYS,
-  PATIENT_UHID_FIELD_ACCESS_KEY,
-} from "@medbrains/types";
+import { P, PATIENT_NAME_FIELD_ACCESS_KEYS, PATIENT_UHID_FIELD_ACCESS_KEY } from "@medbrains/types";
+import { IconSearch } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { OperationalSignal, PatientSearchSelect, useProtectedFieldAccess } from "@/components";
+import { PatientSearchSelect, useProtectedFieldAccess } from "@/components";
 import { loadFailedTitle, QueryError } from "@/components/QueryError";
 import { Alert, Button, Input, Modal, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 import { BedCensusCard } from "./BedCensusCard";
+import { filterBedDashboardRows, WARD_BOARD_QUICK_STATUSES } from "./bed-board-filters";
 import { BedTransferModal } from "./bed-transfer-modal";
 import { BedTurnaroundView } from "./bed-turnaround";
-import {
-  bedDashboardSignalLabel,
-  bedDashboardStatusIcon,
-  bedDashboardStatusLabel,
-  bedDashboardStatusShape,
-  bedDashboardStatusTone,
-  protectedIpdPatientIdentifier,
-  protectedIpdPatientName,
-} from "./shared";
+import { protectedIpdPatientIdentifier, protectedIpdPatientName } from "./shared";
 import { WardChipBar } from "./WardChipBar";
 
 export function BedDashboardTab() {
@@ -39,6 +28,7 @@ export function BedDashboardTab() {
   const queryClient = useQueryClient();
   const [filterWard, setFilterWard] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [showTurnaround, setShowTurnaround] = useState(false);
   const patientNameAccess = useProtectedFieldAccess(undefined, PATIENT_NAME_FIELD_ACCESS_KEYS);
   const uhidAccess = useProtectedFieldAccess(PATIENT_UHID_FIELD_ACCESS_KEY);
@@ -193,43 +183,16 @@ export function BedDashboardTab() {
 
   const summaryRows = (summaryData ?? []) as BedDashboardSummary[];
   const beds = (bedsData ?? []) as BedDashboardRow[];
-
-  // Aggregate totals across all wards
-  const totals = summaryRows.reduce(
-    (acc, r) => ({
-      total: acc.total + r.total,
-      vacant_clean: acc.vacant_clean + r.vacant_clean,
-      vacant_dirty: acc.vacant_dirty + r.vacant_dirty,
-      occupied: acc.occupied + r.occupied,
-      reserved: acc.reserved + r.reserved,
-      maintenance: acc.maintenance + r.maintenance,
-      blocked: acc.blocked + r.blocked,
-    }),
-    {
-      total: 0,
-      vacant_clean: 0,
-      vacant_dirty: 0,
-      occupied: 0,
-      reserved: 0,
-      maintenance: 0,
-      blocked: 0,
-    },
-  );
+  const visibleBeds = useMemo(() => filterBedDashboardRows(beds, search), [beds, search]);
 
   const wardOptions = summaryRows.flatMap((row) =>
     row.ward_id
       ? [{ value: row.ward_id, label: row.ward_name ?? t("bedDashboard.unknownWard") }]
       : [],
   );
-  const statusOptions = BED_BOARD_STATUS_VALUES.map((status) => ({
-    value: status,
-    label: bedDashboardStatusLabel(t, status),
-  }));
 
   return (
-    <Stack>
-      {/* Zero vacant beds is a fact a bed manager acts on; a failed read
-          must say so instead of drawing seven zeros. */}
+    <Stack gap="sm">
       {summaryError && (
         <QueryError
           error={summaryError}
@@ -237,93 +200,35 @@ export function BedDashboardTab() {
           title={loadFailedTitle("Bed counts", summaryData !== undefined)}
         />
       )}
-      {(!summaryError || summaryData !== undefined) && (
-        <SimpleGrid cols={{ base: 2, sm: 4, md: 7 }}>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              label={t("bedDashboard.summary.total")}
-              shape="pill"
-              size="xs"
-              tone="neutral"
-              value={totals.total}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("vacant_clean")}
-              label={bedDashboardSignalLabel(t, "vacant_clean")}
-              shape={bedDashboardStatusShape("vacant_clean")}
-              size="xs"
-              tone={bedDashboardStatusTone("vacant_clean")}
-              value={totals.vacant_clean}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("vacant_dirty")}
-              label={bedDashboardSignalLabel(t, "vacant_dirty")}
-              shape={bedDashboardStatusShape("vacant_dirty")}
-              size="xs"
-              tone={bedDashboardStatusTone("vacant_dirty")}
-              value={totals.vacant_dirty}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("occupied")}
-              label={bedDashboardSignalLabel(t, "occupied")}
-              shape={bedDashboardStatusShape("occupied")}
-              size="xs"
-              tone={bedDashboardStatusTone("occupied")}
-              value={totals.occupied}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("reserved")}
-              label={bedDashboardSignalLabel(t, "reserved")}
-              shape={bedDashboardStatusShape("reserved")}
-              size="xs"
-              tone={bedDashboardStatusTone("reserved")}
-              value={totals.reserved}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("maintenance")}
-              label={bedDashboardSignalLabel(t, "maintenance")}
-              shape={bedDashboardStatusShape("maintenance")}
-              size="xs"
-              tone={bedDashboardStatusTone("maintenance")}
-              value={totals.maintenance}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("blocked")}
-              label={bedDashboardSignalLabel(t, "blocked")}
-              shape={bedDashboardStatusShape("blocked")}
-              size="xs"
-              tone={bedDashboardStatusTone("blocked")}
-              value={totals.blocked}
-            />
-          </Card>
-        </SimpleGrid>
-      )}
 
       <WardChipBar wards={wardOptions} activeWard={filterWard} onSelect={setFilterWard} />
-      <Group>
-        <Select
-          placeholder={t("placeholder.filterByStatus")}
-          data={statusOptions}
-          value={filterStatus}
-          onChange={setFilterStatus}
-          clearable
-          w={200}
-        />
+      <Group justify="space-between" wrap="wrap" gap="xs">
+        <Group gap="xs" wrap="wrap">
+          <Input
+            placeholder="Search patient, UHID, or bed"
+            aria-label="Search ward beds"
+            leftSection={<IconSearch size={16} />}
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            w={240}
+          />
+          {WARD_BOARD_QUICK_STATUSES.map((chip) => {
+            const active = filterStatus === chip.value;
+            return (
+              <Button
+                key={chip.label}
+                size="compact-xs"
+                tone={active ? "primary" : "secondary"}
+                onClick={() => setFilterStatus(chip.value)}
+              >
+                {chip.label}
+              </Button>
+            );
+          })}
+        </Group>
         <Button
           tone={showTurnaround ? "primary" : "secondary"}
-          size="sm"
+          size="xs"
           onClick={() => setShowTurnaround((v) => !v)}
         >
           {t("bedDashboard.actions.turnaround")}
@@ -353,7 +258,7 @@ export function BedDashboardTab() {
         <Text c="dimmed">{t("bedDashboard.loadingBeds")}</Text>
       ) : bedsError && bedsData === undefined ? null : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">
-          {beds.map((bed) => (
+          {visibleBeds.map((bed) => (
             <BedCensusCard
               key={bed.bed_state_id}
               bed={bed}
@@ -373,9 +278,9 @@ export function BedDashboardTab() {
           ))}
         </SimpleGrid>
       )}
-      {beds.length === 0 && !isLoading && !bedsError && (
+      {visibleBeds.length === 0 && !isLoading && !bedsError && (
         <Text c="dimmed" size="sm">
-          {t("bedDashboard.noBedsFound")}
+          {search.trim() ? "No beds match your search." : t("bedDashboard.noBedsFound")}
         </Text>
       )}
 
