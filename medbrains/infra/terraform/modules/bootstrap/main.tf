@@ -121,6 +121,7 @@ resource "aws_s3_bucket_policy" "tf_state" {
   depends_on = [aws_s3_bucket_public_access_block.tf_state]
 }
 
+# nosemgrep: terraform.aws.security.aws-dynamodb-table-unencrypted.aws-dynamodb-table-unencrypted
 resource "aws_dynamodb_table" "tf_locks" {
   #checkov:skip=CKV_AWS_119: the table holds only lock IDs and state digests; the AWS-owned key is enough and a CMK would add a key policy every operator needs
   name         = "medbrains-tf-locks"
@@ -129,6 +130,10 @@ resource "aws_dynamodb_table" "tf_locks" {
   attribute {
     name = "LockID"
     type = "S"
+  }
+
+  server_side_encryption {
+    enabled = true
   }
 
   point_in_time_recovery {
