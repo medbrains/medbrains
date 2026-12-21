@@ -121,7 +121,7 @@ export function DeIdCohortExplorerPanel({
           {filters.map((f) => (
             <Select
               key={f.label}
-              size="md"
+              size="sm"
               label={f.label}
               aria-label={f.label}
               data={f.data}
@@ -137,12 +137,12 @@ export function DeIdCohortExplorerPanel({
             {draft.purpose}
           </Text>
           <Button
-            size="md"
+            size="sm"
             tone="primary"
             rightSection={<IconArrowRight size={16} />}
             onClick={() => onRequestExport({ dataset: draft.dataset, purpose: draft.purpose })}
           >
-            Request IEC Export for Cohort
+            Request IEC Export
           </Button>
         </Group>
       </Stack>
