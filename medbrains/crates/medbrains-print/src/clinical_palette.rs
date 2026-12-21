@@ -96,6 +96,25 @@ pub fn iso_6710_tube_spec(code: &str) -> Option<PrintColorSpec> {
     }
 }
 
+/// Parses a simple single-line numeric reference range like `"70 - 110"` or `"3.5–5.1"`.
+/// Returns `None` for multi-line, sex-stratified, or qualitative ranges so no misleading bar plots.
+#[must_use]
+pub fn parse_numeric_range(range: &str) -> Option<(f64, f64)> {
+    let trimmed = range.trim();
+    if trimmed.is_empty() || trimmed.contains('\n') || trimmed.contains(':') {
+        return None;
+    }
+    let normalized = trimmed.replace(['–', '—'], "-");
+    let (left, right) = normalized.split_once('-')?;
+    let low = left.trim().parse::<f64>().ok()?;
+    let high = right.trim().parse::<f64>().ok()?;
+    if low.is_finite() && high.is_finite() && high > low {
+        Some((low, high))
+    } else {
+        None
+    }
+}
+
 /// Renders a compact B&W-safe inline SVG reference-range bar (`120x16`) for printable Lab PDFs.
 ///
 /// The bar spans `[low - span*0.5, high + span*0.5]` with the normal zone highlighted in pale
