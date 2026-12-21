@@ -9,13 +9,13 @@ import type {
   Receipt,
 } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DocumentActions } from "@/components";
 import { Badge, Button, Table, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 import { FinalBillChecklist } from "./FinalBillChecklist";
 import { IpdLeakageAuditPanel } from "./IpdLeakageAuditPanel";
+import { IpdRunningBillGuardStrip } from "./IpdRunningBillGuardStrip";
 
 /** Discharge checklist plus optional AI leakage audit rendered for invoice viewers. */
 function PreDischargeChecks({ admissionId }: { admissionId: string }) {
@@ -73,17 +73,19 @@ export function BillingTab({ admissionId }: { admissionId: string }) {
 
   const cost = costData as EstimatedCostResponse | undefined;
   const billing = summaryData as BillingSummaryResponse | undefined;
-  const ipTypeConfigs = (ipTypes ?? []) as IpTypeConfiguration[];
-  const configWithThreshold = ipTypeConfigs.find(
+  const alertThreshold = ((ipTypes ?? []) as IpTypeConfiguration[]).find(
     (c) => c.billing_alert_threshold != null && c.billing_alert_threshold > 0,
-  );
-  const alertThreshold = configWithThreshold?.billing_alert_threshold;
-  const thresholdExceeded =
-    billing && alertThreshold != null ? billing.total_charges > alertThreshold : false;
+  )?.billing_alert_threshold;
 
   return (
     <Stack>
       {canViewInvoices && <PreDischargeChecks admissionId={admissionId} />}
+      <IpdRunningBillGuardStrip
+        billing={billing}
+        cost={cost}
+        advances={advances as Receipt[] | undefined}
+        alertThreshold={alertThreshold}
+      />
       <Group justify="space-between" align="center">
         <Text size="sm" fw={600}>
           Billing
@@ -122,17 +124,6 @@ export function BillingTab({ admissionId }: { admissionId: string }) {
           </Group>
         </Group>
       </Card>
-      {thresholdExceeded && configWithThreshold && (
-        <Card withBorder p="sm" bg="red.0" style={{ borderColor: "var(--mantine-color-red-4)" }}>
-          <Group gap="xs">
-            <IconAlertTriangle size={20} color="var(--mantine-color-red-6)" />
-            <Text size="sm" fw={600} c="red.8">
-              Billing Alert: Total charges ({billing?.total_charges}) exceed threshold (
-              {configWithThreshold.billing_alert_threshold})
-            </Text>
-          </Group>
-        </Card>
-      )}
 
       {cost && (
         <Card withBorder p="sm">
