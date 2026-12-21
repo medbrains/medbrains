@@ -141,6 +141,8 @@ describe("IPD interconnected admission links", () => {
     );
 
     expect(await screen.findByDisplayValue("Maternity (general) · 4/10 free")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Maternity.*4\/10/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /OBG-1/i }));
     expect(screen.getByLabelText("Weight (kg)")).toBeTruthy();
     expect(screen.getByLabelText("Height (cm)")).toBeTruthy();
 
