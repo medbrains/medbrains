@@ -10,6 +10,9 @@
 
 pub mod abdm_record;
 mod case_sheet;
+pub mod clinical_palette;
+#[cfg(test)]
+mod clinical_palette_tests;
 pub mod codes;
 pub mod engine;
 pub mod gotenberg;
