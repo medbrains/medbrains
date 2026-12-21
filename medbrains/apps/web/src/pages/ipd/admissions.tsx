@@ -20,7 +20,7 @@ import { AdmissionPacketModal, type AdmissionPacketTarget } from "./AdmissionPac
 import { AdmissionRiskBadges } from "./admission-risk-badges";
 
 /** Row action buttons: open inpatient chart, Admission Packet (IP#/labels/consents), and print menu. */
-function AdmissionRowActions({
+export function AdmissionRowActions({
   row,
   onOpenChart,
   onOpenPacket,

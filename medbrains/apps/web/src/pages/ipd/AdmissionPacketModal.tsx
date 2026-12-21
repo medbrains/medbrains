@@ -26,14 +26,7 @@ const CONSENTS = [
   ["consent.ama", "AMA / DAMA"],
   ["consent.teaching", "Teaching Consent"],
 ] as const;
-const TAGS = [
-  "CASE FILE",
-  "BED HEAD",
-  "ATTENDER PASS",
-  "LAB SPECIMEN",
-  "MEDICATION TRAY",
-  "RADIOLOGY",
-] as const;
+const TAGS = "CASE FILE,BED HEAD,ATTENDER PASS,LAB SPECIMEN,MEDICATION TRAY,RADIOLOGY".split(",");
 
 /** Escapes dynamic text before writing into a printable HTML sticker sheet. */
 const esc = (v: string) =>
