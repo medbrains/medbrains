@@ -174,6 +174,7 @@ export function AdmissionPacketModal({
   if (!target) return null;
   const rawIp = target.admissionNumber ?? target.admissionId.slice(0, 8);
   const ipLabel = rawIp.startsWith("IP") ? rawIp : `IP ${rawIp}`;
+  /** Closes the modal and navigates to the chosen workspace route. */
   const go = (to: string) => {
     onClose();
     navigate(to);
