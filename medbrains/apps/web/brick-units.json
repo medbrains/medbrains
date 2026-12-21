@@ -238,6 +238,7 @@
     "pages/marketing": "core",
     "pages/materials": "inventory",
     "pages/mfa-enroll": "core",
+    "pages/microsite": "specialty_other",
     "pages/microsite-settings": "specialty_other",
     "pages/mrd": "core",
     "pages/mrd-access": "ipd",
