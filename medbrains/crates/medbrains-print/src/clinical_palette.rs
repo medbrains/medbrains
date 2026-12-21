@@ -17,47 +17,35 @@ pub struct PrintColorSpec {
     pub symbol: &'static str,
 }
 
+impl PrintColorSpec {
+    /// Constructs a compact printable color specification tuple.
+    #[must_use]
+    pub const fn new(
+        ink: &'static str,
+        fill: &'static str,
+        border: &'static str,
+        symbol: &'static str,
+    ) -> Self {
+        Self {
+            ink,
+            fill,
+            border,
+            symbol,
+        }
+    }
+}
+
 /// Resolves a lab result flag (`normal`, `high`, `low`, `critical_high`, `critical_low`, `borderline`)
 /// to its printable NABL/CAP color and symbol spec.
 #[must_use]
 pub fn lab_flag_print_spec(flag: &str) -> PrintColorSpec {
     match flag.trim().to_ascii_lowercase().as_str() {
-        "borderline" | "abnormal" => PrintColorSpec {
-            ink: "#92400E",
-            fill: "#FEF3C7",
-            border: "#D97706",
-            symbol: "*",
-        },
-        "high" => PrintColorSpec {
-            ink: "#B42828",
-            fill: "#FEE2E2",
-            border: "#B42828",
-            symbol: "H",
-        },
-        "low" => PrintColorSpec {
-            ink: "#1E63B8",
-            fill: "#DBEAFE",
-            border: "#1E63B8",
-            symbol: "L",
-        },
-        "critical_high" => PrintColorSpec {
-            ink: "#C8102E",
-            fill: "#FDE8E8",
-            border: "#C8102E",
-            symbol: "CRIT H",
-        },
-        "critical_low" => PrintColorSpec {
-            ink: "#C8102E",
-            fill: "#FDE8E8",
-            border: "#C8102E",
-            symbol: "CRIT L",
-        },
-        _ => PrintColorSpec {
-            ink: "#111827",
-            fill: "#EAF7EE",
-            border: "#166534",
-            symbol: "",
-        },
+        "borderline" | "abnormal" => PrintColorSpec::new("#92400E", "#FEF3C7", "#D97706", "*"),
+        "high" => PrintColorSpec::new("#B42828", "#FEE2E2", "#B42828", "H"),
+        "low" => PrintColorSpec::new("#1E63B8", "#DBEAFE", "#1E63B8", "L"),
+        "critical_high" => PrintColorSpec::new("#C8102E", "#FDE8E8", "#C8102E", "CRIT H"),
+        "critical_low" => PrintColorSpec::new("#C8102E", "#FDE8E8", "#C8102E", "CRIT L"),
+        _ => PrintColorSpec::new("#111827", "#EAF7EE", "#166534", ""),
     }
 }
 
@@ -65,30 +53,10 @@ pub fn lab_flag_print_spec(flag: &str) -> PrintColorSpec {
 #[must_use]
 pub const fn news2_band_print_spec(score: u8) -> PrintColorSpec {
     match score {
-        0 => PrintColorSpec {
-            ink: "#111827",
-            fill: "#FFFFFF",
-            border: "#CBD5E1",
-            symbol: "0",
-        },
-        1 => PrintColorSpec {
-            ink: "#854D0E",
-            fill: "#FEF9C3",
-            border: "#CA8A04",
-            symbol: "1",
-        },
-        2 => PrintColorSpec {
-            ink: "#9A3412",
-            fill: "#FFEDD5",
-            border: "#EA580C",
-            symbol: "2",
-        },
-        _ => PrintColorSpec {
-            ink: "#991B1B",
-            fill: "#FEE2E2",
-            border: "#C8102E",
-            symbol: "3",
-        },
+        0 => PrintColorSpec::new("#111827", "#FFFFFF", "#CBD5E1", "0"),
+        1 => PrintColorSpec::new("#854D0E", "#FEF9C3", "#CA8A04", "1"),
+        2 => PrintColorSpec::new("#9A3412", "#FFEDD5", "#EA580C", "2"),
+        _ => PrintColorSpec::new("#991B1B", "#FEE2E2", "#C8102E", "3"),
     }
 }
 
@@ -96,48 +64,13 @@ pub const fn news2_band_print_spec(score: u8) -> PrintColorSpec {
 #[must_use]
 pub const fn rads_category_print_spec(category: u8) -> PrintColorSpec {
     match category {
-        0 => PrintColorSpec {
-            ink: "#334155",
-            fill: "#F1F5F9",
-            border: "#475569",
-            symbol: "CAT 0",
-        },
-        1 => PrintColorSpec {
-            ink: "#166534",
-            fill: "#EAF7EE",
-            border: "#166534",
-            symbol: "CAT 1",
-        },
-        2 => PrintColorSpec {
-            ink: "#166534",
-            fill: "#EAF7EE",
-            border: "#166534",
-            symbol: "CAT 2",
-        },
-        3 => PrintColorSpec {
-            ink: "#92400E",
-            fill: "#FEF3C7",
-            border: "#B45309",
-            symbol: "CAT 3",
-        },
-        4 => PrintColorSpec {
-            ink: "#9A3412",
-            fill: "#FFEDD5",
-            border: "#C2410C",
-            symbol: "CAT 4",
-        },
-        5 => PrintColorSpec {
-            ink: "#991B1B",
-            fill: "#FEE2E2",
-            border: "#C8102E",
-            symbol: "CAT 5",
-        },
-        _ => PrintColorSpec {
-            ink: "#991B1B",
-            fill: "#FEE2E2",
-            border: "#C8102E",
-            symbol: "CAT 6",
-        },
+        0 => PrintColorSpec::new("#334155", "#F1F5F9", "#475569", "CAT 0"),
+        1 => PrintColorSpec::new("#166534", "#EAF7EE", "#166534", "CAT 1"),
+        2 => PrintColorSpec::new("#166534", "#EAF7EE", "#166534", "CAT 2"),
+        3 => PrintColorSpec::new("#92400E", "#FEF3C7", "#B45309", "CAT 3"),
+        4 => PrintColorSpec::new("#9A3412", "#FFEDD5", "#C2410C", "CAT 4"),
+        5 => PrintColorSpec::new("#991B1B", "#FEE2E2", "#C8102E", "CAT 5"),
+        _ => PrintColorSpec::new("#991B1B", "#FEE2E2", "#C8102E", "CAT 6"),
     }
 }
 
@@ -145,42 +78,20 @@ pub const fn rads_category_print_spec(category: u8) -> PrintColorSpec {
 #[must_use]
 pub fn iso_6710_tube_spec(code: &str) -> Option<PrintColorSpec> {
     match code.trim().to_ascii_lowercase().as_str() {
-        "edta" | "lavender" => Some(PrintColorSpec {
-            ink: "#5B21B6",
-            fill: "#EDE9FE",
-            border: "#7C3AED",
-            symbol: "EDTA",
-        }),
-        "sst" | "gold" | "yellow" => Some(PrintColorSpec {
-            ink: "#92400E",
-            fill: "#FEF3C7",
-            border: "#D97706",
-            symbol: "SST",
-        }),
-        "plain" | "red" => Some(PrintColorSpec {
-            ink: "#991B1B",
-            fill: "#FEE2E2",
-            border: "#DC2626",
-            symbol: "PLAIN",
-        }),
-        "citrate" | "light_blue" => Some(PrintColorSpec {
-            ink: "#075985",
-            fill: "#E0F2FE",
-            border: "#0284C7",
-            symbol: "CIT",
-        }),
-        "fluoride" | "grey" | "gray" => Some(PrintColorSpec {
-            ink: "#374151",
-            fill: "#F3F4F6",
-            border: "#4B5563",
-            symbol: "NaF",
-        }),
-        "heparin" | "green" => Some(PrintColorSpec {
-            ink: "#166534",
-            fill: "#DCFCE7",
-            border: "#15803D",
-            symbol: "HEP",
-        }),
+        "edta" | "lavender" => Some(PrintColorSpec::new("#5B21B6", "#EDE9FE", "#7C3AED", "EDTA")),
+        "sst" | "gold" | "yellow" => {
+            Some(PrintColorSpec::new("#92400E", "#FEF3C7", "#D97706", "SST"))
+        }
+        "plain" | "red" => Some(PrintColorSpec::new(
+            "#991B1B", "#FEE2E2", "#DC2626", "PLAIN",
+        )),
+        "citrate" | "light_blue" => {
+            Some(PrintColorSpec::new("#075985", "#E0F2FE", "#0284C7", "CIT"))
+        }
+        "fluoride" | "grey" | "gray" => {
+            Some(PrintColorSpec::new("#374151", "#F3F4F6", "#4B5563", "NaF"))
+        }
+        "heparin" | "green" => Some(PrintColorSpec::new("#166534", "#DCFCE7", "#15803D", "HEP")),
         _ => None,
     }
 }
