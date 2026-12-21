@@ -66,7 +66,8 @@ fn lab_range_bar_svg_plots_dot_and_rejects_invalid_bounds() {
 }
 
 #[test]
-fn lab_report_template_renders_range_bars_for_numeric_rows_and_skips_ambiguous_ranges() {
+fn lab_report_template_renders_range_bars_for_numeric_rows_and_skips_ambiguous_ranges()
+-> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(parse_numeric_range("70 - 110"), Some((70.0, 110.0)));
     assert_eq!(parse_numeric_range("3.5–5.1"), Some((3.5, 5.1)));
     assert_eq!(
@@ -75,10 +76,10 @@ fn lab_report_template_renders_range_bars_for_numeric_rows_and_skips_ambiguous_r
     );
     assert_eq!(parse_numeric_range("Reactive"), None);
 
-    let tpl = find_template("lab_report").expect("lab_report template");
-    let ctx: serde_json::Value =
-        serde_json::from_str(tpl.sample_context).expect("lab_report sample context");
-    let html = render_html(tpl.html, &ctx).expect("render lab report");
+    let tpl = find_template("lab_report").ok_or("missing lab_report template")?;
+    let ctx: serde_json::Value = serde_json::from_str(tpl.sample_context)?;
+    let html = render_html(tpl.html, &ctx)?;
     assert_eq!(html.matches("aria-label='Reference range bar'").count(), 2);
     assert!(html.contains("#C8102E"));
+    Ok(())
 }
