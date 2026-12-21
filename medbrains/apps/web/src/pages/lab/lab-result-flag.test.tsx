@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LabResultDraftRow, LabResultEntryGrid } from "./LabResultEntryGrid";
 import {
   computeDeltaPercent,
+  evaluateLabAutoverifyReadiness,
   parseReferenceRange,
   suggestLabResultFlag,
   summarizeLabDraftFlags,
@@ -69,6 +70,21 @@ describe("Lab fast bench auto-flagging & grid", () => {
         { parameter_name: "Na+", value: "148", flag: "high" },
       ]),
     ).toEqual({ criticalLabels: ["Parameter 6.4"], abnormalCount: 1 });
+    expect(evaluateLabAutoverifyReadiness([{ parameter_name: "K+", value: "" }]).status).toBe(
+      "incomplete",
+    );
+    expect(
+      evaluateLabAutoverifyReadiness([{ parameter_name: "K+", value: "4.2", flag: "normal" }])
+        .status,
+    ).toBe("autoverify_eligible");
+    expect(
+      evaluateLabAutoverifyReadiness([{ parameter_name: "Note", value: "Reactive" }]).status,
+    ).toBe("review_required");
+    expect(
+      evaluateLabAutoverifyReadiness([
+        { parameter_name: "K+", value: "6.5", flag: "critical_high" },
+      ]).status,
+    ).toBe("critical_hold");
   });
   it("hydrates catalog defaults, auto-flags critical values, adds/edits/removes rows, and submits", () => {
     const onSubmit = vi.fn();
@@ -80,11 +96,16 @@ describe("Lab fast bench auto-flagging & grid", () => {
     fireEvent.change(screen.getByPlaceholderText("13.0-17.0"), { target: { value: "" } });
     fireEvent.change(screen.getByPlaceholderText("13.0-17.0"), { target: { value: "3.5-5.0" } });
     const valueInput = screen.getByPlaceholderText("13.4");
+    expect(screen.getByText("Awaiting values")).toBeTruthy();
+    fireEvent.change(valueInput, { target: { value: "4.2" } });
+    expect(screen.getByText("Auto-verify eligible")).toBeTruthy();
     fireEvent.change(valueInput, { target: { value: "6.4" } });
     expect(screen.getByText(/Critical value detected/i)).toBeTruthy();
+    expect(screen.getByText("Critical hold · IPSG 2")).toBeTruthy();
     expect(screen.getByText("1 critical")).toBeTruthy();
     fireEvent.click(screen.getByPlaceholderText("Auto"));
     fireEvent.click(screen.getByText("abnormal"));
+    expect(screen.getByText("Pathologist review")).toBeTruthy();
     expect(screen.getByText("1 abnormal")).toBeTruthy();
     fireEvent.keyDown(valueInput, { key: "Tab" });
     fireEvent.keyDown(valueInput, { key: "Enter" });

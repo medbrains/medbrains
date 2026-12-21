@@ -68,3 +68,23 @@ export function summarizeLabDraftFlags(
   }
   return { criticalLabels, abnormalCount };
 }
+
+/** Evaluates whether draft lab results are eligible for autoverification or require pathologist review. */
+export function evaluateLabAutoverifyReadiness(
+  rows: readonly { parameter_name: string; value: string; unit?: string; flag?: LabResultFlag }[],
+): {
+  status: "autoverify_eligible" | "review_required" | "critical_hold" | "incomplete";
+  label: string;
+} {
+  const filled = rows.filter((r) => r.value.trim().length > 0);
+  if (filled.length === 0) return { status: "incomplete", label: "Awaiting values" };
+  const { criticalLabels, abnormalCount } = summarizeLabDraftFlags(filled);
+  if (criticalLabels.length > 0) {
+    return { status: "critical_hold", label: "Critical hold · IPSG 2" };
+  }
+  const hasUnflagged = filled.some((r) => !r.flag);
+  if (abnormalCount > 0 || hasUnflagged) {
+    return { status: "review_required", label: "Pathologist review" };
+  }
+  return { status: "autoverify_eligible", label: "Auto-verify eligible" };
+}
