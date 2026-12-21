@@ -104,3 +104,46 @@ fn evaluate_with_server_policy_enforces_authoritative_hospital_mode() {
         OpdLifecycleDecision::HardBlockedCriticalAlert
     );
 }
+
+/// Verifies valid audit rows parse into trace entries and malformed/null rows are skipped safely.
+#[test]
+fn parse_trace_entries_keeps_valid_and_skips_malformed_rows() {
+    use chrono::Utc;
+    use medbrains_core::agentic_telemetry::{AgenticRunOutcome, AgenticRunRecord};
+    use medbrains_kernel::audit::AuditRow;
+    use uuid::Uuid;
+
+    let valid = AgenticRunRecord {
+        module_key: "opd_lifecycle".to_owned(),
+        action: "opd.lifecycle.evaluate".to_owned(),
+        autonomy_mode: AutonomyMode::DraftAndConfirm,
+        outcome: AgenticRunOutcome::HitlDrafted,
+        statutory_lock: None,
+        model_provider: "deterministic_rust".to_owned(),
+        latency_ms: 4,
+        input_tokens: 0,
+        output_tokens: 0,
+        rationale: "DraftAutoClosePrompt".to_owned(),
+    };
+    let rows = vec![
+        AuditRow {
+            id: Uuid::new_v4(),
+            user_id: Some(Uuid::new_v4()),
+            action: "opd.lifecycle.evaluate".to_owned(),
+            entity_id: None,
+            new_values: serde_json::to_value(&valid).ok(),
+            created_at: Utc::now(),
+        },
+        AuditRow {
+            id: Uuid::new_v4(),
+            user_id: None,
+            action: "broken".to_owned(),
+            entity_id: None,
+            new_values: Some(serde_json::json!({ "unexpected": true })),
+            created_at: Utc::now(),
+        },
+    ];
+    let parsed = super::parse_trace_entries(rows);
+    assert_eq!(parsed.len(), 1);
+    assert_eq!(parsed[0].record, valid);
+}
