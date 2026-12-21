@@ -8,8 +8,9 @@ import { ipdAttenderFormSchema } from "@medbrains/schemas";
 import { useHasPermission } from "@medbrains/stores";
 import type { AdmissionAttender } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconIdBadge2, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Badge, Button, IconButton, Table } from "@/components/ui";
 import {
@@ -19,6 +20,49 @@ import {
 } from "@/forms/ipd.form";
 import { confirmDestructive } from "@/lib/confirm-destructive";
 import { ipdService } from "@/services/ipd.service";
+import { AttenderPassModal } from "./AttenderPassModal";
+
+/** Row action controls for an inpatient attender: printable CR80 Pass and permission-gated delete. */
+export function AttenderRowActions({
+  attender,
+  canManage,
+  onOpenPass,
+  onDelete,
+}: {
+  attender: AdmissionAttender;
+  canManage: boolean;
+  onOpenPass: (a: AdmissionAttender) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <Button
+        tone="secondary"
+        size="xs"
+        leftSection={<IconIdBadge2 size={16} />}
+        onClick={() => onOpenPass(attender)}
+      >
+        Pass
+      </Button>
+      {canManage && (
+        <IconButton
+          tone="danger"
+          aria-label="Delete attender"
+          onClick={() =>
+            confirmDestructive({
+              title: "Delete attender",
+              message: `Remove attender "${attender.name}" from this admission?`,
+              confirmLabel: "Delete attender",
+              onConfirm: () => onDelete(attender.id),
+            })
+          }
+        >
+          <IconTrash size={14} />
+        </IconButton>
+      )}
+    </Group>
+  );
+}
 
 export function AttendersTab({ admissionId }: { admissionId: string }) {
   // Adding or removing an attender is its own permission — holding
@@ -27,6 +71,7 @@ export function AttendersTab({ admissionId }: { admissionId: string }) {
   const canManage = useHasPermission(P.IPD.ATTENDERS_MANAGE);
   const queryClient = useQueryClient();
   const [formOpened, formHandlers] = useDisclosure(false);
+  const [passAttender, setPassAttender] = useState<AdmissionAttender | null>(null);
   const {
     control,
     handleSubmit,
@@ -179,22 +224,12 @@ export function AttendersTab({ admissionId }: { admissionId: string }) {
                 )}
               </Table.Td>
               <Table.Td>
-                {canManage && (
-                  <IconButton
-                    tone="danger"
-                    aria-label="Delete attender"
-                    onClick={() =>
-                      confirmDestructive({
-                        title: "Delete attender",
-                        message: `Remove attender "${a.name}" from this admission?`,
-                        confirmLabel: "Delete attender",
-                        onConfirm: () => deleteMutation.mutate(a.id),
-                      })
-                    }
-                  >
-                    <IconTrash size={14} />
-                  </IconButton>
-                )}
+                <AttenderRowActions
+                  attender={a}
+                  canManage={canManage}
+                  onOpenPass={setPassAttender}
+                  onDelete={(id) => deleteMutation.mutate(id)}
+                />
               </Table.Td>
             </Table.Tr>
           ))}
@@ -205,6 +240,12 @@ export function AttendersTab({ admissionId }: { admissionId: string }) {
           No attenders recorded yet.
         </Text>
       )}
+      <AttenderPassModal
+        key={passAttender?.id ?? "closed"}
+        admissionId={admissionId}
+        attender={passAttender}
+        onClose={() => setPassAttender(null)}
+      />
     </Stack>
   );
 }
