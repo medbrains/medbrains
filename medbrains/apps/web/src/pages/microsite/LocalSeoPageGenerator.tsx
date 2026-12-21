@@ -39,8 +39,9 @@ export function slugifySegment(raw: string): string {
   return raw
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .join("-");
 }
 
 /** Detects superlatives or cure claims that violate medical advertising ethics guidelines. */
