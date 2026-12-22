@@ -1,5 +1,5 @@
-import { Box, Divider, Stack, Text, TextInput } from "@mantine/core";
-import { IconDeviceDesktop, IconQrcode, IconServer } from "@tabler/icons-react";
+import { Box, Divider, PasswordInput, Stack, Text, TextInput } from "@mantine/core";
+import { IconCloudDownload, IconDeviceDesktop, IconQrcode, IconServer } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Brand } from "@/components/Brand";
@@ -33,8 +33,80 @@ const readCode = (code: string) => desktopInvoke<BindingInfo>("desktop_server_re
 /** Read whether the standalone offline clinic server binary is bundled on this PC. */
 const readStandaloneStatus = () => desktopInvoke<StandaloneStatus>("desktop_standalone_status");
 
+/** Morning live-DB copy status reported by `desktop_morning_sync_status`. */
+interface MorningSyncStatus {
+  live_sync_url: string | null;
+  morning_sync_due: boolean;
+  last_sync_day: number | null;
+}
+
 /** Boot the local 127.0.0.1 offline clinic server and navigate into it. */
 const startStandalone = () => desktopInvoke<void>("desktop_standalone_start");
+
+/** Read whether a daily morning live-DB copy is due for offline standalone mode. */
+const readMorningSyncStatus = () => desktopInvoke<MorningSyncStatus>("desktop_morning_sync_status");
+
+/** Download a live clinic DB snapshot, restore into local Postgres 17, and launch offline mode. */
+const seedFromLiveDb = (args: { liveUrl: string; username: string; password: string }) =>
+  desktopInvoke<void>("desktop_seed_from_live_db", args);
+
+/** First-time live DB copy & every-morning refresh controls for standalone offline mode. */
+function LiveDbSeedControls({ disabled }: { disabled: boolean }) {
+  const morning = useQuery({
+    queryKey: ["desktop-morning-sync-status"],
+    queryFn: readMorningSyncStatus,
+    retry: false,
+  });
+  const [liveUrl, setLiveUrl] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const effectiveUrl = liveUrl || morning.data?.live_sync_url || "";
+  const seed = useMutation({ mutationFn: seedFromLiveDb });
+
+  return (
+    <Stack gap="xs">
+      {morning.data?.morning_sync_due && (
+        <Alert tone="info" title="Morning live-DB sync due">
+          Pull a fresh copy from {morning.data.live_sync_url} before starting today&apos;s clinic.
+        </Alert>
+      )}
+      <TextInput
+        label="Hospital server URL (first-time & morning live DB copy)"
+        placeholder="https://rishihospital.medbrains.in"
+        value={effectiveUrl}
+        onChange={(e) => setLiveUrl(e.currentTarget.value)}
+      />
+      <TextInput
+        label="Admin email or username"
+        placeholder="admin@rishihospital.in"
+        value={username}
+        onChange={(e) => setUsername(e.currentTarget.value)}
+      />
+      <PasswordInput
+        label="Admin password"
+        placeholder="Enter hospital admin password"
+        value={password}
+        onChange={(e) => setPassword(e.currentTarget.value)}
+      />
+      <Button
+        tone="secondary"
+        leftSection={<IconCloudDownload size={16} />}
+        loading={seed.isPending}
+        disabled={disabled || !effectiveUrl.trim() || !username.trim() || !password}
+        onClick={() =>
+          seed.mutate({ liveUrl: effectiveUrl.trim(), username: username.trim(), password })
+        }
+      >
+        Copy Live DB &amp; Start Offline
+      </Button>
+      {seed.isError && (
+        <Alert tone="danger" title="Could not copy live database">
+          {seed.error.message}
+        </Alert>
+      )}
+    </Stack>
+  );
+}
 
 /** Standalone 100% offline clinic launcher section on the desktop setup screen. */
 function StandaloneOfflineSection() {
@@ -74,6 +146,7 @@ function StandaloneOfflineSection() {
             {startOffline.error.message}
           </Alert>
         )}
+        <LiveDbSeedControls disabled={!canStartOffline} />
       </Stack>
     </>
   );
