@@ -233,6 +233,7 @@ jobs:
           fi
           cp "target/release/medbrains-server${ext}" "apps/desktop/src-tauri/resources/standalone/medbrains-server${ext}"
           cp -R apps/web/dist/. apps/desktop/src-tauri/resources/web/
+          rm -f apps/desktop/src-tauri/resources/web/home.html apps/desktop/src-tauri/resources/web/home.html.*
           printf '{"bundle":{"resources":["resources/standalone/*","resources/web/**/*","resources/postgres/**/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
           echo "args=--config src-tauri/tauri.standalone.conf.json" >> "$GITHUB_OUTPUT"
 

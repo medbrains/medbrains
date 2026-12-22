@@ -327,7 +327,10 @@ pub(crate) async fn desktop_standalone_start<R: Runtime>(app: AppHandle<R>) -> R
     store
         .save()
         .map_err(|e| format!("Could not persist mode: {e}"))?;
-    let url = server::admit(&app, &origin).map_err(|e| e.to_string())?;
+    let url = server::admit(&app, &origin)
+        .map_err(|e| e.to_string())?
+        .join("/login")
+        .map_err(|e| e.to_string())?;
     app.get_webview_window(MAIN_WINDOW)
         .ok_or("The main window is gone.")?
         .navigate(url)
