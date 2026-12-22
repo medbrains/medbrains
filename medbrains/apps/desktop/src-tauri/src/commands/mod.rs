@@ -4,6 +4,13 @@
 
 mod binding;
 pub(crate) mod livedb_sync;
+#[allow(
+    dead_code,
+    reason = "wired by reconnect_sync in the immediate follow-up PR"
+)]
+pub(crate) mod outbox_store;
+#[cfg(test)]
+mod outbox_store_tests;
 pub(crate) mod server;
 pub(crate) mod standalone;
 #[cfg(test)]
