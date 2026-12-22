@@ -7,7 +7,7 @@
     "beforeBuildCommand": "cd ../web && pnpm build",
     "devUrl": "http://localhost:5173",
     "frontendDist": "../../web/dist",
-    "removeUnusedCommands": true
+    "removeUnusedCommands": false
   },
   "app": {
     "withGlobalTauri": false,
