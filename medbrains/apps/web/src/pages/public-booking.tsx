@@ -21,6 +21,7 @@ import { useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { Alert, Button, Card } from "@/components/ui";
 import { appointmentsService } from "@/services/appointments.service";
+import { PublicBookingFrame as Frame } from "./PublicBookingPoweredBy";
 import {
   bookableSlots,
   bookingProblem,
@@ -405,13 +406,5 @@ function Booked({ booking }: { booking: PublicBookingResponse }) {
         </Text>
       </Stack>
     </Card>
-  );
-}
-
-function Frame({ children }: { children: React.ReactNode }) {
-  return (
-    <Stack align="center" gap="md" p="lg" mx="auto" maw={520} mih="100vh">
-      {children}
-    </Stack>
   );
 }
