@@ -61,7 +61,7 @@ function notifyBackupSafety(
 }
 
 /** Renders the sync summary, custom backup timer selector, and manual actions inside the modal. */
-function SyncModalBody(props: {
+export function SyncModalBody(props: {
   status: ReconnectSyncStatus;
   backups: LocalBackupEntry[];
   overdue: boolean;
@@ -138,7 +138,7 @@ function SyncModalBody(props: {
 }
 
 /** Loads sync status and local backup files from Tauri IPC in one round trip. */
-async function fetchDesktopSyncState(): Promise<{
+export async function fetchDesktopSyncState(): Promise<{
   status: ReconnectSyncStatus;
   backups: LocalBackupEntry[];
 }> {
@@ -150,7 +150,7 @@ async function fetchDesktopSyncState(): Promise<{
 }
 
 /** Executes a desktop backup/sync IPC command and shows its safety toast. */
-async function executeSyncAction(
+export async function executeSyncAction(
   kind: "local" | "push" | "interval",
   intervalMins?: number,
 ): Promise<ReconnectSyncStatus | null> {

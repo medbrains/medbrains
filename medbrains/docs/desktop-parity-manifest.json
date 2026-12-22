@@ -103,6 +103,7 @@
   {"path": "/privacy-compliance", "brick": null, "group": "essential", "status": "planned"},
   {"path": "/abdm/dashboard", "brick": null, "group": "essential", "status": "planned"},
   {"path": "/audit", "brick": null, "group": "essential", "status": "planned"},
+  {"path": "/backups", "brick": null, "group": "essential", "status": "planned"},
   {"path": "/terminology/snomed", "brick": null, "group": "essential", "status": "planned"},
   {"path": "/occupational-health", "brick": null, "group": "essential", "status": "planned"},
   {"path": "/admin/users", "brick": null, "group": "essential", "status": "planned"},
