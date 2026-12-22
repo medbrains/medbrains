@@ -4,3 +4,6 @@
 
 mod binding;
 pub(crate) mod server;
+pub(crate) mod standalone;
+#[cfg(test)]
+mod standalone_tests;

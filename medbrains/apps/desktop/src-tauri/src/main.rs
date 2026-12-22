@@ -11,6 +11,7 @@ use tauri_plugin_updater::UpdaterExt;
 mod commands;
 
 use commands::server::{self, ChosenServer, MAIN_WINDOW, SETUP_PAGE};
+use commands::standalone::{self, StandaloneRuntime};
 
 /// Seconds to wait after launch before checking GitHub Releases for updates so
 /// update TLS/DNS never competes with first interactive paint.
@@ -50,11 +51,14 @@ fn main() -> tauri::Result<()> {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_deep_link::init())
         .manage(ChosenServer::default())
+        .manage(StandaloneRuntime::default())
         .invoke_handler(tauri::generate_handler![
             server::desktop_server_read_code,
             server::desktop_server_connect,
             server::desktop_server_forget,
             server::desktop_print_window,
+            standalone::desktop_standalone_status,
+            standalone::desktop_standalone_start,
         ])
         .menu(app_menu)
         .on_menu_event(|app, event| on_menu_event(app, &event))
@@ -110,13 +114,23 @@ fn on_menu_event(app: &AppHandle, event: &MenuEvent) {
         });
 }
 
-/// Open the chosen server's web app, or the setup screen when none is chosen.
+/// Open the chosen server's web app, local standalone clinic, or setup screen.
 /// Every navigation passes the lock in [`server::may_navigate`].
 fn open_main_window(app: &App) -> tauri::Result<()> {
     let handle = app.handle().clone();
-    let url = match server::configured(&handle) {
-        Some(origin) => WebviewUrl::External(server::admit(&handle, &origin)?),
-        None => WebviewUrl::App(SETUP_PAGE.into()),
+    let url = if standalone::is_standalone_mode(&handle) {
+        match tauri::async_runtime::block_on(standalone::ensure_running(&handle)) {
+            Ok(origin) => WebviewUrl::External(server::admit(&handle, &origin)?),
+            Err(error) => {
+                tracing::warn!(%error, "standalone server failed to start; opening setup");
+                WebviewUrl::App(SETUP_PAGE.into())
+            }
+        }
+    } else {
+        match server::configured(&handle) {
+            Some(origin) => WebviewUrl::External(server::admit(&handle, &origin)?),
+            None => WebviewUrl::App(SETUP_PAGE.into()),
+        }
     };
     let lock = handle;
     WebviewWindowBuilder::new(app, MAIN_WINDOW, url)

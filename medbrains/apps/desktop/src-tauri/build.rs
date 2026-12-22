@@ -7,6 +7,8 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         "desktop_server_connect",
         "desktop_server_forget",
         "desktop_print_window",
+        "desktop_standalone_status",
+        "desktop_standalone_start",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;
     Ok(())
