@@ -146,4 +146,44 @@ describe("desktop setup", () => {
     expect(await screen.findByText("Could not copy live database")).toBeTruthy();
     expect(screen.getByText(/HTTP 403/)).toBeTruthy();
   });
+
+  it("shows live step-by-step progress while copying the live database", async () => {
+    let finishSeed: (() => void) | undefined;
+    (globalThis as Global).__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string) => {
+        if (cmd === "desktop_standalone_status") {
+          return { enabled: false, origin: null, server_binary_found: true, data_dir: "/tmp/mb" };
+        }
+        if (cmd === "desktop_morning_sync_status") {
+          return {
+            live_sync_url: "https://rishihospital.medbrains.in",
+            morning_sync_due: false,
+            last_sync_day: null,
+          };
+        }
+        if (cmd === "desktop_live_sync_progress") {
+          return {
+            step: 4,
+            total_steps: 5,
+            percent: 72,
+            message: "Restoring 8.3 MB into local PostgreSQL 17…",
+          };
+        }
+        if (cmd === "desktop_seed_from_live_db") {
+          return await new Promise<void>((resolve) => {
+            finishSeed = resolve;
+          });
+        }
+        return undefined;
+      },
+    };
+    render(<DesktopSetup />);
+    await userEvent.type(screen.getByLabelText("Admin email or username"), "admin");
+    await userEvent.type(screen.getByLabelText("Admin password"), "secret123");
+    await userEvent.click(screen.getByRole("button", { name: "Copy Live DB & Start Offline" }));
+    expect(await screen.findByText("Step 4 of 5")).toBeTruthy();
+    expect(screen.getByText("72%")).toBeTruthy();
+    expect(screen.getByText("Restoring 8.3 MB into local PostgreSQL 17…")).toBeTruthy();
+    finishSeed?.();
+  });
 });
