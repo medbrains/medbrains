@@ -167,6 +167,7 @@ GET /api/admin/simulator/schedules anon=401 nocsrf=-
 GET /api/admin/simulator/schedules/{id} anon=401 nocsrf=-
 GET /api/admin/sso/providers anon=401 nocsrf=-
 GET /api/admin/sso/providers/{id}/mappings anon=401 nocsrf=-
+GET /api/admin/standalone-snapshot anon=401 nocsrf=-
 GET /api/admin/storage/policies anon=401 nocsrf=-
 GET /api/admin/storage/transitions anon=401 nocsrf=-
 GET /api/admin/storage/usage anon=401 nocsrf=-
