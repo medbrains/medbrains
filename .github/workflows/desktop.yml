@@ -219,11 +219,12 @@ jobs:
             export PERL="C:/Strawberry/perl/bin/perl.exe"
           fi
           SQLX_OFFLINE=true cargo build --release --locked -p medbrains-server --bin medbrains-server
-          mkdir -p apps/desktop/src-tauri/resources/standalone
+          mkdir -p apps/desktop/src-tauri/resources/standalone apps/desktop/src-tauri/resources/web
           ext=""
           if [ "$TARGET_OS" = "Windows" ]; then ext=".exe"; fi
           cp "target/release/medbrains-server${ext}" "apps/desktop/src-tauri/resources/standalone/medbrains-server${ext}"
-          printf '{"bundle":{"resources":["resources/standalone/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
+          cp -R apps/web/dist/. apps/desktop/src-tauri/resources/web/
+          printf '{"bundle":{"resources":["resources/standalone/*","resources/web/**/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
           echo "args=--config src-tauri/tauri.standalone.conf.json" >> "$GITHUB_OUTPUT"
 
       - name: Build Tauri app

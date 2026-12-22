@@ -110,6 +110,7 @@ pub(crate) fn resolve_server_binary(
     let name = format!("medbrains-server{}", std::env::consts::EXE_SUFFIX);
     [
         resource_dir.map(|d| d.join("standalone").join(&name)),
+        resource_dir.map(|d| d.join("resources").join("standalone").join(&name)),
         resource_dir.map(|d| d.join(&name)),
         exe_dir.map(|d| d.join(&name)),
     ]
@@ -143,13 +144,18 @@ pub(crate) fn build_standalone_env(
     env
 }
 
-/// Locates a PostgreSQL CLI tool (`initdb`, `pg_ctl`, `pg_dump`) from resources or `PATH`.
+/// Locates a PostgreSQL CLI tool (`initdb`, `pg_ctl`, `pg_dump`, `pg_restore`) from resources or `PATH`.
 pub(crate) fn resolve_pg_tool(resource_dir: Option<&Path>, tool: &str) -> PathBuf {
     let exe = format!("{tool}{}", std::env::consts::EXE_SUFFIX);
-    resource_dir
-        .map(|d| d.join("postgres").join("bin").join(&exe))
-        .filter(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from(exe))
+    [
+        resource_dir.map(|d| d.join("postgres").join("bin").join(&exe)),
+        resource_dir.map(|d| d.join("resources").join("postgres").join("bin").join(&exe)),
+        Some(PathBuf::from("/opt/homebrew/opt/postgresql@17/bin").join(&exe)),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| p.is_file())
+    .unwrap_or_else(|| PathBuf::from(exe))
 }
 
 /// Runs a child command silently and maps launch or non-zero exit into an error message.
@@ -232,10 +238,13 @@ pub(crate) async fn ensure_running<R: Runtime>(app: &AppHandle<R>) -> Result<Url
     let (pg_port, port) = (pick_free_local_port()?, pick_free_local_port()?);
     let (pg_ctl, pgdata) = ensure_local_postgres(res_dir.as_deref(), &data_dir, pg_port)?;
     let origin = local_origin_for_port(port)?;
-    let web_dist = res_dir
-        .as_deref()
-        .map(|d| d.join("web"))
-        .filter(|p| p.is_dir());
+    let web_dist = [
+        res_dir.as_deref().map(|d| d.join("web")),
+        res_dir.as_deref().map(|d| d.join("resources").join("web")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| p.is_dir());
     let mut cmd = Command::new(&server_bin);
     cmd.envs(build_standalone_env(
         &data_dir,
