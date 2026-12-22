@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@/test/test-utils";
 import {
   POWERED_BY_URL,
+  PublicBookingConfirmation,
+  PublicBookingDoctorDateFields,
   PublicBookingFrame,
   PublicBookingPoweredBy,
 } from "./PublicBookingPoweredBy";
@@ -29,5 +31,50 @@ describe("PublicBookingPoweredBy", () => {
 
     expect(screen.getByText("Book Appointment")).toBeTruthy();
     expect(screen.getByRole("link", { name: "MedBrains" })).toBeTruthy();
+  });
+
+  it("renders booking confirmation with doctor, slot, and kiosk QR code", () => {
+    render(
+      <PublicBookingConfirmation
+        booking={{
+          appointment_id: "apt-1",
+          appointment_date: "2026-12-23",
+          slot_start: "10:30",
+          slot_end: "10:45",
+          doctor_name: "Dr. Meera Nair",
+          department_name: "Cardiology",
+          qr_code_data: "MB-APT-1",
+        }}
+      />,
+    );
+    expect(screen.getByText("You are booked")).toBeTruthy();
+    expect(screen.getByText("Dr. Meera Nair · Cardiology")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Show this code at the check-in kiosk" })).toBeTruthy();
+  });
+
+  it("renders doctor and date inputs inside PublicBookingDoctorDateFields", () => {
+    render(
+      <PublicBookingDoctorDateFields
+        groups={[
+          {
+            departmentName: "Cardiology",
+            doctors: [
+              {
+                doctor_id: "d1",
+                doctor_name: "Dr. Rao",
+                department_id: "dep1",
+                department_name: "Cardiology",
+              },
+            ],
+          },
+        ]}
+        doctorId="d1"
+        date="2026-12-23"
+        onDoctor={() => {}}
+        onDate={() => {}}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Doctor" })).toBeTruthy();
+    expect(screen.getByLabelText("Date")).toBeTruthy();
   });
 });

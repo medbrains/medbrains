@@ -13,22 +13,30 @@
  * booking on, and this page says so plainly rather than looking broken.
  */
 
-import { Loader, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { Loader, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import type { PublicBookingResponse } from "@medbrains/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { QRCodeSVG } from "qrcode.react";
 import { useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
-import { Alert, Button, Card } from "@/components/ui";
+import { Alert, Button } from "@/components/ui";
 import { appointmentsService } from "@/services/appointments.service";
-import { PublicBookingFrame as Frame } from "./PublicBookingPoweredBy";
+import { EasyBookAdvancedPanel } from "./EasyBookAdvancedPanel";
+import {
+  composeStructuredBookingReason,
+  DEFAULT_EASYBOOK_OPTIONS,
+  filterSlotsByPeriod,
+} from "./easybook-ai-guide";
+import {
+  PublicBookingConfirmation as Booked,
+  PublicBookingDoctorDateFields as DoctorDateFields,
+  PublicBookingFrame as Frame,
+} from "./PublicBookingPoweredBy";
 import {
   bookableSlots,
   bookingProblem,
   canRequestOtp,
   groupByDepartment,
   isoDate,
-  lastBookableDate,
   OTP_LENGTH,
   slotLabel,
 } from "./public-booking-model";
@@ -56,6 +64,7 @@ export function PublicBookingPage() {
   const [codeSent, setCodeSent] = useState(false);
   const [booked, setBooked] = useState<PublicBookingResponse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [easyBook, setEasyBook] = useState(DEFAULT_EASYBOOK_OPTIONS);
 
   const doctors = directory.data?.doctors ?? [];
   const otpRequired = directory.data?.otp_required ?? false;
@@ -77,7 +86,10 @@ export function PublicBookingPage() {
     retry: false,
   });
 
-  const open = useMemo(() => bookableSlots(slots.data ?? []), [slots.data]);
+  const open = useMemo(
+    () => filterSlotsByPeriod(bookableSlots(slots.data ?? []), easyBook.slotPeriod),
+    [slots.data, easyBook.slotPeriod],
+  );
   const chosen = open.find((slot) => slot.start_time === slotStart) ?? null;
   const problem = bookingProblem({ patientName, patientPhone, otpRequired, otp });
 
@@ -95,7 +107,7 @@ export function PublicBookingPage() {
         slot_end: chosen.end_time,
         patient_name: patientName.trim(),
         patient_phone: patientPhone.trim(),
-        reason: reason.trim() || undefined,
+        reason: composeStructuredBookingReason(easyBook, reason),
         otp: otpRequired ? otp.replace(/\D/g, "") : undefined,
         campaign_code: campaignCode,
       });
@@ -155,37 +167,33 @@ export function PublicBookingPage() {
     <Frame>
       <Title order={2}>Book an appointment</Title>
 
-      <Select
-        label="Doctor"
-        placeholder="Choose a department and doctor"
-        value={doctorId}
-        onChange={(value) => {
-          setDoctorId(value);
-          // A time from the previous doctor's day is not a time in this one's.
-          setSlotStart(null);
+      <EasyBookAdvancedPanel
+        options={easyBook}
+        onChange={(next) => {
+          setEasyBook(next);
+          if (next.slotPeriod !== easyBook.slotPeriod) setSlotStart(null);
         }}
-        data={groups.map((group) => ({
-          group: group.departmentName,
-          items: group.doctors.map((entry) => ({
-            value: entry.doctor_id,
-            label: entry.doctor_name,
-          })),
-        }))}
-        searchable
-        w="100%"
+        onApplyDepartmentHint={(dept) => {
+          const hit = findDoctorByDeptHint(doctors, dept);
+          if (hit) {
+            setDoctorId(hit);
+            setSlotStart(null);
+          }
+        }}
       />
 
-      <TextInput
-        label="Date"
-        type="date"
-        value={date}
-        min={isoDate(new Date())}
-        max={lastBookableDate(new Date())}
-        onChange={(event) => {
-          setDate(event.currentTarget.value);
+      <DoctorDateFields
+        groups={groups}
+        doctorId={doctorId}
+        date={date}
+        onDoctor={(value) => {
+          setDoctorId(value);
           setSlotStart(null);
         }}
-        w="100%"
+        onDate={(value) => {
+          setDate(value);
+          setSlotStart(null);
+        }}
       />
 
       {doctorId && (
@@ -258,6 +266,17 @@ export function PublicBookingPage() {
         </>
       )}
     </Frame>
+  );
+}
+
+/** Finds the first bookable doctor ID matching an AI department hint prefix. */
+function findDoctorByDeptHint(
+  doctors: ReadonlyArray<{ doctor_id: string; department_name?: string | null }>,
+  dept: string,
+): string | null {
+  const prefix = (dept.split(" ")[0] ?? dept).toLowerCase();
+  return (
+    doctors.find((d) => (d.department_name ?? "").toLowerCase().includes(prefix))?.doctor_id ?? null
   );
 }
 
@@ -371,40 +390,5 @@ function SlotPicker({
         ))}
       </Stack>
     </Stack>
-  );
-}
-
-function Booked({ booking }: { booking: PublicBookingResponse }) {
-  return (
-    <Card w="100%">
-      <Stack align="center" gap="sm" py="md">
-        <Title order={3}>You are booked</Title>
-        <Text size="lg" ta="center">
-          {booking.doctor_name} · {booking.department_name}
-        </Text>
-        <Text size="xl" fw={700}>
-          {booking.appointment_date} at {slotLabel(booking.slot_start)}
-        </Text>
-
-        {/*
-          The kiosk reads this on arrival. Shown rather than only emailed
-          because the phone in the patient's hand is the one thing certain to
-          be with them at the door.
-        */}
-        <QRCodeSVG
-          value={booking.qr_code_data}
-          size={180}
-          level="M"
-          role="img"
-          aria-label="Show this code at the check-in kiosk"
-        />
-        <Text size="sm" ta="center">
-          Show this code at the check-in kiosk when you arrive.
-        </Text>
-        <Text size="xs" c="dimmed" ta="center">
-          Take a screenshot — this page will not remember your booking.
-        </Text>
-      </Stack>
-    </Card>
   );
 }
