@@ -147,10 +147,6 @@ medbrains-community-health = { path = "../medbrains-community-health", optional 
 medbrains-abdm = { path = "../medbrains-abdm", optional = true }
 # Body::size_hint for the dev payload-size logger (middleware::payload_size_log).
 http-body = "1"
-# jemalloc global allocator — better multithreaded heap behaviour + lower
-# fragmentation tail-latency under concurrent load than the system allocator.
-[target.'cfg(not(target_env = "msvc"))'.dependencies]
-tikv-jemallocator = "0.6"
 medbrains-outbox = { path = "../medbrains-outbox", features = ["nhcx"] }
 medbrains-fhir = { path = "../medbrains-fhir" }
 medbrains-crypto = { path = "../medbrains-crypto" }
@@ -201,6 +197,13 @@ aws-config = { version = "1", default-features = false, features = ["rt-tokio"] 
 aws-sdk-secretsmanager = { version = "1", default-features = false, features = ["rt-tokio"], optional = true }
 totp-rs = { version = "5.7.1", features = ["otpauth", "qr"] }
 medbrains-print = { version = "0.1.0", path = "../medbrains-print" }
+
+# jemalloc global allocator — better multithreaded heap behaviour + lower
+# fragmentation tail-latency under concurrent load than the system allocator.
+# Kept in its own target table at the end of `[dependencies]` so Windows MSVC
+# builds still receive all unconditional server dependencies above.
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = "0.6"
 
 [dev-dependencies]
 reqwest = { workspace = true }

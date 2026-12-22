@@ -45,3 +45,28 @@ pub fn read_config() -> Result<config::AppConfig, config::ConfigError> {
         .map_err(|e| config::ConfigError::Figment(e.to_string()))?;
     config::AppConfig::from_raw(raw)
 }
+
+#[cfg(test)]
+mod msvc_deps_tests {
+    /// Ensures core server dependencies stay unconditional so Windows MSVC builds compile.
+    #[test]
+    fn core_dependencies_precede_non_msvc_target_table() {
+        let manifest = include_str!("../Cargo.toml");
+        let target_idx = manifest
+            .find("[target.'cfg(not(target_env = \"msvc\"))'.dependencies]")
+            .unwrap_or(manifest.len());
+        let deps_prefix = &manifest[..target_idx];
+        for dep in [
+            "axum =",
+            "tokio =",
+            "sqlx =",
+            "serde =",
+            "medbrains-outbox =",
+        ] {
+            assert!(
+                deps_prefix.contains(dep),
+                "expected `{dep}` in unconditional [dependencies] before non-MSVC target table"
+            );
+        }
+    }
+}
