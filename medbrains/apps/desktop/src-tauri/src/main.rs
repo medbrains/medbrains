@@ -10,6 +10,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 mod commands;
 
+use commands::livedb_sync;
 use commands::server::{self, ChosenServer, MAIN_WINDOW, SETUP_PAGE};
 use commands::standalone::{self, StandaloneRuntime};
 use commands::sync;
@@ -63,6 +64,8 @@ fn main() -> tauri::Result<()> {
             standalone::desktop_standalone_status,
             standalone::desktop_standalone_start,
             sync::desktop_sync_now,
+            livedb_sync::desktop_morning_sync_status,
+            livedb_sync::desktop_seed_from_live_db,
         ])
         .menu(app_menu)
         .on_menu_event(|app, event| on_menu_event(app, &event))

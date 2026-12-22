@@ -165,7 +165,7 @@ pub(crate) fn run_quiet(bin: &Path, args: &[&str], err: &str) -> Result<(), Stri
 }
 
 /// Resolves the app's resource directory and executable parent directory.
-fn app_dirs<R: Runtime>(app: &AppHandle<R>) -> (Option<PathBuf>, Option<PathBuf>) {
+pub(crate) fn app_dirs<R: Runtime>(app: &AppHandle<R>) -> (Option<PathBuf>, Option<PathBuf>) {
     let res = app.path().resource_dir().ok();
     let exe = std::env::current_exe()
         .ok()
@@ -174,7 +174,7 @@ fn app_dirs<R: Runtime>(app: &AppHandle<R>) -> (Option<PathBuf>, Option<PathBuf>
 }
 
 /// Initializes and starts the local PostgreSQL 17 cluster in `data_dir/pgdata`.
-fn ensure_local_postgres(
+pub(crate) fn ensure_local_postgres(
     res_dir: Option<&Path>,
     data_dir: &Path,
     pg_port: u16,
@@ -205,6 +205,18 @@ fn ensure_local_postgres(
         "Local PostgreSQL failed to start",
     )?;
     Ok((pg_ctl, pgdata))
+}
+
+/// Stops any active local `medbrains-server` and PostgreSQL sidecar cleanly.
+pub(crate) fn stop_sidecar<R: Runtime>(app: &AppHandle<R>) {
+    if let Ok(mut guard) = app.state::<StandaloneRuntime>().inner.lock()
+        && let Some(mut existing) = guard.take()
+    {
+        let _ = existing.server_child.kill();
+        let _ = existing.server_child.wait();
+        let dir = existing.pgdata.display().to_string();
+        let _ = run_quiet(&existing.pg_ctl, &["-D", &dir, "stop", "-m", "fast"], "");
+    }
 }
 
 /// Ensures the local offline `medbrains-server` is running and returns its loopback origin.
