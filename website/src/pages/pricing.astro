@@ -1,6 +1,6 @@
 ---
-// Pricing: predictable per-bed Self-Hosted Support & Managed Cloud plans, plus quoted
-// implementation, customisation and AMC. Every line comes from src/data/pricing.ts.
+// Pricing: pure-product, zero-services per-bed plans, metered add-ons & turnkey hardware.
+// Every line comes from src/data/pricing.ts.
 import chibi from "../assets/mascot/crab-chibi.svg?raw";
 import Demo from "../components/Demo.astro";
 import Footer from "../components/Footer.astro";
@@ -13,8 +13,8 @@ import {
 } from "../data/pricing";
 import Base from "../layouts/Base.astro";
 
-const title = "MedBrains Pricing: Per-Bed Hospital Plans (Cloud & On-Prem)";
-const description = "Simple per-bed hospital software pricing with zero seat fees: Clinic Cloud from ₹499/mo, Self-Hosted Support ₹99/bed/mo, Managed Cloud ₹8,000 + ₹220/bed.";
+const title = "MedBrains Pricing: Self-Serve Per-Bed Hospital Plans (Zero Services)";
+const description = "Pure-product hospital software pricing with zero seat fees and zero AMC lock-in: Clinics from ₹499/mo, Self-Hosted ₹99/bed/mo, Managed Cloud ₹8,000 + ₹220/bed.";
 const home = new URL("/", Astro.site).href;
 const url = new URL("/pricing", Astro.site).href;
 const schema = [
@@ -101,9 +101,9 @@ const schema = [
     <section class="hero">
       <div class="wrap">
         <nav class="crumbs-dark" aria-label="Breadcrumb"><a href="/">{SITE.brand}</a> / <span>Pricing</span></nav>
-        <p class="eyebrow">Transparent Per-Bed Pricing</p>
-        <h1>Simple per-bed pricing. <span>Open-source code you own.</span></h1>
-        <p class="lede">No per-user seat taxes, no module paywalls, and zero vendor lock-in. Run Self-Hosted on your own hospital server from ₹99/bed/mo or launch Managed Cloud in AWS Mumbai in 60 seconds.</p>
+        <p class="eyebrow">Pure-Product Per-Bed Pricing · Zero Services</p>
+        <h1>Simple per-bed pricing. <span>Zero agency lock-in.</span></h1>
+        <p class="lede">No per-user seat taxes, no module paywalls, and no custom-services bloat. Launch self-serve on AWS Mumbai in 60 seconds or run Self-Hosted on your hospital LAN from ₹99/bed/mo.</p>
         <div class="zero">
           <p class="figure" data-zero>
             <span class="sr-only">Zero hidden seat or module fees.</span>
@@ -167,12 +167,12 @@ const schema = [
 
       <section class="section tinted" aria-labelledby="charge-title">
         <div class="wrap">
-          <p class="eyebrow tag">Where we earn</p>
-          <h2 id="charge-title" class="title">What we charge for</h2>
+          <p class="eyebrow tag">Optional metered add-ons &amp; hardware</p>
+          <h2 id="charge-title" class="title">Add-ons &amp; Hospital-in-a-Box hardware</h2>
           <div class="charges">
             {CHARGES.map((c) => (
               <article class="charge">
-                <p class="price quoted">Quoted</p>
+                <p class="price quoted">{c.price}</p>
                 <h3>{c.title}</h3>
                 <p class="when">{c.when}</p>
                 <p>{c.body}</p>
@@ -180,13 +180,13 @@ const schema = [
               </article>
             ))}
           </div>
-          <p class="note">{PASS_THROUGH} Full details in our <a href="/terms">commercial terms</a>.</p>
+          <p class="note">{PASS_THROUGH} Need local on-site setup? See our <a href="/partners">Certified Regional Partners</a> or read our <a href="/terms">commercial terms</a>.</p>
         </div>
       </section>
 
       <section class="section" aria-labelledby="how-title">
         <div class="wrap">
-          <h2 id="how-title" class="title">How it works</h2>
+          <h2 id="how-title" class="title">Self-serve from minute one</h2>
           <p class="pilot"><strong>{PILOT.line}</strong> {PILOT.body}</p>
           <ol class="steps">
             {STEPS.map((s) => <li><h3>{s.title}</h3><p>{s.body}</p></li>)}
@@ -196,9 +196,9 @@ const schema = [
 
       <section id="quote" class="section tinted" aria-labelledby="quote-title">
         <div class="wrap">
-          <form class="calc quote" data-answers={JSON.stringify(QUOTE_ANSWERS)} aria-labelledby="quote-title" action="#demo">
+          <form class="calc quote" data-answers={JSON.stringify(QUOTE_ANSWERS)} aria-labelledby="quote-title" action="https://control.medbrains.in/">
             <div>
-              <h2 id="quote-title">Get a quote</h2>
+              <h2 id="quote-title">Match your facility to a plan</h2>
               {QUOTE_QUESTIONS.map((q) => (
                 <fieldset data-q={q.name}>
                   <legend>{q.legend}</legend>
@@ -212,12 +212,12 @@ const schema = [
             </div>
             <div class="calc-result" aria-live="polite">
               <span class="crab bob mascot" aria-hidden="true" set:html={chibi} />
-              <p class="eyebrow tag">What to expect</p>
+              <p class="eyebrow tag">Recommended product plan</p>
               <p class="big" data-out="title">{QUOTE_ANSWERS.acute.title}</p>
               <p data-out="body">{QUOTE_ANSWERS.acute.body}</p>
-              <p class="small">Every core clinical module is included with no per-seat fees. Your written quote covers your per-bed plan, implementation, any customisation and ongoing support.</p>
-              <a class="btn btn-primary" href="?from=quote#demo">Ask for my quote <span aria-hidden="true">→</span></a>
-              <p class="small">See our <a href="/terms">commercial terms</a>.</p>
+              <p class="small">Zero per-seat fees and zero mandatory services. Configure your exact bed count and launch immediately on Control Plane.</p>
+              <a class="btn btn-primary" href="https://control.medbrains.in/">Configure &amp; Launch Now <span aria-hidden="true">→</span></a>
+              <p class="small">Prefer local on-site help? Browse <a href="/partners">Certified Partners</a> · <a href="/terms">Commercial terms</a>.</p>
             </div>
           </form>
         </div>

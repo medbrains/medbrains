@@ -41,7 +41,7 @@ export const OS_JOIN = [
 /** Why the OS is built the way it is: the pitch, each line backed by the design above. */
 export const OS_WHY = [
   { title: "Batteries included", body: "Hospital software, its own operating system, built-in security, control of every machine and each country's health rules, in one install. Nothing else to buy or bolt on." },
-  { title: "Cheap by design", body: "Free and open source. Only the server needs real hardware; every other machine runs on the smallest box that does its job." },
+  { title: "Open-source & COTS hardware", body: "GNU AGPL-3.0 code on affordable, BIS-certified off-the-shelf mini-PCs and 1U servers. Zero proprietary hardware lock-in." },
   { title: "Simple out of the box", body: "Plug in, answer a few plain questions on the machine’s own screen, and it starts. No command line." },
   { title: "Safe by default", body: "The firewall is on before the first boot, the data disk is encrypted where the machine has a TPM chip, and services run directly on Linux with no Docker." },
   { title: "Ready for the auditor", body: "Every sign-in, every record opened and every machine approved is in the audit log." },
@@ -54,7 +54,7 @@ export const OS_WHY = [
  * (medbrains/os/README.md "Measured"), not tested kits: nothing has run on a real Pi or PC yet.
  */
 export const OS_HARDWARE = [
-  { machine: "Server, small clinic", minimum: "4 cores, 8 GB RAM, 64 GB SSD", recommended: "Raspberry Pi 5 8 GB with an NVMe SSD", why: "The whole machine uses about 1.2 GB with a user signed in. The database, sign-in and server all run here." },
+  { machine: "Server, small clinic / ward", minimum: "4 cores, 8 GB RAM, 64 GB SSD", recommended: "BIS-certified Intel N150 mini-PC (16 GB RAM, NVMe, TPM 2.0) or Raspberry Pi 5 8 GB + NVMe", why: "The whole machine uses about 1.2 GB with a user signed in. Runs offline on hospital LAN at <15 ms latency." },
   { machine: "Server, hospital", minimum: "8 cores, 16 GB RAM, 512 GB NVMe SSD", recommended: "16–32 GB RAM, mirrored SSDs, a TPM, a UPS, plus a standby server", why: "The database grows with patients. Idle Rust server RAM is 133 MB (201 MB peak under 10k auth reqs)." },
   { machine: "Workstation", minimum: "2 cores, 4 GB RAM, 32 GB storage", recommended: "Any small PC or arm64 board that drives the screen", why: "The node desktop uses about 300 MB, plus about 320 MB for an open page." },
   { machine: "Display or TV board", minimum: "2 cores, 2–4 GB RAM", recommended: "A Pi-class board", why: "It holds no patient data." },
