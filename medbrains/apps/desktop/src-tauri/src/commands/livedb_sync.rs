@@ -7,6 +7,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +23,8 @@ use super::{standalone, sync};
 pub(crate) const LIVE_SYNC_URL_KEY: &str = "live_sync_url";
 /// Store key holding the UTC day number of the last completed live-DB copy.
 pub(crate) const LAST_MORNING_SYNC_DAY_KEY: &str = "last_morning_sync_day";
+/// Store key holding the single-hospital code for standalone auto-login routing.
+pub(crate) const STANDALONE_HOSPITAL_CODE_KEY: &str = "standalone_hospital_code";
 const LIVE_LOGIN_PATH: &str = "/api/auth/login";
 const LIVE_SNAPSHOT_PATH: &str = "/api/admin/standalone-snapshot";
 const PGDMP_MAGIC: &[u8] = b"PGDMP";
@@ -33,6 +37,54 @@ pub(crate) struct MorningSyncStatus {
     pub(crate) live_sync_url: Option<String>,
     pub(crate) morning_sync_due: bool,
     pub(crate) last_sync_day: Option<u64>,
+}
+
+/// Live step-by-step progress snapshot reported while seeding or refreshing the local DB.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub(crate) struct LiveSyncProgress {
+    pub(crate) step: u8,
+    pub(crate) total_steps: u8,
+    pub(crate) percent: u8,
+    pub(crate) message: String,
+}
+
+/// Shared in-memory progress tracker polled by the setup screen while live DB copy runs.
+#[derive(Debug, Default)]
+pub(crate) struct LiveSyncProgressState(Mutex<Option<LiveSyncProgress>>);
+
+/// Updates the in-memory live-DB copy progress shown to the user.
+fn set_progress<R: Runtime>(app: &AppHandle<R>, step: u8, percent: u8, message: impl Into<String>) {
+    if let Ok(mut guard) = app.state::<LiveSyncProgressState>().0.lock() {
+        *guard = Some(LiveSyncProgress {
+            step,
+            total_steps: 5,
+            percent,
+            message: message.into(),
+        });
+    }
+}
+
+/// Clears live-DB copy progress once the operation finishes or fails.
+fn clear_progress<R: Runtime>(app: &AppHandle<R>) {
+    if let Ok(mut guard) = app.state::<LiveSyncProgressState>().0.lock() {
+        *guard = None;
+    }
+}
+
+/// Returns the current step-by-step progress of an active live-DB copy, if any.
+#[tauri::command]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects AppHandle by value"
+)]
+pub(crate) fn desktop_live_sync_progress<R: Runtime>(
+    app: AppHandle<R>,
+) -> Option<LiveSyncProgress> {
+    app.state::<LiveSyncProgressState>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
 }
 
 /// Summary returned after copying and restoring a live DB snapshot locally.
@@ -123,7 +175,7 @@ async fn fetch_live_snapshot(
     origin: &Url,
     username: &str,
     password: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Vec<u8>, Option<String>), String> {
     let (user, pass) = (username.trim(), password);
     if user.is_empty() || pass.is_empty() {
         return Err("Enter your hospital admin email/username and password.".to_owned());
@@ -135,7 +187,7 @@ async fn fetch_live_snapshot(
         .map_err(|e| format!("HTTP client error: {e}"))?;
     let token = sign_in_for_snapshot(&client, origin, user, pass).await?;
     let mut req = client.get(snapshot_endpoint(origin)?);
-    if let Some(jwt) = token {
+    if let Some(jwt) = token.as_deref() {
         req = req.bearer_auth(jwt);
     }
     let resp = req
@@ -153,7 +205,7 @@ async fn fetch_live_snapshot(
         .await
         .map_err(|e| format!("Failed reading live DB snapshot: {e}"))?;
     validate_pg_dump_bytes(&bytes)?;
-    Ok(bytes.to_vec())
+    Ok((bytes.to_vec(), token))
 }
 
 /// Atomically writes validated snapshot bytes into `data_dir/snapshots/`.
@@ -168,8 +220,29 @@ fn write_snapshot_file(data_dir: &Path, bytes: &[u8]) -> Result<PathBuf, String>
     Ok(final_path)
 }
 
-/// Persists the live server URL and today's sync day (never stores the auth token).
-fn record_morning_sync<R: Runtime>(app: &AppHandle<R>, live_url: &str) -> Result<(), String> {
+/// Builds the standalone `/login` route, pre-selecting the single hospital code when known.
+pub(crate) fn standalone_login_path(hospital_code: Option<&str>) -> String {
+    match hospital_code.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(code) => format!("/login?hospital={code}"),
+        None => "/login".to_owned(),
+    }
+}
+
+/// Reads the remembered single-hospital code for standalone offline login, if any.
+pub(crate) fn stored_hospital_code<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.store(STORE_FILE)
+        .ok()
+        .and_then(|s| s.get(STANDALONE_HOSPITAL_CODE_KEY))
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .filter(|c| !c.trim().is_empty())
+}
+
+/// Persists the live server URL, today's sync day, and optional single hospital code.
+fn record_morning_sync<R: Runtime>(
+    app: &AppHandle<R>,
+    live_url: &str,
+    hospital_code: Option<&str>,
+) -> Result<(), String> {
     let store = app
         .store(STORE_FILE)
         .map_err(|e| format!("Could not open settings store: {e}"))?;
@@ -182,6 +255,9 @@ fn record_morning_sync<R: Runtime>(app: &AppHandle<R>, live_url: &str) -> Result
         LAST_MORNING_SYNC_DAY_KEY,
         Value::from(utc_day_number(now_unix_secs())),
     );
+    if let Some(code) = hospital_code.map(str::trim).filter(|c| !c.is_empty()) {
+        store.set(STANDALONE_HOSPITAL_CODE_KEY, Value::String(code.to_owned()));
+    }
     store
         .save()
         .map_err(|e| format!("Could not save morning sync state: {e}"))
@@ -212,20 +288,50 @@ pub(crate) fn desktop_morning_sync_status<R: Runtime>(app: AppHandle<R>) -> Morn
     }
 }
 
-/// Restores a validated `PGDMP` snapshot into local PostgreSQL 17, then boots standalone mode.
-async fn restore_and_start<R: Runtime>(
-    app: &AppHandle<R>,
+/// Verifies the restored database has active tenants and returns the sole hospital code when unique.
+fn resolve_restored_hospital_code(
+    res_dir: Option<&Path>,
+    pg_port: u16,
+) -> Result<Option<String>, String> {
+    let psql = standalone::resolve_pg_tool(res_dir, "psql");
+    let port_str = pg_port.to_string();
+    let out = Command::new(&psql)
+        .args([
+            "-h",
+            "127.0.0.1",
+            "-p",
+            &port_str,
+            "-U",
+            "postgres",
+            "-d",
+            "postgres",
+            "-tAc",
+            "SELECT code FROM tenants WHERE is_active = true ORDER BY created_at ASC LIMIT 2",
+        ])
+        .output()
+        .map_err(|e| format!("Could not verify restored clinic database: {e}"))?;
+    if !out.status.success() {
+        return Err("Restored database is missing the tenants table.".to_owned());
+    }
+    let codes: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if codes.is_empty() {
+        return Err("Restored database contains zero active hospitals.".to_owned());
+    }
+    Ok((codes.len() == 1).then(|| codes[0].clone()))
+}
+
+/// Runs `pg_restore`, tolerating non-critical view/extension warnings if `tenants` restored cleanly.
+fn run_pg_restore_verified(
+    res_dir: Option<&Path>,
+    pg_port: u16,
     dump_path: &Path,
-) -> Result<Url, String> {
-    standalone::stop_sidecar(app);
-    let (data_dir, (res_dir, _)) = (
-        standalone::standalone_data_dir(app)?,
-        standalone::app_dirs(app),
-    );
-    let pg_port = standalone::pick_free_local_port()?;
-    let (pg_ctl, pgdata) =
-        standalone::ensure_local_postgres(res_dir.as_deref(), &data_dir, pg_port)?;
-    let pg_restore = standalone::resolve_pg_tool(res_dir.as_deref(), "pg_restore");
+) -> Result<Option<String>, String> {
+    let pg_restore = standalone::resolve_pg_tool(res_dir, "pg_restore");
     let (port_str, dump_str) = (pg_port.to_string(), dump_path.display().to_string());
     let args = [
         "--clean",
@@ -242,15 +348,53 @@ async fn restore_and_start<R: Runtime>(
         "postgres",
         &dump_str,
     ];
-    let res = standalone::run_quiet(
-        &pg_restore,
-        &args,
-        "Restoring live clinic snapshot into local PostgreSQL failed",
+    let output = Command::new(&pg_restore)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Could not run pg_restore: {e}"))?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    match resolve_restored_hospital_code(res_dir, pg_port) {
+        Ok(code) => {
+            if !output.status.success() {
+                tracing::warn!(stderr = %stderr.trim(), "pg_restore reported non-fatal warnings; tenants restored cleanly");
+            }
+            Ok(code)
+        }
+        Err(verify_err) => Err(format!(
+            "Restoring live clinic snapshot into local PostgreSQL failed: {}",
+            stderr.lines().next().unwrap_or(&verify_err)
+        )),
+    }
+}
+
+/// Restores a validated `PGDMP` snapshot into local PostgreSQL 17, then boots standalone mode.
+async fn restore_and_start<R: Runtime>(
+    app: &AppHandle<R>,
+    dump_path: &Path,
+    bytes_len: usize,
+) -> Result<(Url, Option<String>), String> {
+    let mb = format!("{:.1} MB", bytes_len as f64 / 1_048_576.0);
+    set_progress(
+        app,
+        4,
+        72,
+        format!("Restoring {mb} into local PostgreSQL 17…"),
     );
+    standalone::stop_sidecar(app);
+    let (data_dir, (res_dir, _)) = (
+        standalone::standalone_data_dir(app)?,
+        standalone::app_dirs(app),
+    );
+    let pg_port = standalone::pick_free_local_port()?;
+    let (pg_ctl, pgdata) =
+        standalone::ensure_local_postgres(res_dir.as_deref(), &data_dir, pg_port)?;
+    let res = run_pg_restore_verified(res_dir.as_deref(), pg_port, dump_path);
     let dir = pgdata.display().to_string();
     let _ = standalone::run_quiet(&pg_ctl, &["-D", &dir, "stop", "-m", "fast"], "");
-    res?;
-    standalone::ensure_running(app).await
+    let hospital_code = res?;
+    set_progress(app, 5, 92, "Starting local offline MedBrains server…");
+    let origin = standalone::ensure_running(app).await?;
+    Ok((origin, hospital_code))
 }
 
 /// Signs into a live hospital server, safely backs up any existing local DB, restores
@@ -263,7 +407,28 @@ pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
     password: String,
 ) -> Result<LiveSyncResult, String> {
     let origin = server::parse_server(&live_url).map_err(|e| e.to_string())?;
-    let bytes = fetch_live_snapshot(&origin, &username, &password).await?;
+    let source_url = server::display(&origin);
+    set_progress(&app, 1, 15, format!("Signing in to {source_url}…"));
+    set_progress(
+        &app,
+        2,
+        35,
+        format!("Downloading live database snapshot from {source_url}…"),
+    );
+    let (bytes, _token) = match fetch_live_snapshot(&origin, &username, &password).await {
+        Ok(res) => res,
+        Err(err) => {
+            clear_progress(&app);
+            return Err(err);
+        }
+    };
+    let mb = format!("{:.1} MB", bytes.len() as f64 / 1_048_576.0);
+    set_progress(
+        &app,
+        3,
+        55,
+        format!("Downloaded {mb} · Saving local safety rollback backup…"),
+    );
     let data_dir = standalone::standalone_data_dir(&app)?;
     let snapshot_file = write_snapshot_file(&data_dir, &bytes)?;
     let pre_sync_backup = if standalone::active_pg_port(&app).is_some() {
@@ -271,17 +436,26 @@ pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
     } else {
         None
     };
-    let local_origin = restore_and_start(&app, &snapshot_file).await?;
-    let source_url = server::display(&origin);
-    record_morning_sync(&app, &source_url)?;
+    let (local_origin, hospital_code) =
+        match restore_and_start(&app, &snapshot_file, bytes.len()).await {
+            Ok(res) => res,
+            Err(err) => {
+                clear_progress(&app);
+                return Err(err);
+            }
+        };
+    record_morning_sync(&app, &source_url, hospital_code.as_deref())?;
+    set_progress(&app, 5, 100, "Ready! Opening your hospital offline…");
+    let login_path = standalone_login_path(hospital_code.as_deref());
     let url = server::admit(&app, &local_origin)
         .map_err(|e| e.to_string())?
-        .join("/login")
+        .join(&login_path)
         .map_err(|e| e.to_string())?;
     app.get_webview_window(MAIN_WINDOW)
         .ok_or("The main window is gone.")?
         .navigate(url)
         .map_err(|e| e.to_string())?;
+    clear_progress(&app);
     Ok(LiveSyncResult {
         source_url: source_url.clone(),
         pre_sync_backup,
@@ -294,7 +468,21 @@ pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
 mod tests {
     use tauri::Url;
 
-    use super::{is_morning_sync_due, snapshot_endpoint, utc_day_number, validate_pg_dump_bytes};
+    use super::{
+        is_morning_sync_due, snapshot_endpoint, standalone_login_path, utc_day_number,
+        validate_pg_dump_bytes,
+    };
+
+    /// Verifies standalone login path skips the hospital code step when a single code is known.
+    #[test]
+    fn builds_standalone_login_path_with_hospital_code() {
+        assert_eq!(
+            standalone_login_path(Some("DEFAULT")),
+            "/login?hospital=DEFAULT"
+        );
+        assert_eq!(standalone_login_path(Some("  ")), "/login");
+        assert_eq!(standalone_login_path(None), "/login");
+    }
 
     /// Verifies UTC day numbers advance strictly every 86,400 seconds.
     #[test]

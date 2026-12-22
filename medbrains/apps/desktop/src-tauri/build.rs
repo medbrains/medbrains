@@ -10,6 +10,9 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         "desktop_standalone_status",
         "desktop_standalone_start",
         "desktop_sync_now",
+        "desktop_morning_sync_status",
+        "desktop_seed_from_live_db",
+        "desktop_live_sync_progress",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;
     Ok(())

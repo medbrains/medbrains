@@ -10,7 +10,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 mod commands;
 
-use commands::livedb_sync;
+use commands::livedb_sync::{self, LiveSyncProgressState};
 use commands::server::{self, ChosenServer, MAIN_WINDOW, SETUP_PAGE};
 use commands::standalone::{self, StandaloneRuntime};
 use commands::sync;
@@ -56,6 +56,7 @@ fn main() -> tauri::Result<()> {
         .plugin(tauri_plugin_deep_link::init())
         .manage(ChosenServer::default())
         .manage(StandaloneRuntime::default())
+        .manage(LiveSyncProgressState::default())
         .invoke_handler(tauri::generate_handler![
             server::desktop_server_read_code,
             server::desktop_server_connect,
@@ -66,6 +67,7 @@ fn main() -> tauri::Result<()> {
             sync::desktop_sync_now,
             livedb_sync::desktop_morning_sync_status,
             livedb_sync::desktop_seed_from_live_db,
+            livedb_sync::desktop_live_sync_progress,
         ])
         .menu(app_menu)
         .on_menu_event(|app, event| on_menu_event(app, &event))
@@ -152,7 +154,9 @@ fn open_main_window(app: &App) -> tauri::Result<()> {
         match tauri::async_runtime::block_on(standalone::ensure_running(&handle)) {
             Ok(origin) => {
                 let admitted = server::admit(&handle, &origin)?;
-                let target = admitted.join("/login").unwrap_or(admitted);
+                let code = livedb_sync::stored_hospital_code(&handle);
+                let login_path = livedb_sync::standalone_login_path(code.as_deref());
+                let target = admitted.join(&login_path).unwrap_or(admitted);
                 WebviewUrl::External(target)
             }
             Err(error) => {
