@@ -22,7 +22,7 @@ pub(crate) const MODE_KEY: &str = "mode";
 /// Store value indicating local standalone offline clinic mode.
 pub(crate) const MODE_STANDALONE: &str = "standalone";
 const SERVER_BIN_ENV: &str = "MEDBRAINS_STANDALONE_SERVER_BIN";
-const STARTUP_WAIT_ATTEMPTS: usize = 40;
+const STARTUP_WAIT_ATTEMPTS: usize = 120;
 const STARTUP_WAIT_STEP: Duration = Duration::from_millis(500);
 
 /// Holds the Tauri-managed local server process and terminates it cleanly on exit.
@@ -129,7 +129,8 @@ pub(crate) fn build_standalone_env(
     let db_url = format!("postgres://postgres@127.0.0.1:{pg_port}/postgres");
     let mut env = vec![
         ("PORT", port.to_string()),
-        ("BIND_HOST", "127.0.0.1".to_owned()),
+        ("HOST", "127.0.0.1".to_owned()),
+        ("MEDBRAINS_ENV", "development".to_owned()),
         ("DATABASE_URL", db_url.clone()),
         ("MIGRATION_DATABASE_URL", db_url.clone()),
         ("WORKER_DATABASE_URL", db_url),
@@ -139,7 +140,7 @@ pub(crate) fn build_standalone_env(
         ("MEDBRAINS_DATA_DIR", data_dir.display().to_string()),
     ];
     if let Some(dist) = web_dist {
-        env.push(("STATIC_FILES_DIR", dist.display().to_string()));
+        env.push(("STATIC_DIR", dist.display().to_string()));
     }
     env
 }

@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_store::StoreExt;
@@ -21,6 +21,7 @@ use super::{standalone, sync};
 pub(crate) const LIVE_SYNC_URL_KEY: &str = "live_sync_url";
 /// Store key holding the UTC day number of the last completed live-DB copy.
 pub(crate) const LAST_MORNING_SYNC_DAY_KEY: &str = "last_morning_sync_day";
+const LIVE_LOGIN_PATH: &str = "/api/auth/login";
 const LIVE_SNAPSHOT_PATH: &str = "/api/admin/standalone-snapshot";
 const PGDMP_MAGIC: &[u8] = b"PGDMP";
 const SNAPSHOT_TIMEOUT_SECS: u64 = 120;
@@ -82,26 +83,68 @@ fn now_unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Downloads a compressed `PGDMP` snapshot from the live MedBrains server.
-async fn fetch_live_snapshot(origin: &Url, bearer_token: &str) -> Result<Vec<u8>, String> {
-    let token = bearer_token.trim();
-    if token.is_empty() {
-        return Err("Enter an admin access token to download the live clinic DB copy.".to_owned());
+/// Minimal response fields read from `POST /api/auth/login`.
+#[derive(Debug, Deserialize)]
+struct LoginTokenResponse {
+    token: Option<String>,
+}
+
+/// Authenticates with `POST /api/auth/login` and returns an optional Bearer JWT.
+async fn sign_in_for_snapshot(
+    client: &reqwest::Client,
+    origin: &Url,
+    username: &str,
+    password: &str,
+) -> Result<Option<String>, String> {
+    let login_url = origin
+        .join(LIVE_LOGIN_PATH)
+        .map_err(|e| format!("Invalid login URL: {e}"))?;
+    let resp = client
+        .post(login_url)
+        .json(&serde_json::json!({ "username": username, "password": password }))
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach hospital server to sign in: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Hospital sign-in failed (HTTP {}). Check your email/username and password.",
+            resp.status().as_u16()
+        ));
     }
-    let endpoint = snapshot_endpoint(origin)?;
+    Ok(resp
+        .json::<LoginTokenResponse>()
+        .await
+        .ok()
+        .and_then(|r| r.token))
+}
+
+/// Signs into the hospital server using normal admin credentials and downloads its `PGDMP` copy.
+async fn fetch_live_snapshot(
+    origin: &Url,
+    username: &str,
+    password: &str,
+) -> Result<Vec<u8>, String> {
+    let (user, pass) = (username.trim(), password);
+    if user.is_empty() || pass.is_empty() {
+        return Err("Enter your hospital admin email/username and password.".to_owned());
+    }
     let client = reqwest::Client::builder()
+        .cookie_store(true)
         .timeout(Duration::from_secs(SNAPSHOT_TIMEOUT_SECS))
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
-    let resp = client
-        .get(endpoint)
-        .bearer_auth(token)
+    let token = sign_in_for_snapshot(&client, origin, user, pass).await?;
+    let mut req = client.get(snapshot_endpoint(origin)?);
+    if let Some(jwt) = token {
+        req = req.bearer_auth(jwt);
+    }
+    let resp = req
         .send()
         .await
-        .map_err(|e| format!("Could not reach live server for DB snapshot: {e}"))?;
+        .map_err(|e| format!("Could not download live DB snapshot: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!(
-            "Live server refused snapshot download (HTTP {}). Verify admin credentials.",
+            "Hospital server refused snapshot download (HTTP {}). Hospital admin access required.",
             resp.status().as_u16()
         ));
     }
@@ -210,16 +253,17 @@ async fn restore_and_start<R: Runtime>(
     standalone::ensure_running(app).await
 }
 
-/// Downloads a live DB snapshot, safely backs up any existing local DB, restores it
-/// into local PostgreSQL 17, starts standalone mode, and opens the main window.
+/// Signs into a live hospital server, safely backs up any existing local DB, restores
+/// the live copy into local PostgreSQL 17, starts standalone mode, and opens the main window.
 #[tauri::command]
 pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
     app: AppHandle<R>,
     live_url: String,
-    bearer_token: String,
+    username: String,
+    password: String,
 ) -> Result<LiveSyncResult, String> {
     let origin = server::parse_server(&live_url).map_err(|e| e.to_string())?;
-    let bytes = fetch_live_snapshot(&origin, &bearer_token).await?;
+    let bytes = fetch_live_snapshot(&origin, &username, &password).await?;
     let data_dir = standalone::standalone_data_dir(&app)?;
     let snapshot_file = write_snapshot_file(&data_dir, &bytes)?;
     let pre_sync_backup = if standalone::active_pg_port(&app).is_some() {
