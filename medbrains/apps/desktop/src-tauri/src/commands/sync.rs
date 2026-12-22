@@ -22,30 +22,31 @@ pub(crate) struct SyncSummary {
     pub(crate) message: String,
 }
 
-/// Builds a deterministic backup filename under `data_dir/backups`.
-pub(crate) fn backup_path_for_timestamp(data_dir: &Path, unix_secs: u64) -> PathBuf {
+/// Builds a deterministic backup filename under `data_dir/backups` for a backup kind.
+pub(crate) fn backup_path_for_kind(data_dir: &Path, kind: &str, unix_secs: u64) -> PathBuf {
     data_dir
         .join("backups")
-        .join(format!("medbrains-clinic-{unix_secs}.dump"))
+        .join(format!("medbrains-{kind}-{unix_secs}.dump"))
 }
 
-/// Runs a local compressed `pg_dump` backup for the active standalone clinic DB.
-pub(crate) fn run_local_backup<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+/// Runs a local compressed `pg_dump` backup tagged with `kind` (`manual`, `scheduled`, `presync`).
+pub(crate) fn run_local_backup_named<R: Runtime>(
+    app: &AppHandle<R>,
+    kind: &str,
+) -> Result<PathBuf, String> {
     let pg_port = standalone::active_pg_port(app)
         .ok_or("Offline clinic mode is not running on this computer.")?;
     let data_dir = standalone::standalone_data_dir(app)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let out = backup_path_for_timestamp(&data_dir, now);
+        .map_or(0, |d| d.as_secs());
+    let out = backup_path_for_kind(&data_dir, kind, now);
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Could not create backups folder: {e}"))?;
     }
     let res_dir = app.path().resource_dir().ok();
     let pg_dump = standalone::resolve_pg_tool(res_dir.as_deref(), "pg_dump");
-    let port_str = pg_port.to_string();
-    let out_str = out.display().to_string();
+    let (port_str, out_str) = (pg_port.to_string(), out.display().to_string());
     let args = [
         "-h",
         "127.0.0.1",
@@ -61,6 +62,11 @@ pub(crate) fn run_local_backup<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf
     ];
     standalone::run_quiet(&pg_dump, &args, "Local clinic database backup failed")?;
     Ok(out)
+}
+
+/// Runs a local compressed `pg_dump` backup for the active standalone clinic DB.
+pub(crate) fn run_local_backup<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    run_local_backup_named(app, "clinic")
 }
 
 /// Creates a local clinic backup and optionally checks reachability of a remote HTTPS server.
@@ -104,11 +110,12 @@ pub(crate) async fn desktop_sync_now<R: Runtime>(
 mod tests {
     use std::path::Path;
 
-    use super::backup_path_for_timestamp;
+    use super::backup_path_for_kind;
 
+    /// Verifies deterministic timestamped backup path formatting under `backups/`.
     #[test]
     fn builds_timestamped_backup_path_under_backups_dir() {
-        let path = backup_path_for_timestamp(Path::new("/tmp/rishi"), 1_766_000_000);
+        let path = backup_path_for_kind(Path::new("/tmp/rishi"), "clinic", 1_766_000_000);
         assert_eq!(
             path,
             Path::new("/tmp/rishi/backups/medbrains-clinic-1766000000.dump")
