@@ -9,7 +9,7 @@ import {
 import { useMemo, useState } from "react";
 import { Alert, Badge, Button, Card } from "@/components/ui";
 import {
-  type AiHealthSuggestion,
+  type AiBookingSuggestion,
   analyzePatientIntent,
   type EasyBookOptions,
   estimateHealthPoints,
@@ -27,8 +27,8 @@ interface EasyBookAdvancedPanelProps {
 interface AiGuideSectionProps {
   symptomQuery: string;
   onQueryChange: (next: string) => void;
-  suggestion: AiHealthSuggestion | null;
-  onApplySuggestion: (suggestion: AiHealthSuggestion) => void;
+  suggestion: AiBookingSuggestion | null;
+  onApplySuggestion: (suggestion: AiBookingSuggestion) => void;
 }
 
 /**
