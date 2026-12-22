@@ -38,7 +38,7 @@ function RecipientChips(props: {
           <Badge tone="info">{email}</Badge>
           <IconButton
             size="xs"
-            tone="ghost"
+            tone="danger"
             aria-label={`Remove ${email}`}
             disabled={busy}
             onClick={() => onRemove(email)}
@@ -54,12 +54,11 @@ function RecipientChips(props: {
 /** Manages up to 10 email recipients notified when standalone desktop cloud backups land. */
 export function BackupAlertEmailsSection() {
   const queryClient = useQueryClient();
-  const { data, isError } = useQuery({
+  const { data, isError, isPending } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => settingsSetupService.getBackupAlertEmails(),
     staleTime: 60_000,
   });
-  const emails = data?.emails ?? [];
 
   const {
     register,
@@ -89,6 +88,20 @@ export function BackupAlertEmailsSection() {
     },
   });
 
+  if (isError) {
+    return (
+      <Stack gap="xs">
+        <Divider />
+        <Alert tone="warning" title="Could not load alert recipients">
+          Refresh the page to retry loading backup alert emails.
+        </Alert>
+      </Stack>
+    );
+  }
+
+  if (isPending || !data) return null;
+  const emails = data.emails;
+
   /** Validates duplicates/cap and saves a newly added recipient email. */
   const onAdd = handleSubmit(({ email }) => {
     if (emails.includes(email)) {
@@ -116,11 +129,6 @@ export function BackupAlertEmailsSection() {
           </Badge>
         </Group>
       </Group>
-      {isError && (
-        <Alert tone="warning" title="Could not load alert recipients">
-          Refresh the page to retry loading backup alert emails.
-        </Alert>
-      )}
       <RecipientChips
         emails={emails}
         busy={saveMutation.isPending}
