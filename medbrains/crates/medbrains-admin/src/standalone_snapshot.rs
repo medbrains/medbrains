@@ -197,6 +197,13 @@ async fn record_backup_history(
     .bind(size_i64)
     .execute(&mut *tx)
     .await?;
+    let _ = crate::backup_alert_emails::queue_backup_alert_emails(
+        &mut tx,
+        permit.tenant_id(),
+        backup_name,
+        size_bytes,
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }

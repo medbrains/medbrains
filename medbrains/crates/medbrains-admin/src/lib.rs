@@ -10,6 +10,9 @@ use medbrains_server_core::state::AppState;
 pub mod admin_db_topology;
 pub mod admin_kernel;
 pub mod admin_system_state;
+pub mod backup_alert_emails;
+#[cfg(test)]
+mod backup_alert_emails_tests;
 pub mod blog;
 pub mod multi_hospital;
 pub mod news_feed;
@@ -199,5 +202,10 @@ fn admin_ops_router() -> Router<AppState> {
                 .layer(axum::extract::DefaultBodyLimit::max(
                     standalone_snapshot::MAX_UPLOAD_BYTES,
                 )),
+        )
+        .route(
+            "/api/admin/backup-alert-emails",
+            get(backup_alert_emails::get_backup_alert_emails)
+                .put(backup_alert_emails::update_backup_alert_emails),
         )
 }
