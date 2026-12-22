@@ -4,18 +4,11 @@
 
 mod binding;
 pub(crate) mod livedb_sync;
-#[allow(
-    dead_code,
-    reason = "wired by reconnect_sync commands in the immediate follow-up PR"
-)]
 pub(crate) mod local_backups;
-#[allow(
-    dead_code,
-    reason = "wired by reconnect_sync in the immediate follow-up PR"
-)]
 pub(crate) mod outbox_store;
 #[cfg(test)]
 mod outbox_store_tests;
+pub(crate) mod reconnect_sync;
 #[cfg(test)]
 mod reconnect_sync_tests;
 pub(crate) mod server;
