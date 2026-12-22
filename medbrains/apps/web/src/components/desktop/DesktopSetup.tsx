@@ -6,6 +6,7 @@ import { Brand } from "@/components/Brand";
 import { Alert, Button, Card, TextArea } from "@/components/ui";
 import { desktopInvoke } from "@/lib/desktop-runtime";
 import classes from "./desktop-setup.module.scss";
+import { LiveSyncProgressCard } from "./LiveSyncProgressCard";
 
 /**
  * What a scanned QR says (`BindingInfo` in apps/desktop). The desktop checks
@@ -97,8 +98,9 @@ function LiveDbSeedControls({ disabled }: { disabled: boolean }) {
           seed.mutate({ liveUrl: effectiveUrl.trim(), username: username.trim(), password })
         }
       >
-        Copy Live DB &amp; Start Offline
+        {seed.isPending ? "Copying & Restoring Live DB…" : "Copy Live DB & Start Offline"}
       </Button>
+      <LiveSyncProgressCard active={seed.isPending} />
       {seed.isError && (
         <Alert tone="danger" title="Could not copy live database">
           {seed.error.message}
