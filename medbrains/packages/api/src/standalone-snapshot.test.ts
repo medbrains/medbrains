@@ -14,11 +14,12 @@ import { api, setApiBase } from "./index.js";
 describe("downloadStandaloneSnapshot", () => {
   beforeEach(() => {
     mockFetch.mockReset();
-    mockFetch.mockResolvedValue(
-      new Response(JSON.stringify({}), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    mockFetch.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
     );
     setApiBase("/api");
   });
