@@ -95,6 +95,7 @@ export const APP_SCREENS: readonly AppScreen[] = [
   { brick: "flow", path: "/admin/flows", labelKey: "flows", icon: "IconRoute", permission: "flows.view", anyOf: [], group: "essential" },
   { brick: null, path: "/dashboard", labelKey: "dashboard", icon: "IconDashboard", permission: "dashboard.view", anyOf: [], group: "essential" },
   { brick: null, path: "/approvals", labelKey: "approvals", icon: "IconChecklist", permission: null, anyOf: [], group: "essential" },
+  { brick: null, path: "/backups", labelKey: "backups", icon: "IconDatabaseExport", permission: "admin.backup.manage", anyOf: [], group: "essential" },
   { brick: null, path: "/health-pulse", labelKey: "healthPulse", icon: "IconNews", permission: "dashboard.view", anyOf: [], group: "essential" },
   { brick: null, path: "/health-intel", labelKey: "healthIntel", icon: "IconRadar", permission: "health.intel.view", anyOf: [], group: "essential" },
   { brick: null, path: "/order-sets", labelKey: "orderSets", icon: "IconListDetails", permission: "order_sets.templates.list", anyOf: [], group: "essential" },
