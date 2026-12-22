@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Alert, Badge, Button, Card, Table } from "@/components/ui";
 import { settingsSetupService } from "@/services/settingsSetup.service";
+import { BackupAlertEmailsSection } from "./BackupAlertEmailsSection";
 
 /** Same threshold as medbrains-host-check: a nightly run may land up to 26 h after the last. */
 const STALE_AFTER_HOURS = 26;
@@ -169,6 +170,7 @@ export function BackupStatusCard() {
         )}
 
         {data && data.length > 0 && <BackupHistoryTable rows={data} />}
+        <BackupAlertEmailsSection />
       </Stack>
     </Card>
   );
