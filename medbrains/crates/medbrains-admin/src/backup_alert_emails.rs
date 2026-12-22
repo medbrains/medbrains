@@ -110,34 +110,44 @@ pub(crate) async fn load_alert_emails(
     Ok(emails)
 }
 
-/// Queues idempotent `email.backup_alert` outbox rows for every configured recipient email.
+/// Queues idempotent `email.backup_alert` outbox rows in one batched `UNNEST` insert.
 pub(crate) async fn queue_backup_alert_emails(
     tx: &mut Transaction<'_, Postgres>,
     tenant_id: Uuid,
     backup_name: &str,
     size_bytes: usize,
 ) -> Result<usize, AppError> {
-    let recipients = load_alert_emails(tx, tenant_id).await?;
-    let mut queued = 0usize;
-    for to in recipients.into_iter().take(MAX_ALERT_EMAILS) {
-        let payload = build_backup_alert_payload(&to, backup_name, size_bytes);
-        let idemp = format!("backup_alert:{backup_name}:{to}");
-        sqlx::query(
-            // allow-raw-sql: atomically enqueues email.backup_alert row inside tenant backup tx
-            "INSERT INTO outbox_events \
-                 (tenant_id, aggregate_type, aggregate_id, event_type, payload, idempotency_key) \
-             VALUES ($1, 'tenant', $1, 'email.backup_alert', $2, $3) \
-             ON CONFLICT (tenant_id, event_type, idempotency_key) \
-                 WHERE idempotency_key IS NOT NULL DO NOTHING",
-        )
-        .bind(tenant_id)
-        .bind(&payload)
-        .bind(&idemp)
-        .execute(&mut **tx)
-        .await?;
-        queued += 1;
+    let recipients: Vec<String> = load_alert_emails(tx, tenant_id)
+        .await?
+        .into_iter()
+        .take(MAX_ALERT_EMAILS)
+        .collect();
+    if recipients.is_empty() {
+        return Ok(0);
     }
-    Ok(queued)
+    let payloads: Vec<serde_json::Value> = recipients
+        .iter()
+        .map(|to| build_backup_alert_payload(to, backup_name, size_bytes))
+        .collect();
+    let idemp_keys: Vec<String> = recipients
+        .iter()
+        .map(|to| format!("backup_alert:{backup_name}:{to}"))
+        .collect();
+    sqlx::query(
+        // allow-raw-sql: atomically batches email.backup_alert rows inside tenant backup tx
+        "INSERT INTO outbox_events \
+             (tenant_id, aggregate_type, aggregate_id, event_type, payload, idempotency_key) \
+         SELECT $1, 'tenant', $1, 'email.backup_alert', p, k \
+         FROM UNNEST($2::jsonb[], $3::text[]) AS t(p, k) \
+         ON CONFLICT (tenant_id, event_type, idempotency_key) \
+             WHERE idempotency_key IS NOT NULL DO NOTHING",
+    )
+    .bind(tenant_id)
+    .bind(&payloads)
+    .bind(&idemp_keys)
+    .execute(&mut **tx)
+    .await?;
+    Ok(recipients.len())
 }
 
 /// `GET /api/admin/backup-alert-emails` — returns configured backup safety alert recipient emails.
