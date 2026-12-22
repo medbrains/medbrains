@@ -16,6 +16,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useEffectOnce } from "react-use";
+import { DesktopSyncStatusPill } from "./desktop/DesktopSyncStatusPill";
 import styles from "./header-widgets.module.scss";
 import { MyShiftWidget } from "./Nurse/MyShiftWidget";
 
@@ -121,10 +122,11 @@ function WeatherWidget() {
   );
 }
 
-/** Header utility cluster — colourful live clock + live weather. */
+/** Header utility cluster — desktop sync pill, shift indicator, clock, and weather. */
 export function HeaderWidgets() {
   return (
     <Group gap="xs" wrap="nowrap" visibleFrom="lg">
+      <DesktopSyncStatusPill />
       <MyShiftWidget />
       {/* Ambient, so the first to go when the bar is tight (zoom, small laptops). */}
       <Group gap="xs" wrap="nowrap" visibleFrom="xl">
