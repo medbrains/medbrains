@@ -99,7 +99,7 @@ export function BackupAlertEmailsSection() {
     );
   }
 
-  if (isPending || !data) return null;
+  if (isPending || !data || !Array.isArray(data.emails)) return null;
   const emails = data.emails;
 
   /** Validates duplicates/cap and saves a newly added recipient email. */

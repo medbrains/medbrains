@@ -98,7 +98,7 @@ export function BackupStatusCard() {
     enabled: canView,
     staleTime: 60_000,
   });
-  const summary = useMemo(() => (data ? summarise(data, Date.now()) : null), [data]);
+  const summary = useMemo(() => (Array.isArray(data) ? summarise(data, Date.now()) : null), [data]);
 
   if (!canView) return null;
 
@@ -169,7 +169,7 @@ export function BackupStatusCard() {
           </Alert>
         )}
 
-        {data && data.length > 0 && <BackupHistoryTable rows={data} />}
+        {Array.isArray(data) && data.length > 0 && <BackupHistoryTable rows={data} />}
         <BackupAlertEmailsSection />
       </Stack>
     </Card>
