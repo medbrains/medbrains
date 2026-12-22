@@ -198,6 +198,13 @@ jobs:
           $conf | ConvertTo-Json -Depth 4 | Set-Content medbrains/apps/desktop/src-tauri/tauri.windows-sign.conf.json
           "args=--config src-tauri/tauri.windows-sign.conf.json" >> $env:GITHUB_OUTPUT
           "signed=true" >> $env:GITHUB_OUTPUT
+      - name: Install Strawberry Perl for Windows OpenSSL build
+        if: inputs.standalone == true && matrix.target.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install strawberryperl --no-progress -y
+          "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       - name: Bundle standalone offline server (Windows/macOS)
         if: inputs.standalone == true && matrix.target.os != 'Linux'
         id: standalone
