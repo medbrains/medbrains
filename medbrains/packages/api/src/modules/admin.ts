@@ -492,6 +492,12 @@ export const adminApi = {
         body,
       },
     ),
+  getBackupAlertEmails: () => request<{ emails: string[] }>("/admin/backup-alert-emails"),
+  updateBackupAlertEmails: (emails: string[]) =>
+    request<{ emails: string[] }>("/admin/backup-alert-emails", {
+      method: "PUT",
+      body: JSON.stringify({ emails }),
+    }),
   updateDbTopologyAdmin: (data: Record<string, unknown>) =>
     request<unknown>("/admin/db-topology", {
       method: "POST",

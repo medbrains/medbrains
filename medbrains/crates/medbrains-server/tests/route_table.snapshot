@@ -139,6 +139,7 @@ GET /api/admin/api-keys/{id}/usage anon=401 nocsrf=-
 GET /api/admin/connected-apps anon=401 nocsrf=-
 GET /api/admin/connected-apps/{id}/deliveries anon=401 nocsrf=-
 GET /api/admin/coverage anon=401 nocsrf=-
+GET /api/admin/backup-alert-emails anon=401 nocsrf=-
 GET /api/admin/db-topology anon=401 nocsrf=-
 GET /api/admin/device-binding-codes anon=401 nocsrf=-
 GET /api/admin/device-pairing/requests anon=401 nocsrf=-
@@ -2972,6 +2973,7 @@ PUT /api/abdm/settings anon=401 nocsrf=403
 PUT /api/abdm/settings/mental-health-sharing anon=401 nocsrf=403
 PUT /api/access-groups/{id} anon=401 nocsrf=403
 PUT /api/admin/ai-settings anon=401 nocsrf=403
+PUT /api/admin/backup-alert-emails anon=401 nocsrf=403
 PUT /api/admin/dictation/settings anon=401 nocsrf=403
 PUT /api/admin/doctor-packages/{id} anon=401 nocsrf=403
 PUT /api/admin/doctors/{id} anon=401 nocsrf=403

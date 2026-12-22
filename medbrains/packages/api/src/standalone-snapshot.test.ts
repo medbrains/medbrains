@@ -14,11 +14,12 @@ import { api, setApiBase } from "./index.js";
 describe("downloadStandaloneSnapshot", () => {
   beforeEach(() => {
     mockFetch.mockReset();
-    mockFetch.mockResolvedValue(
-      new Response(JSON.stringify({}), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
+    mockFetch.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
     );
     setApiBase("/api");
   });
@@ -36,5 +37,14 @@ describe("downloadStandaloneSnapshot", () => {
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe("/api/admin/standalone-snapshot");
     expect(init?.method).toBe("POST");
+  });
+
+  it("calls GET and PUT /api/admin/backup-alert-emails", async () => {
+    await api.getBackupAlertEmails();
+    await api.updateBackupAlertEmails(["owner@rishi.in"]);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/admin/backup-alert-emails");
+    expect(mockFetch.mock.calls[1][0]).toBe("/api/admin/backup-alert-emails");
+    expect(mockFetch.mock.calls[1][1]?.method).toBe("PUT");
   });
 });
