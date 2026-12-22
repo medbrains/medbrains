@@ -482,6 +482,7 @@ export const adminApi = {
       body: JSON.stringify(data),
     }),
   getDbTopologyAdmin: () => request<unknown>("/admin/db-topology"),
+  downloadStandaloneSnapshot: () => request<unknown>("/admin/standalone-snapshot"),
   updateDbTopologyAdmin: (data: Record<string, unknown>) =>
     request<unknown>("/admin/db-topology", {
       method: "POST",

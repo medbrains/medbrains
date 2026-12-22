@@ -14,6 +14,7 @@ pub mod blog;
 pub mod multi_hospital;
 pub mod news_feed;
 pub mod qa_tests;
+pub mod standalone_snapshot;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -166,12 +167,6 @@ pub fn router() -> Router<AppState> {
             get(multi_hospital::get_group_template)
                 .delete(multi_hospital::delete_group_template),
         )
-        .route("/api/admin/kernel", get(admin_kernel::get_kernel_health))
-        .route(
-            "/api/admin/system_state",
-            get(admin_system_state::get_system_state)
-                .post(admin_system_state::update_system_state),
-        )
         .route("/api/blog", get(blog::list_blog).post(blog::create_blog))
         .route(
             "/api/blog/{id}",
@@ -182,9 +177,23 @@ pub fn router() -> Router<AppState> {
             "/api/news-feed/{id}",
             get(news_feed::get_news_feed_article),
         )
+        .merge(admin_ops_router())
+}
+
+/// Mounts core admin operations, topology, and standalone snapshot routes.
+fn admin_ops_router() -> Router<AppState> {
+    Router::new()
+        .route("/api/admin/kernel", get(admin_kernel::get_kernel_health))
+        .route(
+            "/api/admin/system_state",
+            get(admin_system_state::get_system_state).post(admin_system_state::update_system_state),
+        )
         .route(
             "/api/admin/db-topology",
-            get(admin_db_topology::get_db_topology)
-                .post(admin_db_topology::update_db_topology),
+            get(admin_db_topology::get_db_topology).post(admin_db_topology::update_db_topology),
+        )
+        .route(
+            "/api/admin/standalone-snapshot",
+            get(standalone_snapshot::download_standalone_snapshot),
         )
 }
