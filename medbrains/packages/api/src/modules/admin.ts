@@ -483,6 +483,15 @@ export const adminApi = {
     }),
   getDbTopologyAdmin: () => request<unknown>("/admin/db-topology"),
   downloadStandaloneSnapshot: () => request<unknown>("/admin/standalone-snapshot"),
+  uploadStandaloneSnapshot: (body: BodyInit) =>
+    request<{ backup_name: string; size_bytes: number; recorded_at: string }>(
+      "/admin/standalone-snapshot",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body,
+      },
+    ),
   updateDbTopologyAdmin: (data: Record<string, unknown>) =>
     request<unknown>("/admin/db-topology", {
       method: "POST",

@@ -29,4 +29,12 @@ describe("downloadStandaloneSnapshot", () => {
     const [url] = mockFetch.mock.calls[0];
     expect(url).toBe("/api/admin/standalone-snapshot");
   });
+
+  it("calls POST /api/admin/standalone-snapshot with octet-stream body", async () => {
+    await api.uploadStandaloneSnapshot(new Uint8Array([80, 71, 68, 77, 80]));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe("/api/admin/standalone-snapshot");
+    expect(init?.method).toBe("POST");
+  });
 });
