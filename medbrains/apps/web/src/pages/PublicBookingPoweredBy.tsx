@@ -26,7 +26,7 @@ export function PublicBookingPoweredBy() {
           style={{ display: "inline-flex", alignItems: "center", gap: 4, minHeight: 24 }}
         >
           <span>MedBrains</span>
-          <IconExternalLink size={12} aria-hidden="true" />
+          <IconExternalLink size={16} aria-hidden="true" />
         </Anchor>
         <Text size="xs" c="var(--mb-text-secondary)">
           · Standalone online booking &amp; offline-first Hospital OS
