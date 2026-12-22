@@ -396,4 +396,16 @@ mod tests {
             assert!(!bundled(other), "{other}");
         }
     }
+
+    /// Ensures release builds keep commands granted only via runtime `REMOTE_PERMISSIONS`.
+    #[test]
+    fn tauri_conf_keeps_runtime_granted_commands() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap_or_default();
+        assert_eq!(
+            conf["build"]["removeUnusedCommands"].as_bool(),
+            Some(false),
+            "removeUnusedCommands must stay false so runtime hospital-server IPC commands survive release builds"
+        );
+    }
 }
