@@ -15,8 +15,33 @@ export interface ReconnectSyncStatus {
   last_error: string | null;
 }
 
+/** Single local PostgreSQL dump entry stored in `standalone/backups/`. */
+export interface LocalBackupEntry {
+  filename: string;
+  size_bytes: number;
+  modified_at_secs: number;
+  kind: "scheduled" | "pre_sync" | "manual";
+}
+
 export const DEFAULT_BACKUP_INTERVAL_MINS = 60;
 export const SYNC_POLL_MS = 30_000;
+
+/** Formats a byte count into a short human-readable KB/MB string. */
+export function formatBackupSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  return kb < 1024 ? `${kb.toFixed(1)} KB` : `${(kb / 1024).toFixed(1)} MB`;
+}
+
+/** Maps a local backup trigger kind to a plain label and semantic badge tone. */
+export function backupKindLabel(kind: LocalBackupEntry["kind"]): {
+  label: string;
+  tone: BadgeTone;
+} {
+  if (kind === "scheduled") return { label: "Timed", tone: "info" };
+  if (kind === "pre_sync") return { label: "Pre-sync", tone: "accent" };
+  return { label: "Manual", tone: "neutral" };
+}
 
 /** Customisable safety-backup interval presets for standalone offline clinics. */
 export const BACKUP_INTERVAL_OPTIONS = [

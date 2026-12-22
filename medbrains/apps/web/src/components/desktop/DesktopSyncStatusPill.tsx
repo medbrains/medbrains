@@ -15,10 +15,12 @@ import {
   BACKUP_INTERVAL_OPTIONS,
   DEFAULT_BACKUP_INTERVAL_MINS,
   formatEpochTime,
+  type LocalBackupEntry,
   type ReconnectSyncStatus,
   SYNC_POLL_MS,
   summarizeSyncPill,
 } from "./desktop-sync-status";
+import { LocalBackupsTable } from "./LocalBackupsTable";
 
 interface Tracker {
   lastBackupSeen: number | null;
@@ -61,11 +63,12 @@ function notifyBackupSafety(
 /** Renders the sync summary, custom backup timer selector, and manual actions inside the modal. */
 function SyncModalBody(props: {
   status: ReconnectSyncStatus;
+  backups: LocalBackupEntry[];
   overdue: boolean;
   busy: "local" | "push" | "interval" | null;
   onAction: (kind: "local" | "push" | "interval", intervalMins?: number) => void;
 }) {
-  const { status, overdue, busy, onAction } = props;
+  const { status, backups, overdue, busy, onAction } = props;
   return (
     <Stack gap="md">
       <Group justify="space-between" wrap="wrap" gap="xs">
@@ -129,15 +132,65 @@ function SyncModalBody(props: {
           Push Sync & Backup Now
         </Button>
       </Group>
+      <LocalBackupsTable backups={backups} />
     </Stack>
   );
+}
+
+/** Loads sync status and local backup files from Tauri IPC in one round trip. */
+async function fetchDesktopSyncState(): Promise<{
+  status: ReconnectSyncStatus;
+  backups: LocalBackupEntry[];
+}> {
+  const [status, list] = await Promise.all([
+    desktopInvoke<ReconnectSyncStatus>("desktop_reconnect_sync_status"),
+    desktopInvoke<LocalBackupEntry[]>("desktop_list_local_backups").catch(() => []),
+  ]);
+  return { status, backups: Array.isArray(list) ? list : [] };
+}
+
+/** Executes a desktop backup/sync IPC command and shows its safety toast. */
+async function executeSyncAction(
+  kind: "local" | "push" | "interval",
+  intervalMins?: number,
+): Promise<ReconnectSyncStatus | null> {
+  if (kind === "local") {
+    const entry = await desktopInvoke<{ filename: string }>("desktop_run_local_backup");
+    toast.success(`Saved ${entry.filename}.`, {
+      id: "desktop-backup-saved",
+      title: "Local backup saved",
+    });
+    return null;
+  }
+  if (kind === "push") {
+    const next = await desktopInvoke<ReconnectSyncStatus>("desktop_sync_push_now");
+    toast.success("Offline queue and cloud backup synced.", {
+      id: "desktop-sync-pushed",
+      title: "Sync complete",
+    });
+    return next;
+  }
+  if (intervalMins !== undefined) {
+    const next = await desktopInvoke<ReconnectSyncStatus>("desktop_set_backup_interval", {
+      intervalMins,
+    });
+    toast.info(`Every ${intervalMins} min.`, {
+      id: "desktop-backup-interval",
+      title: "Backup timer updated",
+    });
+    return next;
+  }
+  return null;
 }
 
 /** Top-header Sync & Safety Backup pill shown only inside the Tauri desktop app. */
 export function DesktopSyncStatusPill() {
   const isDesktop = isTauriDesktopRuntime();
   const [opened, { open, close }] = useDisclosure(false);
-  const [status, setStatus] = useState<ReconnectSyncStatus | null>(null);
+  const [state, setState] = useState<{
+    status: ReconnectSyncStatus | null;
+    backups: LocalBackupEntry[];
+  }>({ status: null, backups: [] });
   const [busy, setBusy] = useState<"local" | "push" | "interval" | null>(null);
   const tracker = useRef<Tracker>({
     lastBackupSeen: null,
@@ -145,12 +198,12 @@ export function DesktopSyncStatusPill() {
     lastErrorSeen: null,
   });
 
-  /** Fetches the latest sync status from the Tauri desktop app. */
+  /** Fetches the latest sync status and local backup logs from the Tauri desktop app. */
   async function refreshStatus(): Promise<void> {
     try {
-      const next = await desktopInvoke<ReconnectSyncStatus>("desktop_reconnect_sync_status");
-      setStatus(next);
-      notifyBackupSafety(next, tracker.current, () => void runAction("local"), open);
+      const next = await fetchDesktopSyncState();
+      setState(next);
+      notifyBackupSafety(next.status, tracker.current, () => void runAction("local"), open);
     } catch {
       // Desktop runtime without standalone reconnect commands stays quiet.
     }
@@ -160,28 +213,9 @@ export function DesktopSyncStatusPill() {
   async function runAction(kind: "local" | "push" | "interval", intervalMins?: number) {
     setBusy(kind);
     try {
-      if (kind === "local") {
-        const entry = await desktopInvoke<{ filename: string }>("desktop_run_local_backup");
-        toast.success(`Saved ${entry.filename}.`, {
-          id: "desktop-backup-saved",
-          title: "Local backup saved",
-        });
-        await refreshStatus();
-      } else if (kind === "push") {
-        setStatus(await desktopInvoke<ReconnectSyncStatus>("desktop_sync_push_now"));
-        toast.success("Offline queue and cloud backup synced.", {
-          id: "desktop-sync-pushed",
-          title: "Sync complete",
-        });
-      } else if (intervalMins !== undefined) {
-        setStatus(
-          await desktopInvoke<ReconnectSyncStatus>("desktop_set_backup_interval", { intervalMins }),
-        );
-        toast.info(`Every ${intervalMins} min.`, {
-          id: "desktop-backup-interval",
-          title: "Backup timer updated",
-        });
-      }
+      const updated = await executeSyncAction(kind, intervalMins);
+      if (updated) setState((prev) => ({ ...prev, status: updated }));
+      else await refreshStatus();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error), {
         id: "desktop-backup-error",
@@ -199,7 +233,8 @@ export function DesktopSyncStatusPill() {
     return () => clearInterval(timer);
   });
 
-  if (!isDesktop || !status) return null;
+  if (!isDesktop || !state.status) return null;
+  const { status, backups } = state;
   const summary = summarizeSyncPill(status, Math.floor(Date.now() / 1000));
   const PillIcon =
     summary.tone === "danger" ? IconAlertTriangle : status.online ? IconCloudCheck : IconCloudOff;
@@ -217,6 +252,7 @@ export function DesktopSyncStatusPill() {
       <Modal opened={opened} onClose={close} size="lg" title="Offline Sync & Safety Backups">
         <SyncModalBody
           status={status}
+          backups={backups}
           overdue={summary.overdue}
           busy={busy}
           onAction={(k, m) => void runAction(k, m)}

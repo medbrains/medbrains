@@ -5,7 +5,7 @@ import { P } from "@medbrains/types";
 import { IconDatabaseExport } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { Alert, Badge, Button, Card } from "@/components/ui";
+import { Alert, Badge, Button, Card, Table } from "@/components/ui";
 import { settingsSetupService } from "@/services/settingsSetup.service";
 
 /** Same threshold as medbrains-host-check: a nightly run may land up to 26 h after the last. */
@@ -40,6 +40,52 @@ function summarise(rows: BackupHistory[], now: number) {
     ageHours,
     isStale: ageHours === null || ageHours > STALE_AFTER_HOURS,
   };
+}
+
+/** Renders the recent server and standalone cloud backup history log rows. */
+function BackupHistoryTable({ rows }: { rows: BackupHistory[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <Table.ScrollContainer minWidth={480}>
+      <Table>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Time</Table.Th>
+            <Table.Th>Source</Table.Th>
+            <Table.Th>Backup</Table.Th>
+            <Table.Th>Size</Table.Th>
+            <Table.Th>Status</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.slice(0, 10).map((row) => (
+            <Table.Tr key={row.id}>
+              <Table.Td>
+                {new Date(finishedAt(row)).toLocaleString([], {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}
+              </Table.Td>
+              <Table.Td>
+                <Badge tone={row.backup_type === "standalone_desktop" ? "info" : "neutral"}>
+                  {row.backup_type === "standalone_desktop" ? "Desktop sync" : row.backup_type}
+                </Badge>
+              </Table.Td>
+              <Table.Td>
+                <Text size="xs" ff="monospace">
+                  {row.backup_name}
+                </Text>
+              </Table.Td>
+              <Table.Td>{formatSize(row.file_size_bytes) ?? "—"}</Table.Td>
+              <Table.Td>
+                <Badge tone={row.status === "completed" ? "success" : "danger"}>{row.status}</Badge>
+              </Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
+  );
 }
 
 /** Age of the last good database backup, for Admin → Settings → System health. */
@@ -121,6 +167,8 @@ export function BackupStatusCard() {
             {summary.failure.error_message && ` — ${summary.failure.error_message}`}
           </Alert>
         )}
+
+        {data && data.length > 0 && <BackupHistoryTable rows={data} />}
       </Stack>
     </Card>
   );
