@@ -188,7 +188,6 @@ reqwest = { workspace = true }
 schemars = { workspace = true }
 mlua = { workspace = true }
 anyhow = { workspace = true }
-medbrains-authz = { version = "0.1.0", path = "../medbrains-authz" }
 medbrains-authz-spicedb = { path = "../medbrains-authz-spicedb" }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["rt-tokio"] }
 aws-config = { version = "1", default-features = false, features = ["rt-tokio"] }
@@ -206,6 +205,7 @@ medbrains-print = { version = "0.1.0", path = "../medbrains-print" }
 tikv-jemallocator = "0.6"
 
 [dev-dependencies]
+medbrains-authz = { version = "0.1.0", path = "../medbrains-authz" }
 reqwest = { workspace = true }
 tokio = { version = "1.54.1", features = ["full", "test-util"] }
 tokio-tungstenite = "0.27"

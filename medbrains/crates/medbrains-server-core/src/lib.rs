@@ -23,6 +23,7 @@ pub mod report_runner;
 pub mod s3_presign;
 pub mod scrub;
 pub mod search;
+pub use medbrains_authz::{AuthzBackend, backend_pg::PgAuthzBackend};
 pub use medbrains_kernel::{
     Actor as SettingsActor, config as settings_config, config_schema as settings_schema,
 };
