@@ -1,6 +1,6 @@
-import { Box, Stack, Text, TextInput } from "@mantine/core";
-import { IconQrcode, IconServer } from "@tabler/icons-react";
-import { useMutation } from "@tanstack/react-query";
+import { Box, Divider, Stack, Text, TextInput } from "@mantine/core";
+import { IconDeviceDesktop, IconQrcode, IconServer } from "@tabler/icons-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Brand } from "@/components/Brand";
 import { Alert, Button, Card, TextArea } from "@/components/ui";
@@ -16,11 +16,68 @@ interface BindingInfo {
   address: string;
 }
 
+/** Status reported by `desktop_standalone_status` for local offline clinic mode. */
+interface StandaloneStatus {
+  enabled: boolean;
+  origin: string | null;
+  server_binary_found: boolean;
+  data_dir: string;
+}
+
 /** Hand the address to the desktop, which checks it and opens it. */
 const connect = (address: string) => desktopInvoke<void>("desktop_server_connect", { address });
 
 /** Ask the desktop what a hospital QR says, before connecting to it. */
 const readCode = (code: string) => desktopInvoke<BindingInfo>("desktop_server_read_code", { code });
+
+/** Read whether the standalone offline clinic server binary is bundled on this PC. */
+const readStandaloneStatus = () => desktopInvoke<StandaloneStatus>("desktop_standalone_status");
+
+/** Boot the local 127.0.0.1 offline clinic server and navigate into it. */
+const startStandalone = () => desktopInvoke<void>("desktop_standalone_start");
+
+/** Standalone 100% offline clinic launcher section on the desktop setup screen. */
+function StandaloneOfflineSection() {
+  const standalone = useQuery({
+    queryKey: ["desktop-standalone-status"],
+    queryFn: readStandaloneStatus,
+    retry: false,
+  });
+  const startOffline = useMutation({ mutationFn: startStandalone });
+  const canStartOffline = standalone.data?.server_binary_found === true;
+
+  return (
+    <>
+      <Divider label="Or run offline on this PC" labelPosition="center" />
+      <Stack gap="xs">
+        <Text size="sm" c="var(--mb-text-secondary)">
+          Work 100% offline all day with zero internet needed. Use Server → Sync / Backup Now… each
+          evening to save a backup or sync online.
+        </Text>
+        <Button
+          tone="secondary"
+          leftSection={<IconDeviceDesktop size={16} />}
+          loading={startOffline.isPending}
+          disabled={!canStartOffline}
+          onClick={() => startOffline.mutate()}
+        >
+          Start Offline on This Computer
+        </Button>
+        {standalone.isSuccess && !canStartOffline && (
+          <Text size="xs" c="var(--mb-text-secondary)">
+            Install the MedBrains Standalone Clinic release for Windows or macOS to enable local
+            offline mode.
+          </Text>
+        )}
+        {startOffline.isError && (
+          <Alert tone="danger" title="Could not start offline mode">
+            {startOffline.error.message}
+          </Alert>
+        )}
+      </Stack>
+    </>
+  );
+}
 
 /**
  * The desktop app's first-launch screen: which hospital server this computer
@@ -125,6 +182,8 @@ export function DesktopSetup() {
               {open.error.message}
             </Alert>
           )}
+
+          <StandaloneOfflineSection />
         </Stack>
       </Card>
     </Box>

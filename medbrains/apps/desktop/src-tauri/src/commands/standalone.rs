@@ -34,6 +34,7 @@ pub(crate) struct StandaloneRuntime {
 #[derive(Debug)]
 struct ManagedSidecar {
     origin: Url,
+    pg_port: u16,
     pg_ctl: PathBuf,
     pgdata: PathBuf,
     server_child: Child,
@@ -68,6 +69,15 @@ pub(crate) fn is_standalone_mode<R: Runtime>(app: &AppHandle<R>) -> bool {
         .and_then(|s| s.get(MODE_KEY))
         .and_then(|v| v.as_str().map(|m| m == MODE_STANDALONE))
         .unwrap_or(false)
+}
+
+/// Returns the active local PostgreSQL port when standalone mode is running.
+pub(crate) fn active_pg_port<R: Runtime>(app: &AppHandle<R>) -> Option<u16> {
+    app.state::<StandaloneRuntime>()
+        .inner
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|s| s.pg_port))
 }
 
 /// Picks an unused TCP port bound strictly to IPv4 loopback (`127.0.0.1`).
@@ -143,7 +153,7 @@ pub(crate) fn resolve_pg_tool(resource_dir: Option<&Path>, tool: &str) -> PathBu
 }
 
 /// Runs a child command silently and maps launch or non-zero exit into an error message.
-fn run_quiet(bin: &Path, args: &[&str], err: &str) -> Result<(), String> {
+pub(crate) fn run_quiet(bin: &Path, args: &[&str], err: &str) -> Result<(), String> {
     let ok = Command::new(bin)
         .args(args)
         .stdout(Stdio::null())
@@ -229,6 +239,7 @@ pub(crate) async fn ensure_running<R: Runtime>(app: &AppHandle<R>) -> Result<Url
     if let Ok(mut guard) = app.state::<StandaloneRuntime>().inner.lock() {
         *guard = Some(ManagedSidecar {
             origin: origin.clone(),
+            pg_port,
             pg_ctl,
             pgdata,
             server_child: child,

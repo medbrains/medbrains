@@ -12,6 +12,7 @@ mod commands;
 
 use commands::server::{self, ChosenServer, MAIN_WINDOW, SETUP_PAGE};
 use commands::standalone::{self, StandaloneRuntime};
+use commands::sync;
 
 /// Seconds to wait after launch before checking GitHub Releases for updates so
 /// update TLS/DNS never competes with first interactive paint.
@@ -23,6 +24,8 @@ const WINDOW_BG_DARK: Color = Color(17, 19, 21, 255);
 
 /// The menu item that sends the window back to the setup screen.
 const CHANGE_SERVER_MENU_ID: &str = "change-server";
+/// The menu item that runs a manual daily local backup / sync.
+const SYNC_NOW_MENU_ID: &str = "sync-now";
 
 /// Starts the desktop client: plugins, commands, the menu, the window.
 fn main() -> tauri::Result<()> {
@@ -59,6 +62,7 @@ fn main() -> tauri::Result<()> {
             server::desktop_print_window,
             standalone::desktop_standalone_status,
             standalone::desktop_standalone_start,
+            sync::desktop_sync_now,
         ])
         .menu(app_menu)
         .on_menu_event(|app, event| on_menu_event(app, &event))
@@ -83,6 +87,13 @@ fn main() -> tauri::Result<()> {
 /// answering never leaves the person with no way back to setup.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::default(app)?;
+    let sync_now = MenuItem::with_id(
+        app,
+        SYNC_NOW_MENU_ID,
+        "Sync / Backup Now…",
+        true,
+        None::<&str>,
+    )?;
     let change = MenuItem::with_id(
         app,
         CHANGE_SERVER_MENU_ID,
@@ -90,12 +101,28 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         None::<&str>,
     )?;
-    menu.append(&Submenu::with_items(app, "Server", true, &[&change])?)?;
+    menu.append(&Submenu::with_items(
+        app,
+        "Server",
+        true,
+        &[&sync_now, &change],
+    )?)?;
     Ok(menu)
 }
 
-/// "Change hospital server…": confirm, then forget the server and restart.
+/// Handles "Sync / Backup Now…" and "Change hospital server…" menu actions.
 fn on_menu_event(app: &AppHandle, event: &MenuEvent) {
+    if event.id() == SYNC_NOW_MENU_ID {
+        let message = match sync::run_local_backup(app) {
+            Ok(path) => format!("Local clinic backup saved to:\n{}", path.display()),
+            Err(error) => error,
+        };
+        app.dialog()
+            .message(message)
+            .title("Daily Sync / Backup")
+            .show(|_| {});
+        return;
+    }
     if event.id() != CHANGE_SERVER_MENU_ID {
         return;
     }

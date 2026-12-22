@@ -27,6 +27,11 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      standalone:
+        description: Bundle local medbrains-server into Windows/macOS installers for 100% offline clinics.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -193,6 +198,22 @@ jobs:
           $conf | ConvertTo-Json -Depth 4 | Set-Content medbrains/apps/desktop/src-tauri/tauri.windows-sign.conf.json
           "args=--config src-tauri/tauri.windows-sign.conf.json" >> $env:GITHUB_OUTPUT
           "signed=true" >> $env:GITHUB_OUTPUT
+      - name: Bundle standalone offline server (Windows/macOS)
+        if: inputs.standalone == true && matrix.target.os != 'Linux'
+        id: standalone
+        shell: bash
+        working-directory: medbrains
+        env:
+          TARGET_OS: ${{ matrix.target.os }}
+        run: |
+          SQLX_OFFLINE=true cargo build --release --locked -p medbrains-server --bin medbrains-server
+          mkdir -p apps/desktop/src-tauri/resources/standalone
+          ext=""
+          if [ "$TARGET_OS" = "Windows" ]; then ext=".exe"; fi
+          cp "target/release/medbrains-server${ext}" "apps/desktop/src-tauri/resources/standalone/medbrains-server${ext}"
+          printf '{"bundle":{"resources":["resources/standalone/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
+          echo "args=--config src-tauri/tauri.standalone.conf.json" >> "$GITHUB_OUTPUT"
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -203,7 +224,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: medbrains/apps/desktop
-          args: ${{ matrix.target.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }} -- --locked
+          args: ${{ matrix.target.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }} ${{ steps.standalone.outputs.args }} -- --locked
           releaseId: ${{ inputs.release-id }}
           uploadUpdaterJson: ${{ steps.updater.outputs.signed == 'true' }}
           # Not code-signed on macOS or Windows: say so in the uploaded names (latest.json uses them too).

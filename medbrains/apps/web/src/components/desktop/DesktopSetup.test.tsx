@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent } from "@/test/test-utils";
 import { DesktopSetup } from "./DesktopSetup";
 
@@ -28,5 +28,61 @@ describe("desktop setup", () => {
     expect(screen.getAllByText("Connect to https://evil.example")).toHaveLength(2);
     expect(screen.getByText("Name from the QR code (not verified): City Hospital")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /City Hospital/ })).toBeNull();
+  });
+
+  it("starts standalone offline clinic mode when the local server binary is bundled", async () => {
+    const calls: string[] = [];
+    (globalThis as Global).__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string) => {
+        calls.push(cmd);
+        if (cmd === "desktop_standalone_status") {
+          return { enabled: false, origin: null, server_binary_found: true, data_dir: "/tmp/mb" };
+        }
+        return undefined;
+      },
+    };
+    render(<DesktopSetup />);
+    const startBtn = await screen.findByRole("button", { name: "Start Offline on This Computer" });
+    await vi.waitFor(() => {
+      expect((startBtn as HTMLButtonElement).disabled).toBe(false);
+    });
+    await userEvent.click(startBtn);
+    expect(calls).toContain("desktop_standalone_start");
+  });
+
+  it("disables offline start and explains standalone installer when binary is missing", async () => {
+    (globalThis as Global).__TAURI_INTERNALS__ = {
+      invoke: async () => ({
+        enabled: false,
+        origin: null,
+        server_binary_found: false,
+        data_dir: "/tmp/mb",
+      }),
+    };
+    render(<DesktopSetup />);
+    expect(
+      await screen.findByText(/Install the MedBrains Standalone Clinic release/i),
+    ).toBeTruthy();
+    const startBtn = screen.getByRole("button", { name: "Start Offline on This Computer" });
+    expect((startBtn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows a danger alert if starting standalone offline mode fails", async () => {
+    (globalThis as Global).__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string) => {
+        if (cmd === "desktop_standalone_status") {
+          return { enabled: false, origin: null, server_binary_found: true, data_dir: "/tmp/mb" };
+        }
+        throw new Error("Local PostgreSQL failed to start");
+      },
+    };
+    render(<DesktopSetup />);
+    const startBtn = await screen.findByRole("button", { name: "Start Offline on This Computer" });
+    await vi.waitFor(() => {
+      expect((startBtn as HTMLButtonElement).disabled).toBe(false);
+    });
+    await userEvent.click(startBtn);
+    expect(await screen.findByText("Could not start offline mode")).toBeTruthy();
+    expect(screen.getByText("Local PostgreSQL failed to start")).toBeTruthy();
   });
 });
