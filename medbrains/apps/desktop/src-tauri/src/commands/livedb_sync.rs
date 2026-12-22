@@ -73,10 +73,7 @@ fn clear_progress<R: Runtime>(app: &AppHandle<R>) {
 
 /// Returns the current step-by-step progress of an active live-DB copy, if any.
 #[tauri::command]
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "Tauri injects AppHandle by value"
-)]
+#[allow(clippy::needless_pass_by_value, reason = "Tauri injects AppHandle")]
 pub(crate) fn desktop_live_sync_progress<R: Runtime>(
     app: AppHandle<R>,
 ) -> Option<LiveSyncProgress> {
