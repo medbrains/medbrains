@@ -13,6 +13,12 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         "desktop_morning_sync_status",
         "desktop_seed_from_live_db",
         "desktop_live_sync_progress",
+        "desktop_reconnect_sync_status",
+        "desktop_set_backup_interval",
+        "desktop_list_local_backups",
+        "desktop_run_local_backup",
+        "desktop_enqueue_offline_write",
+        "desktop_sync_push_now",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(commands))?;
     Ok(())

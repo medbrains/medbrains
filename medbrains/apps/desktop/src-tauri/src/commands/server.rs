@@ -54,6 +54,12 @@ const REMOTE_PERMISSIONS: &[&str] = &[
     "allow-desktop-morning-sync-status",
     "allow-desktop-seed-from-live-db",
     "allow-desktop-live-sync-progress",
+    "allow-desktop-reconnect-sync-status",
+    "allow-desktop-set-backup-interval",
+    "allow-desktop-list-local-backups",
+    "allow-desktop-run-local-backup",
+    "allow-desktop-enqueue-offline-write",
+    "allow-desktop-sync-push-now",
     "notification:default",
 ];
 

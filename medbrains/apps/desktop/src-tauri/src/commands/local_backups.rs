@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_store::StoreExt;
 
+use super::reconnect_sync::{
+    ReconnectSyncState, ReconnectSyncStatus, desktop_reconnect_sync_status,
+};
 use super::server::STORE_FILE;
 use super::{standalone, sync};
 
@@ -155,4 +158,53 @@ pub(crate) fn maybe_run_timed_local_backup<R: Runtime>(
             (last_local, Some(err))
         }
     }
+}
+
+/// Updates the clinic's custom timed local safety backup interval (15..=240 minutes).
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value, reason = "Tauri injects AppHandle")]
+pub(crate) fn desktop_set_backup_interval<R: Runtime>(
+    app: AppHandle<R>,
+    interval_mins: u64,
+) -> Result<ReconnectSyncStatus, String> {
+    let clamped = clamp_backup_interval_mins(interval_mins);
+    let store = app.store(STORE_FILE).map_err(|e| e.to_string())?;
+    store.set(BACKUP_INTERVAL_MINS_KEY, serde_json::json!(clamped));
+    store.save().map_err(|e| e.to_string())?;
+    desktop_reconnect_sync_status(app)
+}
+
+/// Lists recent local safety backup files in `standalone/backups/`, newest first.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value, reason = "Tauri injects AppHandle")]
+pub(crate) fn desktop_list_local_backups<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Vec<LocalBackupEntry>, String> {
+    Ok(list_backups_in_dir(&backups_dir(&app)?, MAX_LISTED_BACKUPS))
+}
+
+/// Immediately creates a manual local safety backup on this PC (works 100% offline).
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value, reason = "Tauri injects AppHandle")]
+pub(crate) fn desktop_run_local_backup<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<LocalBackupEntry, String> {
+    let path = sync::run_local_backup_named(&app, "manual")?;
+    let dir = backups_dir(&app)?;
+    prune_local_backups(&dir, MAX_LOCAL_BACKUPS);
+    let now = now_secs();
+    let size_bytes = fs::metadata(&path).map_or(0, |m| m.len());
+    let filename = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    if let Ok(mut guard) = app.state::<ReconnectSyncState>().inner.lock() {
+        guard.status.last_local_backup_at = Some(now);
+        guard.status.last_error = None;
+    }
+    Ok(LocalBackupEntry {
+        filename,
+        size_bytes,
+        modified_at_secs: now,
+        kind: "manual".to_owned(),
+    })
 }

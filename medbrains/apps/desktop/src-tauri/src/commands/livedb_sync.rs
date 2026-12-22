@@ -412,13 +412,14 @@ pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
         35,
         format!("Downloading live database snapshot from {source_url}…"),
     );
-    let (bytes, _token) = match fetch_live_snapshot(&origin, &username, &password).await {
+    let (bytes, token) = match fetch_live_snapshot(&origin, &username, &password).await {
         Ok(res) => res,
         Err(err) => {
             clear_progress(&app);
             return Err(err);
         }
     };
+    super::reconnect_sync::set_runtime_token(&app, token);
     let mb = format!("{:.1} MB", bytes.len() as f64 / 1_048_576.0);
     set_progress(
         &app,
@@ -429,7 +430,11 @@ pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
     let data_dir = standalone::standalone_data_dir(&app)?;
     let snapshot_file = write_snapshot_file(&data_dir, &bytes)?;
     let pre_sync_backup = if standalone::active_pg_port(&app).is_some() {
-        Some(sync::run_local_backup(&app)?.display().to_string())
+        Some(
+            sync::run_local_backup_named(&app, "presync")?
+                .display()
+                .to_string(),
+        )
     } else {
         None
     };
