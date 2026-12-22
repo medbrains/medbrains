@@ -194,6 +194,10 @@ fn admin_ops_router() -> Router<AppState> {
         )
         .route(
             "/api/admin/standalone-snapshot",
-            get(standalone_snapshot::download_standalone_snapshot),
+            get(standalone_snapshot::download_standalone_snapshot)
+                .post(standalone_snapshot::upload_standalone_snapshot)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    standalone_snapshot::MAX_UPLOAD_BYTES,
+                )),
         )
 }
