@@ -35,6 +35,25 @@ export const DIASTOLIC_HIGH = 90;
 
 export type VitalGrade = "normal" | "low" | "high" | "critical_low" | "critical_high";
 
+export type News2RiskLevel = "low" | "low_medium" | "medium" | "high";
+
+export interface News2Summary {
+  score: number;
+  scoredCount: number;
+  singleRed: boolean;
+  risk: News2RiskLevel;
+  label: string;
+  tone: BadgeTone;
+}
+
+export interface News2VitalsInput {
+  respiratory_rate?: number | null;
+  spo2?: number | null;
+  systolic_bp?: number | null;
+  pulse?: number | null;
+  temperature?: number | string | null;
+}
+
 export interface VitalBands {
   normal: readonly [number, number];
   borderline: readonly [number, number];
@@ -146,4 +165,106 @@ function numeric(value: number | string | null | undefined): number | null {
   }
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** NEWS2 respiration points (RCP 2017 Chart 1, matching `news2_table.rs`). */
+function news2Respiration(rr: number): number {
+  if (rr <= 8 || rr >= 25) return 3;
+  if (rr >= 21) return 2;
+  if (rr <= 11) return 1;
+  return 0;
+}
+
+/** NEWS2 SpO2 Scale 1 points (RCP 2017 Chart 1, matching `news2_table.rs`). */
+function news2Spo2(spo2: number): number {
+  if (spo2 <= 91) return 3;
+  if (spo2 <= 93) return 2;
+  if (spo2 <= 95) return 1;
+  return 0;
+}
+
+/** NEWS2 systolic BP points (RCP 2017 Chart 1, matching `news2_table.rs`). */
+function news2Systolic(sbp: number): number {
+  if (sbp <= 90 || sbp >= 220) return 3;
+  if (sbp <= 100) return 2;
+  if (sbp <= 110) return 1;
+  return 0;
+}
+
+/** NEWS2 pulse points (RCP 2017 Chart 1, matching `news2_table.rs`). */
+function news2Pulse(pulse: number): number {
+  if (pulse <= 40 || pulse >= 131) return 3;
+  if (pulse >= 111) return 2;
+  if (pulse <= 50 || pulse >= 91) return 1;
+  return 0;
+}
+
+/** NEWS2 temperature points in tenths of °C (matching `news2_table.rs`). */
+function news2Temperature(tempC: number): number {
+  const tenths = Math.round(tempC * 10);
+  if (tenths <= 350) return 3;
+  if (tenths >= 391) return 2;
+  if (tenths <= 360 || tenths >= 381) return 1;
+  return 0;
+}
+
+/**
+ * Computes the aggregate adult NEWS2 clinical deterioration summary from recorded OPD vitals
+ * (RCP 2017 Charts 1–2, matching `crates/medbrains-clinical-scores/src/ews/news2_table.rs`).
+ * Returns `null` when none of the five physiology parameters are present.
+ */
+export function computeNews2Summary(vitals: News2VitalsInput): News2Summary | null {
+  const scores: number[] = [];
+  const rr = numeric(vitals.respiratory_rate);
+  if (rr !== null) scores.push(news2Respiration(rr));
+  const spo2 = numeric(vitals.spo2);
+  if (spo2 !== null) scores.push(news2Spo2(spo2));
+  const sbp = numeric(vitals.systolic_bp);
+  if (sbp !== null) scores.push(news2Systolic(sbp));
+  const pulse = numeric(vitals.pulse);
+  if (pulse !== null) scores.push(news2Pulse(pulse));
+  const temp = numeric(vitals.temperature);
+  if (temp !== null) scores.push(news2Temperature(temp));
+  if (scores.length === 0) return null;
+
+  const score = scores.reduce((sum, pts) => sum + pts, 0);
+  const singleRed = scores.some((pts) => pts >= 3);
+  if (score >= 7) {
+    return {
+      score,
+      scoredCount: scores.length,
+      singleRed,
+      risk: "high",
+      label: `NEWS2 ${score} · Emergency`,
+      tone: "danger",
+    };
+  }
+  if (score >= 5) {
+    return {
+      score,
+      scoredCount: scores.length,
+      singleRed,
+      risk: "medium",
+      label: `NEWS2 ${score} · Urgent review`,
+      tone: "warning",
+    };
+  }
+  if (singleRed) {
+    return {
+      score,
+      scoredCount: scores.length,
+      singleRed,
+      risk: "low_medium",
+      label: `NEWS2 ${score} · Red param`,
+      tone: "warning",
+    };
+  }
+  return {
+    score,
+    scoredCount: scores.length,
+    singleRed,
+    risk: "low",
+    label: score === 0 ? "NEWS2 0" : `NEWS2 ${score} · Low`,
+    tone: score === 0 ? "success" : "neutral",
+  };
 }
