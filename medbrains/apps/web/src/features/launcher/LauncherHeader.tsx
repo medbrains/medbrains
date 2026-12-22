@@ -1,8 +1,9 @@
 import { Box, Group, Stack, Text } from "@mantine/core";
 import { useAuthStore } from "@medbrains/stores";
-import { IconFilter, IconKey } from "@tabler/icons-react";
+import { IconDownload, IconFilter, IconKey } from "@tabler/icons-react";
 import { useNavigate } from "react-router";
 import { Badge, Button, Input } from "@/components/ui";
+import { usePwaInstall } from "@/lib/pwa";
 import styles from "./launcher.module.scss";
 
 /** Time-of-day greeting prefix based on local clock hour. */
@@ -34,6 +35,7 @@ export function LauncherHeader({
 }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
+  const { canInstall, promptInstall } = usePwaInstall();
   const now = new Date();
   const dateText = now.toLocaleDateString(undefined, {
     weekday: "short",
@@ -81,6 +83,16 @@ export function LauncherHeader({
             onChange={(e) => onQueryChange(e.currentTarget.value)}
           />
         </Box>
+        {canInstall && (
+          <Button
+            size="xs"
+            tone="primary"
+            leftSection={<IconDownload size={16} aria-hidden />}
+            onClick={() => void promptInstall()}
+          >
+            Install app
+          </Button>
+        )}
         {user && (
           <Button
             size="xs"

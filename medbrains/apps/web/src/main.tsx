@@ -17,6 +17,7 @@ import { installChunkLoadRecovery } from "./lib/chunk-reload";
 import { isDesktopSetup } from "./lib/desktop-runtime";
 import { applyDisplayPreferences, loadDisplayPreferences } from "./lib/display-preferences";
 import { startErrorTracking } from "./lib/error-tracking";
+import { capturePwaInstallPrompt, registerPwaServiceWorker } from "./lib/pwa";
 import { sessionService } from "./services/session.service";
 
 /** Only the desktop app's first launch needs the setup screen, so browsers never download it. */
@@ -135,6 +136,10 @@ function installConsoleErrorReporter() {
 installConsoleErrorReporter();
 installChunkLoadRecovery();
 applyDisplayPreferences(loadDisplayPreferences());
+capturePwaInstallPrompt();
+if (import.meta.env.PROD) {
+  registerPwaServiceWorker();
+}
 void startErrorTracking();
 
 const queryClient = createQueryClient({
