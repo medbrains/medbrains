@@ -1,5 +1,4 @@
 import { Group, Stack, Text } from "@mantine/core";
-import { useRequirePermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import { IconCloudCheck } from "@tabler/icons-react";
 import { useState } from "react";
@@ -17,6 +16,7 @@ import {
 } from "@/components/desktop/desktop-sync-status";
 import { PageHeader } from "@/components/PageHeader";
 import { Card, toast } from "@/components/ui";
+import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { isTauriDesktopRuntime } from "@/lib/desktop-runtime";
 import { BackupStatusCard } from "@/pages/admin/settings/BackupStatusCard";
 

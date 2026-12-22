@@ -9,11 +9,14 @@ const { invokeMock, isDesktopMock } = vi.hoisted(() => ({
   isDesktopMock: vi.fn(() => false),
 }));
 
+vi.mock("@/hooks/useRequirePermission", () => ({
+  useRequirePermission: vi.fn(),
+}));
+
 vi.mock("@medbrains/stores", async (orig) => {
   const actual = await orig<typeof import("@medbrains/stores")>();
   return {
     ...actual,
-    useRequirePermission: vi.fn(),
     useHasPermission: () => true,
   };
 });
