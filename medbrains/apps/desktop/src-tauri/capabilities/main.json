@@ -8,6 +8,9 @@
     "allow-desktop-server-read-code",
     "allow-desktop-server-connect",
     "allow-desktop-standalone-status",
-    "allow-desktop-standalone-start"
+    "allow-desktop-standalone-start",
+    "allow-desktop-morning-sync-status",
+    "allow-desktop-seed-from-live-db",
+    "allow-desktop-live-sync-progress"
   ]
 }

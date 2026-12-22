@@ -51,6 +51,9 @@ const REMOTE_PERMISSIONS: &[&str] = &[
     "allow-desktop-print-window",
     "allow-desktop-standalone-status",
     "allow-desktop-sync-now",
+    "allow-desktop-morning-sync-status",
+    "allow-desktop-seed-from-live-db",
+    "allow-desktop-live-sync-progress",
     "notification:default",
 ];
 
