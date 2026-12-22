@@ -50,6 +50,7 @@ const REMOTE_PERMISSIONS: &[&str] = &[
     "allow-desktop-server-forget",
     "allow-desktop-print-window",
     "allow-desktop-standalone-status",
+    "allow-desktop-sync-now",
     "notification:default",
 ];
 
