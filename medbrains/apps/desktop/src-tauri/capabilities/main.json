@@ -4,5 +4,10 @@
   "description": "The bundled setup screen: read a hospital QR and connect to the chosen server. The server's own pages get their IPC from the runtime `hospital-server` capability (src/commands/server.rs), never from here.",
   "windows": ["main"],
   "local": true,
-  "permissions": ["allow-desktop-server-read-code", "allow-desktop-server-connect"]
+  "permissions": [
+    "allow-desktop-server-read-code",
+    "allow-desktop-server-connect",
+    "allow-desktop-standalone-status",
+    "allow-desktop-standalone-start"
+  ]
 }

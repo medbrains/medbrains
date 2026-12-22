@@ -24,7 +24,7 @@ use url::Host;
 use super::binding::{self, BindingInfo};
 
 /// The store file the choice is kept in, under the app's data directory.
-const STORE_FILE: &str = "desktop.json";
+pub(crate) const STORE_FILE: &str = "desktop.json";
 /// The store key holding the server's origin.
 const SERVER_KEY: &str = "server";
 /// Debug builds only: open this server instead of the stored one.
@@ -49,6 +49,7 @@ pub(crate) const SETUP_PAGE: &str = "index.html?desktopSetup=1";
 const REMOTE_PERMISSIONS: &[&str] = &[
     "allow-desktop-server-forget",
     "allow-desktop-print-window",
+    "allow-desktop-standalone-status",
     "notification:default",
 ];
 
@@ -202,6 +203,11 @@ fn is_bundled_origin(url: &Url) -> bool {
     )
 }
 
+/// Public wrapper for standalone startup health checks against `127.0.0.1`.
+pub(crate) async fn check_health_url(origin: &Url) -> Result<(), ServerError> {
+    check_health(origin).await
+}
+
 /// Ask the server's health endpoint, so a typo is caught on the setup screen
 /// rather than leaving a blank window.
 async fn check_health(origin: &Url) -> Result<(), ServerError> {
@@ -268,6 +274,7 @@ pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         .store(STORE_FILE)
         .map_err(|e| ServerError::Storage(e.to_string()).to_string())?;
     store.delete(SERVER_KEY);
+    store.delete(super::standalone::MODE_KEY);
     store
         .save()
         .map_err(|e| ServerError::Storage(e.to_string()).to_string())?;
