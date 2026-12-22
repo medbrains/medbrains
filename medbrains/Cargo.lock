@@ -6454,6 +6454,7 @@ name = "medbrains-desktop"
 version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
+ "medbrains-desktop-sync",
  "reqwest",
  "serde",
  "serde_json",
@@ -6471,6 +6472,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
 ]
 
 [[package]]
