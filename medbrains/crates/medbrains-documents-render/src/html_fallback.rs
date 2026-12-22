@@ -79,6 +79,33 @@ pub(crate) async fn render_html_for_source(
     })
 }
 
+/// Formats the JSON payload for a standalone HTML print-fallback response.
+pub(crate) fn html_fallback_payload(html: String, title: &str) -> serde_json::Value {
+    serde_json::json!({
+        "mode": "html_fallback",
+        "document_output_id": null,
+        "file_key": null,
+        "download_url": null,
+        "html": html,
+        "title": title,
+    })
+}
+
+/// Formats the JSON payload for a stored Gotenberg PDF render response.
+pub(crate) fn pdf_render_payload(
+    filed_to_mrd: bool,
+    document_output_id: Uuid,
+    file_key: String,
+) -> serde_json::Value {
+    serde_json::json!({
+        "mode": "pdf",
+        "filed_to_mrd": filed_to_mrd,
+        "document_output_id": document_output_id,
+        "file_key": file_key,
+        "download_url": format!("/api/documents/{document_output_id}/download"),
+    })
+}
+
 /// Renders either a stored Gotenberg PDF or a standalone print-ready HTML fallback payload.
 pub(crate) async fn render_document_json(
     state: &AppState,
@@ -97,14 +124,10 @@ pub(crate) async fn render_document_json(
         )
         .await?;
         tx.commit().await?;
-        return Ok(serde_json::json!({
-            "mode": "html_fallback",
-            "document_output_id": null,
-            "file_key": null,
-            "download_url": null,
-            "html": rendered.html,
-            "title": rendered.template.title,
-        }));
+        return Ok(html_fallback_payload(
+            rendered.html,
+            rendered.template.title,
+        ));
     }
     let out = render_stored(
         state,
@@ -114,44 +137,9 @@ pub(crate) async fn render_document_json(
         body.watermark.as_deref(),
     )
     .await?;
-    Ok(serde_json::json!({
-        "mode": "pdf",
-        "filed_to_mrd": out.filed_to_mrd,
-        "document_output_id": out.document_output_id,
-        "file_key": out.file_key,
-        "download_url": format!("/api/documents/{}/download", out.document_output_id),
-    }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::normalize_watermark;
-    use crate::RenderRequest;
-
-    /// Verifies watermark normalization preserves allowed marks and defaults unknown values.
-    #[test]
-    fn normalizes_known_and_unknown_watermarks() {
-        assert_eq!(normalize_watermark(Some("draft")), "draft");
-        assert_eq!(normalize_watermark(Some("copy")), "copy");
-        assert_eq!(normalize_watermark(Some("unknown")), "none");
-        assert_eq!(normalize_watermark(None), "none");
-    }
-
-    /// Verifies `allow_html_fallback` defaults to false so legacy 503 contracts stay intact.
-    #[test]
-    fn render_request_defaults_html_fallback_to_false() -> Result<(), serde_json::Error> {
-        let id = uuid::Uuid::nil();
-        let legacy: RenderRequest = serde_json::from_value(serde_json::json!({
-            "template_code": "invoice_gst",
-            "source_id": id,
-        }))?;
-        assert!(!legacy.allow_html_fallback);
-        let fallback: RenderRequest = serde_json::from_value(serde_json::json!({
-            "template_code": "invoice_gst",
-            "source_id": id,
-            "allow_html_fallback": true,
-        }))?;
-        assert!(fallback.allow_html_fallback);
-        Ok(())
-    }
+    Ok(pdf_render_payload(
+        out.filed_to_mrd,
+        out.document_output_id,
+        out.file_key,
+    ))
 }

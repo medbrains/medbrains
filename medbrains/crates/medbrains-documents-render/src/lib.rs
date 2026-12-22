@@ -25,6 +25,8 @@ use medbrains_server_core::{
 
 pub mod delivery;
 mod html_fallback;
+#[cfg(test)]
+mod html_fallback_tests;
 mod renderer;
 pub mod sources;
 mod templates;
