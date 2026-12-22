@@ -265,6 +265,7 @@
     "pages/privacy-compliance": "core",
     "pages/procurement": "inventory",
     "pages/profile": "core",
+    "pages/PublicBookingPoweredBy": "opd",
     "pages/public-booking": "opd",
     "pages/public-booking-model": "opd",
     "pages/public-enquiry": "core",
