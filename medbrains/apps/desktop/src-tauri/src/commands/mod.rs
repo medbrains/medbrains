@@ -3,6 +3,7 @@
 // all real business logic stays in medbrains-server.
 
 mod binding;
+pub(crate) mod livedb_sync;
 pub(crate) mod server;
 pub(crate) mod standalone;
 #[cfg(test)]

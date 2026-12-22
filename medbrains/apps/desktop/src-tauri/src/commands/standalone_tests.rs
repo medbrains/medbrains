@@ -21,8 +21,9 @@ fn picks_non_zero_loopback_port_and_origin() {
 fn builds_strict_loopback_manual_sync_env() {
     let env = build_standalone_env(Path::new("/tmp/c"), 41234, 54399, Some(Path::new("/tmp/w")));
     let has = |k: &str, v: &str| env.iter().any(|(ek, ev)| *ek == k && ev == v);
-    assert!(has("BIND_HOST", "127.0.0.1") && has("PORT", "41234"));
-    assert!(has("OFFLINE_SYNC_MANUAL_ONLY", "true") && has("STATIC_FILES_DIR", "/tmp/w"));
+    assert!(has("HOST", "127.0.0.1") && has("PORT", "41234"));
+    assert!(has("MEDBRAINS_ENV", "development"));
+    assert!(has("OFFLINE_SYNC_MANUAL_ONLY", "true") && has("STATIC_DIR", "/tmp/w"));
     assert!(
         env.iter()
             .any(|(k, v)| *k == "DATABASE_URL" && v.contains("127.0.0.1:54399"))

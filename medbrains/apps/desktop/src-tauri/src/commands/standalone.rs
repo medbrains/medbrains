@@ -22,7 +22,7 @@ pub(crate) const MODE_KEY: &str = "mode";
 /// Store value indicating local standalone offline clinic mode.
 pub(crate) const MODE_STANDALONE: &str = "standalone";
 const SERVER_BIN_ENV: &str = "MEDBRAINS_STANDALONE_SERVER_BIN";
-const STARTUP_WAIT_ATTEMPTS: usize = 40;
+const STARTUP_WAIT_ATTEMPTS: usize = 120;
 const STARTUP_WAIT_STEP: Duration = Duration::from_millis(500);
 
 /// Holds the Tauri-managed local server process and terminates it cleanly on exit.
@@ -110,6 +110,7 @@ pub(crate) fn resolve_server_binary(
     let name = format!("medbrains-server{}", std::env::consts::EXE_SUFFIX);
     [
         resource_dir.map(|d| d.join("standalone").join(&name)),
+        resource_dir.map(|d| d.join("resources").join("standalone").join(&name)),
         resource_dir.map(|d| d.join(&name)),
         exe_dir.map(|d| d.join(&name)),
     ]
@@ -128,7 +129,8 @@ pub(crate) fn build_standalone_env(
     let db_url = format!("postgres://postgres@127.0.0.1:{pg_port}/postgres");
     let mut env = vec![
         ("PORT", port.to_string()),
-        ("BIND_HOST", "127.0.0.1".to_owned()),
+        ("HOST", "127.0.0.1".to_owned()),
+        ("MEDBRAINS_ENV", "development".to_owned()),
         ("DATABASE_URL", db_url.clone()),
         ("MIGRATION_DATABASE_URL", db_url.clone()),
         ("WORKER_DATABASE_URL", db_url),
@@ -138,18 +140,23 @@ pub(crate) fn build_standalone_env(
         ("MEDBRAINS_DATA_DIR", data_dir.display().to_string()),
     ];
     if let Some(dist) = web_dist {
-        env.push(("STATIC_FILES_DIR", dist.display().to_string()));
+        env.push(("STATIC_DIR", dist.display().to_string()));
     }
     env
 }
 
-/// Locates a PostgreSQL CLI tool (`initdb`, `pg_ctl`, `pg_dump`) from resources or `PATH`.
+/// Locates a PostgreSQL CLI tool (`initdb`, `pg_ctl`, `pg_dump`, `pg_restore`) from resources or `PATH`.
 pub(crate) fn resolve_pg_tool(resource_dir: Option<&Path>, tool: &str) -> PathBuf {
     let exe = format!("{tool}{}", std::env::consts::EXE_SUFFIX);
-    resource_dir
-        .map(|d| d.join("postgres").join("bin").join(&exe))
-        .filter(|p| p.is_file())
-        .unwrap_or_else(|| PathBuf::from(exe))
+    [
+        resource_dir.map(|d| d.join("postgres").join("bin").join(&exe)),
+        resource_dir.map(|d| d.join("resources").join("postgres").join("bin").join(&exe)),
+        Some(PathBuf::from("/opt/homebrew/opt/postgresql@17/bin").join(&exe)),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| p.is_file())
+    .unwrap_or_else(|| PathBuf::from(exe))
 }
 
 /// Runs a child command silently and maps launch or non-zero exit into an error message.
@@ -165,7 +172,7 @@ pub(crate) fn run_quiet(bin: &Path, args: &[&str], err: &str) -> Result<(), Stri
 }
 
 /// Resolves the app's resource directory and executable parent directory.
-fn app_dirs<R: Runtime>(app: &AppHandle<R>) -> (Option<PathBuf>, Option<PathBuf>) {
+pub(crate) fn app_dirs<R: Runtime>(app: &AppHandle<R>) -> (Option<PathBuf>, Option<PathBuf>) {
     let res = app.path().resource_dir().ok();
     let exe = std::env::current_exe()
         .ok()
@@ -174,7 +181,7 @@ fn app_dirs<R: Runtime>(app: &AppHandle<R>) -> (Option<PathBuf>, Option<PathBuf>
 }
 
 /// Initializes and starts the local PostgreSQL 17 cluster in `data_dir/pgdata`.
-fn ensure_local_postgres(
+pub(crate) fn ensure_local_postgres(
     res_dir: Option<&Path>,
     data_dir: &Path,
     pg_port: u16,
@@ -207,6 +214,18 @@ fn ensure_local_postgres(
     Ok((pg_ctl, pgdata))
 }
 
+/// Stops any active local `medbrains-server` and PostgreSQL sidecar cleanly.
+pub(crate) fn stop_sidecar<R: Runtime>(app: &AppHandle<R>) {
+    if let Ok(mut guard) = app.state::<StandaloneRuntime>().inner.lock()
+        && let Some(mut existing) = guard.take()
+    {
+        let _ = existing.server_child.kill();
+        let _ = existing.server_child.wait();
+        let dir = existing.pgdata.display().to_string();
+        let _ = run_quiet(&existing.pg_ctl, &["-D", &dir, "stop", "-m", "fast"], "");
+    }
+}
+
 /// Ensures the local offline `medbrains-server` is running and returns its loopback origin.
 pub(crate) async fn ensure_running<R: Runtime>(app: &AppHandle<R>) -> Result<Url, String> {
     if let Ok(guard) = app.state::<StandaloneRuntime>().inner.lock()
@@ -220,10 +239,13 @@ pub(crate) async fn ensure_running<R: Runtime>(app: &AppHandle<R>) -> Result<Url
     let (pg_port, port) = (pick_free_local_port()?, pick_free_local_port()?);
     let (pg_ctl, pgdata) = ensure_local_postgres(res_dir.as_deref(), &data_dir, pg_port)?;
     let origin = local_origin_for_port(port)?;
-    let web_dist = res_dir
-        .as_deref()
-        .map(|d| d.join("web"))
-        .filter(|p| p.is_dir());
+    let web_dist = [
+        res_dir.as_deref().map(|d| d.join("web")),
+        res_dir.as_deref().map(|d| d.join("resources").join("web")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|p| p.is_dir());
     let mut cmd = Command::new(&server_bin);
     cmd.envs(build_standalone_env(
         &data_dir,
