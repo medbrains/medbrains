@@ -144,12 +144,12 @@ fn record_morning_sync<R: Runtime>(app: &AppHandle<R>, live_url: &str) -> Result
         .map_err(|e| format!("Could not save morning sync state: {e}"))
 }
 
-/// Reads whether a daily morning live-DB refresh is due for standalone mode.
 #[tauri::command]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri injects AppHandle by value"
 )]
+/// Reads whether a daily morning live-DB refresh is due for standalone mode.
 pub(crate) fn desktop_morning_sync_status<R: Runtime>(app: AppHandle<R>) -> MorningSyncStatus {
     let store = app.store(STORE_FILE).ok();
     let live_sync_url = store
