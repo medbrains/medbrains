@@ -1,136 +1,52 @@
 ---
-title: "Why MedBrains software is free, and what we charge for instead"
-description: "MedBrains software and updates are free. Here is why we chose to charge for implementation, customisation and AMC, and what that changes for a hospital."
-summary: "The MedBrains software and every update are free for every hospital and clinic. We charge for implementation, customisation and a yearly AMC, because that work, not a licence key, decides whether a hospital system succeeds."
+title: "Why MedBrains is open-source (AGPL-3.0), zero-services, and priced per bed"
+description: "Why we moved away from consulting and AMC services to a pure software product: inspectable AGPL-3.0 code, simple per-bed pricing, and zero per-user seat fees."
+summary: "MedBrains publishes its core hospital software under GNU AGPL-3.0 and sells transparent per-bed product plans — with zero per-user seat tax, zero custom consulting, and zero vendor lock-in."
 date: 2026-10-25
+updatedDate: 2026-12-22
 category: hospital-leadership
-seoTitle: "Why MedBrains software is free | MedBrains Blog"
+seoTitle: "Open-Source AGPL-3.0 & Per-Bed Pricing | MedBrains"
 featured: false
-tags: ["Pricing", "HIMS", "Hospital IT", "Implementation", "AMC", "Charitable hospitals"]
+tags: ["Pricing", "HIMS", "Hospital IT", "Open Source", "AGPL-3.0", "Per-Bed Pricing"]
 sources:
   - title: "Bahmni. Frequently asked questions: cost of the software and of implementation"
     url: "https://www.bahmni.org/faq"
-  - title: "National Informatics Centre. e-Hospital: about the service for government hospitals"
-    url: "https://ehospital.nic.in/ehospitalsso/aboutus"
   - title: "Ministry of Electronics and Information Technology. The Digital Personal Data Protection Act, 2023"
     url: "https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf"
 faq:
-  - q: "Is MedBrains really free?"
-    a: "Yes. The software and every update are free for every hospital and clinic, with no subscription and no charge per user. Hospitals pay for implementation, any customisation they ask for, and a yearly AMC."
-  - q: "How does MedBrains make money?"
-    a: "From implementation, customisation and the Annual Maintenance Contract. We take no money from pharmaceutical companies or advertisers, and we never sell clinical data."
-  - q: "What if a hospital stops its AMC?"
-    a: "The software keeps working, updates stay free and the data stays the hospital's. Support and monitoring stop. If we host the system, we give 30 days' notice and a full export before hosting stops."
+  - q: "Is MedBrains open source?"
+    a: "Yes. Every core clinical release is public under GNU AGPL-3.0 on GitHub so hospital IT teams and auditors can inspect safety rules, audit logs, and database RLS directly."
+  - q: "How does MedBrains price its software?"
+    a: "Simple per-bed product pricing with zero per-user seat fees: Clinics from ₹499–₹2,499/mo, Self-Hosted Hospital Support at ₹99/bed/mo (min ₹2,500/mo), and Managed Cloud at ₹8,000 + ₹220/bed/mo. See /pricing for the full ladder."
+  - q: "Does MedBrains sell custom development or AMC services?"
+    a: "No. We are a pure software product company. Every hospital starts self-serve on control.medbrains.in, and hospitals that want local on-site setup or hardware cabling work directly with independent Certified Regional Partners."
 ---
 
-Most hospital software is sold the way office software is: a licence or a
-monthly subscription, often counted per user or per module. We decided not to
-do that. **The MedBrains software, and every update to it, is free for every
-hospital and clinic.** There is no subscription and no charge per login.
+> **December 2026 Commercial Update:** We originally tested a free-core + services/AMC model. In practice, services-led health IT traps engineering teams inside bespoke hospital forks and slows down product quality for everyone. We now operate strictly as a **pure-product, open-core (GNU AGPL-3.0) hospital software company** with transparent per-bed pricing and **zero in-house consulting or AMC services**.
 
-What we charge for is the work that decides whether a hospital system actually
-succeeds: setting it up, shaping it to the hospital, and keeping it running.
-This post explains the choice, what it changes for a hospital, and what it
-costs us.
+Most hospital software in India fails hospitals in one of two ways: either opaque per-user seat taxes force nurses to share logins, or custom services agencies trap the hospital on a forked build that breaks on every regulatory update.
 
-## What is free, and what is not
+We chose a cleaner split: **inspectable GNU AGPL-3.0 code, simple per-bed product subscriptions, and zero per-user seat taxes.**
 
-Free, for everyone:
+## What every hospital gets in the product
 
-- every module, from registration and OPD to IPD, lab, radiology, pharmacy, OT
-  and GST billing with cashless claims;
-- every update, for as long as the hospital runs MedBrains;
-- the staff and patient apps, TV token boards and the kiosk;
-- the clinical AI assistant, within fair use;
-- every patient-safety rule, and a full export of the hospital's data whenever
-  it asks.
+Every plan on [medbrains.in/pricing](/pricing) includes:
 
-What we charge for, each quoted in writing before the hospital commits:
+- **Every clinical brick:** Registration, OPD, IPD, Nursing, Lab, Radiology, Pharmacy (FEFO + NDPS/Schedule H1/X locks), OT, Emergency, GST billing, and cashless claims.
+- **Unlimited staff logins on hospital plans:** Every doctor, nurse, pharmacist, and clerk gets their own audited account — never rationed by seat fees.
+- **One tested release:** Signed updates, native iOS/Android/TV apps, and built-in starter catalogs (WHO INN & LOINC) so clinics and hospitals can launch self-serve in minutes.
+- **Full data ownership:** PostgreSQL 17 + FHIR R4 export whenever you ask. Zero vendor lock-in.
 
-- **Implementation**, once: departments, tariffs and forms configured, patients
-  and masters brought across, every team trained on its own screens, and a named
-  go-live lead.
-- **Customisation**, per requirement: a report, form, integration or workflow
-  only that hospital needs.
-- **AMC**, yearly: help desk, bug fixes, monitoring, checked backups, small
-  configuration changes, and hosting in AWS Mumbai if we run the system for them.
+## Why we do not sell services or custom forks
 
-The full list is on our [pricing page](/pricing), and the terms behind it are in
-our [commercial terms](/terms).
+1. **Product engineering beats agency hours:** Every hour spent maintaining a one-off hospital fork is an hour not spent making the core Rust engine faster, safer, and cleaner for every hospital.
+2. **Local partners serve hospitals better on site:** If a hospital wants hands-on staff training, legacy MocDoc/Suvarna data migration, or physical LAN and thermal-printer wiring, independent [Certified Regional Partners](/partners) (NABH consultants, lab distributors, and local IT VARs) deliver that work locally and keep **100% of their setup fees**.
+3. **Predictable economics for both sides:** Transparent recurring product pricing (`₹99/bed/mo` Self-Hosted Support, `₹8,000 + ₹220/bed/mo` Managed Cloud, or `₹499–₹2,499/mo` Clinics) funds continuous security updates, ABDM/NHCX/DPDP compliance, and 24×7 infrastructure without pharma sponsorships or data sales.
 
-## Why we chose this
+## What we will never do
 
-### A licence is not what makes a hospital system work
+- **Zero pharma or ad money** touches clinical screens or prescribing.
+- **Zero data sales:** Under the Digital Personal Data Protection Act, 2023, the hospital is the Data Fiduciary and MedBrains acts strictly as a Data Processor.
+- **Zero safety paywalls:** Allergy checks, NEWS2 alerts, Schedule H1/X & NDPS locks, and hash-chained audit logs are included in every plan.
 
-Hospitals rarely fail with software because they could not buy it. They fail
-because it was set up for someone else's workflow, the night staff were never
-trained, the old data never came across, or nobody answered the phone in the
-second month. In our experience, the go-live, the training and the
-support afterwards decide the outcome far more than the licence does.
-
-So we put our price on that work. When we charge for implementation, we are paid
-for the part that decides the outcome, and the hospital can see exactly what it
-is buying.
-
-### No meter on logins
-
-Per-user pricing quietly teaches a hospital to ration accounts. Staff share a
-login, the audit trail records the wrong person, and a safety check that relies
-on knowing who is acting becomes meaningless. With no charge per user, every
-nurse, technician and clerk can have their own account, which is what patient
-safety and NABH both expect.
-
-### One version for every hospital
-
-Because updates are free, no hospital stays on an old version to save money. A
-safety fix or a regulatory change reaches the small nursing home on the same day
-it reaches the large hospital. For us it also means maintaining one product,
-not a ladder of editions.
-
-### Free is not new in health IT
-
-This is not an untested idea. Bahmni, an open-source hospital system, is free
-software, and hospitals pay partners for implementation and support. The
-government's e-Hospital service is offered to public hospitals without a licence
-fee. We follow the same principle, with one team responsible for the software,
-the implementation and the support.
-
-## What we achieve with it
-
-- **More hospitals on a proper record.** A smaller hospital or a trust hospital
-  can start without a licence budget, paying for the work its go-live needs.
-- **Our income follows the hospital's success.** AMC renews only if the hospital
-  is well served, so our incentive is to keep the system running well, not to
-  sell more licences.
-- **Clear prices for clear work.** Each quote lists what we will do, item by
-  item. There are no modules held back to sell later.
-- **Charitable, trust and government hospitals** get implementation at cost.
-
-## What we will not do
-
-A free product has to be paid for somehow, and the usual ways are the ones we
-rule out. No money from pharmaceutical companies or advertisers reaches the
-product. We never sell clinical data: under the Digital Personal Data
-Protection Act we act as a processor for the hospital's patient data, working
-only on the hospital's instructions. And every patient-safety feature stays free
-for everyone. Safety is never an upgrade.
-
-## The trade-offs we accept
-
-This model has costs for us, and we would rather say so. Our income comes in
-lumps, at each go-live, instead of a steady monthly subscription. And our growth
-is limited by how many implementations our team can do well, so we take on
-hospitals at the pace we can serve them properly rather than as fast as we can
-sign them.
-
-## If you want to help
-
-Some hospitals have asked how they can support MedBrains. It is entirely
-optional: lend your IT team to test new releases, build or review a feature with
-us, share what your teams need, introduce another hospital, or [sponsor a feature](/sponsors)
-that every hospital then gets. None of it changes your support, which comes
-through AMC. IT companies that want to install and support MedBrains for
-hospitals near them can join the [partner programme](/partners).
-
-If you would like to see how MedBrains would run in your hospital, [ask for a
-free assessment and a written quote](/pricing#quote).
+Configure your bed count and launch a 14-day self-serve evaluation at [control.medbrains.in](https://control.medbrains.in/), or compare every tier on our [pricing page](/pricing).

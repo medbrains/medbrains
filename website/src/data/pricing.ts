@@ -1,6 +1,6 @@
 // Everything /pricing says about money lives here, so a change is one edit in one file.
-// Commercial model (updated 2026-12): Predictable per-bed pricing across Self-Hosted
-// Hospital Support & Managed Cloud plans, with open-source AGPL-3.0 code inspectable on GitHub.
+// Commercial model (updated 2026-12): Pure-product, zero-services per-bed SaaS & Self-Hosted
+// Support pricing across clinics and hospitals, with open-source AGPL-3.0 code on GitHub.
 
 export interface PlanTier {
   id: string;
@@ -58,30 +58,47 @@ export const PLAN_TIERS: PlanTier[] = [
     title: "Clinic Foundation",
     price: "₹1,000",
     cadence: "/ month ($19 USD) · up to 10 staff",
-    summary: "Complete outpatient clinic & polyclinic suite on shared Rust cloud for up to 10 staff (extra 5-seat packs +₹300/mo).",
-    sla: "Standard Clinical SLA (99.5% · AI Helper + Ticket Support)",
+    summary: "Complete self-serve outpatient clinic suite on shared Rust cloud for up to 10 staff (extra 5-seat packs +₹300/mo).",
+    sla: "Standard Product SLA (99.5% · Self-Serve Docs + Ticket Support)",
     items: [
       "Registration + OPD + Billing + Pharmacy + Lab",
       "WHO INN Pharmacy & LOINC Lab starter catalogs",
       "Same hospital-grade Rust + Postgres 17 RLS engine",
-      "Set up catalogs now or choose 'Set up later'",
+      "Live in 60 seconds — built-in CSV importers included",
     ],
     ctaLabel: "Launch Clinic Foundation",
     ctaHref: "https://control.medbrains.in/",
   },
   {
+    id: "clinic-growth-seo",
+    badge: "Growth · Patient Acquisition",
+    title: "Clinic Growth + Local SEO",
+    price: "₹2,499",
+    cadence: "/ month ($35 USD) · Polyclinic ₹4,999/mo (25 staff)",
+    summary: "Everything in Clinic Foundation plus an automated Google Maps & ChatGPT Local SEO Microsite that pays for itself in 2–4 extra visits/mo.",
+    sla: "Standard Product SLA (99.5% · Self-Serve Docs + Ticket Support)",
+    items: [
+      "Automated Condition × City microsite pages & JSON-LD",
+      "NMC-compliant ethical copy guard & live OPD timings",
+      "Branch-level Google review routing & booking queue",
+      "Escape marketplace lead fees — own your patient funnel",
+    ],
+    ctaLabel: "Launch Clinic Growth",
+    ctaHref: "https://control.medbrains.in/",
+  },
+  {
     id: "hospital-growth",
-    badge: "Most Popular · 10 – 100 Beds",
+    badge: "Most Popular · 10 – 150 Beds",
     title: "Hospital Growth",
     price: "₹8,000",
-    cadence: "/ month + ₹220/bed/mo · AWS Mumbai Managed Cloud",
-    summary: "Dedicated cloud, MedBrains OS single server, or Edge Box for nursing homes and growing hospitals (50 beds ≈ ₹19,000/mo all-in).",
-    sla: "Clinical Priority SLA (99.95% · 24×7 Hotline <15 min)",
+    cadence: "/ month + ₹220/bed/mo · 15% off annual",
+    summary: "Dedicated AWS Mumbai Managed Cloud or MedBrains OS Edge Box hybrid for nursing homes and hospitals (50 beds ≈ ₹19,000/mo all-in).",
+    sla: "Priority Product SLA (99.95% · Engineering Escalation & Checked Backups)",
     items: [
-      "Full Core HIS + IPD, Nursing, Diet & Emergency",
-      "Named Clinical Onboarding Lead & NABH readiness",
-      "Offline Ed25519 + ML-DSA-65 .mblease v2 support",
-      "Add Cloud PACS (₹2,500/TB) or On-Prem PACS anytime",
+      "All clinical modules: IPD, Nursing, Diet, ER, Pharmacy, Lab & Billing",
+      "Unlimited staff logins — zero per-doctor or per-nurse seat fees",
+      "Offline Ed25519 + ML-DSA-65 .mblease v2 & local LAN continuity",
+      "Add Cloud PACS (₹2,500/TB) or Multi-Branch SEO Pack anytime",
     ],
     ctaLabel: "Configure & Price Hospital",
     ctaHref: "https://control.medbrains.in/",
@@ -89,17 +106,17 @@ export const PLAN_TIERS: PlanTier[] = [
   },
   {
     id: "hospital-enterprise",
-    badge: "100 – 10,000+ Beds & Chains",
+    badge: "150 – 10,000+ Beds & Chains",
     title: "Hospital Enterprise & Chains",
     price: "₹25,000",
     cadence: "/ month + progressive beds (down to ₹75/bed)",
     summary: "Multi-campus hospitals and chains up to 250 sites (1,000 beds ≈ ₹6.30/bed/day) via AWS Marketplace, K8s, or TPM 2.0 Core Servers.",
-    sla: "Mission-Critical SLA (99.99% · Dedicated Architect <5 min)",
+    sla: "Enterprise Product SLA (Dedicated Solutions Channel & Signed Releases)",
     items: [
-      "All bricks: OT, ICU, Blood Bank, Inventory, HR, Reports",
-      "10–20% multi-campus chain discount + 15% annual savings",
+      "All bricks: OT, ICU, Blood Bank, Inventory, HR, Care View & Reports",
+      "10–20% multi-campus chain discount + 15% annual billing savings",
       "AWS Marketplace (EDP / Private Offer) & 3-stage CFO approvals",
-      "Turnkey TPM 2.0 Core Servers, Edge Nodes & White-Label B2C App",
+      "Turnkey COTS Edge Nodes, On-Prem PACS & White-Label B2C App",
     ],
     ctaLabel: "Open Enterprise Configurator",
     ctaHref: "https://control.medbrains.in/",
@@ -117,95 +134,98 @@ export const FREE = [
 ];
 
 /** Predictable per-bed pricing guarantees shown under the /pricing hero. */
-export const ZERO = ["Per-user seat tax", "Module unlock fees", "Vendor lock-in"];
+export const ZERO = ["Per-user seat tax", "Module paywalls", "Custom agency or AMC lock-in"];
 
 export interface Charge {
+  price: string;
   title: string;
   when: string;
   body: string;
   items: string[];
 }
 
-/** The three things we charge for. */
+/** High-margin metered product add-ons and turnkey hardware SKUs — zero consulting or agency services. */
 export const CHARGES: Charge[] = [
   {
-    title: "Implementation",
-    when: "One time, quoted after a free assessment",
-    body: "Our team sets MedBrains up for the way your hospital runs, and stays until it does.",
+    price: "₹2,500/mo",
+    title: "Radiology RIS & Cloud PACS",
+    when: "RIS & OHIF Viewer ₹2,500/mo · Cloud PACS ₹2,500/TB/mo",
+    body: "Zero-footprint DICOM viewing and encrypted off-site imaging storage, billed strictly by terabyte used.",
     items: [
-      "Departments, tariffs, forms and masters configured",
-      "Patients, tests, drugs and tariffs brought across",
-      "Every team trained on its own screens",
-      "A named go-live lead and close support after go-live",
+      "Web OHIF DICOM viewer integrated into patient charts",
+      "Per-hospital CMEK encrypted Cloud PACS archive in AWS Mumbai",
+      "Zero egress ransom — export DICOM studies anytime",
+      "Optional On-Prem 40 TB PACS Box (₹3,40,000 via OEM/VAR)",
     ],
   },
   {
-    title: "Customisation",
-    when: "Quoted per requirement",
-    body: "A report, form, integration or feature only your hospital needs, scoped with you and quoted before any work starts.",
+    price: "₹3,500/mo",
+    title: "Growth & Comms Add-Ons",
+    when: "Multi-Branch Local SEO Pack ₹3,500/mo · Hardened Mail ₹1,500/mo",
+    body: "Built-in hospital patient discovery and hardened hospital email — self-configured inside Admin Settings.",
     items: [
-      "Your own report formats and print layouts",
-      "Links to your machines, labs or existing software",
-      "Workflows specific to your specialty",
+      "Multi-branch Condition × City Local SEO & ChatGPT pages",
+      "Automated post-visit Google review routing to weaker branches",
+      "Hardened Stalwart Mail hosted (₹1,500/mo) or ₹0 self-hosted",
+      "SMS, WhatsApp & cloud AI billed at provider pass-through cost",
     ],
   },
   {
-    title: "AMC",
-    when: "Yearly, quoted per hospital",
-    body: "The Annual Maintenance Contract keeps MedBrains running well after go-live.",
+    price: "₹55,000",
+    title: "Hospital-in-a-Box Edge Hardware",
+    when: "Edge Box ₹55,000 CAPEX or ₹2,500/mo HaaS (36-mo) · via OEM/VAR",
+    body: "BIS-certified off-the-shelf x86 mini-PCs and 1U servers pre-imaged with MedBrains OS so OPD, pharmacy, and billing keep running when fiber cuts out.",
     items: [
-      "Help desk and support, bug fixes and monitoring",
-      "Daily backups, checked",
-      "Small configuration changes as you grow",
-      "Hosting in AWS Mumbai (ap-south-1) if we run it for you; on your own server, AMC covers support",
+      "Clinic / Ward Edge Box (hw-edge-node): ₹55,000 or ₹2,500/mo HaaS",
+      "Lab / Pharmacy Box (hw-lab-box / hw-pharmacy-box): ₹65k–₹70k",
+      "Mid-Hospital 1U Redundant Server: ₹1.6L–₹2.5L drop-shipped on PO",
+      "Peripheral kit (QR scanners, thermal printers, TV stick) via local VAR",
     ],
   },
 ];
 
 /** Costs passed through as they are. */
-export const PASS_THROUGH = "SMS, WhatsApp and heavy use of a hosted AI model are passed through at the provider's cost, with no mark-up. GST at 18% is added to every invoice.";
+export const PASS_THROUGH = "MedBrains does not sell custom development, manual data entry, or agency AMC contracts. SMS, WhatsApp, and optional cloud AI are passed through at provider cost with zero mark-up. GST at 18% applies to every invoice.";
 
-/** From first visit to go-live (founder, 2026-10-25): nobody signs before trying it. */
+/** Zero-services, pure-product onboarding policy. */
 export const PILOT = {
-  line: "A free 1-month pilot, after the assessment and before any contract.",
-  body: "We set MedBrains up for your hospital on our hosting, for the departments and modules agreed in writing before it starts. Your teams use it for a month on real work, and then you decide.",
+  line: "Pure software product — zero consulting, zero custom forks, zero services bloat.",
+  body: "Start self-serve in 60 seconds on control.medbrains.in with a 14-day evaluation, built-in WHO INN & LOINC starter catalogs, and CSV importers. Want local on-site setup, legacy data migration, or LAN cabling? Hire an independent Certified Regional Partner — they keep 100% of their setup fee while MedBrains stays focused on product speed and reliability.",
 };
 
 export const STEPS = [
-  { title: "Free assessment", body: "We see how your hospital runs today: departments, volumes and current software." },
-  { title: "A written proposal", body: "Implementation, any customisation and AMC, item by item, and the scope of the pilot." },
-  { title: "Free 1-month pilot", body: "MedBrains set up for your hospital, for the departments agreed in writing, for your teams to use and evaluate." },
-  { title: "You decide", body: "Carry on, or stop with no obligation. If you stop, your pilot data is exported to you and deleted on request." },
-  { title: "Contract", body: "An order form for the implementation, customisation and AMC in your proposal." },
-  { title: "Implementation and go-live", body: "A clinic can start in days. A hospital goes live in phases, front desk and OPD first." },
-  { title: "Continuous updates", body: "Signed releases and new clinical features keep arriving under your plan, with open-source AGPL-3.0 code on GitHub." },
+  { title: "Test the live sandbox", body: "Explore every clinical and billing screen right now at app.medbrains.in with synthetic data." },
+  { title: "Pick beds & plan in 60 seconds", body: "Choose Self-Hosted Support or Managed Cloud on control.medbrains.in — transparent monthly or annual (15% off) billing." },
+  { title: "Self-serve setup with starter catalogs", body: "Enable only the bricks you need, load starter WHO INN & LOINC masters, and import patients/tariffs via CSV." },
+  { title: "Optional local Certified Partner", body: "Prefer hands-on on-site training, legacy MocDoc/Suvarna migration, or hardware cabling? Pick a Certified Regional Partner directly." },
+  { title: "Signed automatic releases", body: "Every hospital runs the same tested release with signed updates and open-source AGPL-3.0 code on GitHub." },
 ];
 
-/** "Get a quote": three questions about the hospital; the answer says how go-live would look. */
+/** Self-serve plan recommender: three quick answers point straight to the right Control Plane plan. */
 export const QUOTE_QUESTIONS = [
-  { name: "kind", legend: "What do you run?", options: [["clinic", "A clinic or day-care centre"], ["hospital", "A hospital or nursing home"]], value: "hospital" },
-  { name: "acute", legend: "Operating theatres, an ICU or radiology?", options: [["yes", "Yes"], ["no", "No"]], value: "yes" },
-  { name: "scale", legend: "Several hospitals, a medical college, or your own servers?", options: [["yes", "Yes"], ["no", "No"]], value: "no" },
+  { name: "kind", legend: "What do you run?", options: [["clinic", "A clinic or polyclinic"], ["hospital", "A hospital or nursing home"]], value: "hospital" },
+  { name: "acute", legend: "Need IPD, OT, ICU or radiology?", options: [["yes", "Yes"], ["no", "No"]], value: "yes" },
+  { name: "scale", legend: "Multi-campus chain or 150+ beds?", options: [["yes", "Yes"], ["no", "No"]], value: "no" },
 ];
 
 export const QUOTE_ANSWERS: Record<string, { title: string; body: string }> = {
-  clinic: { title: "A clinic set-up", body: "Usually live within days: front desk, consultation, prescriptions, billing and pharmacy." },
-  hospital: { title: "A hospital go-live", body: "In phases: front desk and OPD first, then admissions, nursing, lab, pharmacy and billing." },
-  acute: { title: "A multi-specialty go-live", body: "In phases across every department, OT, ICU and radiology included, with a named lead on site." },
-  group: { title: "A planned roll-out", body: "Site by site, on your servers or ours, with one patient record across all of them." },
+  clinic: { title: "Clinic Foundation (₹1,000/mo) or Growth + SEO (₹2,499/mo)", body: "Launch self-serve in 60 seconds on shared Rust cloud with up to 10 staff, starter catalogs, and optional Local SEO microsite." },
+  hospital: { title: "Self-Hosted Support (₹99/bed/mo) or Hospital Growth", body: "Unlimited staff logins, zero seat taxes, and full offline LAN continuity on your own server or AWS Mumbai." },
+  acute: { title: "Hospital Growth (₹8,000 + ₹220/bed/mo)", body: "All clinical modules including IPD, nursing, pharmacy, lab, billing, and optional Cloud/On-Prem PACS. 50 beds ≈ ₹19,000/mo." },
+  group: { title: "Hospital Enterprise & Chains (₹25,000 + progressive beds)", body: "Multi-campus rollout up to 250 sites with 10–20% chain discounts, AWS Marketplace billing, and TPM 2.0 Core Servers." },
 };
 
-/** Charitable, trust and government hospitals: implementation at cost. */
+/** Charitable, trust and government hospitals: at-cost cloud hosting & software support. */
 export const SEVA = {
-  line: "Charitable, trust and government hospitals: implementation at cost.",
+  line: "Charitable, trust and government hospitals: at-cost hosting and support.",
   documents: [
     "Trust deed, society registration certificate or Section 8 licence",
     "12A and 80G certificates, or the NGO Darpan ID",
     "For government hospitals: a government order or authority letter",
     "The last audited accounts",
   ],
-  process: "We review every request ourselves and reply within 7 working days.",
-  cta: { label: "Ask us", href: "?from=seva#demo" },
+  process: "We verify documents within 7 working days and apply the Seva rate directly in Control Plane.",
+  cta: { label: "Apply for Seva rate", href: "?from=seva#demo" },
 };
 
 /** Optional support for MedBrains' development. A paid service to a company: never a donation. */
@@ -233,13 +253,12 @@ export const COMMITMENTS = [
 ];
 
 export const PRICING_FAQ = [
-  { q: "How does MedBrains per-bed pricing work?", a: "Plans scale cleanly with bed count instead of charging per doctor, nurse, or module. Clinics start at ₹499–₹1,000/mo; Self-Hosted Hospital Support starts at ₹99/bed/mo (min ₹2,500/mo); Managed Hospital Growth Cloud is ₹8,000/mo + ₹220/bed/mo (50 beds ≈ ₹19,000/mo); Chains start at ₹25,000/mo with progressive per-bed tiers down to ₹75/bed. GST at 18% applies." },
-  { q: "Is the source code still open source?", a: "Yes. Every core clinical release is public under AGPL-3.0 on GitHub so hospital IT teams and auditors can inspect safety rules, audit logs, and data isolation directly. Paid hospital plans cover managed hosting, signed updates, backups, implementation, SLA support, and optional commercial licensing." },
-  { q: "How does MedBrains make money?", a: "From transparent per-bed subscriptions, implementation, customisation, and managed SLA support. We take no money from pharmaceutical companies or advertisers, and we never sell clinical data." },
-  { q: "What does implementation include?", a: "Configuring your departments, tariffs, forms and masters, bringing your patients and masters across, training every team on its own screens, and a named go-live lead with close support after go-live." },
-  { q: "What does ongoing support / AMC cover?", a: "Help desk and support, bug fixes, monitoring, checked daily backups, signed MedBrains OS updates, and small configuration changes. On Managed Cloud, AWS Mumbai hosting is included; on Self-Hosted, it covers updates and support on your own server." },
+  { q: "How does MedBrains per-bed pricing work?", a: "Plans scale simply with bed count instead of charging per doctor, nurse, or module. Clinics start at ₹499–₹2,499/mo; Self-Hosted Hospital Support starts at ₹99/bed/mo (min ₹2,500/mo); Managed Hospital Growth is ₹8,000/mo + ₹220/bed/mo (50 beds ≈ ₹19,000/mo); Chains start at ₹25,000/mo down to ₹75/bed. Annual billing saves 15%. GST at 18% applies." },
+  { q: "Do you sell implementation, customisation, or agency AMC services?", a: "No. MedBrains is a pure software and Hospital OS product company. Every hospital launches self-serve on control.medbrains.in using starter catalogs and CSV importers. If you want local on-site training, legacy migration, or LAN cabling, you can hire an independent Certified Regional Partner — they keep 100% of their setup fee." },
+  { q: "Is the source code open source?", a: "Yes. Every core clinical release is public under GNU AGPL-3.0 on GitHub so hospital IT teams and auditors can inspect safety rules, audit logs, and database RLS directly. Paid plans cover managed cloud hosting, signed MedBrains OS updates, checked backups, commercial support, and .mblease v2 offline licensing." },
+  { q: "How does MedBrains make money?", a: "From transparent recurring product subscriptions (per-bed plans and metered add-ons like Cloud PACS and Multi-Branch Local SEO). We take zero money from pharmaceutical companies or advertisers and never sell clinical data." },
   { q: "What if we move off Managed Cloud later?", a: "Your data stays yours. We give 30 days' notice and a full PostgreSQL + FHIR R4 export whenever you ask, and you can move to your own hospital server without vendor lock-in." },
-  { q: "Can we evaluate MedBrains before signing an annual contract?", a: "Yes. You can test the instant sandbox at app.medbrains.in today, start a 14-day cloud evaluation in 60 seconds, or run a scoped 1-month hospital pilot for agreed departments before signing." },
+  { q: "Can we evaluate MedBrains before paying?", a: "Yes. Test the instant synthetic sandbox at app.medbrains.in today, or launch a 14-day self-serve cloud evaluation on control.medbrains.in in 60 seconds with no credit card lock-in." },
   { q: "What about AI, SMS and WhatsApp costs?", a: "Local on-server AI dictation and drafting run on your own hardware at zero per-token cost. SMS, WhatsApp, and optional India-hosted cloud AI usage are passed through at provider cost with no mark-up." },
-  { q: "Do charitable and trust hospitals pay less?", a: "Yes. Under our Seva programme, charitable, trust, and government hospitals get implementation and hosting at cost. Send us your registration documents and we reply within 7 working days." },
+  { q: "Do charitable and trust hospitals pay less?", a: "Yes. Under our Seva programme, verified charitable, trust, and government hospitals receive at-cost hosting and software support directly in Control Plane." },
 ];
