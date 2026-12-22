@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
 import { BackupStatusCard } from "./BackupStatusCard";
 
-const service = vi.hoisted(() => ({ listBackups: vi.fn() }));
+const service = vi.hoisted(() => ({
+  listBackups: vi.fn(),
+  getBackupAlertEmails: vi.fn(() => Promise.resolve({ emails: [] })),
+  updateBackupAlertEmails: vi.fn(() => Promise.resolve({ emails: [] })),
+}));
 vi.mock("@/services/settingsSetup.service", () => ({ settingsSetupService: service }));
 
 const held = vi.hoisted(() => ({ backup: true }));
