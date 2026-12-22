@@ -68,6 +68,22 @@ pub(crate) const fn build_pg_dump_args() -> [&'static str; 4] {
     ]
 }
 
+/// Selects the PostgreSQL URL for `pg_dump`, preferring `STANDALONE_SNAPSHOT_DATABASE_URL`,
+/// then `MIGRATION_DATABASE_URL` (schema owner with full table read), then `DATABASE_URL`.
+pub(crate) fn select_snapshot_database_url(
+    snapshot_url: Option<&str>,
+    migration_url: Option<&str>,
+    runtime_url: Option<&str>,
+) -> Result<String, AppError> {
+    [snapshot_url, migration_url, runtime_url]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| AppError::Internal("DATABASE_URL is not configured.".to_owned()))
+}
+
 /// Runs `pg_dump` against the configured database URL within a strict timeout.
 async fn run_pg_dump(database_url: &str) -> Result<Vec<u8>, AppError> {
     let mut cmd = Command::new("pg_dump");
@@ -79,6 +95,8 @@ async fn run_pg_dump(database_url: &str) -> Result<Vec<u8>, AppError> {
         .map_err(|_| AppError::ServiceUnavailable("Snapshot export timed out.".to_owned()))?
         .map_err(|e| AppError::ServiceUnavailable(format!("pg_dump unavailable on server: {e}")))?;
     if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        tracing::warn!(stderr = %stderr.trim(), "standalone snapshot pg_dump failed");
         return Err(AppError::Internal(
             "Database snapshot export exited with an error.".to_owned(),
         ));
@@ -97,8 +115,10 @@ pub async fn download_standalone_snapshot(
     let _permit = SNAPSHOT_GATE.try_acquire().map_err(|_| {
         AppError::ServiceUnavailable("Another standalone snapshot export is in progress.".into())
     })?;
-    let db_url = std::env::var("DATABASE_URL")
-        .map_err(|_| AppError::Internal("DATABASE_URL is not configured.".to_owned()))?;
+    let snap = std::env::var("STANDALONE_SNAPSHOT_DATABASE_URL").ok();
+    let mig = std::env::var("MIGRATION_DATABASE_URL").ok();
+    let run = std::env::var("DATABASE_URL").ok();
+    let db_url = select_snapshot_database_url(snap.as_deref(), mig.as_deref(), run.as_deref())?;
     let bytes = run_pg_dump(&db_url).await?;
     tracing::info!(
         tenant_id = %claims.tenant_id,
@@ -244,8 +264,37 @@ pub async fn upload_standalone_snapshot(
 #[cfg(test)]
 mod tests {
     use super::{
-        build_pg_dump_args, require_snapshot_admin_role, save_snapshot_bytes, verify_pgdmp_output,
+        build_pg_dump_args, require_snapshot_admin_role, save_snapshot_bytes,
+        select_snapshot_database_url, verify_pgdmp_output,
     };
+
+    /// Verifies snapshot export prefers owner URLs so least-privilege runtime roles never fail `pg_dump`.
+    #[test]
+    fn prefers_snapshot_then_migration_then_runtime_db_url() {
+        assert_eq!(
+            select_snapshot_database_url(
+                Some("postgres://snap"),
+                Some("postgres://mig"),
+                Some("postgres://app")
+            )
+            .ok()
+            .as_deref(),
+            Some("postgres://snap")
+        );
+        assert_eq!(
+            select_snapshot_database_url(None, Some("postgres://mig"), Some("postgres://app"))
+                .ok()
+                .as_deref(),
+            Some("postgres://mig")
+        );
+        assert_eq!(
+            select_snapshot_database_url(Some("  "), None, Some("postgres://app"))
+                .ok()
+                .as_deref(),
+            Some("postgres://app")
+        );
+        assert!(select_snapshot_database_url(None, None, None).is_err());
+    }
 
     /// Verifies only `super_admin` and `hospital_admin` roles pass the snapshot role gate.
     #[test]
