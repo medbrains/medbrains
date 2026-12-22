@@ -29,7 +29,7 @@ export const BACKUP_INTERVAL_OPTIONS = [
 
 /** Formats a Unix epoch timestamp (seconds) into local short date + time, or "Not yet". */
 export function formatEpochTime(secs: number | null): string {
-  if (secs === null || secs <= 0) return "Not yet";
+  if (!secs || secs <= 0) return "Not yet";
   return new Date(secs * 1000).toLocaleString([], {
     day: "2-digit",
     month: "short",

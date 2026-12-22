@@ -35,11 +35,8 @@ afterEach(() => {
 });
 
 describe("DesktopSyncStatusPill", () => {
-  it("renders nothing outside the Tauri desktop app", () => {
+  it("renders nothing outside desktop and updates custom backup interval inside desktop", async () => {
     expect(render(<DesktopSyncStatusPill />).container.querySelector("button")).toBeNull();
-  });
-
-  it("shows Synced pill and updates custom timed backup interval", async () => {
     const calls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
     Element.prototype.scrollIntoView = vi.fn();
     (globalThis as Global).__TAURI_INTERNALS__ = {
