@@ -259,7 +259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // should also be spawned (a Postgres fallback has nothing to watch).
     let mut spicedb_live: Option<(String, String)> = None;
     let mut spicedb_outbox_client = None;
-    let authz: Arc<dyn medbrains_authz::AuthzBackend> = if let Some(spicedb) = spicedb {
+    let authz: Arc<dyn medbrains_server_core::AuthzBackend> = if let Some(spicedb) = spicedb {
         let (endpoint, token) = (spicedb.endpoint, spicedb.preshared_key);
         match medbrains_authz_spicedb::backend_spicedb::SpiceDbBackend::connect(&endpoint, &token)
             .await
@@ -278,16 +278,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err(e) => {
                 tracing::warn!(error = %e, endpoint = %endpoint,
                     "rebac: SpiceDB connect failed, falling back to Postgres backend");
-                Arc::new(medbrains_authz::backend_pg::PgAuthzBackend::new(
-                    db_pool.clone(),
-                ))
+                Arc::new(medbrains_server_core::PgAuthzBackend::new(db_pool.clone()))
             }
         }
     } else {
         tracing::warn!("rebac: SPICEDB_ENDPOINT unset, using Postgres-native authz backend");
-        Arc::new(medbrains_authz::backend_pg::PgAuthzBackend::new(
-            db_pool.clone(),
-        ))
+        Arc::new(medbrains_server_core::PgAuthzBackend::new(db_pool.clone()))
     };
 
     // ── SpiceDB Watch consumer — bumps users.perm_version when tuples change ──

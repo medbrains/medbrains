@@ -585,7 +585,7 @@ pub async fn portal_entitlements(
     State(state): State<AppState>,
     Extension(claims): Extension<PatientClaims>,
 ) -> Result<Json<PortalEntitlements>, AppError> {
-    use medbrains_authz::decision::Outcome;
+    use medbrains_kernel::Outcome;
     use medbrains_server_core::middleware::entitlement::module_entitlement;
 
     let companion = match module_entitlement(&state.db, claims.tenant_id, "companion").await {
