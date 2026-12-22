@@ -40,6 +40,7 @@ export function EasyBookAdvancedPanel({
   );
   const points = estimateHealthPoints(options.visitMode, hasAbha);
 
+  /** Merges updated EasyBook options into parent state. */
   const patch = (partial: Partial<EasyBookOptions>) => onChange({ ...options, ...partial });
 
   return (
