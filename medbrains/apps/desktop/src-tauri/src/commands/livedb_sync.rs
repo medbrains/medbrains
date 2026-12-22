@@ -274,7 +274,10 @@ pub(crate) async fn desktop_seed_from_live_db<R: Runtime>(
     let local_origin = restore_and_start(&app, &snapshot_file).await?;
     let source_url = server::display(&origin);
     record_morning_sync(&app, &source_url)?;
-    let url = server::admit(&app, &local_origin).map_err(|e| e.to_string())?;
+    let url = server::admit(&app, &local_origin)
+        .map_err(|e| e.to_string())?
+        .join("/login")
+        .map_err(|e| e.to_string())?;
     app.get_webview_window(MAIN_WINDOW)
         .ok_or("The main window is gone.")?
         .navigate(url)

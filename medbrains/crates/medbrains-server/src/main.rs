@@ -508,23 +508,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .expose_headers(medbrains_server_core::middleware::etag_304::api_cors_expose_headers())
         .allow_credentials(true);
 
-    // Security response headers
-    let hsts = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("strict-transport-security"),
-        HeaderValue::from_static("max-age=31536000; includeSubDomains; preload"),
+    // Security response headers (disable HSTS on loopback standalone offline mode)
+    let hdr = |k: &'static str, v: &'static str| {
+        SetResponseHeaderLayer::overriding(HeaderName::from_static(k), HeaderValue::from_static(v))
+    };
+    let hsts = hdr(
+        "strict-transport-security",
+        if std::env::var("MEDBRAINS_STANDALONE_OFFLINE").as_deref() == Ok("true") {
+            "max-age=0"
+        } else {
+            "max-age=31536000; includeSubDomains; preload"
+        },
     );
-    let no_frame = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("x-frame-options"),
-        HeaderValue::from_static("SAMEORIGIN"),
-    );
-    let xss_filter = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("x-xss-protection"),
-        HeaderValue::from_static("1; mode=block"),
-    );
-    let no_sniff = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("x-content-type-options"),
-        HeaderValue::from_static("nosniff"),
-    );
+    let no_frame = hdr("x-frame-options", "SAMEORIGIN");
+    let xss_filter = hdr("x-xss-protection", "1; mode=block");
+    let no_sniff = hdr("x-content-type-options", "nosniff");
     // `if_not_present`, not `overriding`: this is an outer layer, so
     // `overriding` would stamp no-store onto the hashed assets below no matter
     // what their own service set. Everything that does not set its own
@@ -1184,6 +1182,11 @@ fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
         })
         .map(|o| format!(" {o}"))
         .unwrap_or_default();
+    let upgrade = if std::env::var("MEDBRAINS_STANDALONE_OFFLINE").as_deref() == Ok("true") {
+        ""
+    } else {
+        "; upgrade-insecure-requests"
+    };
     let policy = format!(
         "default-src 'self'; \
              script-src 'self' 'wasm-unsafe-eval' https://*.razorpay.com https://sdk.cashfree.com; \
@@ -1199,8 +1202,7 @@ fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
              frame-src https://*.razorpay.com https://*.cashfree.com; \
              frame-ancestors 'none'; \
              base-uri 'self'; \
-             form-action 'self' https://secure.payu.in https://test.payu.in; \
-             upgrade-insecure-requests",
+             form-action 'self' https://secure.payu.in https://test.payu.in{upgrade}",
     );
     HeaderValue::from_str(&policy)
         .unwrap_or_else(|_| HeaderValue::from_static("default-src 'self'"))

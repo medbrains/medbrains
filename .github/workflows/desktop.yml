@@ -219,12 +219,22 @@ jobs:
             export PERL="C:/Strawberry/perl/bin/perl.exe"
           fi
           SQLX_OFFLINE=true cargo build --release --locked -p medbrains-server --bin medbrains-server
-          mkdir -p apps/desktop/src-tauri/resources/standalone apps/desktop/src-tauri/resources/web
+          mkdir -p apps/desktop/src-tauri/resources/standalone apps/desktop/src-tauri/resources/web apps/desktop/src-tauri/resources/postgres
           ext=""
-          if [ "$TARGET_OS" = "Windows" ]; then ext=".exe"; fi
+          if [ "$TARGET_OS" = "Windows" ]; then
+            ext=".exe"
+            curl -fsSL "https://get.enterprisedb.com/postgresql/postgresql-17.5-1-windows-x64-binaries.zip" -o /tmp/pg17.zip
+            unzip -q /tmp/pg17.zip -d /tmp/pg17
+            cp -R /tmp/pg17/pgsql/bin /tmp/pg17/pgsql/lib /tmp/pg17/pgsql/share apps/desktop/src-tauri/resources/postgres/
+          else
+            brew install postgresql@17
+            PG_PREFIX="$(brew --prefix postgresql@17)"
+            cp -RL "$PG_PREFIX/bin" "$PG_PREFIX/lib" "$PG_PREFIX/share" apps/desktop/src-tauri/resources/postgres/
+          fi
           cp "target/release/medbrains-server${ext}" "apps/desktop/src-tauri/resources/standalone/medbrains-server${ext}"
           cp -R apps/web/dist/. apps/desktop/src-tauri/resources/web/
-          printf '{"bundle":{"resources":["resources/standalone/*","resources/web/**/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
+          rm -f apps/desktop/src-tauri/resources/web/home.html apps/desktop/src-tauri/resources/web/home.html.*
+          printf '{"bundle":{"resources":["resources/standalone/*","resources/web/**/*","resources/postgres/**/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
           echo "args=--config src-tauri/tauri.standalone.conf.json" >> "$GITHUB_OUTPUT"
 
       - name: Build Tauri app

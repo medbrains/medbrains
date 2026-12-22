@@ -150,7 +150,11 @@ fn open_main_window(app: &App) -> tauri::Result<()> {
     let handle = app.handle().clone();
     let url = if standalone::is_standalone_mode(&handle) {
         match tauri::async_runtime::block_on(standalone::ensure_running(&handle)) {
-            Ok(origin) => WebviewUrl::External(server::admit(&handle, &origin)?),
+            Ok(origin) => {
+                let admitted = server::admit(&handle, &origin)?;
+                let target = admitted.join("/login").unwrap_or(admitted);
+                WebviewUrl::External(target)
+            }
             Err(error) => {
                 tracing::warn!(%error, "standalone server failed to start; opening setup");
                 WebviewUrl::App(SETUP_PAGE.into())

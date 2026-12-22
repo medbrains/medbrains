@@ -159,9 +159,10 @@ pub(crate) fn resolve_pg_tool(resource_dir: Option<&Path>, tool: &str) -> PathBu
     .unwrap_or_else(|| PathBuf::from(exe))
 }
 
-/// Runs a child command silently and maps launch or non-zero exit into an error message.
+/// Runs a child command silently with `LC_ALL=C` (required by PostgreSQL on macOS GUI launches).
 pub(crate) fn run_quiet(bin: &Path, args: &[&str], err: &str) -> Result<(), String> {
     let ok = Command::new(bin)
+        .env("LC_ALL", "C")
         .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -202,6 +203,9 @@ pub(crate) fn ensure_local_postgres(
         run_quiet(&initdb, &args, "Local PostgreSQL initdb failed")?;
     }
     let pg_ctl = resolve_pg_tool(res_dir, "pg_ctl");
+    // Crash-only recovery: stop any orphaned postmaster from a force-quit or power cut
+    // before starting cleanly on the newly chosen ephemeral loopback port.
+    let _ = run_quiet(&pg_ctl, &["-D", &dir, "stop", "-m", "fast"], "");
     let (opts, log) = (
         format!("-h 127.0.0.1 -p {pg_port}"),
         data_dir.join("postgres.log").display().to_string(),
@@ -323,7 +327,10 @@ pub(crate) async fn desktop_standalone_start<R: Runtime>(app: AppHandle<R>) -> R
     store
         .save()
         .map_err(|e| format!("Could not persist mode: {e}"))?;
-    let url = server::admit(&app, &origin).map_err(|e| e.to_string())?;
+    let url = server::admit(&app, &origin)
+        .map_err(|e| e.to_string())?
+        .join("/login")
+        .map_err(|e| e.to_string())?;
     app.get_webview_window(MAIN_WINDOW)
         .ok_or("The main window is gone.")?
         .navigate(url)
