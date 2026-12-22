@@ -49,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - { os: macOS, arch: universal, runner: macos-15, args: --target universal-apple-darwin }
+          - { os: macOS, arch: universal, runner: macos-26, args: --target universal-apple-darwin }
           - { os: Windows, arch: x86_64, runner: windows-latest, args: '' }
           - { os: Linux, arch: x86_64, runner: ubuntu-22.04, args: '--bundles deb,appimage,rpm' }
 
@@ -218,14 +218,15 @@ jobs:
             export PATH="/c/Strawberry/perl/bin:/c/Program Files/NASM:$PATH"
             export PERL="C:/Strawberry/perl/bin/perl.exe"
           fi
-          SQLX_OFFLINE=true cargo build --release --locked -p medbrains-server --bin medbrains-server
+          CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 SQLX_OFFLINE=true cargo build --release --locked -p medbrains-server --bin medbrains-server
           mkdir -p apps/desktop/src-tauri/resources/standalone apps/desktop/src-tauri/resources/web apps/desktop/src-tauri/resources/postgres
           ext=""
           if [ "$TARGET_OS" = "Windows" ]; then
             ext=".exe"
-            curl -fsSL "https://get.enterprisedb.com/postgresql/postgresql-17.5-1-windows-x64-binaries.zip" -o /tmp/pg17.zip
-            unzip -q /tmp/pg17.zip -d /tmp/pg17
-            cp -R /tmp/pg17/pgsql/bin /tmp/pg17/pgsql/lib /tmp/pg17/pgsql/share apps/desktop/src-tauri/resources/postgres/
+            PG_DIR="$(cygpath -u "$RUNNER_TEMP")/pg17"
+            curl -fsSL "https://get.enterprisedb.com/postgresql/postgresql-17.5-1-windows-x64-binaries.zip" -o "${PG_DIR}.zip"
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath \"${RUNNER_TEMP}/pg17.zip\" -DestinationPath \"${RUNNER_TEMP}/pg17\" -Force"
+            cp -R "$PG_DIR/pgsql/bin" "$PG_DIR/pgsql/lib" "$PG_DIR/pgsql/share" apps/desktop/src-tauri/resources/postgres/
           else
             brew install postgresql@17
             PG_PREFIX="$(brew --prefix postgresql@17)"
