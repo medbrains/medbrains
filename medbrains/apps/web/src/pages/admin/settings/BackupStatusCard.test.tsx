@@ -45,7 +45,7 @@ describe("BackupStatusCard", () => {
     render(<BackupStatusCard />);
     expect(await screen.findByText("Up to date")).toBeInTheDocument();
     expect(screen.getByText(/Last good backup 3 h ago/)).toBeInTheDocument();
-    expect(screen.getByText(/60\.0 MB/)).toBeInTheDocument();
+    expect(screen.getAllByText(/60\.0 MB/).length).toBeGreaterThanOrEqual(1);
   });
 
   it("is overdue past 26 hours, even with older successes", async () => {

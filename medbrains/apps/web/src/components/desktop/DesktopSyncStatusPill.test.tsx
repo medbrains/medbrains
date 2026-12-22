@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent } from "@/test/test-utils";
 import { DesktopSyncStatusPill } from "./DesktopSyncStatusPill";
 import {
+  backupKindLabel,
+  formatBackupSize,
   formatEpochTime,
   type ReconnectSyncStatus,
   summarizeSyncPill,
@@ -43,12 +45,34 @@ describe("DesktopSyncStatusPill", () => {
       invoke: async (cmd, args) => {
         calls.push({ cmd, args });
         if (cmd === "desktop_reconnect_sync_status") return baseStatus();
+        if (cmd === "desktop_list_local_backups") {
+          return [
+            {
+              filename: "medbrains-scheduled-1730.dump",
+              size_bytes: 7_450_000,
+              modified_at_secs: NOW - 600,
+              kind: "scheduled",
+            },
+            {
+              filename: "medbrains-presync-0900.dump",
+              size_bytes: 2048,
+              modified_at_secs: NOW - 3600,
+              kind: "pre_sync",
+            },
+          ];
+        }
         if (cmd === "desktop_set_backup_interval") return baseStatus({ backup_interval_mins: 30 });
         return null;
       },
     };
     render(<DesktopSyncStatusPill />);
     await userEvent.click(await screen.findByRole("button", { name: /Synced/i }));
+    expect(await screen.findByText("Local Backup Logs (2)")).toBeTruthy();
+    expect(screen.getByText("medbrains-scheduled-1730.dump")).toBeTruthy();
+    expect(formatBackupSize(512)).toBe("512 B");
+    expect(formatBackupSize(2048)).toBe("2.0 KB");
+    expect(formatBackupSize(7_450_000)).toBe("7.1 MB");
+    expect(backupKindLabel("manual")).toEqual({ label: "Manual", tone: "neutral" });
     await userEvent.click(
       await screen.findByRole("combobox", { name: "Timed local safety backup interval" }),
     );
