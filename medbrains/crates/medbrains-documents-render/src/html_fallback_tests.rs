@@ -17,12 +17,12 @@ fn normalizes_known_and_unknown_watermarks() {
 /// Verifies HTML fallback and stored PDF response payloads expose expected JSON contracts.
 #[test]
 fn builds_html_fallback_and_pdf_payloads() {
-    let html_json = html_fallback_payload("<html>ok</html>".to_owned(), "Invoice");
+    let html_json = html_fallback_payload("<html>ok</html>", "Invoice");
     assert_eq!(html_json["mode"], "html_fallback");
     assert_eq!(html_json["html"], "<html>ok</html>");
     assert!(html_json["document_output_id"].is_null());
     let id = uuid::Uuid::nil();
-    let pdf_json = pdf_render_payload(true, id, "t/doc.pdf".to_owned());
+    let pdf_json = pdf_render_payload(true, id, "t/doc.pdf");
     assert_eq!(pdf_json["mode"], "pdf");
     assert_eq!(pdf_json["filed_to_mrd"], true);
     assert_eq!(

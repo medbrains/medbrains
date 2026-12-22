@@ -80,7 +80,7 @@ pub(crate) async fn render_html_for_source(
 }
 
 /// Formats the JSON payload for a standalone HTML print-fallback response.
-pub(crate) fn html_fallback_payload(html: String, title: &str) -> serde_json::Value {
+pub(crate) fn html_fallback_payload(html: &str, title: &str) -> serde_json::Value {
     serde_json::json!({
         "mode": "html_fallback",
         "document_output_id": null,
@@ -95,7 +95,7 @@ pub(crate) fn html_fallback_payload(html: String, title: &str) -> serde_json::Va
 pub(crate) fn pdf_render_payload(
     filed_to_mrd: bool,
     document_output_id: Uuid,
-    file_key: String,
+    file_key: &str,
 ) -> serde_json::Value {
     serde_json::json!({
         "mode": "pdf",
@@ -125,7 +125,7 @@ pub(crate) async fn render_document_json(
         .await?;
         tx.commit().await?;
         return Ok(html_fallback_payload(
-            rendered.html,
+            &rendered.html,
             rendered.template.title,
         ));
     }
@@ -140,6 +140,6 @@ pub(crate) async fn render_document_json(
     Ok(pdf_render_payload(
         out.filed_to_mrd,
         out.document_output_id,
-        out.file_key,
+        &out.file_key,
     ))
 }
