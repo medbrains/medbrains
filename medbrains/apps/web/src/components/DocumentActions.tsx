@@ -4,6 +4,7 @@ import { apiApi } from "@medbrains/api/modules/api";
 import { documentsApi } from "@medbrains/api/modules/documents";
 import { IconDownload, IconFileTypePdf, IconPrinter } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
+import { printHtmlDocument } from "@/lib/print/print-transport";
 
 interface DocumentActionsProps {
   /** Built-in template code, e.g. "invoice_gst", "lab_report". */
@@ -30,7 +31,11 @@ export function DocumentActions({
 }: DocumentActionsProps) {
   const renderMutation = useMutation({
     mutationFn: () =>
-      documentsApi.renderDocument({ template_code: templateCode, source_id: sourceId }),
+      documentsApi.renderDocument({
+        template_code: templateCode,
+        source_id: sourceId,
+        allow_html_fallback: true,
+      }),
     // A document that could not be made must say so, not do nothing.
     onError: (error: Error) =>
       notifications.show({
@@ -42,12 +47,22 @@ export function DocumentActions({
 
   const generateAndOpen = async () => {
     const result = await renderMutation.mutateAsync();
-    window.open(apiApi.downloadDocumentUrl(result.document_output_id), "_blank");
+    if (result.html) {
+      printHtmlDocument(result.html);
+      return result;
+    }
+    if (result.document_output_id) {
+      window.open(apiApi.downloadDocumentUrl(result.document_output_id), "_blank");
+    }
     return result;
   };
 
   const queuePrint = async () => {
     const result = await renderMutation.mutateAsync();
+    if (result.html || !result.document_output_id) {
+      if (result.html) printHtmlDocument(result.html);
+      return;
+    }
     try {
       const job = await documentsApi.queueDocumentPrint(result.document_output_id, { copies: 1 });
       notifications.show({
