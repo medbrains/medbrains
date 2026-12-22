@@ -16,112 +16,27 @@ export interface PlanTier {
   featured?: boolean;
 }
 
-/** Clear per-bed plan ladder: Self-Hosted Support alongside Managed Cloud, Hospital & Chain tiers. */
-export const PLAN_TIERS: PlanTier[] = [
-  {
-    id: "self-hosted",
-    badge: "Your Server · Minimal Per-Bed",
-    title: "Self-Hosted Hospital",
-    price: "₹99",
-    cadence: "/ bed / month (min ₹2,500/mo) · annual or monthly",
-    summary: "Run MedBrains OS on your own hospital server or private cloud with signed updates, backup checks, commercial dual-licence clarity, and engineering support.",
-    sla: "Production Support SLA (updates, monitoring, backup checks & help desk)",
-    items: [
-      "Every clinical module & safety rule included (unlimited staff logins)",
-      "Single Rust binary + PostgreSQL 17 · runs on hospital LAN offline",
-      "100% hospital data ownership, FHIR R4 export & signed MedBrains OS updates",
-      "Open-source AGPL-3.0 code inspectable on GitHub (zero vendor lock-in)",
-    ],
-    ctaLabel: "Configure Self-Hosted Plan",
-    ctaHref: "https://control.medbrains.in/",
-  },
-  {
-    id: "front-desk",
-    badge: "Shared Rust Cloud",
-    title: "Front-Desk Only",
-    price: "₹499",
-    cadence: "/ month ($9 USD) · 14-day evaluation",
-    summary: "Start with Patient Registration & UHID only — zero dependencies, up to 3 staff on managed shared Rust cloud.",
-    sla: "Standard Clinical SLA (99.5% · AI Helper + Ticket Support)",
-    items: [
-      "Patient Registration, UHID & walk-in queue",
-      "DPDP consent & 80mm thermal / A4 receipts",
-      "Zero server setup — live in 60 seconds",
-      "Upgrade to OPD, Pharmacy, or Lab anytime",
-    ],
-    ctaLabel: "Start 14-Day Evaluation",
-    ctaHref: "https://control.medbrains.in/",
-  },
-  {
-    id: "clinic-foundation",
-    badge: "Clinics & Polyclinics",
-    title: "Clinic Foundation",
-    price: "₹1,000",
-    cadence: "/ month ($19 USD) · up to 10 staff",
-    summary: "Complete self-serve outpatient clinic suite on shared Rust cloud for up to 10 staff (extra 5-seat packs +₹300/mo).",
-    sla: "Standard Product SLA (99.5% · Self-Serve Docs + Ticket Support)",
-    items: [
-      "Registration + OPD + Billing + Pharmacy + Lab",
-      "WHO INN Pharmacy & LOINC Lab starter catalogs",
-      "Same hospital-grade Rust + Postgres 17 RLS engine",
-      "Live in 60 seconds — built-in CSV importers included",
-    ],
-    ctaLabel: "Launch Clinic Foundation",
-    ctaHref: "https://control.medbrains.in/",
-  },
-  {
-    id: "clinic-growth-seo",
-    badge: "Growth · Patient Acquisition",
-    title: "Clinic Growth + Local SEO",
-    price: "₹2,499",
-    cadence: "/ month ($35 USD) · Polyclinic ₹4,999/mo (25 staff)",
-    summary: "Everything in Clinic Foundation plus an automated Google Maps & ChatGPT Local SEO Microsite that pays for itself in 2–4 extra visits/mo.",
-    sla: "Standard Product SLA (99.5% · Self-Serve Docs + Ticket Support)",
-    items: [
-      "Automated Condition × City microsite pages & JSON-LD",
-      "NMC-compliant ethical copy guard & live OPD timings",
-      "Branch-level Google review routing & booking queue",
-      "Escape marketplace lead fees — own your patient funnel",
-    ],
-    ctaLabel: "Launch Clinic Growth",
-    ctaHref: "https://control.medbrains.in/",
-  },
-  {
-    id: "hospital-growth",
-    badge: "Most Popular · 10 – 150 Beds",
-    title: "Hospital Growth",
-    price: "₹8,000",
-    cadence: "/ month + ₹220/bed/mo · 15% off annual",
-    summary: "Dedicated AWS Mumbai Managed Cloud or MedBrains OS Edge Box hybrid for nursing homes and hospitals (50 beds ≈ ₹19,000/mo all-in).",
-    sla: "Priority Product SLA (99.95% · Engineering Escalation & Checked Backups)",
-    items: [
-      "All clinical modules: IPD, Nursing, Diet, ER, Pharmacy, Lab & Billing",
-      "Unlimited staff logins — zero per-doctor or per-nurse seat fees",
-      "Offline Ed25519 + ML-DSA-65 .mblease v2 & local LAN continuity",
-      "Add Cloud PACS (₹2,500/TB) or Multi-Branch SEO Pack anytime",
-    ],
-    ctaLabel: "Configure & Price Hospital",
-    ctaHref: "https://control.medbrains.in/",
-    featured: true,
-  },
-  {
-    id: "hospital-enterprise",
-    badge: "150 – 10,000+ Beds & Chains",
-    title: "Hospital Enterprise & Chains",
-    price: "₹25,000",
-    cadence: "/ month + progressive beds (down to ₹75/bed)",
-    summary: "Multi-campus hospitals and chains up to 250 sites (1,000 beds ≈ ₹6.30/bed/day) via AWS Marketplace, K8s, or TPM 2.0 Core Servers.",
-    sla: "Enterprise Product SLA (Dedicated Solutions Channel & Signed Releases)",
-    items: [
-      "All bricks: OT, ICU, Blood Bank, Inventory, HR, Care View & Reports",
-      "10–20% multi-campus chain discount + 15% annual billing savings",
-      "AWS Marketplace (EDP / Private Offer) & 3-stage CFO approvals",
-      "Turnkey COTS Edge Nodes, On-Prem PACS & White-Label B2C App",
-    ],
-    ctaLabel: "Open Enterprise Configurator",
-    ctaHref: "https://control.medbrains.in/",
-  },
+const CP = "https://control.medbrains.in/";
+const STD_SLA = "Standard Product SLA (99.5% · Self-Serve Docs + Ticket Support)";
+
+/** Compact plan row converted to `PlanTier` to keep `pricing.ts` DRY and single-sourced. */
+type PlanRow = [string, string, string, string, string, string, string, string[], string, boolean?];
+
+const PLAN_ROWS: PlanRow[] = [
+  ["self-hosted", "Your Server · Minimal Per-Bed", "Self-Hosted Hospital", "₹99", "/ bed / month (min ₹2,500/mo) · annual or monthly", "Run MedBrains OS on your own hospital server or private cloud with signed updates, backup checks, commercial dual-licence clarity, and engineering support.", "Production Support SLA (updates, monitoring, backup checks & help desk)", ["Every clinical module & safety rule included (unlimited staff logins)", "Single Rust binary + PostgreSQL 17 · runs on hospital LAN offline", "100% hospital data ownership, FHIR R4 export & signed MedBrains OS updates", "Open-source AGPL-3.0 code inspectable on GitHub (zero vendor lock-in)"], "Configure Self-Hosted Plan"],
+  ["front-desk", "Shared Rust Cloud", "Front-Desk Only", "₹499", "/ month ($9 USD) · 14-day evaluation", "Start with Patient Registration & UHID only — zero dependencies, up to 3 staff on managed shared Rust cloud.", STD_SLA, ["Patient Registration, UHID & walk-in queue", "DPDP consent & 80mm thermal / A4 receipts", "Zero server setup — live in 60 seconds", "Upgrade to OPD, Pharmacy, or Lab anytime"], "Start 14-Day Evaluation"],
+  ["clinic-foundation", "Clinics & Polyclinics", "Clinic Foundation", "₹1,000", "/ month ($19 USD) · up to 10 staff", "Complete self-serve outpatient clinic suite on shared Rust cloud for up to 10 staff (extra 5-seat packs +₹300/mo).", STD_SLA, ["Registration + OPD + Billing + Pharmacy + Lab", "WHO INN Pharmacy & LOINC Lab starter catalogs", "Same hospital-grade Rust + Postgres 17 RLS engine", "Live in 60 seconds — built-in CSV importers included"], "Launch Clinic Foundation"],
+  ["clinic-growth-seo", "Growth · Patient Acquisition", "Clinic Growth + Local SEO", "₹2,499", "/ month ($35 USD) · Polyclinic ₹4,999/mo (25 staff)", "Everything in Clinic Foundation plus an automated Google Maps & ChatGPT Local SEO Microsite that pays for itself in 2–4 extra visits/mo.", STD_SLA, ["Automated Condition × City microsite pages & JSON-LD", "NMC-compliant ethical copy guard & live OPD timings", "Branch-level Google review routing & booking queue", "Escape marketplace lead fees — own your patient funnel"], "Launch Clinic Growth"],
+  ["hospital-growth", "Most Popular · 10 – 150 Beds", "Hospital Growth", "₹8,000", "/ month + ₹220/bed/mo · 15% off annual", "Dedicated AWS Mumbai Managed Cloud or MedBrains OS Edge Box hybrid for nursing homes and hospitals (50 beds ≈ ₹19,000/mo all-in).", "Priority Product SLA (99.95% · Engineering Escalation & Checked Backups)", ["All clinical modules: IPD, Nursing, Diet, ER, Pharmacy, Lab & Billing", "Unlimited staff logins — zero per-doctor or per-nurse seat fees", "Offline Ed25519 + ML-DSA-65 .mblease v2 & local LAN continuity", "Add Cloud PACS (₹2,500/TB) or Multi-Branch SEO Pack anytime"], "Configure & Price Hospital", true],
+  ["hospital-enterprise", "150 – 10,000+ Beds & Chains", "Hospital Enterprise & Chains", "₹25,000", "/ month + progressive beds (down to ₹75/bed)", "Multi-campus hospitals and chains up to 250 sites (1,000 beds ≈ ₹6.30/bed/day) via AWS Marketplace, K8s, or TPM 2.0 Core Servers.", "Enterprise Product SLA (Dedicated Solutions Channel & Signed Releases)", ["All bricks: OT, ICU, Blood Bank, Inventory, HR, Care View & Reports", "10–20% multi-campus chain discount + 15% annual billing savings", "AWS Marketplace (EDP / Private Offer) & 3-stage CFO approvals", "Turnkey COTS Edge Nodes, On-Prem PACS & White-Label B2C App"], "Open Enterprise Configurator"],
 ];
+
+/** Clear per-bed plan ladder: Self-Hosted Support alongside Managed Cloud, Hospital & Chain tiers. */
+export const PLAN_TIERS: PlanTier[] = PLAN_ROWS.map(
+  ([id, badge, title, price, cadence, summary, sla, items, ctaLabel, featured]) => ({
+    id, badge, title, price, cadence, summary, sla, items, ctaLabel, ctaHref: CP, featured,
+  }),
+);
 
 /** Included in every MedBrains hospital plan — never held back behind add-ons. */
 export const FREE = [
