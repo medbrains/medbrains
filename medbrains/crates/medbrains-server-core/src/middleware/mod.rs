@@ -11,6 +11,7 @@ pub mod client_ip;
 pub mod connected_app;
 pub mod cookies;
 pub mod csrf;
+pub mod embed_headers;
 pub mod entitlement;
 pub mod entitlement_access;
 pub mod etag_304;
