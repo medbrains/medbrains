@@ -83,6 +83,13 @@ jobs:
         run: |
           rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "medbrains -> target"
+          shared-key: "desktop-${{ matrix.target.os }}-${{ inputs.standalone }}"
+          cache-on-failure: true
       - name: Install Linux deps
         if: matrix.target.runner == 'ubuntu-22.04'
         run: |
