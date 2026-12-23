@@ -11,7 +11,7 @@ use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 #[derive(Debug)]
@@ -93,6 +93,83 @@ async fn space_400_dlqs() {
         .await
         .expect_err("expected Permanent for space 400");
     assert!(matches!(err, HandlerError::Permanent(_)), "got: {err:?}");
+}
+
+#[derive(Debug)]
+struct PlatformFallbackSecrets;
+
+#[async_trait]
+impl SecretResolver for PlatformFallbackSecrets {
+    async fn get(&self, key: &str) -> Result<String, SecretError> {
+        if key.contains("/platform/") {
+            Ok("PLATFORM-SECRET".to_owned())
+        } else {
+            Err(SecretError::NotFound(key.to_owned()))
+        }
+    }
+}
+
+/// Builds a `HandlerCtx` backed by a custom `SecretResolver`.
+fn make_ctx_with_resolver(resolver: Arc<dyn SecretResolver>) -> HandlerCtx {
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_millis(50))
+        .connect_lazy("postgres://nope:nope@127.0.0.1:1/nope")
+        .expect("lazy pool");
+    let http_client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .expect("http client");
+    HandlerCtx {
+        pool,
+        tenant_id: Uuid::new_v4(),
+        event_id: Uuid::new_v4(),
+        event_type: "meeting.google_meet.create".to_owned(),
+        actor_user_id: None,
+        attempts: 1,
+        secret_resolver: resolver,
+        object_store: Arc::new(medbrains_core::object_store::LocalFsObjectStore::default_base()),
+        http_client,
+    }
+}
+
+#[tokio::test]
+async fn space_requests_open_access_and_uses_platform_fallback() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "access_token": "tok" })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/spaces"))
+        .and(body_json(json!({
+            "config": {
+                "accessType": "OPEN",
+                "entryPointAccess": "ALL"
+            }
+        })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "meetingUri": "https://meet.google.com/abc-defg-hij" })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    // Lazy DB pool has no Postgres running, so reaching `db update:` proves both
+    // the platform-secret fallback and the OPEN accessType Meet space creation succeeded.
+    let err = handler(&server)
+        .handle(
+            &make_ctx_with_resolver(Arc::new(PlatformFallbackSecrets)),
+            &payload(),
+        )
+        .await
+        .expect_err("expected db update error on lazy pool");
+    assert!(
+        matches!(err, HandlerError::Transient(ref msg) if msg.starts_with("db update:")),
+        "expected db update transient error after Meet space creation, got: {err:?}"
+    );
 }
 
 #[tokio::test]

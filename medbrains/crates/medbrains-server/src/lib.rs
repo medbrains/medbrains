@@ -7,6 +7,7 @@
 
 pub mod actions;
 pub mod bricks;
+pub mod embed_headers;
 pub mod event_tokens;
 pub mod preflight;
 pub mod preflight_ai;
