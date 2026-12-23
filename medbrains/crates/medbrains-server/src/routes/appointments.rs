@@ -2,7 +2,6 @@
 
 mod bookings;
 mod public;
-mod public_telehealth;
 mod reminders;
 mod schedules;
 mod types;

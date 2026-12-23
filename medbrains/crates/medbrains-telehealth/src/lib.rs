@@ -11,6 +11,7 @@ mod allergy_check;
 pub mod cds;
 pub mod doctor_dashboard;
 pub mod doctor_profile;
+pub mod public_booking;
 mod renal_check;
 mod substitution_signoffs;
 pub mod telemedicine;

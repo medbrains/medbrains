@@ -90,13 +90,12 @@ pub async fn public_book_appointment(
     )
     .await?;
 
-    let response = super::public_telehealth::finalize_public_booking(
+    let response = medbrains_telehealth::public_booking::finalize_public_booking(
         tx,
         tenant_id,
         appointment,
-        &body,
-        doctor_name,
-        department_name,
+        (body.is_telehealth, body.video_provider.as_deref()),
+        (doctor_name, department_name),
         qr_code_data,
     )
     .await?;

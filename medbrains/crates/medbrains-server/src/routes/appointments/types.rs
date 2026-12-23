@@ -134,21 +134,7 @@ pub struct PublicBookingOtpRequest {
     pub patient_phone: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct PublicBookingResponse {
-    pub appointment_id: Uuid,
-    pub appointment_date: NaiveDate,
-    pub slot_start: NaiveTime,
-    pub doctor_name: String,
-    pub department_name: String,
-    pub qr_code_data: String,
-    pub status: String,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub consultation_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub video_provider: Option<String>,
-}
+pub use medbrains_telehealth::public_booking::PublicBookingResponse;
 
 #[derive(Debug, Deserialize)]
 pub struct PublicSlotsQuery {

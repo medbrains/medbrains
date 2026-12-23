@@ -2,12 +2,29 @@
 //! and enqueues a video-room creation outbox event (defaulting to Google Meet)
 //! inside the same transaction as `public_book_appointment`.
 
+use chrono::{NaiveDate, NaiveTime};
 use medbrains_core::appointment::Appointment;
+use medbrains_server_core::error::AppError;
+use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::{PublicBookingRequest, PublicBookingResponse};
-use crate::error::AppError;
+/// Response returned after booking an appointment from the public booking page.
+#[derive(Debug, Serialize)]
+pub struct PublicBookingResponse {
+    pub appointment_id: Uuid,
+    pub appointment_date: NaiveDate,
+    pub slot_start: NaiveTime,
+    pub doctor_name: String,
+    pub department_name: String,
+    pub qr_code_data: String,
+    pub status: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consultation_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video_provider: Option<String>,
+}
 
 /// Supported video providers for public `EasyBook` / `DocTalk` telehealth bookings.
 const ALLOWED_PUBLIC_PROVIDERS: &[&str] = &["google_meet", "teams", "zoom", "jitsi"];
@@ -38,29 +55,25 @@ fn outbox_event_for_provider(provider: &str) -> Option<&'static str> {
 
 /// Schedules telehealth if requested, commits the booking transaction, and
 /// builds the `PublicBookingResponse` payload.
-pub(super) async fn finalize_public_booking(
+pub async fn finalize_public_booking(
     mut tx: Transaction<'_, Postgres>,
     tenant_id: Uuid,
     appointment: Appointment,
-    body: &PublicBookingRequest,
-    doctor_name: Option<String>,
-    department_name: Option<String>,
+    telehealth: (bool, Option<&str>),
+    names: (Option<String>, Option<String>),
     qr_code_data: String,
 ) -> Result<PublicBookingResponse, AppError> {
-    let (consultation_id, video_provider) = maybe_schedule_public_telehealth(
+    let (is_telehealth, requested_provider) = telehealth;
+    let (doctor_name, department_name) = names;
+    let (consultation_id, video_provider, message) = maybe_schedule_public_telehealth(
         &mut tx,
         tenant_id,
         &appointment,
-        body.is_telehealth,
-        body.video_provider.as_deref(),
+        is_telehealth,
+        requested_provider,
     )
     .await?;
     tx.commit().await?;
-    let message = if consultation_id.is_some() {
-        "Telehealth appointment booked. Your video consultation link is being prepared."
-    } else {
-        "Appointment booked. Show QR code at kiosk on arrival."
-    };
     Ok(PublicBookingResponse {
         appointment_id: appointment.id,
         appointment_date: appointment.appointment_date,
@@ -75,20 +88,29 @@ pub(super) async fn finalize_public_booking(
     })
 }
 
-/// Schedules a `tele_consultations` row and outbox job only when `is_telehealth` is true.
-async fn maybe_schedule_public_telehealth(
+/// Schedules a `tele_consultations` row and outbox job when `is_telehealth` is true,
+/// returning `(consultation_id, video_provider, patient_message)`.
+pub async fn maybe_schedule_public_telehealth(
     tx: &mut Transaction<'_, Postgres>,
     tenant_id: Uuid,
     appointment: &Appointment,
     is_telehealth: bool,
     requested_provider: Option<&str>,
-) -> Result<(Option<Uuid>, Option<String>), AppError> {
+) -> Result<(Option<Uuid>, Option<String>, &'static str), AppError> {
     if !is_telehealth {
-        return Ok((None, None));
+        return Ok((
+            None,
+            None,
+            "Appointment booked. Show QR code at kiosk on arrival.",
+        ));
     }
     let (id, provider) =
         schedule_public_tele_consultation(tx, tenant_id, appointment, requested_provider).await?;
-    Ok((Some(id), Some(provider.to_owned())))
+    Ok((
+        Some(id),
+        Some(provider.to_owned()),
+        "Telehealth appointment booked. Your video consultation link is being prepared.",
+    ))
 }
 
 /// Inserts a scheduled `tele_consultations` row for a newly booked public
