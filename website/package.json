@@ -26,5 +26,10 @@
     "pagefind": "^1.6.0",
     "sass": "1.108.2",
     "typescript": "^7.0.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "domutils": ">=4.1.0"
+    }
   }
 }
