@@ -94,35 +94,14 @@ impl Handler for GoogleMeetCreateHandler {
             .as_str()
             .ok_or_else(|| HandlerError::Permanent("google token missing access_token".into()))?;
 
-        // 2. Create a Meet space.
-        let space_resp = ctx
-            .http_client
-            .post(format!("{}/spaces", self.api_base(payload)))
-            .bearer_auth(access_token)
-            .json(&serde_json::json!({}))
-            .send()
-            .await
-            .map_err(|e| classify_reqwest_err(&e))?;
-        if !space_resp.status().is_success() {
-            return Err(classify_status(
-                space_resp.status(),
-                &space_resp.text().await.unwrap_or_default(),
-            ));
-        }
-        let space_body: Value = space_resp
-            .json()
-            .await
-            .map_err(|e| HandlerError::Transient(format!("google space parse: {e}")))?;
-        let join_url = space_body["meetingUri"]
-            .as_str()
-            .ok_or_else(|| HandlerError::Permanent("google response missing meetingUri".into()))?;
+        let join_url = create_meet_space(ctx, &self.api_base(payload), access_token).await?;
 
         tracing::info!(tenant_id = %ctx.tenant_id, consult_id = %consult_id, "google_meet.create ok");
 
         sqlx::query(
             "UPDATE tele_consultations SET meeting_url = $1, updated_at = now() WHERE id = $2",
         )
-        .bind(join_url)
+        .bind(&join_url)
         .bind(consult_id)
         .execute(&ctx.pool)
         .await
@@ -130,6 +109,41 @@ impl Handler for GoogleMeetCreateHandler {
 
         Ok(serde_json::json!({ "status": "created", "join_url": join_url }))
     }
+}
+
+/// Creates an OPEN Google Meet space so patients join from mobile browsers without Google login.
+async fn create_meet_space(
+    ctx: &HandlerCtx,
+    api_base: &str,
+    access_token: &str,
+) -> Result<String, HandlerError> {
+    let space_resp = ctx
+        .http_client
+        .post(format!("{api_base}/spaces"))
+        .bearer_auth(access_token)
+        .json(&serde_json::json!({
+            "config": {
+                "accessType": "OPEN",
+                "entryPointAccess": "ALL",
+            }
+        }))
+        .send()
+        .await
+        .map_err(|e| classify_reqwest_err(&e))?;
+    if !space_resp.status().is_success() {
+        return Err(classify_status(
+            space_resp.status(),
+            &space_resp.text().await.unwrap_or_default(),
+        ));
+    }
+    let space_body: Value = space_resp
+        .json()
+        .await
+        .map_err(|e| HandlerError::Transient(format!("google space parse: {e}")))?;
+    space_body["meetingUri"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| HandlerError::Permanent("google response missing meetingUri".into()))
 }
 
 fn parse_consult_id(payload: &Value) -> Result<Uuid, HandlerError> {
@@ -140,13 +154,22 @@ fn parse_consult_id(payload: &Value) -> Result<Uuid, HandlerError> {
         .map_err(|e| HandlerError::Permanent(format!("bad consultation_id uuid: {e}")))
 }
 
+/// Resolves a Google Meet secret from the tenant namespace, falling back to
+/// the MedBrains-managed platform Google Workspace namespace when not overridden.
 async fn resolve_secret(ctx: &HandlerCtx, name: &str) -> Result<String, HandlerError> {
     let env = std::env::var("MEDBRAINS_ENV").unwrap_or_else(|_| "dev".to_owned());
-    let key = format!("medbrains/{env}/{tenant}/{name}", tenant = ctx.tenant_id);
-    ctx.secret_resolver
-        .get(&key)
-        .await
-        .map_err(|e| HandlerError::Transient(format!("secret {name}: {e}")))
+    let tenant_key = format!("medbrains/{env}/{tenant}/{name}", tenant = ctx.tenant_id);
+    match ctx.secret_resolver.get(&tenant_key).await {
+        Ok(val) => Ok(val),
+        Err(medbrains_core::secrets::SecretError::NotFound(_)) => {
+            let platform_key = format!("medbrains/{env}/platform/{name}");
+            ctx.secret_resolver
+                .get(&platform_key)
+                .await
+                .map_err(|e| HandlerError::Transient(format!("secret {name}: {e}")))
+        }
+        Err(e) => Err(HandlerError::Transient(format!("secret {name}: {e}"))),
+    }
 }
 
 fn classify_reqwest_err(e: &reqwest::Error) -> HandlerError {
