@@ -1,47 +1,34 @@
 ---
-// Download: every MedBrains release asset, linked from GitHub Releases so the page
-// never needs editing per release.
+// Download: every MedBrains release across every surface and OS.
+// Latest standalone desktop installers and Android APK are served from MedBrains's own
+// Mumbai S3 + CloudFront CDN (https://www.medbrains.in/releases/...) for fast Indian
+// hospital downloads with zero GitHub login required.
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import SandboxBar from "../components/SandboxBar.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
 import { CONTROL_PLANE_URL, DEMO_SANDBOX, SITE, YOUTUBE } from "../consts";
+import {
+  DESKTOP_STANDALONE,
+  LATEST_RELEASE_URL,
+  LATEST_VERSION,
+  MOBILE_SURFACES,
+  OS_TARGETS,
+  REPO,
+  SERVER_BINARIES,
+  STANDALONE_CDN,
+  VERSION_HISTORY,
+} from "../data/releases";
 import Base from "../layouts/Base.astro";
 
-// The version shown on the page. Change this one line per release.
-const VERSION = "3.33.0";
-const REPO = "https://github.com/medbrains/medbrains";
-// ponytail: OS image and desktop asset names carry the version, so they can only link to the
-// release page. Drop version numbers from asset names in release.yml for stable latest/download links.
-const RELEASE = `${REPO}/releases/latest`;
-const direct = (asset: string) => `${REPO}/releases/latest/download/${asset}`;
-const os = (suffix: string) => `medbrains-os-v${VERSION}-${suffix}`;
-const app = (suffix: string) => `MedBrains_${VERSION}_${suffix}`;
-// The format a link names, from the file name: "x.raw.zst" is "RAW", "x.msi" is "MSI".
 const format = (file: string) => file.replace(/\.zst$/, "").split(".").pop()?.toUpperCase();
 const arch = (file: string) => (file.includes("arm64") ? "arm64" : "x86-64");
+const osReleaseUrl = `${REPO}/releases/tag/v3.35.6`;
+const directLatest = (asset: string) => `${REPO}/releases/latest/download/${asset}`;
 
-const OS_TARGETS = [
-  { where: "Bare metal", how: "Write the ISO to a USB stick and boot the machine from it.", files: [os("x86-64.iso"), os("arm64.iso")] },
-  { where: "VMware", how: "Import the OVA, or attach the VMDK to a new virtual machine.", files: [os("x86-64.ova"), os("x86-64.vmdk")] },
-  { where: "Hyper-V", how: "Attach the VHDX to a new Generation 2 virtual machine.", files: [os("x86-64.vhdx")] },
-  { where: "KVM and Proxmox", how: "Use the qcow2 file as the virtual machine's disk.", files: [os("x86-64.qcow2"), os("arm64.qcow2")] },
-  { where: "Azure", how: "Decompress with zstd, then upload the VHD as a managed disk.", files: [os("x86-64-azure.vhd.zst")] },
-  { where: "AWS", how: "Decompress with zstd, then import the raw disk as a snapshot.", files: [os("x86-64.raw.zst"), os("arm64.raw.zst")] },
-];
-const DESKTOP = [
-  { where: "Windows", files: [app("x64-setup-unsigned.exe"), app("x64-unsigned.msi")] },
-  { where: "macOS", files: [app("universal-unsigned.dmg")] },
-  { where: "Linux", files: [app("amd64.AppImage"), app("amd64.deb"), `MedBrains-${VERSION}-1.x86_64.rpm`] },
-];
-const SERVER = [
-  { label: "Server binaries for Linux x86-64", file: "medbrains-server-bins-linux-x86-64.tar.gz" },
-  { label: "Server binaries for Linux arm64", file: "medbrains-server-bins-linux-arm64.tar.gz" },
-  { label: "Web app, built", file: "medbrains-web-dist.tar.gz" },
-];
-
-const title = "Download MedBrains: OS image, desktop and apps";
-const description = "Download MedBrains OS for bare metal, VMware, Hyper-V, KVM, Azure or AWS, plus the desktop client, the Android staff app and the server binaries.";
+const title = "Download MedBrains: desktop, mobile, OS image & versions";
+const description =
+  "Download MedBrains v3.36.1 standalone desktop installers (Windows, macOS, Linux) from MedBrains India CDN, plus Android, iOS, OS images & version history.";
 const home = new URL("/", Astro.site).href;
 const url = new URL("/download", Astro.site).href;
 const schema = [
@@ -62,130 +49,259 @@ const schema = [
     <section class="hero">
       <div class="wrap">
         <nav class="crumbs-dark" aria-label="Breadcrumb"><a href="/">{SITE.brand}</a> / <span>Download</span></nav>
-        <p class="eyebrow">Version {VERSION}</p>
+        <p class="eyebrow">Version {LATEST_VERSION} · Fast India CDN</p>
         <h1>Download <span>MedBrains.</span></h1>
-        <p class="lede">Everything comes from our GitHub releases. Start with the OS image: it runs the whole hospital. MedBrains is open source under the AGPL-3.0-only licence.</p>
+        <p class="lede">
+          Direct downloads for every surface and OS — served from MedBrains's Mumbai CloudFront CDN with zero GitHub login required. Open source under AGPL-3.0-only.
+        </p>
         <div class="actions">
-          <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Self-Onboard &amp; Price Now <span aria-hidden="true">→</span></a>
-          <a class="btn btn-accent" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Demo Now <span aria-hidden="true">→</span></a>
-          <a class="btn btn-ghost" href="#os-title">Get the OS image</a>
-          <a class="btn btn-ghost" href="#verify-title">Verify your download</a>
-          <a class="btn btn-ghost" href={YOUTUBE.deployment} target="_blank" rel="noopener">Watch deployment walkthrough</a>
+          <a class="btn btn-primary" href="#desktop-title">Desktop Standalone (Windows / macOS) <span aria-hidden="true">→</span></a>
+          <a class="btn btn-accent" href="#versions-title">All Versions by Surface &amp; OS</a>
+          <a class="btn btn-ghost" href="#mobile-title">Mobile &amp; TV</a>
+          <a class="btn btn-ghost" href="#os-title">MedBrains OS</a>
+          <a class="btn btn-ghost" href="#verify-title">Verify SHA-256</a>
         </div>
         <SandboxBar />
       </div>
     </section>
 
     <div class="paper">
-      <section class="section tinted" aria-labelledby="cp-callout-title">
+      <section class="section" aria-labelledby="desktop-title">
         <div class="wrap">
-          <div class="cp-callout">
-            <div class="cp-copy">
-              <p class="eyebrow tag">MedBrains Control Plane</p>
-              <h2 id="cp-callout-title" class="title">Need self-service sizing, AWS Marketplace, hardware, or offline licenses?</h2>
-              <p class="cp-lede">Skip manual guesswork. Use <strong>MedBrains Control Plane</strong> — zero hospital login or patient data required — to size 10 to 10,000+ beds, configure bricks, launch a 14-day free trial, or order turnkey hardware and offline leases.</p>
-              <ul class="cp-list">
-                <li><strong>Self-service sizing &amp; cloud launch:</strong> Clinics from INR 499/mo on Shared Rust Cloud, or hospitals on AWS Marketplace in your own VPC.</li>
-                <li><strong>MedBrains OS &amp; Turnkey TPM 2.0 Appliances:</strong> Compare bare-metal OS images against pre-imaged primary and standby hospital appliances.</li>
-                <li><strong>Offline post-quantum licensing (<code>.mblease v2</code>):</strong> Dual-signed Ed25519 + FIPS 204 ML-DSA-65 leases that verify 100% offline for air-gapped hospitals.</li>
-                <li><strong>3-stage cart &amp; CFO approval:</strong> Export an itemized commercial quote with Encrypted Cloud PACS (mTLS + CMEK) and opt-in Stalwart Mail v0.15.5.</li>
-              </ul>
-              <div class="actions">
-                <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Launch Control Plane <span aria-hidden="true">→</span></a>
-                <a class="btn btn-ghost dark" href="/blog/medbrains-control-plane-self-service-hospital-deployment">Read the Control Plane guide</a>
-                <a class="btn btn-ghost dark" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try live demo</a>
-              </div>
-            </div>
+          <p class="eyebrow tag">Recommended for Clinics &amp; Staff Computers · MedBrains India CDN</p>
+          <h2 id="desktop-title" class="title">Desktop standalone &amp; client (v{LATEST_VERSION})</h2>
+          <p class="note">
+            Windows and macOS builds bundle native PostgreSQL 17 and the local hospital server — double-click to install with zero Docker, copy your live clinic database on first run, and work 100% offline with automatic timed backups and cloud sync on reconnect.
+          </p>
+          <div class="grid">
+            {DESKTOP_STANDALONE.map((group) => (
+              <article class="feature">
+                <p class="surface-kicker">{group.surface}</p>
+                <h3>{group.os}</h3>
+                <p>{group.summary}</p>
+                <ul class="files">
+                  {group.assets.map((asset) => (
+                    <li>
+                      <a href={asset.href}>
+                        {asset.label} <span class="size">({asset.size})</span>
+                      </a>
+                      <span class="meta">
+                        <code>{asset.file}</code>
+                        {asset.cdn && <span class="cdn-pill">India CDN</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+          <div class="warn" role="note">
+            <h3>First-time install note (unsigned builds)</h3>
+            <p>
+              Windows and macOS show a standard first-run prompt until EV code signing is enabled. Verify your file against
+              <a href={`${STANDALONE_CDN}/SHA256SUMS`}>SHA256SUMS</a> before opening.
+            </p>
+            <ul>
+              <li><strong>Windows:</strong> on "Windows protected your PC", click <em>More info</em> → <em>Run anyway</em>.</li>
+              <li><strong>macOS:</strong> open once, then go to <em>System Settings → Privacy &amp; Security → Open Anyway</em>.</li>
+            </ul>
           </div>
         </div>
       </section>
 
-      <section class="section" aria-labelledby="os-title">
+      <section class="section tinted" aria-labelledby="mobile-title">
         <div class="wrap">
-          <p class="eyebrow tag">Recommended</p>
-          <h2 id="os-title" class="title">OS image</h2>
-          <p class="note">One image for every machine. Pick where it will run. Each link opens the release page; download the file named below the link.</p>
+          <p class="eyebrow tag">For Staff Phones, Tablets &amp; Waiting Rooms</p>
+          <h2 id="mobile-title" class="title">Mobile &amp; TV surfaces</h2>
+          <p class="note">Native Android (Kotlin + Jetpack Compose) and iOS (Swift 6 + SwiftUI) apps built for hospital rounds, OPD, and waiting-room token boards.</p>
+          <div class="grid">
+            {MOBILE_SURFACES.map((group) => (
+              <article class="feature">
+                <p class="surface-kicker">{group.surface}</p>
+                <h3>{group.os}</h3>
+                <p>{group.summary}</p>
+                <ul class="files">
+                  {group.assets.map((asset) => (
+                    <li>
+                      <a href={asset.href}>
+                        {asset.label} <span class="size">({asset.size})</span>
+                      </a>
+                      <span class="meta">
+                        <code>{asset.file}</code>
+                        {asset.cdn && <span class="cdn-pill">India CDN</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="versions-title">
+        <div class="wrap">
+          <p class="eyebrow tag">Versioned Release Archive</p>
+          <h2 id="versions-title" class="title">All versions by surface &amp; OS</h2>
+          <p class="note">
+            Every published MedBrains version across Windows, macOS, Linux, Mobile, Server binaries, and OS images, with direct checksums for auditing and rollback.
+          </p>
+          <div class="table-wrap">
+            <table class="versions-table">
+              <thead>
+                <tr>
+                  <th scope="col">Version</th>
+                  <th scope="col">Windows</th>
+                  <th scope="col">macOS</th>
+                  <th scope="col">Linux</th>
+                  <th scope="col">Mobile</th>
+                  <th scope="col">Server &amp; OS</th>
+                  <th scope="col">Checksums</th>
+                </tr>
+              </thead>
+              <tbody>
+                {VERSION_HISTORY.map((row) => (
+                  <tr>
+                    <td class="ver-cell">
+                      <strong>{row.version}</strong>
+                      <span class="ver-date">{row.date}</span>
+                      <span class={`chan-pill ${row.channel.startsWith("Latest") ? "live" : ""}`}>{row.channel}</span>
+                    </td>
+                    <td>
+                      <ul class="cell-links">
+                        {(row.windows ?? []).map((item) => (
+                          <li><a href={item.href}>{item.label}</a></li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td>
+                      <ul class="cell-links">
+                        {(row.macos ?? []).map((item) => (
+                          <li><a href={item.href}>{item.label}</a></li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td>
+                      <ul class="cell-links">
+                        {(row.linux ?? []).map((item) => (
+                          <li><a href={item.href}>{item.label}</a></li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td>
+                      <ul class="cell-links">
+                        {(row.mobile ?? []).map((item) => (
+                          <li><a href={item.href}>{item.label}</a></li>
+                        ))}
+                      </ul>
+                    </td>
+                    <td>
+                      <ul class="cell-links">
+                        {(row.server ?? []).map((item) => (
+                          <li><a href={item.href}>{item.label}</a></li>
+                        ))}
+                        {row.osImagesUrl && <li><a href={row.osImagesUrl}>MedBrains OS images</a></li>}
+                        {!row.server?.length && !row.osImagesUrl && <li class="muted-text">Desktop + Mobile release</li>}
+                      </ul>
+                    </td>
+                    <td>
+                      <a href={row.checksumUrl}>SHA256SUMS</a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="small">
+            Need older tags or full release notes? Browse all historical tags on <a href={`${REPO}/releases`}>GitHub Releases</a>.
+          </p>
+        </div>
+      </section>
+
+      <section class="section tinted" aria-labelledby="os-title">
+        <div class="wrap">
+          <p class="eyebrow tag">Hospital Server Appliance</p>
+          <h2 id="os-title" class="title">MedBrains OS images</h2>
+          <p class="note">One appliance image for every server or hypervisor. Pick your platform below to open the release assets.</p>
           <div class="grid">
             {OS_TARGETS.map((t) => (
               <article class="feature">
                 <h3>{t.where}</h3>
                 <p>{t.how}</p>
                 <ul class="files">
-                  {t.files.map((f) => <li><a href={RELEASE}>{t.where}: {format(f)} for {arch(f)}</a><code>{f}</code></li>)}
+                  {t.files.map((f) => (
+                    <li>
+                      <a href={osReleaseUrl}>{t.where}: {format(f)} for {arch(f)}</a>
+                      <code>{f}</code>
+                    </li>
+                  ))}
                 </ul>
               </article>
             ))}
           </div>
-          <p class="small">Not sure which processor you have? Most servers and PCs are x86-64 (Intel or AMD). See the <a href="/os">MedBrains OS page</a> for hardware sizes.</p>
+          <p class="small">
+            Not sure which processor you have? Most hospital servers and PCs are x86-64 (Intel or AMD). See the <a href="/os">MedBrains OS page</a> for hardware sizing.
+          </p>
         </div>
       </section>
 
-      <section class="section tinted" aria-labelledby="desktop-title">
-        <div class="wrap">
-          <p class="eyebrow tag">For staff computers</p>
-          <h2 id="desktop-title" class="title">Desktop client</h2>
-          <div class="grid">
-            {DESKTOP.map((d) => (
-              <article class="feature">
-                <h3>{d.where}</h3>
-                <ul class="files">
-                  {d.files.map((f) => <li><a href={RELEASE}>{d.where}: {format(f)} installer</a><code>{f}</code></li>)}
-                </ul>
-              </article>
-            ))}
-          </div>
-          <div class="warn" role="note">
-            <h3>The desktop apps are not code-signed yet</h3>
-            <p>Windows and macOS will warn you when you install them. Check the file first: its checksum must match the line in SHA256SUMS (see <a href="#verify-title">Verify your download</a>). If it does not match, delete the file.</p>
-            <ul>
-              <li><strong>Windows:</strong> on the "Windows protected your PC" screen, choose "More info", then "Run anyway".</li>
-              <li><strong>macOS:</strong> open the app once, then go to System Settings, Privacy and Security, and choose "Open Anyway".</li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" aria-labelledby="android-title">
+      <section class="section" aria-labelledby="server-title">
         <div class="wrap narrow">
-          <p class="eyebrow tag">For staff phones</p>
-          <h2 id="android-title" class="title">Android staff app</h2>
-          <p class="note">Install the APK on a staff phone. Android will ask you to allow installs from your browser or file manager.</p>
-          <div class="actions">
-            <a class="btn btn-primary" href={direct("medbrains-staff-android.apk")}>Download the Android staff app (APK)</a>
-          </div>
-          <p class="small">The Play Store bundle (.aab) is on the <a href={RELEASE}>release page</a>. The iPhone apps are not in this release yet. The patient app is not in this release yet.</p>
-        </div>
-      </section>
-
-      <section class="section tinted" aria-labelledby="server-title">
-        <div class="wrap narrow">
-          <p class="eyebrow tag">For advanced users</p>
-          <h2 id="server-title" class="title">Server binaries</h2>
-          <p class="note">Run MedBrains on your own Linux server instead of the OS image. You set up PostgreSQL and the services yourself.</p>
+          <p class="eyebrow tag">For Self-Hosted Linux Servers</p>
+          <h2 id="server-title" class="title">Server binaries &amp; web bundle</h2>
+          <p class="note">Run MedBrains directly on Ubuntu / Debian with your own PostgreSQL 17 server.</p>
           <ul class="files list">
-            {SERVER.map((s) => <li><a href={direct(s.file)}>{s.label}</a><code>{s.file}</code></li>)}
+            {SERVER_BINARIES.map((s) => (
+              <li>
+                <a href={s.href}>{s.label} <span class="size">({s.size})</span></a>
+                <code>{s.file}</code>
+              </li>
+            ))}
           </ul>
+        </div>
+      </section>
+
+      <section class="section tinted" aria-labelledby="cp-callout-title">
+        <div class="wrap">
+          <div class="cp-callout">
+            <div class="cp-copy">
+              <p class="eyebrow tag">MedBrains Control Plane</p>
+              <h2 id="cp-callout-title" class="title">Need self-service sizing, AWS Marketplace, hardware, or offline licenses?</h2>
+              <p class="cp-lede">
+                Use <strong>MedBrains Control Plane</strong> to size 10 to 10,000+ beds, launch a 14-day free trial, or order turnkey hospital appliances and offline leases.
+              </p>
+              <div class="actions">
+                <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Launch Control Plane <span aria-hidden="true">→</span></a>
+                <a class="btn btn-ghost dark" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try live demo</a>
+                <a class="btn btn-ghost dark" href={YOUTUBE.deployment} target="_blank" rel="noopener noreferrer">Watch deployment walkthrough</a>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       <section class="section" aria-labelledby="verify-title">
         <div class="wrap narrow">
-          <p class="eyebrow tag">Check before you install</p>
+          <p class="eyebrow tag">Check Before You Install</p>
           <h2 id="verify-title" class="title">Verify your download</h2>
-          <p class="note">Download <a href={direct("SHA256SUMS")}>SHA256SUMS</a> and its signature <a href={direct("SHA256SUMS.sigstore.json")}>SHA256SUMS.sigstore.json</a> into the same folder as your file.</p>
+          <p class="note">
+            Download <a href={`${STANDALONE_CDN}/SHA256SUMS`}>v{LATEST_VERSION} Standalone SHA256SUMS</a> (or
+            <a href={directLatest("SHA256SUMS")}>GitHub Release SHA256SUMS</a> &amp;
+            <a href={directLatest("SHA256SUMS.sigstore.json")}>Sigstore bundle</a>) into the same folder as your installer.
+          </p>
           <ol class="commit">
-            <li>Check that the file is not damaged or changed. Every file you downloaded should say "OK".
+            <li>Check that the installer is intact and unchanged. Every file should print "OK".
               <pre><code>sha256sum --ignore-missing -c SHA256SUMS</code></pre>
-              On macOS, use <code>shasum -a 256 --ignore-missing -c SHA256SUMS</code>. On Windows, run <code>certutil -hashfile FILE SHA256</code> and compare it with the line for that file.
+              On macOS, run <code>shasum -a 256 --ignore-missing -c SHA256SUMS</code>. On Windows, run <code>certutil -hashfile MedBrains_3.36.1_x64-setup.exe SHA256</code>.
             </li>
-            <li>Check that SHA256SUMS came from our release workflow, using <a href="https://docs.sigstore.dev/cosign/system_config/installation/">cosign</a>. It should say "Verified OK".
+            <li>For signed GitHub release tags, verify the Sigstore signature with <a href="https://docs.sigstore.dev/cosign/system_config/installation/">cosign</a>:
               <pre><code>{`cosign verify-blob SHA256SUMS \\
   --bundle SHA256SUMS.sigstore.json \\
   --certificate-identity-regexp '^${REPO}/.github/workflows/release.yml@refs/tags/v' \\
   --certificate-oidc-issuer https://token.actions.githubusercontent.com`}</code></pre>
             </li>
           </ol>
-          <p class="small">If either check fails, do not install the file. Tell us at <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.</p>
+          <p class="small">If any checksum fails, delete the file and contact <a href={`mailto:${SITE.email}`}>{SITE.email}</a>. Latest GitHub tag: <a href={LATEST_RELEASE_URL}>{LATEST_RELEASE_URL}</a>.</p>
         </div>
       </section>
     </div>
@@ -205,7 +321,7 @@ const schema = [
     .eyebrow { color: var(--pulse); }
     h1 { font: 900 clamp(2.3rem, 6vw, 4.4rem) var(--display); letter-spacing: -.035em; line-height: 1.02; margin: 0 0 20px; max-width: 16ch; }
     h1 span { color: var(--sky); }
-    .lede { color: var(--night-text); font-size: 1.15rem; max-width: 60ch; margin: 0 0 32px; }
+    .lede { color: var(--night-text); font-size: 1.15rem; max-width: 64ch; margin: 0 0 32px; }
     .btn-ghost {
       color: #f5f7fa;
       border-color: rgb(255 255 255 / 34%);
@@ -222,43 +338,70 @@ const schema = [
     padding: 36px; border: 1px solid var(--line); border-top: 4px solid var(--blue); border-radius: var(--radius-lg);
     background: var(--paper); box-shadow: var(--shadow-soft);
     .title { margin-bottom: 14px; max-width: 30ch; }
-    .cp-lede { margin: 0 0 20px; color: var(--ink-2); max-width: 72ch; font-size: 1.06rem; }
-    .cp-list {
-      margin: 0 0 28px; padding-left: 1.2em; display: grid; gap: 10px; color: var(--ink-2); max-width: 74ch;
-      strong { color: var(--ink); }
-      code { font: 600 .86rem var(--mono); color: var(--blue-deep); }
-    }
+    .cp-lede { margin: 0 0 24px; color: var(--ink-2); max-width: 72ch; font-size: 1.06rem; }
     .btn.dark { color: var(--ink); border-color: var(--line); }
     .btn.dark:hover { background: var(--paper-2); }
   }
 
   .paper { background: var(--paper); color: var(--ink); }
-  .paper .section { padding: 88px 0; }
+  .paper .section { padding: 80px 0; }
   .tinted { background: var(--paper-2); }
   .narrow > * { max-width: 860px; }
-  .title { font: 800 clamp(1.7rem, 3.4vw, 2.4rem)/1.1 var(--display); letter-spacing: -.025em; margin: 0 0 32px; max-width: 26ch; }
+  .title { font: 800 clamp(1.7rem, 3.4vw, 2.4rem)/1.1 var(--display); letter-spacing: -.025em; margin: 0 0 28px; max-width: 28ch; }
   .eyebrow.tag { color: var(--purple); }
-  .note { margin: -16px 0 28px; color: var(--ink-2); max-width: 70ch; }
+  .note { margin: -12px 0 28px; color: var(--ink-2); max-width: 74ch; }
   .small { margin: 24px 0 0; color: var(--muted); font-size: .95rem; max-width: 80ch; }
   .paper a:not(.btn) { color: var(--blue-deep); }
 
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .feature {
     padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); box-shadow: var(--shadow-soft);
+    .surface-kicker { font: 700 .74rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
     h3 { font: 800 1.12rem var(--display); letter-spacing: -.02em; margin: 0 0 8px; }
     p { margin: 0; color: var(--ink-2); }
   }
 
   .files {
-    margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 12px;
-    li { display: grid; gap: 2px; }
+    margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 14px;
+    li { display: grid; gap: 4px; }
     a { font-weight: 700; min-height: 24px; }
+    .size { font-weight: 500; color: var(--muted); font-size: .88rem; }
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     code { font: .78rem var(--mono); color: var(--muted); overflow-wrap: anywhere; }
   }
   .files.list li { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
 
+  .cdn-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font: 700 .7rem var(--mono); letter-spacing: .03em;
+    background: var(--paper-2); border: 1px solid var(--line); color: var(--ink);
+  }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); }
+  .versions-table {
+    width: 100%; border-collapse: collapse; font-size: .9rem; text-align: left;
+    th, td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font: 700 .78rem var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--paper-2); }
+    tr:last-child td { border-bottom: 0; }
+  }
+  .ver-cell {
+    min-width: 150px; display: grid; gap: 4px;
+    strong { font: 800 1rem var(--mono); color: var(--ink); }
+    .ver-date { font-size: .8rem; color: var(--muted); }
+  }
+  .chan-pill {
+    display: inline-block; width: fit-content; padding: 2px 8px; border-radius: 999px;
+    font: 700 .7rem var(--mono); border: 1px solid var(--line); color: var(--ink-2); background: var(--paper-2);
+    &.live { border-color: var(--blue); color: var(--blue-deep); }
+  }
+  .cell-links {
+    margin: 0; padding: 0; list-style: none; display: grid; gap: 6px;
+    a { font-weight: 600; white-space: nowrap; }
+  }
+  .muted-text { color: var(--muted); font-size: .84rem; }
+
   .warn {
-    margin-top: 28px; padding: 24px 26px; border-left: 4px solid var(--purple); background: var(--paper); border-radius: 0 var(--radius) var(--radius) 0;
+    margin-top: 28px; padding: 24px 26px; border-left: 4px solid var(--purple); background: var(--paper-2); border-radius: 0 var(--radius) var(--radius) 0;
     h3 { font: 800 1.12rem var(--display); margin: 0 0 8px; }
     p, li { color: var(--ink-2); }
     p { margin: 0 0 12px; }
@@ -267,9 +410,9 @@ const schema = [
 
   .commit {
     margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; counter-reset: step;
-    li { min-width: 0; counter-increment: step; padding: 16px 20px 16px 24px; border-left: 4px solid var(--blue); background: var(--paper-2); border-radius: 0 var(--radius) var(--radius) 0; color: var(--ink-2); font-size: 1.05rem; }
+    li { min-width: 0; counter-increment: step; padding: 16px 20px 16px 24px; border-left: 4px solid var(--blue); background: var(--paper-2); border-radius: 0 var(--radius) var(--radius) 0; color: var(--ink-2); font-size: 1.02rem; }
     li::before { content: counter(step) ". "; font-weight: 700; color: var(--ink); }
-    code { font: .88rem var(--mono); }
+    code { font: .86rem var(--mono); }
   }
   pre {
     margin: 12px 0; padding: 16px 18px; overflow-x: auto; border-radius: var(--radius);
