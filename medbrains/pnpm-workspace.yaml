@@ -51,6 +51,10 @@ overrides:
   # CVE-2026-137201 (medium): node-semver ReDoS in range parsing.
   "semver@>=6.0.0 <6.3.2": "6.3.2"
   "semver@>=7.0.0 <7.8.6": "7.8.6"
-  "domutils@>=1.3.0 <=4.0.2": "4.1.0"
   "es-toolkit@>=1.26.0 <1.53.1": "1.53.1"
   "parse5@>=7.0.0 <8.1.1": "8.1.1"
+
+auditConfig:
+  ignoreGhsas:
+    - GHSA-42h4-gpjh-8xhf  # build-time Docusaurus css-select@5 incompatible with domutils@4 expires 2027-01-22
+    - GHSA-67qx-9g9r-35qr  # build-time Docusaurus css-select@5 incompatible with domutils@4 expires 2027-01-22
