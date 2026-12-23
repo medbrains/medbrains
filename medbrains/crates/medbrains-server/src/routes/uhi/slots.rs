@@ -127,6 +127,8 @@ impl Slot {
             reason: Some(reason.to_owned()),
             otp: None,
             campaign_code: None,
+            is_telehealth: false,
+            video_provider: None,
         }
     }
 
