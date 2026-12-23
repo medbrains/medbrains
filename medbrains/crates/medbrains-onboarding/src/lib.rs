@@ -1,3 +1,4 @@
+pub mod clinic_defaults;
 pub mod email_verification;
 mod password;
 pub mod sizing;
@@ -118,9 +119,12 @@ pub struct InitRequest {
     pub admin_email: String,
     pub admin_password: String,
     pub admin_full_name: String,
-    /// The facility and placement a trial sign-up described. Required on the
-    /// trial server, where it is what the 30-day trial is quoted on.
+    /// The facility and placement a trial sign-up described.
     pub plan: Option<trial::TrialPlan>,
+    #[serde(default)]
+    pub country_code: Option<String>,
+    #[serde(default)]
+    pub specialty_system: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -279,27 +283,7 @@ pub async fn init(
         Some(plan) => Some(trial::start(&mut tx, tenant_id, plan, signup_ip.as_deref()).await?),
         None => None,
     };
-
-    // Issue a verification email (advisory — does not block login). The link
-    // points at the public app origin from the request host.
-    let verify_base = headers
-        .get("x-forwarded-host")
-        .or_else(|| headers.get(axum::http::header::HOST))
-        .and_then(|v| v.to_str().ok())
-        .map_or_else(
-            || "https://localhost".to_owned(),
-            |host| format!("https://{}", host.split(':').next().unwrap_or(host)),
-        );
-    email_verification::issue(&mut tx, tenant_id, user_id, &body.admin_email, &verify_base).await?;
-
-    // Create onboarding progress record
-    sqlx::query(
-        "INSERT INTO onboarding_progress (tenant_id, current_step, completed_steps) \
-         VALUES ($1, 2, '[1]')",
-    )
-    .bind(tenant_id)
-    .execute(&mut *tx)
-    .await?;
+    clinic_defaults::finalize_tenant_init(&mut tx, tenant_id, user_id, &headers, &body).await?;
 
     // Audit log
     medbrains_db::audit::AuditLogger::log(
