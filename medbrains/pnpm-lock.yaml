@@ -47,6 +47,7 @@ overrides:
   semver@>=7.0.0 <7.8.6: 7.8.6
   es-toolkit@>=1.26.0 <1.53.1: 1.53.1
   parse5@>=7.0.0 <8.1.1: 8.1.1
+  axios@<1.22.0: 1.22.0
 
 importers:
 
@@ -5693,8 +5694,8 @@ packages:
     resolution: {integrity: sha512-KunSNx+TVpkAw/6ULfhnx+HWRecjqZGTOyquAoWHYLRSdK1tB5Ihce1ZW+UY3fj33bYAFWPu7W/GRSmmrCGuxA==}
     engines: {node: '>=4'}
 
-  axios@1.21.0:
-    resolution: {integrity: sha512-YCzXMB53Q9PZBsh7yN7wtapit4WepwcHS2fP8QhGsBxSz5YtgYobV7GGlWlAJi+RxfU77GQTQi2DSLUma42EYA==}
+  axios@1.22.0:
+    resolution: {integrity: sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==}
 
   b4a@1.9.0:
     resolution: {integrity: sha512-dpfcF9fDNR6++cthXR67iyhgqWy9CBouAvIWhIntzBG6cvK/cnIPiZQjBwi/ZqjjBEDGfoNDtmB0kTjroOJ3pQ==}
@@ -9286,10 +9287,6 @@ packages:
   proxy-from-env@1.1.0:
     resolution: {integrity: sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==}
 
-  proxy-from-env@2.1.0:
-    resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
-    engines: {node: '>=10'}
-
   punycode.js@2.3.1:
     resolution: {integrity: sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==}
     engines: {node: '>=6'}
@@ -11408,7 +11405,7 @@ snapshots:
     dependencies:
       '@allurereport/core-api': 3.22.1
       '@allurereport/plugin-api': 3.22.1
-      axios: 1.21.0
+      axios: 1.22.0
       glob: 14.0.6
     transitivePeerDependencies:
       - bare-abort-controller
@@ -11552,7 +11549,7 @@ snapshots:
     dependencies:
       '@allurereport/core-api': 3.22.1
       '@allurereport/plugin-api': 3.22.1
-      axios: 1.21.0
+      axios: 1.22.0
     transitivePeerDependencies:
       - bare-abort-controller
       - debug
@@ -11610,7 +11607,7 @@ snapshots:
       '@allurereport/plugin-api': 3.22.1
       '@allurereport/reader-api': 3.22.1
       '@allurereport/service': 3.22.1
-      axios: 1.21.0
+      axios: 1.22.0
       form-data: 4.0.6
       lodash-es: 4.18.1
       p-limit: 7.3.3
@@ -11633,7 +11630,7 @@ snapshots:
     dependencies:
       '@allurereport/core-api': 3.22.1
       '@allurereport/plugin-api': 3.22.1
-      axios: 1.21.0
+      axios: 1.22.0
     transitivePeerDependencies:
       - bare-abort-controller
       - debug
@@ -11663,7 +11660,7 @@ snapshots:
     dependencies:
       '@allurereport/core-api': 3.22.1
       '@allurereport/plugin-api': 3.22.1
-      axios: 1.21.0
+      axios: 1.22.0
       open: 11.0.4
     transitivePeerDependencies:
       - bare-abort-controller
@@ -17207,12 +17204,11 @@ snapshots:
 
   axe-core@4.11.4: {}
 
-  axios@1.21.0:
+  axios@1.22.0:
     dependencies:
       follow-redirects: 1.16.2(debug@4.4.3)
       form-data: 4.0.6
       https-proxy-agent: 5.0.1
-      proxy-from-env: 2.1.0
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -21421,8 +21417,6 @@ snapshots:
       ipaddr.js: 1.9.1
 
   proxy-from-env@1.1.0: {}
-
-  proxy-from-env@2.1.0: {}
 
   punycode.js@2.3.1: {}
 
