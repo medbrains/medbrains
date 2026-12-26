@@ -7394,6 +7394,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-kernel",
  "medbrains-server-core",
  "medbrains-server-services",
  "rust_decimal",

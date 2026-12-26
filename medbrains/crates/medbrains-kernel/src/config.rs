@@ -155,6 +155,26 @@ pub async fn upsert_setting_audited(
     Ok(row)
 }
 
+/// Lists up to `limit` (clamped `1..=200`) active-tenant `(code, name, city, value)` settings.
+pub async fn list_active_tenant_settings(
+    pool: &sqlx::PgPool,
+    category: &str,
+    key: &str,
+    limit: i64,
+) -> Result<Vec<(String, String, Option<String>, Value)>, sqlx::Error> {
+    let sql = "SELECT t.code, t.name, t.city, ts.value \
+               FROM tenant_settings ts JOIN tenants t ON t.id = ts.tenant_id \
+               WHERE ts.category = $1 AND ts.key = $2 AND ts.deleted_at IS NULL \
+                 AND t.is_active = true AND t.deleted_at IS NULL \
+               ORDER BY ts.updated_at DESC LIMIT $3";
+    sqlx::query_as(sql)
+        .bind(category)
+        .bind(key)
+        .bind(limit.clamp(1, 200))
+        .fetch_all(pool)
+        .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ConfigPath, parse};
