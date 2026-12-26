@@ -1,18 +1,8 @@
-import { Box, Group, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import {
-  SpotlightAction,
-  SpotlightActionsGroup,
-  SpotlightActionsList,
-  SpotlightEmpty,
-  SpotlightFooter,
-  SpotlightRoot,
-  SpotlightSearch,
-} from "@mantine/spotlight";
+import { SpotlightRoot, SpotlightSearch } from "@mantine/spotlight";
 import { useModuleStore, usePermissionStore } from "@medbrains/stores";
 import {
   IconBox,
-  IconCornerDownLeft,
   IconFileInvoice,
   IconReportMedical,
   IconSearch,
@@ -28,6 +18,8 @@ import { ShortcutLegendModal } from "@/components/ui/ShortcutLegendModal";
 import { NAV_GROUPS, type NavItemConfig, resolveIcon } from "@/config/navigation";
 import { useAiEnabled } from "@/hooks/useAiEnabled";
 import { useNavChords } from "@/hooks/useNavChords";
+import { useSpotlightPatients } from "@/hooks/useSpotlightPatients";
+import { SpotlightKeyHints, SpotlightResults } from "./SpotlightParts";
 import styles from "./SpotlightProvider.module.scss";
 
 export interface SpotlightEntry {
@@ -186,6 +178,18 @@ function filterActions(query: string, entries: SpotlightEntry[]): SpotlightEntry
   );
 }
 
+/** Group spotlight entries by their display section label in insertion order. */
+function groupSpotlightEntries(entries: readonly SpotlightEntry[]): Map<string, SpotlightEntry[]> {
+  const map = new Map<string, SpotlightEntry[]>();
+  for (const entry of entries) {
+    const group = map.get(entry.group) ?? [];
+    group.push(entry);
+    map.set(entry.group, group);
+  }
+  return map;
+}
+
+/** Global `Cmd+K` command spotlight with navigation, quick actions, and live patient lookup. */
 export function SpotlightProvider() {
   const navigate = useNavigate();
   const openAssistant = useAiAssistantStore((s) => s.open);
@@ -201,23 +205,18 @@ export function SpotlightProvider() {
     onOpenLegend: legend.open,
     enabled: !legendOpen,
   });
+  const canSearchPatients = hasPermission("patients.list") && !disabledModules.has("registration");
+  const patientLookup = useSpotlightPatients(query, canSearchPatients);
   const allEntries = useMemo(() => [...buildNavEntries(t), ...QUICK_ACTIONS], [t]);
   const permittedEntries = useMemo(
     () => visibleEntries(allEntries, hasPermission, disabledModules, aiEnabled),
     [allEntries, hasPermission, disabledModules, aiEnabled],
   );
   const filtered = useMemo(() => filterActions(query, permittedEntries), [query, permittedEntries]);
-  // Group filtered entries
-  const grouped = useMemo(() => {
-    const map = new Map<string, SpotlightEntry[]>();
-    for (const entry of filtered) {
-      const group = map.get(entry.group) ?? [];
-      group.push(entry);
-      map.set(entry.group, group);
-    }
-    return map;
-  }, [filtered]);
-
+  const grouped = useMemo(
+    () => groupSpotlightEntries([...patientLookup.entries, ...filtered]),
+    [patientLookup.entries, filtered],
+  );
   const handleAction = (path: string) => {
     if (path === ASK_AI_PATH) return openAssistant();
     if (path === ADD_PRODUCT_PATH) return openAddProduct();
@@ -237,64 +236,21 @@ export function SpotlightProvider() {
       classNames={{ content: styles.content, overlay: styles.overlay, inner: styles.inner }}
     >
       <SpotlightSearch
-        placeholder="Search pages, actions..."
+        placeholder={
+          canSearchPatients ? "Search pages, actions, patients..." : "Search pages, actions..."
+        }
         leftSection={<IconSearch size={18} stroke={1.5} />}
         className={styles.search}
       />
-
-      <SpotlightActionsList>
-        {filtered.length === 0 ? (
-          <SpotlightEmpty className={styles.empty}>
-            No results for &ldquo;{query}&rdquo;
-          </SpotlightEmpty>
-        ) : (
-          [...grouped.entries()].map(([group, entries]) => (
-            <SpotlightActionsGroup key={group} label={group} className={styles.actionsGroup}>
-              {entries.map((entry) => (
-                <SpotlightAction
-                  key={entry.id}
-                  className={styles.action}
-                  onClick={() => handleAction(entry.path)}
-                >
-                  <Group gap="md" wrap="nowrap" align="center">
-                    <Box className={styles.actionIcon}>{entry.icon}</Box>
-                    <div>
-                      <Text className={styles.actionLabel}>{entry.label}</Text>
-                      <Text className={styles.actionDescription}>{entry.description}</Text>
-                    </div>
-                  </Group>
-                </SpotlightAction>
-              ))}
-            </SpotlightActionsGroup>
-          ))
-        )}
-      </SpotlightActionsList>
-
+      <SpotlightResults
+        query={query}
+        grouped={grouped}
+        isSearchingPatients={patientLookup.isFetching}
+        patientSearchError={patientLookup.isError}
+        onSelect={handleAction}
+      />
       <SpotlightKeyHints />
     </SpotlightRoot>,
     <ShortcutLegendModal key="shortcuts" opened={legendOpen} onClose={legend.close} />,
   ];
-}
-
-/** Keyboard shortcut legend rendered at the bottom of the command spotlight. */
-function SpotlightKeyHints() {
-  const hints = [
-    [<IconCornerDownLeft key="r" size={10} />, "select"],
-    ["↑↓", "navigate"],
-    ["esc", "close"],
-  ] as const;
-  return (
-    <SpotlightFooter className={styles.footer}>
-      <Group gap="lg">
-        {hints.map(([key, label]) => (
-          <span key={label} className={styles.footerHint}>
-            <span className={styles.footerKbd}>{key}</span>
-            <Text size="xs" c="dimmed">
-              {label}
-            </Text>
-          </span>
-        ))}
-      </Group>
-    </SpotlightFooter>
-  );
 }
