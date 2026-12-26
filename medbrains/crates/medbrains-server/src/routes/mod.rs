@@ -133,7 +133,8 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/ws/notifications",
             get(notifications::notifications_ws_handler),
-        );
+        )
+        .merge(medbrains_telehealth::public_router());
 
     // Protected routes (auth required)
     let protected = crate::bricks::protected(Router::new(), &state)

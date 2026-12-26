@@ -1449,6 +1449,7 @@ GET /api/public/cms/posts anon=200 nocsrf=-
 GET /api/public/cms/posts/featured anon=200 nocsrf=-
 GET /api/public/cms/posts/{slug} anon=404 nocsrf=-
 GET /api/public/cms/unsubscribe/{token} anon=200 nocsrf=-
+GET /api/public/doctalk/rtc/{room_id} anon=400 nocsrf=-
 GET /api/public/doctors anon=200 nocsrf=-
 GET /api/public/error-tracking/config anon=200 nocsrf=-
 GET /api/public/invitations/{token} anon=400 nocsrf=-
