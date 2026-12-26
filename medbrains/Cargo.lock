@@ -8810,15 +8810,19 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-health-services",
+ "medbrains-kernel",
  "medbrains-outbox",
  "medbrains-server-core",
  "medbrains-server-services",
+ "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
+ "wiremock",
 ]
 
 [[package]]

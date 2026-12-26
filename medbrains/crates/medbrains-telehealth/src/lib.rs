@@ -11,6 +11,7 @@ mod allergy_check;
 pub mod cds;
 pub mod doctor_dashboard;
 pub mod doctor_profile;
+pub mod google_meet_transcript;
 pub mod public_booking;
 mod renal_check;
 mod substitution_signoffs;
@@ -113,10 +114,7 @@ pub fn router() -> Router<AppState> {
             "/api/telemedicine/consultations/{id}/join",
             get(telemedicine::get_join_info),
         )
-        .route(
-            "/api/telemedicine/consultations/{id}/status",
-            put(telemedicine::update_tele_status),
-        )
+        .merge(consultation_sync_routes())
         .route(
             "/api/admin/doctors",
             get(doctor_profile::list_doctors).post(doctor_profile::create_doctor),
@@ -133,5 +131,18 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/doctors/me/pending-signoffs",
             get(doctor_dashboard::list_my_pending_signoffs),
+        )
+}
+
+/// Consultation status and Google Meet transcript sync routes.
+fn consultation_sync_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/telemedicine/consultations/{id}/status",
+            put(telemedicine::update_tele_status),
+        )
+        .route(
+            "/api/telemedicine/consultations/{id}/sync-transcript",
+            post(google_meet_transcript::sync_transcript),
         )
 }
