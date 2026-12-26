@@ -323,6 +323,37 @@ codegen-units = 1
 strip = true
 trim-paths = "object"
 
+# Cold-path domain, bootstrap, import, and reporting crates: optimize for size
+# (`opt-level = "s"`) to shrink the server binary and improve instruction-cache
+# locality for hot request, auth, crypto, and clinical paths (inherited by
+# `release-appliance`).
+[profile.release.package.medbrains-seed]
+opt-level = "s"
+
+[profile.release.package.medbrains-setup]
+opt-level = "s"
+
+[profile.release.package.medbrains-print-data]
+opt-level = "s"
+
+[profile.release.package.medbrains-reports]
+opt-level = "s"
+
+[profile.release.package.medbrains-mrd]
+opt-level = "s"
+
+[profile.release.package.medbrains-history-import]
+opt-level = "s"
+
+[profile.release.package.medbrains-catalog-import]
+opt-level = "s"
+
+[profile.release.package.medbrains-onboarding]
+opt-level = "s"
+
+[profile.release.package.medbrains-documents-render]
+opt-level = "s"
+
 # Production hardware-appliance & cloud-fleet profile: full cross-crate Fat LTO
 # + abort-on-panic (+15-25% CPU throughput on JSON/Argon2id/ML-DSA-65).
 # Use with `RUSTFLAGS="-C target-cpu=x86-64-v3"` (MedBrains x86 appliances) or
