@@ -1106,68 +1106,6 @@ pub async fn get_triage(
     Ok(Json(row))
 }
 
-#[cfg(test)]
-mod triage_tests {
-    use super::run_triage;
-
-    fn syms(v: &[&str]) -> Vec<String> {
-        v.iter().map(|s| (*s).to_owned()).collect()
-    }
-
-    #[test]
-    fn acs_is_emergent() {
-        let o = run_triage(
-            &syms(&["chest_pain", "sweating"]),
-            Some(6),
-            &serde_json::json!({}),
-        );
-        assert_eq!(o.acuity, "emergent");
-        assert!(o.red_flags.contains(&"possible_acs".to_owned()));
-    }
-
-    #[test]
-    fn hypoxia_from_vitals() {
-        let o = run_triage(
-            &syms(&["cough"]),
-            Some(3),
-            &serde_json::json!({ "spo2": 88 }),
-        );
-        assert_eq!(o.acuity, "emergent");
-        assert!(o.red_flags.contains(&"hypoxia".to_owned()));
-    }
-
-    #[test]
-    fn hypertensive_urgency_alone_is_urgent() {
-        let o = run_triage(
-            &syms(&["headache"]),
-            Some(4),
-            &serde_json::json!({ "systolic": 190 }),
-        );
-        assert_eq!(o.acuity, "urgent");
-    }
-
-    #[test]
-    fn diastolic_alone_flags_hypertensive_urgency() {
-        let v = serde_json::json!({ "systolic": 170, "diastolic": 125 });
-        let o = run_triage(&syms(&["headache"]), Some(4), &v);
-        assert_eq!(o.acuity, "urgent");
-        assert!(o.red_flags.contains(&"hypertensive_urgency".to_owned()));
-    }
-
-    #[test]
-    fn high_severity_no_flag_is_urgent() {
-        let o = run_triage(&syms(&["abdominal_pain"]), Some(8), &serde_json::json!({}));
-        assert_eq!(o.acuity, "urgent");
-        assert!(o.red_flags.is_empty());
-    }
-
-    #[test]
-    fn mild_is_routine() {
-        let o = run_triage(&syms(&["sore_throat"]), Some(2), &serde_json::json!({}));
-        assert_eq!(o.acuity, "routine");
-    }
-}
-
 // ── Tele-triage research registry (de-identified, PHI-free) ────────────────
 // Closes the loop on the triage engine: aggregate performance + a de-identified row export for
 // research / rule-tuning. No patient_id, names, DOB, or free-text leave here — only structured
@@ -1309,4 +1247,67 @@ pub async fn triage_research_dataset(
     .await?;
     tx.commit().await?;
     Ok(Json(rows))
+}
+
+#[cfg(test)]
+mod triage_tests {
+    use super::run_triage;
+
+    /// Builds an owned symptom list for triage test cases.
+    fn syms(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn acs_is_emergent() {
+        let o = run_triage(
+            &syms(&["chest_pain", "sweating"]),
+            Some(6),
+            &serde_json::json!({}),
+        );
+        assert_eq!(o.acuity, "emergent");
+        assert!(o.red_flags.contains(&"possible_acs".to_owned()));
+    }
+
+    #[test]
+    fn hypoxia_from_vitals() {
+        let o = run_triage(
+            &syms(&["cough"]),
+            Some(3),
+            &serde_json::json!({ "spo2": 88 }),
+        );
+        assert_eq!(o.acuity, "emergent");
+        assert!(o.red_flags.contains(&"hypoxia".to_owned()));
+    }
+
+    #[test]
+    fn hypertensive_urgency_alone_is_urgent() {
+        let o = run_triage(
+            &syms(&["headache"]),
+            Some(4),
+            &serde_json::json!({ "systolic": 190 }),
+        );
+        assert_eq!(o.acuity, "urgent");
+    }
+
+    #[test]
+    fn diastolic_alone_flags_hypertensive_urgency() {
+        let v = serde_json::json!({ "systolic": 170, "diastolic": 125 });
+        let o = run_triage(&syms(&["headache"]), Some(4), &v);
+        assert_eq!(o.acuity, "urgent");
+        assert!(o.red_flags.contains(&"hypertensive_urgency".to_owned()));
+    }
+
+    #[test]
+    fn high_severity_no_flag_is_urgent() {
+        let o = run_triage(&syms(&["abdominal_pain"]), Some(8), &serde_json::json!({}));
+        assert_eq!(o.acuity, "urgent");
+        assert!(o.red_flags.is_empty());
+    }
+
+    #[test]
+    fn mild_is_routine() {
+        let o = run_triage(&syms(&["sore_throat"]), Some(2), &serde_json::json!({}));
+        assert_eq!(o.acuity, "routine");
+    }
 }

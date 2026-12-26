@@ -651,19 +651,6 @@ pub async fn assess_readmission_risk(
     Ok(Json(row))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::risk_band;
-
-    #[test]
-    fn bands() {
-        assert_eq!(risk_band(3), "low");
-        assert_eq!(risk_band(5), "moderate");
-        assert_eq!(risk_band(9), "moderate");
-        assert_eq!(risk_band(10), "high");
-    }
-}
-
 // ── Home care referral from discharge (#2966) ──────────────────────────────
 
 const REFERRAL_COLS: &str = "id, patient_id, referral_type, reason, status, provider, \
@@ -943,4 +930,17 @@ pub async fn update_snf_admission(
     .ok_or(AppError::NotFound)?;
     tx.commit().await?;
     Ok(Json(row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::risk_band;
+
+    #[test]
+    fn bands() {
+        assert_eq!(risk_band(3), "low");
+        assert_eq!(risk_band(5), "moderate");
+        assert_eq!(risk_band(9), "moderate");
+        assert_eq!(risk_band(10), "high");
+    }
 }
