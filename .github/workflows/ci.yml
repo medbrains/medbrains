@@ -385,6 +385,11 @@ jobs:
         run: |
           python3 medbrains/scripts/check_ai_gateway.py --self-test
           python3 medbrains/scripts/check_ai_gateway.py
+      # Every new foreign key (migration >= 1546) must have a supporting index (#5971).
+      - name: No new unindexed foreign keys
+        run: |
+          python3 medbrains/scripts/check_unindexed_fks.py --self-test
+          python3 medbrains/scripts/check_unindexed_fks.py
       # The after-merge baseline lowerer (lower-baselines.yml) keeps drops and refuses rises.
       - name: Baseline lowerer never raises
         run: python3 medbrains/scripts/lower_baselines.py --self-test
