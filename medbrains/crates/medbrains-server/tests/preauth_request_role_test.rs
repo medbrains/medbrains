@@ -42,6 +42,7 @@ const FUNCTIONS: &[&str] = &[
     "app_register_bridge_agent",
     "app_bridge_heartbeat",
     "app_rx_verify_link",
+    "app_list_public_tenant_settings",
 ];
 
 /// Given a notice for an order no hospital made, When it arrives as the
@@ -109,4 +110,98 @@ async fn a_display_asks_to_pair_and_waits() {
             .await
             .expect("polls");
     assert_eq!(polls, 2);
+}
+
+/// Inserts a synthetic tenant and `tenant_settings` row using the owner pool for directory tests.
+async fn seed_directory_tenant(
+    db: &sqlx::PgPool,
+    code: &str,
+    name: &str,
+    category: &str,
+    key: &str,
+    value: Value,
+) {
+    let tid: Uuid = sqlx::query_scalar(
+        "INSERT INTO tenants (code, name, hospital_type, city, is_active) \
+         VALUES ($1, $2, 'standalone_clinic', 'Chennai', true) RETURNING id",
+    )
+    .bind(code)
+    .bind(name)
+    .fetch_one(db)
+    .await
+    .expect("seed tenant");
+    sqlx::query(
+        "INSERT INTO tenant_settings (tenant_id, category, key, value) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(tid)
+    .bind(category)
+    .bind(key)
+    .bind(value)
+    .execute(db)
+    .await
+    .expect("seed setting");
+}
+
+/// Seeds one published, one opted-out, and one non-allowlisted clinic; returns their `(tag, pub_name, hid_name, sec_name)`.
+async fn seed_directory_fixtures(db: &sqlx::PgPool) -> (String, String, String, String) {
+    let tag = Uuid::new_v4().simple().to_string()[..8].to_ascii_uppercase();
+    let (pub_c, hid_c, sec_c) = (
+        format!("PUB{tag}"),
+        format!("HID{tag}"),
+        format!("SEC{tag}"),
+    );
+    let (pub_n, hid_n, sec_n) = (
+        format!("Marina Care {tag}"),
+        format!("Private {tag}"),
+        format!("Secret {tag}"),
+    );
+    let pub_v = json!({
+        "patients": [{"name": "Hidden Patient PHI"}],
+        "clinic": {"name": pub_n, "code": pub_c, "doctor": "Dr. Arul",
+                   "specialty": "Dentistry", "city": "Chennai", "upiId": "secret@upi"}
+    });
+    let hid_v = json!({"clinic": {"name": hid_n, "code": hid_c, "publicEnabled": false}});
+    let sec_v = json!({"clinic": {"name": sec_n, "code": sec_c}});
+    seed_directory_tenant(db, &pub_c, &pub_n, "doctalk", "workspace", pub_v).await;
+    seed_directory_tenant(db, &hid_c, &hid_n, "doctalk", "workspace", hid_v).await;
+    seed_directory_tenant(db, &sec_c, &sec_n, "payments", "secrets", sec_v).await;
+    (tag, pub_n, hid_n, sec_n)
+}
+
+/// Given published and opted-out clinics, When `GET /api/public/doctors` runs as `medbrains_app`,
+/// Then published clinics are returned, opted-out/non-allowlisted rows are hidden, and PHI is stripped.
+#[tokio::test]
+async fn public_doctors_directory_reads_under_request_role_and_strips_phi() {
+    let app = common::spawn_app_as_request_role().await;
+    let (tag, pub_n, hid_n, sec_n) = seed_directory_fixtures(&app.db).await;
+
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/public/doctors?q={tag}")))
+        .send()
+        .await
+        .expect("public doctors request");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = resp.text().await.expect("response body");
+    assert!(body.contains(&pub_n), "missing clinic: {body}");
+    for leaked in [
+        hid_n.as_str(),
+        sec_n.as_str(),
+        "Hidden Patient PHI",
+        "secret@upi",
+    ] {
+        assert!(!body.contains(leaked), "unexpected leak {leaked}: {body}");
+    }
+    let denied = medbrains_kernel::config::list_active_tenant_settings(
+        &app.state.db,
+        "payments",
+        "secrets",
+        50,
+    )
+    .await
+    .expect("allowlist query");
+    assert!(
+        denied.is_empty(),
+        "non-allowlisted category leaked: {denied:?}"
+    );
 }
