@@ -301,3 +301,26 @@ async fn field_access_opens_no_wider_than_the_caller_sees() {
     let (status, body) = send(&manager, manager.client.put(&matrix), level("hidden")).await;
     assert_eq!(status, StatusCode::OK, "stricter: {body}");
 }
+
+/// Given a non-bypass manager with `admin.users.update`, When they try to edit
+/// a `hospital_admin` account's access matrix (even adding only denials or
+/// hiding fields), Then the request is refused with 403 and the admin's matrix
+/// is untouched (#5303).
+#[tokio::test]
+async fn non_bypass_manager_cannot_edit_admin_access_matrix() {
+    let app = common::spawn_app().await;
+    let admin = admin(&app).await;
+    let manager = manager_with(&app, &admin, &[]).await;
+    let target_url = app.url(&format!("/api/setup/users/{}/access-matrix", admin.user_id));
+    let payload = json!({
+        "extra_permissions": [],
+        "denied_permissions": ["patients.view"],
+        "field_access": { "patients.preferred_language": "hidden" }
+    });
+    let (status, body) = send(&manager, manager.client.put(&target_url), payload).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "bypass target must be refused: {body}"
+    );
+}

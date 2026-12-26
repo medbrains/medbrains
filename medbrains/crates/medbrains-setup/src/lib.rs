@@ -2019,7 +2019,8 @@ fn validate_field_access_map(
 /// Replace a user's extra and denied codes, field access and widget access.
 ///
 /// Added extras, lifted denials and widened fields must all be within the
-/// caller's own access, and nobody outside the bypass roles edits their own.
+/// caller's own access; nobody outside the bypass roles edits their own
+/// matrix or touches a bypass account.
 pub async fn update_user_access_matrix(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -2032,14 +2033,15 @@ pub async fn update_user_access_matrix(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let existing_matrix = sqlx::query_scalar::<_, Value>(
-        "SELECT access_matrix FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
+    let (existing_matrix, target_role) = sqlx::query_as::<_, (Value, String)>(
+        "SELECT access_matrix, role::text FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(id)
     .bind(claims.tenant_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    refuse_bypass_target(&claims, &target_role)?;
 
     // An added extra grants a code; so does lifting a denial.
     let old_extra = grants::codes_in(existing_matrix.get("extra"));
@@ -2060,13 +2062,11 @@ pub async fn update_user_access_matrix(
     if let Some(fa) = &body.field_access {
         validate_field_access_map(fa)?;
         refuse_fields_beyond_own(&state, &claims, existing_matrix.get("field_access"), fa).await?;
-        matrix["field_access"] =
-            serde_json::to_value(fa).unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+        matrix["field_access"] = serde_json::json!(fa);
     }
 
     if let Some(wa) = &body.widget_access {
-        matrix["widget_access"] =
-            serde_json::to_value(wa).unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+        matrix["widget_access"] = serde_json::json!(wa);
     }
 
     sqlx::query(
