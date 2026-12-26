@@ -94,7 +94,8 @@ impl Handler for GoogleMeetCreateHandler {
             .as_str()
             .ok_or_else(|| HandlerError::Permanent("google token missing access_token".into()))?;
 
-        let join_url = create_meet_space(ctx, &self.api_base(payload), access_token).await?;
+        let (join_url, space_name) =
+            create_meet_space(ctx, &self.api_base(payload), access_token).await?;
 
         tracing::info!(tenant_id = %ctx.tenant_id, consult_id = %consult_id, "google_meet.create ok");
 
@@ -107,29 +108,43 @@ impl Handler for GoogleMeetCreateHandler {
         .await
         .map_err(|e| HandlerError::Transient(format!("db update: {e}")))?;
 
-        Ok(serde_json::json!({ "status": "created", "join_url": join_url }))
+        Ok(space_result_json(&join_url, space_name.as_deref()))
     }
 }
 
-/// Creates an OPEN Google Meet space so patients join from mobile browsers without Google login.
+/// Builds the handler result JSON including `space_name` for transcript sync.
+pub fn space_result_json(join_url: &str, space_name: Option<&str>) -> Value {
+    serde_json::json!({ "status": "created", "join_url": join_url, "space_name": space_name })
+}
+
+/// Creates an OPEN Google Meet space with auto-transcription enabled, falling back
+/// without `artifactConfig` if the Workspace tier rejects it (400/403).
 async fn create_meet_space(
     ctx: &HandlerCtx,
     api_base: &str,
     access_token: &str,
-) -> Result<String, HandlerError> {
-    let space_resp = ctx
-        .http_client
-        .post(format!("{api_base}/spaces"))
-        .bearer_auth(access_token)
-        .json(&serde_json::json!({
-            "config": {
-                "accessType": "OPEN",
-                "entryPointAccess": "ALL",
-            }
-        }))
-        .send()
-        .await
-        .map_err(|e| classify_reqwest_err(&e))?;
+) -> Result<(String, Option<String>), HandlerError> {
+    let url = format!("{api_base}/spaces");
+    let full = serde_json::json!({
+        "config": {
+            "accessType": "OPEN", "entryPointAccess": "ALL",
+            "artifactConfig": { "transcriptionConfig": { "autoTranscriptionGeneration": "ON" } }
+        }
+    });
+    let send = |cfg: Value| {
+        ctx.http_client
+            .post(&url)
+            .bearer_auth(access_token)
+            .json(&cfg)
+            .send()
+    };
+    let mut space_resp = send(full).await.map_err(|e| classify_reqwest_err(&e))?;
+    if matches!(space_resp.status().as_u16(), 400 | 403) {
+        tracing::warn!(tenant_id = %ctx.tenant_id, status = %space_resp.status(), "meet auto-transcription rejected; retrying");
+        let base =
+            serde_json::json!({ "config": { "accessType": "OPEN", "entryPointAccess": "ALL" } });
+        space_resp = send(base).await.map_err(|e| classify_reqwest_err(&e))?;
+    }
     if !space_resp.status().is_success() {
         return Err(classify_status(
             space_resp.status(),
@@ -140,10 +155,16 @@ async fn create_meet_space(
         .json()
         .await
         .map_err(|e| HandlerError::Transient(format!("google space parse: {e}")))?;
-    space_body["meetingUri"]
+    let join_url = space_body["meetingUri"]
         .as_str()
         .map(str::to_owned)
-        .ok_or_else(|| HandlerError::Permanent("google response missing meetingUri".into()))
+        .ok_or_else(|| HandlerError::Permanent("google response missing meetingUri".into()))?;
+    let space_name = space_body["name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    Ok((join_url, space_name))
 }
 
 fn parse_consult_id(payload: &Value) -> Result<Uuid, HandlerError> {

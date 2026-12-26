@@ -2910,6 +2910,7 @@ POST /api/tat/records/{id}/complete anon=401 nocsrf=403
 POST /api/telemedicine/consultations anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/chat anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/follow-up anon=401 nocsrf=403
+POST /api/telemedicine/consultations/{id}/sync-transcript anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/triage anon=401 nocsrf=403
 POST /api/terminology/icd10/releases anon=401 nocsrf=403
 POST /api/terminology/snomed/releases/import-path anon=401 nocsrf=403
