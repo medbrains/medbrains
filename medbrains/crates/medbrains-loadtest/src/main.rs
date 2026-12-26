@@ -158,8 +158,7 @@ async fn main() -> Result<(), GooseError> {
                 .set_wait_time(Duration::from_secs(1), Duration::from_secs(3))?
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
-                .register_transaction(transaction!(get_me))
-
+                .register_transaction(transaction!(get_me)),
         )
         // ── Scenario 3: Patient Browse (list + search) ──
         .register_scenario(
@@ -170,8 +169,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(list_patients))
                 .register_transaction(transaction!(search_patients))
-                .register_transaction(transaction!(list_patients_page2))
-
+                .register_transaction(transaction!(list_patients_page2)),
         )
         // ── Scenario 4: Patient Registration ──
         .register_scenario(
@@ -180,8 +178,7 @@ async fn main() -> Result<(), GooseError> {
                 .set_wait_time(Duration::from_secs(3), Duration::from_secs(8))?
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
-                .register_transaction(transaction!(create_patient))
-
+                .register_transaction(transaction!(create_patient)),
         )
         // ── Scenario 5: Dashboard Overview ──
         .register_scenario(
@@ -190,8 +187,7 @@ async fn main() -> Result<(), GooseError> {
                 .set_wait_time(Duration::from_secs(5), Duration::from_secs(10))?
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
-                .register_transaction(transaction!(dashboard_load))
-
+                .register_transaction(transaction!(dashboard_load)),
         )
         // ── Scenario 6: Master Data Reads ──
         .register_scenario(
@@ -202,8 +198,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(read_religions))
                 .register_transaction(transaction!(read_occupations))
-                .register_transaction(transaction!(read_relations))
-
+                .register_transaction(transaction!(read_relations)),
         )
         // ── Scenario 7: Lab Order Flow (multi-step) ──
         // patient → encounter → lab order → fetch → cancel
@@ -214,8 +209,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(lab_order_flow))
-
+                .register_transaction(transaction!(lab_order_flow)),
         )
         // ── Scenario 8: Pharmacy Dispense Flow (multi-step) ──
         // patient → encounter → prescription → pharmacy order → dispense
@@ -226,8 +220,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(pharmacy_dispense_flow))
-
+                .register_transaction(transaction!(pharmacy_dispense_flow)),
         )
         // ── Scenario 9: Billing Invoice Flow (multi-step) ──
         // patient → encounter → invoice → fetch detail
@@ -238,8 +231,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(billing_invoice_flow))
-
+                .register_transaction(transaction!(billing_invoice_flow)),
         )
         // ── Scenario 10: IPD Admission Flow (multi-step) ──
         // patient → admission → fetch detail
@@ -250,8 +242,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(ipd_admission_flow))
-
+                .register_transaction(transaction!(ipd_admission_flow)),
         )
         .register_scenario(
             scenario!("ClinicalShift")
@@ -261,7 +252,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
                 .register_transaction(transaction!(shift_start).set_on_start())
-                .register_transaction(transaction!(clinical_shift))
+                .register_transaction(transaction!(clinical_shift)),
         )
         // ── Scenario 11: AllEndpoints (auto-generated breadth coverage) ──
         // One transaction per (method, path) parsed from routes/mod.rs.

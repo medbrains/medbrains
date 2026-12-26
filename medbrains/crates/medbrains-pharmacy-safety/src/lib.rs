@@ -510,11 +510,11 @@ pub async fn create_substitute(
            (SELECT current_stock FROM pharmacy_catalog WHERE id = generic_drug_id) \
              AS current_stock",
     )
-    .bind(claims.tenant_id)                              // $1
-    .bind(body.brand_drug_id)                             // $2
-    .bind(body.generic_drug_id)                           // $3
+    .bind(claims.tenant_id) // $1
+    .bind(body.brand_drug_id) // $2
+    .bind(body.generic_drug_id) // $3
     .bind(body.is_therapeutic_equivalent.unwrap_or(false)) // $4
-    .bind(&body.notes)                                    // $5
+    .bind(&body.notes) // $5
     .fetch_one(&mut *tx)
     .await?;
 

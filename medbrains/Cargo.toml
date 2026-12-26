@@ -321,6 +321,7 @@ debug = false
 lto = "thin"
 codegen-units = 1
 strip = true
+trim-paths = "object"
 
 # Production hardware-appliance & cloud-fleet profile: full cross-crate Fat LTO
 # + abort-on-panic (+15-25% CPU throughput on JSON/Argon2id/ML-DSA-65).
