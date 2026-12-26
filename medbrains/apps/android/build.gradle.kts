@@ -1,9 +1,14 @@
 // The plugin classpath (Android Gradle plugin, Kotlin plugins) is locked too, in this folder's
 // buildscript-gradle.lockfile: every module builds with these plugins, so an unpinned transitive
 // version here would reach every app. Regenerate with: ./gradlew :buildEnvironment --write-locks
+// Bouncy Castle on this classpath (AGP's signing tools) is raised to 1.86, the version the
+// modules below use, for GHSA-cggx-vw4r-j93f (PKCS#1 verification of a NULL-omitted DigestInfo).
 buildscript {
     configurations.classpath {
         resolutionStrategy.activateDependencyLocking()
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.bouncycastle") useVersion("1.86")
+        }
     }
 }
 
