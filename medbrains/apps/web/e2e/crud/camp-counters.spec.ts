@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { navigateTo } from "../helpers";
+import { api, getAuthContextFromCookies } from "../helpers/api";
 
 /**
  * The camp board is built entirely from counters.
@@ -13,6 +14,19 @@ import { navigateTo } from "../helpers";
  * evidence the feature exists.
  */
 test.describe("camp counters", () => {
+  // Every test opens a camp, and a worker's hospital starts with none, so the
+  // "View details" button these wait for never appeared.
+  test.beforeEach(async ({ request }) => {
+    const ctx = await getAuthContextFromCookies(request);
+    const camps = await api<unknown[]>(ctx, "GET", "/api/camp/camps");
+    if (camps.length > 0) return;
+    await api(ctx, "POST", "/api/camp/camps", {
+      name: "Counters camp",
+      camp_type: "general_health",
+      scheduled_date: new Date().toISOString().slice(0, 10),
+    });
+  });
+
   test("a camp offers a way to add the rooms its board will show", async ({ page }) => {
     await navigateTo(page, "/camp");
     // Rows open via a "View Details" button, not a link — the camps table
