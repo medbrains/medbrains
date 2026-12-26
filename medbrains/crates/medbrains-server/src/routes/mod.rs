@@ -66,6 +66,8 @@ use crate::{
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    use admin_simulator as sim;
+    use store_public as sp;
     medbrains_wiring::install_all();
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
@@ -221,27 +223,14 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_clinical_notes::router())
         // ── AI notes from dictation (RFC-MODULE-ai-dictation) ──
         .merge(medbrains_dictation::router())
-        // ── Pharmacy Finance (credit notes + store indents) ──
+        // ── Pharmacy Finance, Fulfilment, Safety & Payments ──
         .merge(gated(
             "pharmacy",
-            medbrains_pharmacy_finance::router(),
-            &state,
-        ))
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_fulfilment::router(),
-            &state,
-        ))
-        // ── Pharmacy Safety ──────────────────────────────
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_safety::router(),
-            &state,
-        ))
-        // ── Pharmacy Payments ────────────────────────────
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_payments::router(),
+            Router::new()
+                .merge(medbrains_pharmacy_finance::router())
+                .merge(medbrains_pharmacy_fulfilment::router())
+                .merge(medbrains_pharmacy_safety::router())
+                .merge(medbrains_pharmacy_payments::router()),
             &state,
         ))
         .route(
@@ -430,32 +419,13 @@ pub fn build_router(state: AppState) -> Router {
     let protected = protected
         .merge(gated(
             "pharmacy",
-            medbrains_pharmacy_repeats::router(),
-            &state,
-        ))
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_delivery::router(),
-            &state,
-        ))
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_cash_drawer::router(),
-            &state,
-        ))
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_dispense_ops::router(),
-            &state,
-        ))
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_petty_cash::router(),
-            &state,
-        ))
-        .merge(gated(
-            "pharmacy",
-            medbrains_pharmacy_free_dispensing::router(),
+            Router::new()
+                .merge(medbrains_pharmacy_repeats::router())
+                .merge(medbrains_pharmacy_delivery::router())
+                .merge(medbrains_pharmacy_cash_drawer::router())
+                .merge(medbrains_pharmacy_dispense_ops::router())
+                .merge(medbrains_pharmacy_petty_cash::router())
+                .merge(medbrains_pharmacy_free_dispensing::router()),
             &state,
         ))
         .merge(medbrains_quality::router())
@@ -543,40 +513,34 @@ pub fn build_router(state: AppState) -> Router {
         // in a detached task and returns the run_id immediately.
         .route(
             "/api/admin/simulator/schedules",
-            get(admin_simulator::list_schedules).post(admin_simulator::create_schedule),
+            get(sim::list_schedules).post(sim::create_schedule),
         )
         .route(
             "/api/admin/simulator/schedules/{id}",
-            get(admin_simulator::get_schedule)
-                .put(admin_simulator::update_schedule)
-                .delete(admin_simulator::delete_schedule),
+            get(sim::get_schedule)
+                .put(sim::update_schedule)
+                .delete(sim::delete_schedule),
         )
         .route(
             "/api/admin/simulator/schedules/{id}/run-now",
-            post(admin_simulator::run_now),
+            post(sim::run_now),
         )
         // Message simulator phone view — 403 without the permission, then 404 unless the simulator is on.
         .route(
             "/api/admin/message-simulator/messages",
             get(message_simulator::list_messages),
         )
-        .route(
-            "/api/admin/simulator/preview",
-            post(admin_simulator::preview),
-        )
+        .route("/api/admin/simulator/preview", post(sim::preview))
         .route(
             "/api/admin/simulator/runs/{id}/approve",
-            post(admin_simulator::approve_run),
+            post(sim::approve_run),
         )
         .route(
             "/api/admin/simulator/runs/{id}/reject",
-            post(admin_simulator::reject_run),
+            post(sim::reject_run),
         )
-        .route("/api/admin/simulator/runs", get(admin_simulator::list_runs))
-        .route(
-            "/api/admin/simulator/runs/{id}",
-            get(admin_simulator::get_run),
-        )
+        .route("/api/admin/simulator/runs", get(sim::list_runs))
+        .route("/api/admin/simulator/runs/{id}", get(sim::get_run))
         // Medical news feed — global ingested articles (list/search + reader).
         // News / health advisories — public list (any auth'd role), admin CRUD.
         .merge(medbrains_news::router())
@@ -724,26 +688,11 @@ pub fn build_router(state: AppState) -> Router {
     // ── The storefront before sign-in: browse, and sign in with a mobile.
     //    Public, so bounded per IP; codes far more tightly than browsing.
     let store_public_routes = Router::new()
-        .route(
-            "/api/store/{tenant_code}/about",
-            get(store_public::store_about),
-        )
-        .route(
-            "/api/store/{tenant_code}/items",
-            get(store_public::store_items),
-        )
-        .route(
-            "/api/store/{tenant_code}/items/{id}",
-            get(store_public::store_item),
-        )
-        .route(
-            "/api/store/{tenant_code}/otp",
-            post(store_public::store_request_code),
-        )
-        .route(
-            "/api/store/{tenant_code}/sign-in",
-            post(store_public::store_sign_in),
-        )
+        .route("/api/store/{tenant_code}/about", get(sp::store_about))
+        .route("/api/store/{tenant_code}/items", get(sp::store_items))
+        .route("/api/store/{tenant_code}/items/{id}", get(sp::store_item))
+        .route("/api/store/{tenant_code}/otp", post(sp::store_request_code))
+        .route("/api/store/{tenant_code}/sign-in", post(sp::store_sign_in))
         .layer(from_fn_with_state(
             RateLimiter::new(),
             storefront_rate_limit_middleware,
