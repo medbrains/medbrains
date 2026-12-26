@@ -40,14 +40,26 @@ use medbrains_server_core::state::AppState;
 /// Protected routes — mounted behind the auth middleware.
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/terminology/snomed/status", get(http_query::get_status))
-        .route("/api/terminology/snomed/search", get(http_query::search_concepts))
-        .route("/api/terminology/snomed/concepts/{id}", get(http_query::get_concept))
+        .route(
+            "/api/terminology/snomed/status",
+            get(http_query::get_status),
+        )
+        .route(
+            "/api/terminology/snomed/search",
+            get(http_query::search_concepts),
+        )
+        .route(
+            "/api/terminology/snomed/concepts/{id}",
+            get(http_query::get_concept),
+        )
         .route(
             "/api/terminology/snomed/concepts/{id}/hierarchy",
             get(http_query::get_concept_hierarchy),
         )
-        .route("/api/terminology/snomed/subsumes", get(http_query::check_subsumption))
+        .route(
+            "/api/terminology/snomed/subsumes",
+            get(http_query::check_subsumption),
+        )
         .route("/api/terminology/snomed/ecl", get(http_query::evaluate_ecl))
         .route(
             "/api/terminology/snomed/analytics/count",
@@ -57,8 +69,14 @@ pub fn router() -> Router<AppState> {
             "/api/terminology/snomed/analytics/rollup",
             get(http_query::rollup_coded_records),
         )
-        .route("/api/terminology/snomed/releases", get(http_admin::list_releases))
-        .route("/api/terminology/snomed/releases/{id}", get(http_admin::get_release))
+        .route(
+            "/api/terminology/snomed/releases",
+            get(http_admin::list_releases),
+        )
+        .route(
+            "/api/terminology/snomed/releases/{id}",
+            get(http_admin::get_release),
+        )
         // The upload enforces its own limit while streaming to disk.
         .route(
             "/api/terminology/snomed/releases/upload",

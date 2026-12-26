@@ -18,6 +18,7 @@ pub mod portal_health;
 pub mod portal_pay;
 pub mod portal_privacy;
 pub mod portal_refills;
+mod portal_router;
 pub mod portal_store;
 pub mod portal_tele;
 pub mod rx_verify;
@@ -62,13 +63,11 @@ use crate::{
     state::AppState,
 };
 
-/// An uploaded prescription arrives base64 in JSON: 8 MB of photo is about
-/// 11 MB on the wire.
-const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
-
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
+    use admin_simulator as sim;
+    use store_public as sp;
     medbrains_wiring::install_all();
     // Rate limiter for login endpoint (5 attempts per 60s per IP)
     let login_limiter = RateLimiter::new();
@@ -130,7 +129,10 @@ pub fn build_router(state: AppState) -> Router {
         // WebSocket routes (TV displays)
         .route("/ws/queue/{department_id}", get(ws::queue_ws_handler))
         .route("/ws/queue", get(ws::queue_ws_handler_all))
-        .route("/api/ws/notifications", get(notifications::notifications_ws_handler));
+        .route(
+            "/api/ws/notifications",
+            get(notifications::notifications_ws_handler),
+        );
 
     // Protected routes (auth required)
     let protected = crate::bricks::protected(Router::new(), &state)
@@ -207,7 +209,11 @@ pub fn build_router(state: AppState) -> Router {
             "/api/opd/queue-tokens/{id}/status-link",
             get(appointments::queue_token_status_link),
         )
-        .merge(gated("opd", appointments::router().merge(medbrains_opd::opd_only_router()), &state))
+        .merge(gated(
+            "opd",
+            appointments::router().merge(medbrains_opd::opd_only_router()),
+            &state,
+        ))
         .merge(medbrains_platform::router())
         .merge(medbrains_telehealth::router())
         .merge(medbrains_oauth::router())
@@ -217,13 +223,16 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_clinical_notes::router())
         // ── AI notes from dictation (RFC-MODULE-ai-dictation) ──
         .merge(medbrains_dictation::router())
-        // ── Pharmacy Finance (credit notes + store indents) ──
-        .merge(gated("pharmacy", medbrains_pharmacy_finance::router(), &state))
-        .merge(gated("pharmacy", medbrains_pharmacy_fulfilment::router(), &state))
-        // ── Pharmacy Safety ──────────────────────────────
-        .merge(gated("pharmacy", medbrains_pharmacy_safety::router(), &state))
-        // ── Pharmacy Payments ────────────────────────────
-        .merge(gated("pharmacy", medbrains_pharmacy_payments::router(), &state))
+        // ── Pharmacy Finance, Fulfilment, Safety & Payments ──
+        .merge(gated(
+            "pharmacy",
+            Router::new()
+                .merge(medbrains_pharmacy_finance::router())
+                .merge(medbrains_pharmacy_fulfilment::router())
+                .merge(medbrains_pharmacy_safety::router())
+                .merge(medbrains_pharmacy_payments::router()),
+            &state,
+        ))
         .route(
             "/api/patients/{patient_id}/immunizations",
             get(immunizations::list).post(immunizations::record),
@@ -408,25 +417,26 @@ pub fn build_router(state: AppState) -> Router {
             put(abdm::hip_relay::ack_callback),
         );
     let protected = protected
-        .merge(gated("pharmacy", medbrains_pharmacy_repeats::router(), &state))
-        .merge(gated("pharmacy", medbrains_pharmacy_delivery::router(), &state))
-        .merge(gated("pharmacy", medbrains_pharmacy_cash_drawer::router(), &state))
-        .merge(gated("pharmacy", medbrains_pharmacy_dispense_ops::router(), &state))
-        .merge(gated("pharmacy", medbrains_pharmacy_petty_cash::router(), &state))
-        .merge(gated("pharmacy", medbrains_pharmacy_free_dispensing::router(), &state))
+        .merge(gated(
+            "pharmacy",
+            Router::new()
+                .merge(medbrains_pharmacy_repeats::router())
+                .merge(medbrains_pharmacy_delivery::router())
+                .merge(medbrains_pharmacy_cash_drawer::router())
+                .merge(medbrains_pharmacy_dispense_ops::router())
+                .merge(medbrains_pharmacy_petty_cash::router())
+                .merge(medbrains_pharmacy_free_dispensing::router()),
+            &state,
+        ))
         .merge(medbrains_quality::router())
         .merge(medbrains_regulatory::router())
         .merge(medbrains_infection_control::router())
         .merge(medbrains_infra_utils::router())
         // ── Orchestration Engine ────────────────────────────
-        .route(
-            "/api/orchestration/events",
-            get(orchestration::list_events),
-        )
+        .route("/api/orchestration/events", get(orchestration::list_events))
         .route(
             "/api/orchestration/connectors",
-            get(orchestration::list_connectors)
-                .post(orchestration::create_connector),
+            get(orchestration::list_connectors).post(orchestration::create_connector),
         )
         .route(
             "/api/orchestration/connectors/{id}",
@@ -436,10 +446,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/orchestration/connectors/{id}/test",
             post(orchestration::test_connector),
         )
-        .route(
-            "/api/orchestration/jobs",
-            get(orchestration::list_jobs),
-        )
+        .route("/api/orchestration/jobs", get(orchestration::list_jobs))
         .route(
             "/api/orchestration/jobs/stats",
             get(orchestration::job_stats),
@@ -486,14 +493,8 @@ pub fn build_router(state: AppState) -> Router {
         .merge(medbrains_admin::router())
         .merge(medbrains_tv::router())
         // ── Audit Trail ────────────────────────────────────────
-        .route(
-            "/api/audit/log",
-            get(audit::list_audit_log),
-        )
-        .route(
-            "/api/audit/log/{id}",
-            get(audit::get_audit_entry),
-        )
+        .route("/api/audit/log", get(audit::list_audit_log))
+        .route("/api/audit/log/{id}", get(audit::get_audit_entry))
         .route(
             "/api/audit/log/entity/{entity_type}/{entity_id}",
             get(audit::entity_audit_trail),
@@ -502,10 +503,7 @@ pub fn build_router(state: AppState) -> Router {
             "/api/audit/chain-verifications",
             get(audit::list_chain_verifications),
         )
-        .route(
-            "/api/audit/stats",
-            get(audit::audit_stats),
-        )
+        .route("/api/audit/stats", get(audit::audit_stats))
         .route(
             "/api/audit/access-log",
             get(audit::list_access_log).post(audit::log_access),
@@ -515,37 +513,34 @@ pub fn build_router(state: AppState) -> Router {
         // in a detached task and returns the run_id immediately.
         .route(
             "/api/admin/simulator/schedules",
-            get(admin_simulator::list_schedules).post(admin_simulator::create_schedule),
+            get(sim::list_schedules).post(sim::create_schedule),
         )
         .route(
             "/api/admin/simulator/schedules/{id}",
-            get(admin_simulator::get_schedule)
-                .put(admin_simulator::update_schedule)
-                .delete(admin_simulator::delete_schedule),
+            get(sim::get_schedule)
+                .put(sim::update_schedule)
+                .delete(sim::delete_schedule),
         )
         .route(
             "/api/admin/simulator/schedules/{id}/run-now",
-            post(admin_simulator::run_now),
+            post(sim::run_now),
         )
         // Message simulator phone view — 403 without the permission, then 404 unless the simulator is on.
         .route(
             "/api/admin/message-simulator/messages",
             get(message_simulator::list_messages),
         )
-        .route("/api/admin/simulator/preview", post(admin_simulator::preview))
+        .route("/api/admin/simulator/preview", post(sim::preview))
         .route(
             "/api/admin/simulator/runs/{id}/approve",
-            post(admin_simulator::approve_run),
+            post(sim::approve_run),
         )
         .route(
             "/api/admin/simulator/runs/{id}/reject",
-            post(admin_simulator::reject_run),
+            post(sim::reject_run),
         )
-        .route("/api/admin/simulator/runs", get(admin_simulator::list_runs))
-        .route(
-            "/api/admin/simulator/runs/{id}",
-            get(admin_simulator::get_run),
-        )
+        .route("/api/admin/simulator/runs", get(sim::list_runs))
+        .route("/api/admin/simulator/runs/{id}", get(sim::get_run))
         // Medical news feed — global ingested articles (list/search + reader).
         // News / health advisories — public list (any auth'd role), admin CRUD.
         .merge(medbrains_news::router())
@@ -554,22 +549,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/audit/access-log/patient/{id}",
             get(audit::patient_access_log),
         )
-        .route(
-            "/api/audit/modules",
-            get(audit::list_modules),
-        )
-        .route(
-            "/api/audit/entity-types",
-            get(audit::list_entity_types),
-        )
-        .route(
-            "/api/audit/export",
-            get(audit::export_audit_log),
-        )
-        .route(
-            "/api/audit/user/{id}/activity",
-            get(audit::user_activity),
-        )
+        .route("/api/audit/modules", get(audit::list_modules))
+        .route("/api/audit/entity-types", get(audit::list_entity_types))
+        .route("/api/audit/export", get(audit::export_audit_log))
+        .route("/api/audit/user/{id}/activity", get(audit::user_activity))
         .route(
             "/api/audit/timeline/{entity_type}/{entity_id}",
             get(audit::entity_timeline),
@@ -613,8 +596,14 @@ pub fn build_router(state: AppState) -> Router {
         // Tiered per-IP rate limiting: heavy read paths (reports,
         // analytics, exports, print-data) 30/min; everything else a
         // 600/min runaway-client safety net (audit P1 #170).
-        .layer(from_fn_with_state(RateLimiter::new(), tiered_rate_limit_middleware))
-        .layer(from_fn_with_state(AdmissionController::from_env(), admission_control_middleware))
+        .layer(from_fn_with_state(
+            RateLimiter::new(),
+            tiered_rate_limit_middleware,
+        ))
+        .layer(from_fn_with_state(
+            AdmissionController::from_env(),
+            admission_control_middleware,
+        ))
         .layer(from_fn_with_state(state.clone(), access_log_layer))
         .layer(from_fn_with_state(state.clone(), ip_restrict_middleware))
         .layer(from_fn(csrf_middleware))
@@ -636,8 +625,10 @@ pub fn build_router(state: AppState) -> Router {
         // Each request may send an SMS: bounded per address.
         .route(
             "/api/public/appointments/otp",
-            post(appointments::request_public_booking_otp)
-                .layer(from_fn_with_state(RateLimiter::new(), rate_limit_middleware)),
+            post(appointments::request_public_booking_otp).layer(from_fn_with_state(
+                RateLimiter::new(),
+                rate_limit_middleware,
+            )),
         )
         .route(
             "/api/public/appointments/directory",
@@ -656,9 +647,15 @@ pub fn build_router(state: AppState) -> Router {
         // Bounded per address: each code asked for is an SMS, each tried a guess.
         .merge(
             Router::new()
-                .route("/api/portal/auth/request-otp", post(portal::request_portal_otp))
+                .route(
+                    "/api/portal/auth/request-otp",
+                    post(portal::request_portal_otp),
+                )
                 .route("/api/portal/auth/verify", post(portal::verify_portal_otp))
-                .layer(from_fn_with_state(RateLimiter::new(), rate_limit_middleware)),
+                .layer(from_fn_with_state(
+                    RateLimiter::new(),
+                    rate_limit_middleware,
+                )),
         )
         // The QR checks on paper: a prescription (scanned by a pharmacist) and
         // a signed document (by an insurer, a court, another hospital). None
@@ -686,108 +683,16 @@ pub fn build_router(state: AppState) -> Router {
     // ── Patient portal — behind require_patient, never the staff auth stack.
     //    A staff token cannot satisfy this extractor and a patient token cannot
     //    satisfy the staff one; the two shapes are mutually undecodable.
-    let portal_routes = crate::bricks::portal(Router::new())
-        .route("/api/portal/bills", get(portal::portal_bills))
-        .route("/api/portal/lab-reports", get(portal::portal_lab_reports))
-        .route(
-            "/api/portal/prescriptions",
-            get(portal::portal_prescriptions),
-        )
-        .route("/api/portal/appointments", get(portal::portal_appointments))
-        .route("/api/portal/entitlements", get(portal::portal_entitlements))
-        .route("/api/portal/refills", get(portal_refills::portal_refills))
-        .route("/api/portal/teleconsults", get(portal_tele::portal_teleconsults))
-        .route(
-            "/api/portal/prescriptions/{id}/refill-request",
-            post(portal_refills::portal_request_refill),
-        )
-        .route(
-            "/api/portal/prescriptions/{id}/delivery-options",
-            get(portal_deliveries::portal_delivery_options),
-        )
-        .route("/api/portal/deliveries", get(portal_deliveries::portal_deliveries))
-        // The storefront, signed in: cart, prescription, checkout, orders.
-        .route("/api/portal/store/cart", get(portal_store::store_cart))
-        .route(
-            "/api/portal/store/cart/items/{id}",
-            put(portal_store::store_set_quantity),
-        )
-        .route(
-            "/api/portal/store/cart/prescription",
-            put(portal_store::store_upload_prescription)
-                .layer(axum::extract::DefaultBodyLimit::max(STORE_RX_BODY_LIMIT)),
-        )
-        .route(
-            "/api/portal/store/delivery-options",
-            get(portal_store::store_delivery_options),
-        )
-        .route("/api/portal/store/checkout", post(portal_store::store_checkout))
-        .route("/api/portal/store/orders", get(portal_store::store_orders))
-        .route("/api/portal/store/orders/{id}", get(portal_store::store_order))
-        .route("/api/portal/store/cart/hold", post(portal_store::store_hold_cart))
-        .route(
-            "/api/portal/store/serviceability",
-            get(portal_store::store_serviceability),
-        )
-        .route(
-            "/api/portal/store/orders/{id}/cancel",
-            post(portal_store::store_cancel_order),
-        )
-        .route(
-            "/api/portal/store/orders/{id}/returns",
-            post(portal_store::store_request_return),
-        )
-        .route(
-            "/api/portal/store/orders/{id}/substitutions/{sid}/consent",
-            post(portal_store::store_substitution_consent),
-        )
-        .route(
-            "/api/portal/store/orders/{id}/outside-print",
-            post(portal_store::store_outside_print),
-        )
-        .route(
-            "/api/portal/store/prescriptions/{id}/order",
-            post(portal_store::store_order_prescription),
-        )
-        .route(
-            "/api/portal/deliveries/{id}",
-            get(portal_deliveries::portal_delivery),
-        )
-        .route("/api/portal/privacy", get(portal_privacy::portal_privacy))
-        .route("/api/portal/privacy/export", get(portal_privacy::portal_export))
-        .route("/api/portal/dpdp-consent", put(portal_privacy::portal_set_consent))
-        .route("/api/portal/health-data", get(portal_health::get_sharing))
-        .route("/api/portal/health-data/consent", put(portal_health::set_consent))
-        .route("/api/portal/health-data/readings", post(portal_health::post_readings))
-        .route(
-            "/api/portal/privacy-requests",
-            post(portal_privacy::portal_create_request),
-        )
-        .layer(from_fn_with_state(state.clone(), portal::require_patient));
+    let portal_routes = portal_router::router(state.clone());
 
     // ── The storefront before sign-in: browse, and sign in with a mobile.
     //    Public, so bounded per IP; codes far more tightly than browsing.
     let store_public_routes = Router::new()
-        .route(
-            "/api/store/{tenant_code}/about",
-            get(store_public::store_about),
-        )
-        .route(
-            "/api/store/{tenant_code}/items",
-            get(store_public::store_items),
-        )
-        .route(
-            "/api/store/{tenant_code}/items/{id}",
-            get(store_public::store_item),
-        )
-        .route(
-            "/api/store/{tenant_code}/otp",
-            post(store_public::store_request_code),
-        )
-        .route(
-            "/api/store/{tenant_code}/sign-in",
-            post(store_public::store_sign_in),
-        )
+        .route("/api/store/{tenant_code}/about", get(sp::store_about))
+        .route("/api/store/{tenant_code}/items", get(sp::store_items))
+        .route("/api/store/{tenant_code}/items/{id}", get(sp::store_item))
+        .route("/api/store/{tenant_code}/otp", post(sp::store_request_code))
+        .route("/api/store/{tenant_code}/sign-in", post(sp::store_sign_in))
         .layer(from_fn_with_state(
             RateLimiter::new(),
             storefront_rate_limit_middleware,

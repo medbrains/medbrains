@@ -2353,10 +2353,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/donors",
             get(list_donors).post(create_donor),
         )
-        .route(
-            "/api/blood-bank/donors/{id}",
-            get(get_donor),
-        )
+        .route("/api/blood-bank/donors/{id}", get(get_donor))
         .route(
             "/api/blood-bank/donors/{donor_id}/donations",
             get(list_donations).post(create_donation),
@@ -2385,10 +2382,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/crossmatch",
             get(list_crossmatch_requests).post(create_crossmatch_request),
         )
-        .route(
-            "/api/blood-bank/crossmatch/{id}",
-            put(update_crossmatch),
-        )
+        .route("/api/blood-bank/crossmatch/{id}", put(update_crossmatch))
         .route(
             "/api/blood-bank/transfusions",
             get(list_transfusions).post(create_transfusion),
@@ -2399,8 +2393,7 @@ pub fn router() -> axum::Router<AppState> {
         )
         .route(
             "/api/blood-bank/transfusions/{id}/observations",
-            get(list_transfusion_observations)
-                .post(record_transfusion_observation),
+            get(list_transfusion_observations).post(record_transfusion_observation),
         )
         // The bedside chart the observations above actually key to. Nothing
         // could create one before this, so nothing could be observed.
@@ -2413,10 +2406,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/ipd/transfusions/{id}/complete",
             put(bedside_transfusion::complete_bedside_transfusion),
         )
-        .route(
-            "/api/blood-bank/tti-report",
-            get(get_tti_report),
-        )
+        .route("/api/blood-bank/tti-report", get(get_tti_report))
         .route(
             "/api/blood-bank/hemovigilance",
             get(get_hemovigilance_report),
@@ -2426,10 +2416,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/recruitment",
             get(list_campaigns).post(create_campaign),
         )
-        .route(
-            "/api/blood-bank/recruitment/{id}",
-            put(update_campaign),
-        )
+        .route("/api/blood-bank/recruitment/{id}", put(update_campaign))
         .route(
             "/api/blood-bank/cold-chain/devices",
             get(list_devices).post(create_device),
@@ -2438,32 +2425,17 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/cold-chain/readings",
             get(list_readings).post(add_reading),
         )
-        .route(
-            "/api/blood-bank/returns",
-            post(create_return),
-        )
-        .route(
-            "/api/blood-bank/returns/{id}",
-            put(inspect_return),
-        )
-        .route(
-            "/api/blood-bank/msbos",
-            get(list_msbos).post(create_msbos),
-        )
+        .route("/api/blood-bank/returns", post(create_return))
+        .route("/api/blood-bank/returns/{id}", put(inspect_return))
+        .route("/api/blood-bank/msbos", get(list_msbos).post(create_msbos))
         .route(
             "/api/blood-bank/lookback",
             get(list_lookback).post(create_lookback),
         )
-        .route(
-            "/api/blood-bank/lookback/{id}",
-            put(update_lookback),
-        )
+        .route("/api/blood-bank/lookback/{id}", put(update_lookback))
         .route(
             "/api/blood-bank/billing",
             get(list_billing).post(create_billing),
         )
-        .route(
-            "/api/blood-bank/sbtc-report",
-            get(get_sbtc_report),
-        )
+        .route("/api/blood-bank/sbtc-report", get(get_sbtc_report))
 }

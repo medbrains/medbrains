@@ -141,18 +141,19 @@ jobs:
       - run: python3 medbrains/scripts/check_release_bins.py --self-test && python3 medbrains/scripts/check_release_bins.py
       # TLS stays post-quantum (PQC plan slice 1.1, docs/security/PQ-TLS.md): no rustls `ring`
       # provider outside the dated allowlist, and the proxy offers X25519MLKEM768 first. Reads
-      # `cargo metadata`, compiles nothing; the runner's stable cargo resolves the locked graph.
+      # `cargo metadata`, compiles nothing; installs the pinned minimal toolchain so Cargo
+      # understands every stabilized manifest feature (e.g. Cargo 1.101 `trim-paths`).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry
           key: ${{ runner.os }}-cargo-metadata-${{ hashFiles('medbrains/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-metadata-
       - name: TLS stays post-quantum
-        env:
-          RUSTUP_TOOLCHAIN: stable
         run: |
-          python3 medbrains/scripts/check_pq_tls.py --self-test
-          python3 medbrains/scripts/check_pq_tls.py
+          channel=$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' medbrains/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          RUSTUP_TOOLCHAIN="$channel" python3 medbrains/scripts/check_pq_tls.py --self-test
+          RUSTUP_TOOLCHAIN="$channel" python3 medbrains/scripts/check_pq_tls.py
       # Country literals (₹, +91, en-IN, Asia/Kolkata, ...) move into country packs; existing
       # sites are baselined per file and pattern and only fall (RFC-WORLD-READY §5.3).
       - name: No new India literal outside an India adapter
@@ -447,9 +448,10 @@ jobs:
         working-directory: medbrains/sdks/python
         run: python3 -m unittest discover -s tests
 
-  # The image is built only when a release is published, so a stale base image
-  # surfaced there first (v3.33.0: rust:1.85 against a 1.95 MSRV). This keeps the
-  # two in step on every PR, at the cost of one grep.
+  # The source Dockerfile compiles with the toolchain pinned in rust-toolchain.toml
+  # via rustup on a digest-pinned Debian 12 Rust base image, so toolchain upgrades
+  # never wait on Docker Hub's official rust tag lag while still keeping
+  # rust-toolchain.toml as the single source of truth.
   docker-toolchain:
     name: Dockerfile matches the toolchain
     runs-on: ubuntu-latest
@@ -460,12 +462,19 @@ jobs:
       - working-directory: medbrains
         run: |
           want=$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' rust-toolchain.toml)
-          have=$(sed -nE 's/^FROM rust:([0-9.]+)-.*/\1/p' Dockerfile)
-          echo "rust-toolchain.toml: $want  Dockerfile: $have"
-          if [ -z "$want" ] || [ "$want" != "$have" ]; then
-            echo "::error file=medbrains/Dockerfile::FROM rust:$have must match rust-toolchain.toml ($want)"
+          if [ -z "$want" ]; then
+            echo "::error file=medbrains/rust-toolchain.toml::missing channel pin"
             exit 1
           fi
+          if ! grep -qE '^FROM rust:[0-9.]+-bookworm@sha256:[0-9a-f]{64} AS chef$' Dockerfile; then
+            echo "::error file=medbrains/Dockerfile::chef stage must pin a rust:*-bookworm@sha256:... base image"
+            exit 1
+          fi
+          if ! grep -qE '^COPY rust-toolchain\.toml \./$' Dockerfile || ! grep -q 'rustup toolchain install' Dockerfile; then
+            echo "::error file=medbrains/Dockerfile::must COPY rust-toolchain.toml and install its pinned channel via rustup"
+            exit 1
+          fi
+          echo "rust-toolchain.toml: $want (Dockerfile installs pinned channel via rustup on digest-pinned bookworm base)"
 
   # The OS image's unit rules (os/tests/check-units.sh): nothing answers on the network before setup,
   # a node opens no main-machine port, and the rest. A grep over the tree, no image and no boot, so
