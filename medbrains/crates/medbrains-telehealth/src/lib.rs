@@ -14,6 +14,7 @@ pub mod doctor_profile;
 pub mod google_meet_transcript;
 pub mod public_booking;
 mod renal_check;
+pub mod rtc_signal;
 mod substitution_signoffs;
 pub mod telemedicine;
 
@@ -145,4 +146,12 @@ fn consultation_sync_routes() -> Router<AppState> {
             "/api/telemedicine/consultations/{id}/sync-transcript",
             post(google_meet_transcript::sync_transcript),
         )
+}
+
+/// Public telehealth routes that require no staff session (`DocTalk` WebRTC signaling).
+pub fn public_router() -> Router<AppState> {
+    Router::new().route(
+        "/api/public/doctalk/rtc/{room_id}",
+        get(rtc_signal::ws_handler),
+    )
 }
