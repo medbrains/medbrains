@@ -34,7 +34,7 @@ impl AddAssign for Counts {
 /// `100 × num / den`, or unknown when there is nothing under it.
 #[allow(clippy::cast_precision_loss)] // counts far below 2^52
 pub fn pct(num: i64, den: i64) -> Option<f64> {
-    (den > 0).then(|| 100.0 * num as f64 / den as f64)
+    (den > 0).then_some(100.0 * num as f64 / den as f64)
 }
 
 impl Counts {

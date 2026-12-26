@@ -47,7 +47,7 @@ impl Measurement {
     /// BMI when weight and length/height were measured together.
     pub fn bmi(&self) -> Option<f64> {
         let (w, h) = (self.weight_kg?, self.height_cm? / 100.0);
-        (h > 0.0).then(|| w / (h * h))
+        (h > 0.0).then_some(w / (h * h))
     }
 }
 
