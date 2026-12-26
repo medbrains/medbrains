@@ -56,6 +56,8 @@ pub(crate) fn public(r: Routes) -> Routes {
     // and 404 either way so this cannot enumerate who runs MedBrains.
     #[cfg(feature = "marketing")]
     let r = r.merge(medbrains_marketing::public_router());
+    #[cfg(feature = "specialty_other")]
+    let r = r.merge(medbrains_microsite::public_router());
     #[cfg(feature = "radiology")]
     let r = radiology_viewer(r);
     r
