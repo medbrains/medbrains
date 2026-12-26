@@ -64,6 +64,7 @@ use crate::{
 };
 
 /// Build the application router — auth + health + onboarding + setup + geo + patients.
+#[optimize(size)]
 #[allow(clippy::too_many_lines, clippy::large_stack_frames)]
 pub fn build_router(state: AppState) -> Router {
     use admin_simulator as sim;

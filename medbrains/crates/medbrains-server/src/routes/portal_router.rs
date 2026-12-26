@@ -13,11 +13,11 @@ use super::{
     portal_refills as pr, portal_store as ps, portal_tele as pt,
 };
 
-/// An uploaded prescription arrives base64 in JSON: 8 MB of photo is about
-/// 11 MB on the wire.
+/// Base64 JSON upload cap: 8 MB photo ≈ 11 MB on the wire.
 const STORE_RX_BODY_LIMIT: usize = 12 * 1024 * 1024;
 
 /// Builds the authenticated patient-portal router wrapped in `portal::require_patient`.
+#[optimize(size)]
 pub(super) fn router(state: AppState) -> Router<AppState> {
     crate::bricks::portal(Router::new())
         .route("/api/portal/bills", get(portal::portal_bills))
@@ -55,6 +55,7 @@ pub(super) fn router(state: AppState) -> Router<AppState> {
 }
 
 /// Signed-in pharmacy storefront routes (cart, prescription upload, checkout, orders).
+#[optimize(size)]
 fn store_router() -> Router<AppState> {
     Router::new()
         .route("/api/portal/store/cart", get(ps::store_cart))
