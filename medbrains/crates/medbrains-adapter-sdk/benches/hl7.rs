@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use divan::{Bencher, black_box};
 use medbrains_adapter_sdk::hl7;
 
+/// Runs every benchmark in this file.
 fn main() {
     divan::main();
 }
@@ -52,11 +53,13 @@ fn panel(obx: usize) -> String {
     msg
 }
 
+/// Parsing alone: delimiters, segments and fields of a CBC.
 #[divan::bench]
 fn parse_cbc() -> Option<hl7::Message> {
     hl7::parse(black_box(CBC))
 }
 
+/// Parsing plus the ORU mapping that turns each OBX into a lab result.
 #[divan::bench]
 fn cbc_to_results() -> usize {
     hl7::parse(black_box(CBC)).map_or(0, |m| hl7::oru::observation_groups(&m).len())
@@ -73,6 +76,7 @@ fn mllp_frame_to_results(bencher: Bencher<'_, '_>, obx: usize) {
     });
 }
 
+/// Decoding HL7 escape sequences in one field.
 #[divan::bench]
 fn unescape_field(bencher: Bencher<'_, '_>) {
     let msg = hl7::parse(CBC).unwrap_or_else(|| hl7::Message {

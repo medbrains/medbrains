@@ -8,6 +8,7 @@ use medbrains_core::ai_redact::{
     Kind, KnownIdentifiers, PseudonymMap, Redactor, redact_for_record, sensitive,
 };
 
+/// Runs every benchmark in this file.
 fn main() {
     // Compile the shared patterns and name lists once, so no benchmark pays
     // for the process's first redaction.
@@ -15,6 +16,7 @@ fn main() {
     divan::main();
 }
 
+/// A fixed date, so date offsets in the output do not change between runs.
 fn today() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 10, 25).unwrap_or_default()
 }
@@ -42,12 +44,16 @@ const NOTE: &str = "Kavitha c/o chest pain since 2 days. Husband Murugan says sh
     BP 150/90. Admitted 22/10/2026.";
 
 /// A billing note full of Indian identifier and payment shapes.
-const BILLING: &str = "Smt Sunita Devi W/o Ramesh Kumar Yadav. Aadhaar 4991 1866 5246, PAN ABCPY1234K, \
-    voter id XYZ1234567, passport K1234567, DL MH12 2015 0012345, vehicle MH 12 AB 1234. \
-    Paid ₹12,500 via UPI sunita.yadav@okaxis, card 4111 1111 1111 1111, a/c no 123456789012 \
-    IFSC SBIN0001234. Star Health policy no SH/2026/778899, claim no CLM-99812, TPA member id \
-    MDI445566. GSTIN 27ABCPY1234K1Z5, invoice no INV-2026-0042. From 10.0.0.12, \
-    email sunita.devi@gmail.com, pin code 411001, DOB 12-03-1979.";
+const BILLING: &str = concat!(
+    "Smt Sunita Devi W/o Ramesh Kumar Yadav. Aadhaar 4991 1866 5246, PAN ABCPY1234K, ",
+    "voter id XYZ1234567, passport K1234567, DL MH12 2015 0012345, vehicle MH 12 AB 1234. ",
+    // world-ok: a synthetic Indian bill, the input the redactor exists to clean.
+    "Paid ₹12,500 via UPI sunita.yadav@okaxis, card 4111 1111 1111 1111, a/c no 123456789012 ",
+    "IFSC SBIN0001234. Star Health policy no SH/2026/778899, claim no CLM-99812, TPA member id ",
+    // world-ok: the same synthetic bill; a GSTIN is one of the identifiers it redacts.
+    "MDI445566. GSTIN 27ABCPY1234K1Z5, invoice no INV-2026-0042. From 10.0.0.12, ",
+    "email sunita.devi@gmail.com, pin code 411001, DOB 12-03-1979.",
+);
 
 /// A patient record as JSON, as a tool result hands it to the model.
 const RECORD: &str = r#"{"first_name":"Lakshmi","last_name":"Narayanan","father_name":"Gopal Iyer",
@@ -68,6 +74,7 @@ fn question(bencher: Bencher<'_, '_>) {
         });
 }
 
+/// A nursing note with the patient's record known to the session.
 #[divan::bench]
 fn nursing_note(bencher: Bencher<'_, '_>) {
     let known = kavitha();
@@ -76,6 +83,7 @@ fn nursing_note(bencher: Bencher<'_, '_>) {
         .bench_local_values(|mut r| r.redact(black_box(NOTE)));
 }
 
+/// Identifier and payment shapes found with no record known.
 #[divan::bench]
 fn billing_note(bencher: Bencher<'_, '_>) {
     bencher
@@ -89,6 +97,7 @@ fn billing_note(bencher: Bencher<'_, '_>) {
         .bench_local_values(|mut r| r.redact(black_box(BILLING)));
 }
 
+/// Identity fields of a JSON record, plus free text inside it.
 #[divan::bench]
 fn json_record(bencher: Bencher<'_, '_>) {
     let known = kavitha();
