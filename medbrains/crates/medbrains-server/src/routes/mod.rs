@@ -28,12 +28,10 @@ pub mod uhi;
 pub use medbrains_identity::sso;
 pub use medbrains_notifications as notifications;
 pub use medbrains_server_core::step_up;
-// appointments reach the OPD token helper via crate::routes::opd
+// Appointments reach OPD token, UHID, and token helpers via these re-exports.
 pub use medbrains_opd as opd;
-// appointments reach generate_uhid via crate::routes::patients
 pub use medbrains_patients as patients;
 pub use medbrains_setup as setup;
-// appointments reach token helpers via crate::routes::tokens
 pub use medbrains_tokens as tokens;
 pub mod orchestration;
 pub mod ws;
