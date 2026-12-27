@@ -1,0 +1,60 @@
+# CodSpeed benchmarks: CPU simulation of the hot paths in medbrains/crates/*/benches, compared
+# against main on every pull request (report comment + "CodSpeed Performance Analysis" check).
+# Run the same thing locally with `make bench` (medbrains/Makefile).
+
+name: CodSpeed
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+  # Lets CodSpeed backfill a base run for a commit on main.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The committed .sqlx metadata; medbrains-core builds sqlx macros.
+  SQLX_OFFLINE: true
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    # A draft PR spends no build; marking it ready for review runs it.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: CodSpeed benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # OIDC authentication with CodSpeed, no token secret
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-codspeed-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/**/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-codspeed-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      - run: cargo install cargo-codspeed --locked --version 6.2.0
+      - run: make bench-build
+      - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
+        with:
+          mode: simulation
+          working-directory: medbrains
+          run: make bench-run

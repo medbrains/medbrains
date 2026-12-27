@@ -19,6 +19,7 @@
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-0F62FE.svg)](./LICENSE)
 [![CI](https://github.com/medbrains/medbrains/actions/workflows/ci.yml/badge.svg)](https://github.com/medbrains/medbrains/actions/workflows/ci.yml)
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/medbrains/medbrains?utm_source=badge)
 [![Quality gate](https://sonarcloud.io/api/project_badges/quality_gate?project=medbrains_medbrains)](https://sonarcloud.io/summary/new_code?id=medbrains_medbrains)
 [![Tests](https://img.shields.io/endpoint?url=https://tests.medbrains.in/badge.json)](https://tests.medbrains.in/)
 [![Error tracking: Sentry](https://img.shields.io/badge/Error_tracking-Sentry-362D59?logo=sentry&logoColor=white)](./medbrains/deploy/standalone/README.md#optional-error-tracking-rustrak)
