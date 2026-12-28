@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DocTalk (docta.lk) — Telehealth, Verified Doctor Directory &amp; Clinic Software</title>
+    <meta
+      name="description"
+      content="Find verified doctors and clinics near you sorted strictly by distance with zero paid rankings. DocTalk by MedBrains gives clinics telehealth video calls, AI-assisted case sheets, e-Rx, lab orders, billing, and a zero-commission public booking page."
+    />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="theme-color" content="#0F62FE" />
+    <link rel="canonical" href="https://docta.lk/" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DocTalk by MedBrains" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://docta.lk/" />
+    <meta
+      property="og:title"
+      content="DocTalk (docta.lk) — Telehealth, Verified Doctor Directory &amp; Clinic Software"
+    />
+    <meta
+      property="og:description"
+      content="Zero-commission doctor directory sorted strictly by distance, encrypted P2P video consultations, AI-assisted case sheets, e-Rx, lab orders, and clinic billing."
+    />
+    <meta property="og:image" content="https://docta.lk/logo.png" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="DocTalk (docta.lk) — Telehealth, Verified Doctor Directory &amp; Clinic Software"
+    />
+    <meta
+      name="twitter:description"
+      content="Find verified doctors near you with zero paid rankings, or run your clinic with telehealth, e-Rx, lab orders, and zero-commission bookings."
+    />
+    <meta name="twitter:image" content="https://docta.lk/logo.png" />
+
+    <!-- Structured Data (GEO + Search): factual only, no fabricated ratings or counts -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://docta.lk/#organization",
+            "name": "DocTalk by MedBrains",
+            "url": "https://docta.lk/",
+            "logo": "https://docta.lk/logo.png",
+            "parentOrganization": {
+              "@type": "Organization",
+              "name": "MedBrains",
+              "url": "https://medbrains.in/"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://docta.lk/#website",
+            "url": "https://docta.lk/",
+            "name": "DocTalk",
+            "description": "Verified doctor directory sorted strictly by distance with zero paid rankings, plus telehealth and clinic software by MedBrains.",
+            "publisher": { "@id": "https://docta.lk/#organization" },
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://docta.lk/find?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "DocTalk",
+            "applicationCategory": "HealthApplication",
+            "operatingSystem": "Web",
+            "url": "https://docta.lk/",
+            "publisher": { "@id": "https://docta.lk/#organization" },
+            "description": "Clinic telehealth and mini-HIMS featuring P2P WebRTC video consultations, AI-assisted clinical notes, e-Rx, lab orders, IPD tracking, and daily billing."
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <h1>DocTalk by MedBrains — Telehealth, Verified Doctor Directory &amp; Clinic Software</h1>
+      <p>
+        Browse verified clinics and doctors sorted strictly by distance with zero paid rankings at
+        <a href="https://docta.lk/find">docta.lk/find</a>. Enable JavaScript to use online booking,
+        encrypted video consultations, and the clinic workspace.
+      </p>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
