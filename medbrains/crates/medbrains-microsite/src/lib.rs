@@ -2,6 +2,9 @@
 //! Booking a package auto-charges its price (reusing the billing seam) so the patient can settle
 //! it online. Gated by the `specialty.health_packages.*` permission.
 
+pub mod public_directory;
+pub use public_directory::public_router;
+
 use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -514,7 +517,7 @@ pub async fn verify_site_domain(
 
 // ── Chat / WhatsApp widget config (#2959) ──────────────────────────────────
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Default, Serialize, sqlx::FromRow)]
 pub struct MicrositeConfig {
     pub whatsapp_number: Option<String>,
     pub whatsapp_enabled: bool,
@@ -537,12 +540,7 @@ pub async fn get_microsite_config(
     .bind(claims.tenant_id)
     .fetch_optional(&mut *tx)
     .await?
-    .unwrap_or(MicrositeConfig {
-        whatsapp_number: None,
-        whatsapp_enabled: false,
-        chat_widget_enabled: false,
-        chat_greeting: None,
-    });
+    .unwrap_or_default();
     tx.commit().await?;
     Ok(Json(row))
 }

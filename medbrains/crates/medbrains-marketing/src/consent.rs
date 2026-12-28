@@ -547,148 +547,6 @@ pub async fn list_suppressions(
     Ok(Json(rows))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{GateRow, Sendability, blocked, decide};
-    use uuid::Uuid;
-
-    fn row(address: Option<&str>, action: Option<&str>, suppressed: bool) -> GateRow {
-        GateRow {
-            contact_id: Uuid::new_v4(),
-            address: address.map(str::to_owned),
-            latest_action: action.map(str::to_owned),
-            suppressed,
-            over_cap: false,
-        }
-    }
-
-    fn capped(action: Option<&str>) -> GateRow {
-        GateRow {
-            over_cap: true,
-            ..row(Some("+919000000001"), action, false)
-        }
-    }
-
-    /// Silence is not consent. A contact nobody ever asked is refused for
-    /// promotional traffic, and refused for a different stated reason than
-    /// somebody who withdrew — the desk needs to know which conversation to
-    /// have.
-    #[test]
-    fn never_asked_is_refused_and_is_not_the_same_as_withdrawn() {
-        assert_eq!(
-            decide(&row(Some("+919000000001"), None, false), true),
-            Sendability::Blocked {
-                reason: blocked::NO_CONSENT
-            }
-        );
-        assert_eq!(
-            decide(&row(Some("+919000000001"), Some("withdrawn"), false), true),
-            Sendability::Blocked {
-                reason: blocked::WITHDRAWN
-            }
-        );
-    }
-
-    #[test]
-    fn a_granted_promotional_consent_is_sendable() {
-        assert!(decide(&row(Some("+919000000001"), Some("granted"), false), true).is_sendable());
-    }
-
-    /// An appointment reminder is not an offer. Gating service traffic on a
-    /// marketing opt-in is how a patient stops being told when to come in.
-    #[test]
-    fn service_traffic_does_not_need_a_promotional_opt_in() {
-        assert!(decide(&row(Some("+919000000001"), None, false), false).is_sendable());
-    }
-
-    /// Suppression outranks consent, on both traffic classes. Somebody who
-    /// said "never contact me again" has not been made contactable by an old
-    /// grant sitting further up the ledger.
-    #[test]
-    fn suppression_beats_an_existing_grant() {
-        assert_eq!(
-            decide(&row(Some("+919000000001"), Some("granted"), true), true),
-            Sendability::Blocked {
-                reason: blocked::SUPPRESSED
-            }
-        );
-        assert_eq!(
-            decide(&row(Some("+919000000001"), Some("granted"), true), false),
-            Sendability::Blocked {
-                reason: blocked::SUPPRESSED
-            }
-        );
-    }
-
-    /// A missing address outranks both, because "she opted out" sends the desk
-    /// looking for a conversation that never happened when the real problem is
-    /// that nobody ever recorded a number.
-    #[test]
-    fn a_missing_address_is_reported_as_itself() {
-        assert_eq!(
-            decide(&row(None, Some("granted"), false), true),
-            Sendability::Blocked {
-                reason: blocked::NO_ADDRESS
-            }
-        );
-        assert_eq!(
-            decide(&row(Some("   "), Some("granted"), false), true),
-            Sendability::Blocked {
-                reason: blocked::NO_ADDRESS
-            }
-        );
-    }
-
-    /// Somebody messaged too often this week is refused, and told apart from
-    /// somebody who refused us. Both block the send and they are different
-    /// facts: one is our own policy, the other is their answer.
-    #[test]
-    fn a_contact_over_the_frequency_cap_is_refused_for_that_reason() {
-        assert_eq!(
-            decide(&capped(Some("granted")), true),
-            Sendability::Blocked {
-                reason: blocked::OVER_CAP
-            }
-        );
-    }
-
-    /// The cap sits below consent. Somebody who never agreed is refused for
-    /// never agreeing, not for a cap they were never subject to — the desk
-    /// reads the reason to decide which conversation to have.
-    #[test]
-    fn never_asked_outranks_the_cap() {
-        assert_eq!(
-            decide(&capped(None), true),
-            Sendability::Blocked {
-                reason: blocked::NO_CONSENT
-            }
-        );
-    }
-
-    /// A cap is a marketing policy. An appointment reminder is not marketing,
-    /// and a patient who got three offers this week must still be told when to
-    /// come in.
-    #[test]
-    fn the_cap_does_not_apply_to_service_traffic() {
-        assert!(decide(&capped(Some("granted")), false).is_sendable());
-    }
-
-    /// The whole point of the module. A fault is not a refusal, and the two
-    /// must not be the same value — if `Unknown` compared equal to any
-    /// `Blocked`, a caller filtering on "not blocked" would send to contacts
-    /// the gate never resolved.
-    #[test]
-    fn unknown_is_not_a_refusal() {
-        assert_ne!(
-            Sendability::Unknown,
-            Sendability::Blocked {
-                reason: blocked::NO_CONSENT
-            }
-        );
-        assert!(!Sendability::Unknown.is_sendable());
-    }
-}
-
 // ── Send policy ──────────────────────────────────────────────────────────
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -834,4 +692,146 @@ pub async fn in_quiet_hours(
     // No policy row means the tenant has never set one, and the migration's
     // defaults are not enforced until they do. Silence is not a curfew.
     Ok(quiet.unwrap_or(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GateRow, Sendability, blocked, decide};
+    use uuid::Uuid;
+
+    fn row(address: Option<&str>, action: Option<&str>, suppressed: bool) -> GateRow {
+        GateRow {
+            contact_id: Uuid::new_v4(),
+            address: address.map(str::to_owned),
+            latest_action: action.map(str::to_owned),
+            suppressed,
+            over_cap: false,
+        }
+    }
+
+    fn capped(action: Option<&str>) -> GateRow {
+        GateRow {
+            over_cap: true,
+            ..row(Some("+919000000001"), action, false)
+        }
+    }
+
+    /// Silence is not consent. A contact nobody ever asked is refused for
+    /// promotional traffic, and refused for a different stated reason than
+    /// somebody who withdrew — the desk needs to know which conversation to
+    /// have.
+    #[test]
+    fn never_asked_is_refused_and_is_not_the_same_as_withdrawn() {
+        assert_eq!(
+            decide(&row(Some("+919000000001"), None, false), true),
+            Sendability::Blocked {
+                reason: blocked::NO_CONSENT
+            }
+        );
+        assert_eq!(
+            decide(&row(Some("+919000000001"), Some("withdrawn"), false), true),
+            Sendability::Blocked {
+                reason: blocked::WITHDRAWN
+            }
+        );
+    }
+
+    #[test]
+    fn a_granted_promotional_consent_is_sendable() {
+        assert!(decide(&row(Some("+919000000001"), Some("granted"), false), true).is_sendable());
+    }
+
+    /// An appointment reminder is not an offer. Gating service traffic on a
+    /// marketing opt-in is how a patient stops being told when to come in.
+    #[test]
+    fn service_traffic_does_not_need_a_promotional_opt_in() {
+        assert!(decide(&row(Some("+919000000001"), None, false), false).is_sendable());
+    }
+
+    /// Suppression outranks consent, on both traffic classes. Somebody who
+    /// said "never contact me again" has not been made contactable by an old
+    /// grant sitting further up the ledger.
+    #[test]
+    fn suppression_beats_an_existing_grant() {
+        assert_eq!(
+            decide(&row(Some("+919000000001"), Some("granted"), true), true),
+            Sendability::Blocked {
+                reason: blocked::SUPPRESSED
+            }
+        );
+        assert_eq!(
+            decide(&row(Some("+919000000001"), Some("granted"), true), false),
+            Sendability::Blocked {
+                reason: blocked::SUPPRESSED
+            }
+        );
+    }
+
+    /// A missing address outranks both, because "she opted out" sends the desk
+    /// looking for a conversation that never happened when the real problem is
+    /// that nobody ever recorded a number.
+    #[test]
+    fn a_missing_address_is_reported_as_itself() {
+        assert_eq!(
+            decide(&row(None, Some("granted"), false), true),
+            Sendability::Blocked {
+                reason: blocked::NO_ADDRESS
+            }
+        );
+        assert_eq!(
+            decide(&row(Some("   "), Some("granted"), false), true),
+            Sendability::Blocked {
+                reason: blocked::NO_ADDRESS
+            }
+        );
+    }
+
+    /// Somebody messaged too often this week is refused, and told apart from
+    /// somebody who refused us. Both block the send and they are different
+    /// facts: one is our own policy, the other is their answer.
+    #[test]
+    fn a_contact_over_the_frequency_cap_is_refused_for_that_reason() {
+        assert_eq!(
+            decide(&capped(Some("granted")), true),
+            Sendability::Blocked {
+                reason: blocked::OVER_CAP
+            }
+        );
+    }
+
+    /// The cap sits below consent. Somebody who never agreed is refused for
+    /// never agreeing, not for a cap they were never subject to — the desk
+    /// reads the reason to decide which conversation to have.
+    #[test]
+    fn never_asked_outranks_the_cap() {
+        assert_eq!(
+            decide(&capped(None), true),
+            Sendability::Blocked {
+                reason: blocked::NO_CONSENT
+            }
+        );
+    }
+
+    /// A cap is a marketing policy. An appointment reminder is not marketing,
+    /// and a patient who got three offers this week must still be told when to
+    /// come in.
+    #[test]
+    fn the_cap_does_not_apply_to_service_traffic() {
+        assert!(decide(&capped(Some("granted")), false).is_sendable());
+    }
+
+    /// The whole point of the module. A fault is not a refusal, and the two
+    /// must not be the same value — if `Unknown` compared equal to any
+    /// `Blocked`, a caller filtering on "not blocked" would send to contacts
+    /// the gate never resolved.
+    #[test]
+    fn unknown_is_not_a_refusal() {
+        assert_ne!(
+            Sendability::Unknown,
+            Sendability::Blocked {
+                reason: blocked::NO_CONSENT
+            }
+        );
+        assert!(!Sendability::Unknown.is_sendable());
+    }
 }

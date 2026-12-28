@@ -661,7 +661,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(no_sniff)
         .layer(no_cache)
         .layer(csp)
-        .layer(axum::middleware::from_fn(medbrains_server_core::middleware::embed_headers::allow_public_booking_embed))
+        .layer(axum::middleware::from_fn(
+            medbrains_server_core::middleware::embed_headers::allow_public_booking_embed,
+        ))
         .layer(referrer_policy)
         .layer(permissions_policy)
         .layer(coop)

@@ -5843,8 +5843,14 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/analyser-review/{id}/candidates",
             get(analyser_review::list_candidates),
         )
-        .route("/api/lab/analyser-review/{id}/attach", post(analyser_review::attach))
-        .route("/api/lab/analyser-review/{id}/dismiss", post(analyser_review::dismiss))
+        .route(
+            "/api/lab/analyser-review/{id}/attach",
+            post(analyser_review::attach),
+        )
+        .route(
+            "/api/lab/analyser-review/{id}/dismiss",
+            post(analyser_review::dismiss),
+        )
         .route(
             "/api/lab/home-collections",
             get(list_home_collections).post(create_home_collection),
@@ -5897,18 +5903,9 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/report-templates/{id}",
             put(update_report_template),
         )
-        .route(
-            "/api/lab/stat-orders",
-            get(list_stat_orders),
-        )
-        .route(
-            "/api/lab/eqas",
-            get(list_eqas).post(create_eqas),
-        )
-        .route(
-            "/api/lab/eqas/{id}",
-            put(update_eqas),
-        )
+        .route("/api/lab/stat-orders", get(list_stat_orders))
+        .route("/api/lab/eqas", get(list_eqas).post(create_eqas))
+        .route("/api/lab/eqas/{id}", put(update_eqas))
         .route(
             "/api/lab/proficiency-tests",
             get(list_proficiency_tests).post(create_proficiency_test),
@@ -5917,55 +5914,25 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/nabl-documents",
             get(list_nabl_documents).post(create_nabl_document),
         )
-        .route(
-            "/api/lab/nabl-documents/{id}",
-            put(update_nabl_document),
-        )
-        .route(
-            "/api/lab/reagent-consumption",
-            get(get_reagent_consumption),
-        )
-        .route(
-            "/api/lab/histopath/{order_id}",
-            get(get_histopath_report),
-        )
-        .route(
-            "/api/lab/histopath",
-            post(create_histopath_report),
-        )
-        .route(
-            "/api/lab/cytology/{order_id}",
-            get(get_cytology_report),
-        )
-        .route(
-            "/api/lab/cytology",
-            post(create_cytology_report),
-        )
-        .route(
-            "/api/lab/molecular/{order_id}",
-            get(get_molecular_report),
-        )
-        .route(
-            "/api/lab/molecular",
-            post(create_molecular_report),
-        )
+        .route("/api/lab/nabl-documents/{id}", put(update_nabl_document))
+        .route("/api/lab/reagent-consumption", get(get_reagent_consumption))
+        .route("/api/lab/histopath/{order_id}", get(get_histopath_report))
+        .route("/api/lab/histopath", post(create_histopath_report))
+        .route("/api/lab/cytology/{order_id}", get(get_cytology_report))
+        .route("/api/lab/cytology", post(create_cytology_report))
+        .route("/api/lab/molecular/{order_id}", get(get_molecular_report))
+        .route("/api/lab/molecular", post(create_molecular_report))
         .route(
             "/api/lab/b2b-clients",
             get(list_b2b_clients).post(create_b2b_client),
         )
-        .route(
-            "/api/lab/b2b-clients/{id}",
-            put(update_b2b_client),
-        )
+        .route("/api/lab/b2b-clients/{id}", put(update_b2b_client))
         .route(
             "/api/lab/b2b-clients/{id}/rates",
             get(list_b2b_rates).post(create_b2b_rate),
         )
         // Phase 2 static routes (MUST be before /orders/{id})
-        .route(
-            "/api/lab/critical-alerts",
-            get(list_critical_alerts),
-        )
+        .route("/api/lab/critical-alerts", get(list_critical_alerts))
         .route(
             "/api/lab/critical-alerts/{id}/acknowledge",
             put(acknowledge_critical_alert),
@@ -5974,18 +5941,12 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/critical-alerts/{id}/phone-call",
             post(critical_call::record_critical_call),
         )
-        .route(
-            "/api/lab/tat-monitoring",
-            get(get_tat_monitoring),
-        )
+        .route("/api/lab/tat-monitoring", get(get_tat_monitoring))
         .route(
             "/api/lab/reagent-lots",
             get(list_reagent_lots).post(create_reagent_lot),
         )
-        .route(
-            "/api/lab/reagent-lots/{id}",
-            put(update_reagent_lot),
-        )
+        .route("/api/lab/reagent-lots/{id}", put(update_reagent_lot))
         .route(
             "/api/lab/qc-results",
             get(list_qc_results).post(create_qc_result),
@@ -6007,10 +5968,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/outsourced",
             get(list_outsourced_orders).post(create_outsourced_order),
         )
-        .route(
-            "/api/lab/outsourced/{id}",
-            put(update_outsourced_order),
-        )
+        .route("/api/lab/outsourced/{id}", put(update_outsourced_order))
         .route(
             "/api/lab/patients/{pid}/cumulative/{test_id}",
             get(get_cumulative_report),
@@ -6019,81 +5977,51 @@ pub fn router() -> axum::Router<AppState> {
         .route("/api/lab/analyzer-worklist", get(get_analyzer_worklist))
         .route("/api/lab/phlebotomy/{id}/assign", put(assign_phlebotomist))
         .route("/api/lab/reports/bulk-print", post(bulk_print_reports))
-        .route("/api/lab/report-delivery-config", get(get_report_delivery_config).put(update_report_delivery_config))
+        .route(
+            "/api/lab/report-delivery-config",
+            get(get_report_delivery_config).put(update_report_delivery_config),
+        )
         .route("/api/lab/direct-orders", post(direct::create_direct_orders))
-        .route("/api/lab/referral-doctors", get(list_referral_doctors).post(create_referral_doctor))
-        .route("/api/lab/referral-doctors/{id}", put(update_referral_doctor))
-        .route("/api/lab/referral-payouts", get(list_referral_payouts).post(create_referral_payout))
+        .route(
+            "/api/lab/referral-doctors",
+            get(list_referral_doctors).post(create_referral_doctor),
+        )
+        .route(
+            "/api/lab/referral-doctors/{id}",
+            put(update_referral_doctor),
+        )
+        .route(
+            "/api/lab/referral-payouts",
+            get(list_referral_payouts).post(create_referral_payout),
+        )
         .route("/api/lab/b2b-credit-summary", get(get_b2b_credit_summary))
         // Phase 1 Lab routes
-        .route(
-            "/api/lab/orders",
-            get(list_orders).post(create_order),
-        )
-        .route(
-            "/api/lab/orders/{id}",
-            get(get_order),
-        )
-        .route(
-            "/api/lab/orders/{id}/collect",
-            put(collect_sample),
-        )
-        .route(
-            "/api/lab/orders/{id}/process",
-            put(start_processing),
-        )
-        .route(
-            "/api/lab/orders/{id}/complete",
-            put(complete_order),
-        )
-        .route(
-            "/api/lab/orders/{id}/verify",
-            put(verify_results),
-        )
-        .route(
-            "/api/lab/orders/{id}/cancel",
-            put(cancel_order),
-        )
+        .route("/api/lab/orders", get(list_orders).post(create_order))
+        .route("/api/lab/orders/{id}", get(get_order))
+        .route("/api/lab/orders/{id}/collect", put(collect_sample))
+        .route("/api/lab/orders/{id}/process", put(start_processing))
+        .route("/api/lab/orders/{id}/complete", put(complete_order))
+        .route("/api/lab/orders/{id}/verify", put(verify_results))
+        .route("/api/lab/orders/{id}/cancel", put(cancel_order))
         .route(
             "/api/lab/orders/{id}/results",
             get(list_results).post(add_results),
         )
-        .route(
-            "/api/lab/orders/{id}/results/amend",
-            post(amend_result),
-        )
-        .route(
-            "/api/lab/orders/{id}/amendments",
-            get(list_amendments),
-        )
+        .route("/api/lab/orders/{id}/results/amend", post(amend_result))
+        .route("/api/lab/orders/{id}/amendments", get(list_amendments))
         .route(
             "/api/lab/orders/{id}/report-status",
             put(update_report_status),
         )
-        .route(
-            "/api/lab/orders/{id}/lock-report",
-            put(lock_report),
-        )
-        .route(
-            "/api/lab/orders/{id}/add-on",
-            post(add_on_test),
-        )
-        .route(
-            "/api/lab/orders/{id}/reject",
-            put(reject_sample),
-        )
+        .route("/api/lab/orders/{id}/lock-report", put(lock_report))
+        .route("/api/lab/orders/{id}/add-on", post(add_on_test))
+        .route("/api/lab/orders/{id}/reject", put(reject_sample))
         .route(
             "/api/lab/catalog",
             get(list_catalog).post(create_catalog_entry),
         )
-        .route(
-            "/api/lab/catalog/{id}",
-            put(update_catalog_entry),
-        )
-        .route(
-            "/api/lab/panels",
-            get(list_panels).post(create_panel),
-        )
+        .route("/api/lab/catalog/{id}", put(update_catalog_entry))
+        .route("/api/lab/panels", get(list_panels).post(create_panel))
         .route(
             "/api/lab/panels/{id}",
             get(get_panel).put(update_panel).delete(delete_panel),
@@ -6106,12 +6034,6 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/critical-alerts/doctor/{doctor_id}",
             get(list_doctor_critical_alerts),
         )
-        .route(
-            "/api/lab/analytics/tat",
-            get(get_tat_analytics),
-        )
-        .route(
-            "/api/lab/orders/{id}/crossmatch",
-            get(get_order_crossmatch),
-        )
+        .route("/api/lab/analytics/tat", get(get_tat_analytics))
+        .route("/api/lab/orders/{id}/crossmatch", get(get_order_crossmatch))
 }

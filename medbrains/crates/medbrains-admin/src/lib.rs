@@ -22,9 +22,15 @@ pub mod standalone_snapshot;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/qa/cycle", get(qa_tests::open_cycle))
-        .route("/api/qa/cycles", get(qa_tests::list_cycles).post(qa_tests::create_cycle))
+        .route(
+            "/api/qa/cycles",
+            get(qa_tests::list_cycles).post(qa_tests::create_cycle),
+        )
         .route("/api/qa/cycles/{id}/close", put(qa_tests::close_cycle))
-        .route("/api/qa/results", get(qa_tests::list_results).put(qa_tests::record_result))
+        .route(
+            "/api/qa/results",
+            get(qa_tests::list_results).put(qa_tests::record_result),
+        )
         .route(
             "/api/multi-hospital/groups",
             get(multi_hospital::list_groups).post(multi_hospital::create_group),
@@ -90,8 +96,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/multi-hospital/transfers/patients/{id}",
-            get(multi_hospital::get_patient_transfer)
-                .put(multi_hospital::update_patient_transfer),
+            get(multi_hospital::get_patient_transfer).put(multi_hospital::update_patient_transfer),
         )
         // Stock Transfers
         .route(
@@ -108,8 +113,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/multi-hospital/transfers/stock/{id}",
-            get(multi_hospital::get_stock_transfer)
-                .put(multi_hospital::update_stock_transfer),
+            get(multi_hospital::get_stock_transfer).put(multi_hospital::update_stock_transfer),
         )
         .route(
             "/api/multi-hospital/transfers/stock/{transfer_id}/items",
@@ -131,8 +135,7 @@ pub fn router() -> Router<AppState> {
         // Doctor Rotation
         .route(
             "/api/multi-hospital/groups/{group_id}/rotations",
-            get(multi_hospital::list_doctor_rotations)
-                .post(multi_hospital::create_doctor_rotation),
+            get(multi_hospital::list_doctor_rotations).post(multi_hospital::create_doctor_rotation),
         )
         .route(
             "/api/multi-hospital/doctors/{doctor_id}/rotations",
@@ -162,24 +165,21 @@ pub fn router() -> Router<AppState> {
         // Group Templates
         .route(
             "/api/multi-hospital/groups/{group_id}/templates",
-            get(multi_hospital::list_group_templates)
-                .post(multi_hospital::create_group_template),
+            get(multi_hospital::list_group_templates).post(multi_hospital::create_group_template),
         )
         .route(
             "/api/multi-hospital/templates/{id}",
-            get(multi_hospital::get_group_template)
-                .delete(multi_hospital::delete_group_template),
+            get(multi_hospital::get_group_template).delete(multi_hospital::delete_group_template),
         )
         .route("/api/blog", get(blog::list_blog).post(blog::create_blog))
         .route(
             "/api/blog/{id}",
-            get(blog::get_blog).put(blog::update_blog).delete(blog::delete_blog),
+            get(blog::get_blog)
+                .put(blog::update_blog)
+                .delete(blog::delete_blog),
         )
         .route("/api/news-feed", get(news_feed::list_news_feed))
-        .route(
-            "/api/news-feed/{id}",
-            get(news_feed::get_news_feed_article),
-        )
+        .route("/api/news-feed/{id}", get(news_feed::get_news_feed_article))
         .merge(admin_ops_router())
 }
 

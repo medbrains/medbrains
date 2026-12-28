@@ -3141,45 +3141,6 @@ async fn next_registration_number(
     Ok(format!("CR-{camp_code}-{seq:04}"))
 }
 
-#[cfg(test)]
-mod person_name_tests {
-    use super::split_person_name;
-
-    #[test]
-    fn a_single_name_gets_no_invented_surname() {
-        // Real camp records. Each of these used to become "<name> Patient".
-        for name in ["Monilca", "Sudha", "Krishuavenin", "Henedina"] {
-            let (first, last) = split_person_name(name);
-            assert_eq!(first, name);
-            assert_eq!(last, "", "{name} was given a surname it does not have");
-        }
-    }
-
-    #[test]
-    fn a_full_name_splits_on_the_first_space() {
-        assert_eq!(
-            split_person_name("Henry Baskar"),
-            ("Henry".to_owned(), "Baskar".to_owned())
-        );
-        // Everything after the first token is the surname, so a three-part
-        // name keeps all of it rather than dropping the tail.
-        assert_eq!(
-            split_person_name("R. Manikavasagam Pillai"),
-            ("R.".to_owned(), "Manikavasagam Pillai".to_owned())
-        );
-    }
-
-    #[test]
-    fn an_empty_name_keeps_a_findable_marker() {
-        // Two empty columns would make the record unsearchable; 35 camp forms
-        // arrive with no legible name at all.
-        assert_eq!(
-            split_person_name("   "),
-            ("Camp".to_owned(), "Patient".to_owned())
-        );
-    }
-}
-
 fn estimated_dob_from_age(age: Option<i32>) -> Option<NaiveDate> {
     let years = age.filter(|value| (0..=125).contains(value))?;
     Utc::now()
@@ -8753,4 +8714,43 @@ pub fn router() -> axum::Router<AppState> {
         .route("/api/camp/camps/{id}/stats", get(camp_stats))
         .route("/api/camp/analytics", get(camp_analytics))
         .route("/api/camp/camps/{id}/report", get(camp_report))
+}
+
+#[cfg(test)]
+mod person_name_tests {
+    use super::split_person_name;
+
+    #[test]
+    fn a_single_name_gets_no_invented_surname() {
+        // Real camp records. Each of these used to become "<name> Patient".
+        for name in ["Monilca", "Sudha", "Krishuavenin", "Henedina"] {
+            let (first, last) = split_person_name(name);
+            assert_eq!(first, name);
+            assert_eq!(last, "", "{name} was given a surname it does not have");
+        }
+    }
+
+    #[test]
+    fn a_full_name_splits_on_the_first_space() {
+        assert_eq!(
+            split_person_name("Henry Baskar"),
+            ("Henry".to_owned(), "Baskar".to_owned())
+        );
+        // Everything after the first token is the surname, so a three-part
+        // name keeps all of it rather than dropping the tail.
+        assert_eq!(
+            split_person_name("R. Manikavasagam Pillai"),
+            ("R.".to_owned(), "Manikavasagam Pillai".to_owned())
+        );
+    }
+
+    #[test]
+    fn an_empty_name_keeps_a_findable_marker() {
+        // Two empty columns would make the record unsearchable; 35 camp forms
+        // arrive with no legible name at all.
+        assert_eq!(
+            split_person_name("   "),
+            ("Camp".to_owned(), "Patient".to_owned())
+        );
+    }
 }

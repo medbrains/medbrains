@@ -155,6 +155,27 @@ pub async fn upsert_setting_audited(
     Ok(row)
 }
 
+/// Lists up to `limit` (clamped `1..=200`) active-tenant `(code, name, city, value)` settings.
+///
+/// Queries the allowlisted `SECURITY DEFINER` lookup so unauthenticated `medbrains_app` reads
+/// never weaken `tenant_settings` row-level security.
+pub async fn list_active_tenant_settings(
+    pool: &sqlx::PgPool,
+    category: &str,
+    key: &str,
+    limit: i64,
+) -> Result<Vec<(String, String, Option<String>, Value)>, sqlx::Error> {
+    let bounded = i32::try_from(limit.clamp(1, 200)).unwrap_or(200);
+    let sql = "SELECT code, name, city, value \
+               FROM public.app_list_public_tenant_settings($1, $2, $3)";
+    sqlx::query_as(sql)
+        .bind(category)
+        .bind(key)
+        .bind(bounded)
+        .fetch_all(pool)
+        .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ConfigPath, parse};

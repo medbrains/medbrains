@@ -1449,6 +1449,8 @@ GET /api/public/cms/posts anon=200 nocsrf=-
 GET /api/public/cms/posts/featured anon=200 nocsrf=-
 GET /api/public/cms/posts/{slug} anon=404 nocsrf=-
 GET /api/public/cms/unsubscribe/{token} anon=200 nocsrf=-
+GET /api/public/doctalk/rtc/{room_id} anon=400 nocsrf=-
+GET /api/public/doctors anon=200 nocsrf=-
 GET /api/public/error-tracking/config anon=200 nocsrf=-
 GET /api/public/invitations/{token} anon=400 nocsrf=-
 GET /api/public/prescriptions/verify/{token} anon=404 nocsrf=-
@@ -2910,6 +2912,7 @@ POST /api/tat/records/{id}/complete anon=401 nocsrf=403
 POST /api/telemedicine/consultations anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/chat anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/follow-up anon=401 nocsrf=403
+POST /api/telemedicine/consultations/{id}/sync-transcript anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/triage anon=401 nocsrf=403
 POST /api/terminology/icd10/releases anon=401 nocsrf=403
 POST /api/terminology/snomed/releases/import-path anon=401 nocsrf=403

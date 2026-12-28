@@ -5,7 +5,7 @@
 use async_trait::async_trait;
 use medbrains_core::secrets::{SecretError, SecretResolver};
 use medbrains_outbox::handler::{Handler, HandlerCtx, HandlerError};
-use medbrains_outbox::handlers::google_meet::GoogleMeetCreateHandler;
+use medbrains_outbox::handlers::google_meet::{GoogleMeetCreateHandler, space_result_json};
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
@@ -134,7 +134,7 @@ fn make_ctx_with_resolver(resolver: Arc<dyn SecretResolver>) -> HandlerCtx {
 }
 
 #[tokio::test]
-async fn space_requests_open_access_and_uses_platform_fallback() {
+async fn space_requests_open_access_with_auto_transcription_and_platform_fallback() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/token"))
@@ -146,19 +146,24 @@ async fn space_requests_open_access_and_uses_platform_fallback() {
         .and(body_json(json!({
             "config": {
                 "accessType": "OPEN",
-                "entryPointAccess": "ALL"
+                "entryPointAccess": "ALL",
+                "artifactConfig": {
+                    "transcriptionConfig": {
+                        "autoTranscriptionGeneration": "ON"
+                    }
+                }
             }
         })))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({ "meetingUri": "https://meet.google.com/abc-defg-hij" })),
-        )
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "name": "spaces/abc123",
+            "meetingUri": "https://meet.google.com/abc-defg-hij"
+        })))
         .expect(1)
         .mount(&server)
         .await;
 
     // Lazy DB pool has no Postgres running, so reaching `db update:` proves both
-    // the platform-secret fallback and the OPEN accessType Meet space creation succeeded.
+    // the platform-secret fallback and auto-transcribed OPEN Meet space creation succeeded.
     let err = handler(&server)
         .handle(
             &make_ctx_with_resolver(Arc::new(PlatformFallbackSecrets)),
@@ -173,6 +178,57 @@ async fn space_requests_open_access_and_uses_platform_fallback() {
 }
 
 #[tokio::test]
+async fn space_403_falls_back_without_artifact_config() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "access_token": "tok" })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/spaces"))
+        .and(body_json(json!({
+            "config": {
+                "accessType": "OPEN",
+                "entryPointAccess": "ALL",
+                "artifactConfig": {
+                    "transcriptionConfig": {
+                        "autoTranscriptionGeneration": "ON"
+                    }
+                }
+            }
+        })))
+        .respond_with(ResponseTemplate::new(403).set_body_string("tier lacks transcription"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/spaces"))
+        .and(body_json(json!({
+            "config": {
+                "accessType": "OPEN",
+                "entryPointAccess": "ALL"
+            }
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "name": "spaces/fallback99",
+            "meetingUri": "https://meet.google.com/xyz-uvwx-rst"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let err = handler(&server)
+        .handle(&make_ctx(false), &payload())
+        .await
+        .expect_err("expected db update error on lazy pool after fallback");
+    assert!(
+        matches!(err, HandlerError::Transient(ref msg) if msg.starts_with("db update:")),
+        "expected db update transient error after fallback Meet space creation, got: {err:?}"
+    );
+}
+
+#[tokio::test]
 async fn missing_secret_is_transient() {
     let server = MockServer::start().await;
     let err = handler(&server)
@@ -180,4 +236,15 @@ async fn missing_secret_is_transient() {
         .await
         .expect_err("expected Transient when secret missing");
     assert!(matches!(err, HandlerError::Transient(_)), "got: {err:?}");
+}
+
+#[test]
+fn result_json_records_space_name() {
+    let out = space_result_json(
+        "https://meet.google.com/abc-defg-hij",
+        Some("spaces/abc123"),
+    );
+    assert_eq!(out["status"], "created");
+    assert_eq!(out["join_url"], "https://meet.google.com/abc-defg-hij");
+    assert_eq!(out["space_name"], "spaces/abc123");
 }

@@ -81,6 +81,7 @@ jobs:
           use-cache: false
       - run: cargo install cargo-zigbuild --locked --version 0.24.0
       - run: >-
+          CARGO_ZIGBUILD_ZIG_COMMAND="$PWD/scripts/zig-cc-wrapper.sh"
           cargo zigbuild --locked --release --target=${{ matrix.triple }}.2.36
           -p medbrains-server --bin medbrains-server --bin medbrains-archive
           -p medbrains-os-setup --bin medbrains-os-setup
