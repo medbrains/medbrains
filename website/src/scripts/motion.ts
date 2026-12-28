@@ -9,23 +9,36 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const els = [...document.querySelectorAll<HTMLElement>("[data-scroll]")];
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
-function progress(el: HTMLElement, vh: number): number {
-  const r = el.getBoundingClientRect();
+/** Computes normalized scroll progress (0..1) for a tracked section rect. */
+function progressFromRect(el: HTMLElement, r: DOMRect, vh: number): number {
   if (el.dataset.scroll === "pin") return clamp(-r.top / Math.max(1, r.height - vh));
   return clamp((vh - r.top) / (vh + r.height));
 }
 
+const lastP = new WeakMap<HTMLElement, string>();
 let queued = false;
+
+/** Reads all element rects before writing CSS variables to avoid layout thrashing. */
 function update() {
   queued = false;
   const vh = innerHeight;
-  for (const el of els) {
-    const p = progress(el, vh);
-    el.style.setProperty("--p", p.toFixed(4));
+  const snapshots = els.map((el) => ({ el, rect: el.getBoundingClientRect() }));
+  for (const { el, rect } of snapshots) {
+    const p = progressFromRect(el, rect, vh);
+    const pStr = p.toFixed(4);
+    if (lastP.get(el) !== pStr) {
+      el.style.setProperty("--p", pStr);
+      lastP.set(el, pStr);
+    }
     const steps = Number(el.dataset.steps);
-    if (steps) el.dataset.active = String(Math.min(steps - 1, Math.floor(p * steps)));
+    if (steps) {
+      const nextStep = String(Math.min(steps - 1, Math.floor(p * steps)));
+      if (el.dataset.active !== nextStep) el.dataset.active = nextStep;
+    }
   }
 }
+
+/** Coalesces scroll/resize events into a single animation frame update. */
 const request = () => {
   if (!queued) { queued = true; requestAnimationFrame(update); }
 };
@@ -35,7 +48,7 @@ if (reduce) {
   for (const el of els) el.style.setProperty("--p", "1");
 } else {
   addEventListener("scroll", request, { passive: true });
-  addEventListener("resize", request);
+  addEventListener("resize", request, { passive: true });
   update();
 }
 

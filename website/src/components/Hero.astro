@@ -70,7 +70,7 @@ import ProductComposite from "./ProductComposite.astro";
   .trace { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
   .ghost { stroke: rgb(66 190 101 / 16%); }
   .live {
-    stroke: var(--pulse); filter: drop-shadow(0 0 6px rgb(66 190 101 / 55%));
+    stroke: var(--pulse);
     stroke-dasharray: 260 2400; animation: sweep 4.2s linear infinite;
   }
   @keyframes sweep { from { stroke-dashoffset: 260; } to { stroke-dashoffset: -2400; } }

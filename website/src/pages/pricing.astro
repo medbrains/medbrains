@@ -55,8 +55,9 @@ const schema = [
   const toggle = fig?.parentElement?.querySelector<HTMLButtonElement>("[data-cur-toggle]");
   if (fig && cur && toggle && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     const symbols = ["₹", "$", "€", "£", "د.إ", "ر.س", "¥"];
-    let i = 0, hold = false, stopped = false;
+    let i = 0, hold = false, stopped = false, inView = true;
     const box = fig.parentElement!;
+    new IntersectionObserver(([entry]) => { inView = entry?.isIntersecting ?? true; }).observe(box);
     box.addEventListener("pointerenter", () => { hold = true; });
     box.addEventListener("pointerleave", () => { hold = false; });
     box.addEventListener("focusin", () => { hold = true; });
@@ -68,7 +69,7 @@ const schema = [
       toggle.textContent = stopped ? "Play currencies" : "Pause currencies";
     });
     const flip = async () => {
-      if (hold || stopped) return;
+      if (hold || stopped || !inView || document.hidden) return;
       i = (i + 1) % symbols.length;
       await cur.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-60%)", opacity: 0 }], { duration: 120, easing: "ease-in" }).finished;
       cur.textContent = symbols[i];
