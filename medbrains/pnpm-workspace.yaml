@@ -53,6 +53,8 @@ overrides:
   "semver@>=7.0.0 <7.8.6": "7.8.6"
   "es-toolkit@>=1.26.0 <1.53.1": "1.53.1"
   "parse5@>=7.0.0 <8.1.1": "8.1.1"
+  # GHSA-26pv-57r2-4g6r (medium): axios allowAbsoluteUrls bypass in combineURLs (allure, dev only).
+  "axios@<1.22.0": "1.22.0"
 
 auditConfig:
   ignoreGhsas:
