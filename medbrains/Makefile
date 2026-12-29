@@ -627,6 +627,12 @@ check-marketing-wall: ## Keep clinical data out of the mkt_* schema
 check-patient-filter-bind: ## Ban a uuid[] patient predicate with no permitted set bound to it
 	python3 scripts/check_patient_filter_bind.py
 
+.PHONY: check-unindexed-fks
+check-all: check-unindexed-fks
+check-unindexed-fks: ## Refuse new migrations (>= 1546) that add a foreign key without a supporting index (#5971)
+	python3 scripts/check_unindexed_fks.py --self-test
+	python3 scripts/check_unindexed_fks.py
+
 check-all: check-relation-parity
 check-relation-parity: ## Verify schema.zed and the Relation enum name the same relations
 	python3 scripts/check_relation_parity.py
