@@ -19,6 +19,7 @@ interface TurnstileApi {
     },
   ) => string;
   remove?: (widgetId: string) => void;
+  reset?: (widgetId: string) => void;
 }
 
 export interface TurnstileBoxProps {
@@ -121,7 +122,14 @@ export function TurnstileBox({
         widgetIdRef.current = null;
       }
     };
-  }, [sitekey, action, resetNonce, onToken]);
+  }, [sitekey, action, onToken]);
+
+  useEffect(() => {
+    if (!resetNonce || !widgetIdRef.current) return;
+    const w = window as unknown as { turnstile?: TurnstileApi };
+    w.turnstile?.reset?.(widgetIdRef.current);
+    onToken("");
+  }, [resetNonce, onToken]);
 
   if (!sitekey) return null;
 
