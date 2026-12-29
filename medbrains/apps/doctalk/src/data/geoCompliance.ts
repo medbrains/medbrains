@@ -46,6 +46,7 @@ export function auditNmcCompliance(text: string): ComplianceIssue[] {
 
 /** Computes great-circle distance in kilometers between two GPS coordinates (Haversine). */
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  /** Converts degrees to radians for spherical distance calculation. */
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const r = 6371;
   const dLat = toRad(lat2 - lat1);
