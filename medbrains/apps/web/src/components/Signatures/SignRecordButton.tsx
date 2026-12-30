@@ -18,6 +18,8 @@ interface SignRecordButtonProps {
   recordId: string | null | undefined;
   /** The record's author column: the only person who signs it as author. */
   authorId: string | null | undefined;
+  /** Whether the server already marks this record signed. */
+  isSigned?: boolean;
   patientName?: string | null;
   uhid?: string | null;
   summary?: string | null;
@@ -29,6 +31,7 @@ export function SignRecordButton({
   recordType,
   recordId,
   authorId,
+  isSigned,
   patientName,
   uhid,
   summary,
@@ -36,11 +39,18 @@ export function SignRecordButton({
 }: SignRecordButtonProps) {
   const { types, isError, rights } = useSignableTypes();
   const [open, setOpen] = useState(false);
-  const [signedHere, setSignedHere] = useState(false);
+  const [signedId, setSignedId] = useState<string | null>(null);
   const userId = useAuthStore((state) => state.user?.id);
   const info = types?.get(recordType);
 
   if (!recordId || !isRecordAuthor(authorId, userId)) return null;
+  if (isSigned || signedId === recordId) {
+    return (
+      <Badge size="sm" tone="success" leftSection={<IconCheck size={16} />}>
+        Signed
+      </Badge>
+    );
+  }
   if (isError) {
     return (
       <Tooltip label="Signing is unavailable right now. Try again shortly.">
@@ -51,13 +61,6 @@ export function SignRecordButton({
     );
   }
   if (!canSignType(info, rights)) return null;
-  if (signedHere) {
-    return (
-      <Badge size="sm" tone="success" leftSection={<IconCheck size={12} />}>
-        Signed
-      </Badge>
-    );
-  }
   const label = `Sign ${info?.label.toLowerCase() ?? "record"}`;
   return (
     <>
@@ -79,7 +82,7 @@ export function SignRecordButton({
           onClose={() => setOpen(false)}
           onSigned={() => {
             setOpen(false);
-            setSignedHere(true);
+            setSignedId(recordId);
             onSigned?.();
           }}
         />

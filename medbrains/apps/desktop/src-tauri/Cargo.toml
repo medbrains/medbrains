@@ -34,6 +34,7 @@ tauri-plugin-single-instance = "2.5.4"
 tauri-plugin-store = "2.5.0"
 
 base64 = { workspace = true }
+medbrains-desktop-sync = { path = "../../../crates/medbrains-desktop-sync" }
 # Checks a hospital server answers before the window is sent to it.
 reqwest = { workspace = true }
 serde = { workspace = true }
@@ -43,6 +44,7 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 url = { workspace = true }
+uuid = { workspace = true }
 
 [features]
 default = ["custom-protocol"]

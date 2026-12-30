@@ -14,10 +14,11 @@ use medbrains_control_plane::{
     sop::StepStatus,
 };
 use medbrains_core::signature::{Ed25519Signer, MlDsa65Signer, Signer};
+use serde_json::json;
 
 use crate::{
     LeaseVerifyRequest, SopTransitionRequest, apply_sop_transition, evaluate_intake_bundle,
-    verify_lease_bundle,
+    parse_key_registry, parse_server_watermark, verify_lease_trusted,
 };
 
 /// Evaluates an intake profile and transitions its first actionable SOP step end-to-end.
@@ -93,22 +94,51 @@ fn lease_verify_bundle_checks_hybrid_pq_and_bad_keys() -> Result<(), Box<dyn std
         soft_grace_pct: 15,
         entitles: vec!["updates".to_owned()],
     };
-    let signed = sign_lease(payload, &ed, &pq, 1)?;
-    let req = LeaseVerifyRequest {
-        signed_lease: signed,
-        key_ver: 1,
-        ed25519_pub_b64: B64.encode(ed.public_key()),
-        ml_dsa_65_pub_b64: B64.encode(pq.public_key()),
-        watermark: LeaseWatermark::default(),
+    let signed = sign_lease(payload.clone(), &ed, &pq, 1)?;
+    let reg_json = json!([{"key_ver": 1, "ed25519_pub_b64": B64.encode(ed.public_key()), "ml_dsa_65_pub_b64": B64.encode(pq.public_key())}]).to_string();
+    let registry = parse_key_registry(&reg_json)?;
+    let wm = LeaseWatermark {
+        min_lease_seq: 5,
+        min_revocation_epoch: 1,
+        max_observed_unix: 1_796_500_000,
     };
-    let res = verify_lease_bundle(&req, 1_797_000_000)?;
+    let res = verify_lease_trusted(&signed, &registry, &wm, 1_797_000_000)?;
     assert_eq!(res.status, LeaseStatus::Active);
     assert_eq!(res.brick_count, 1);
     assert_eq!(res.verified_at_unix, 1_797_000_000);
     assert!(res.diagnostic_only);
 
-    let mut bad = req;
-    bad.ed25519_pub_b64 = "!!!not-base64!!!".to_owned();
-    assert!(verify_lease_bundle(&bad, 1_797_000_000).is_err());
+    // Regression (#6681): attacker-minted keys & zeroed watermark in JSON are ignored; server registry rejects forgery.
+    let a_ed = Ed25519Signer::from_seed(&core::array::from_fn::<u8, 32, _>(|i| {
+        u8::try_from(i + 77).unwrap_or(7)
+    }))?;
+    let a_pq = MlDsa65Signer::from_seed(&core::array::from_fn::<u8, 32, _>(|i| {
+        u8::try_from(200 - i).unwrap_or(8)
+    }))?;
+    let forged = sign_lease(payload.clone(), &a_ed, &a_pq, 1)?;
+    let wire = json!({
+        "signed_lease": forged, "key_ver": 1,
+        "ed25519_pub_b64": B64.encode(a_ed.public_key()),
+        "ml_dsa_65_pub_b64": B64.encode(a_pq.public_key()),
+        "watermark": { "min_lease_seq": 0, "min_revocation_epoch": 0, "max_observed_unix": 0 },
+    });
+    let parsed: LeaseVerifyRequest = serde_json::from_value(wire)?;
+    assert!(verify_lease_trusted(&parsed.signed_lease, &registry, &wm, 1_797_000_000).is_err());
+
+    // Server watermark blocks sequence rollback, unknown key_ver, and corrupt server state fails closed.
+    let mut rolled = payload;
+    rolled.lease_seq = 4;
+    let rolled_signed = sign_lease(rolled, &ed, &pq, 1)?;
+    assert!(verify_lease_trusted(&rolled_signed, &registry, &wm, 1_797_000_000).is_err());
+    assert!(parse_key_registry("[]").is_err());
+    assert!(
+        parse_key_registry(r#"[{"key_ver":1,"ed25519_pub_b64":"!!!","ml_dsa_65_pub_b64":"BB=="}]"#)
+            .is_err()
+    );
+    assert_eq!(
+        parse_server_watermark(None).ok(),
+        Some(LeaseWatermark::default())
+    );
+    assert!(parse_server_watermark(Some(json!({"bad": true}))).is_err());
     Ok(())
 }

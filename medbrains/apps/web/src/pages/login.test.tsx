@@ -40,10 +40,20 @@ const DEMO: SignInOptions = {
 /** What the server answers with no code; set for a single-hospital install. */
 const noCodeAnswer: { current: SignInOptions | null } = vi.hoisted(() => ({ current: null }));
 
+vi.mock("@medbrains/api/modules/public", () => ({
+  publicApi: {
+    getTurnstileConfig: async () => ({ sitekey: null }),
+  },
+}));
+
 vi.mock("@medbrains/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@medbrains/api")>();
   return {
     ...actual,
+    publicApi: {
+      ...actual.publicApi,
+      getTurnstileConfig: async () => ({ sitekey: null }),
+    },
     api: {
       ...actual.api,
       getSignInOptions: async (code?: string) => {
@@ -128,6 +138,7 @@ describe("LoginPage", () => {
     );
     fireEvent.change(screen.getByLabelText(/Username/), { target: { value: "nurse" } });
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: "wrong" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sign In" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
     expect(await screen.findByTestId("login-error")).toHaveTextContent("Invalid username");
 

@@ -15,6 +15,9 @@
 //! the moment it carries a patient identifier it needs a per-record decision,
 //! not a module-level permission.
 
+#[path = "erp_export.rs"]
+mod erp_export;
+
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -1546,6 +1549,7 @@ pub struct ErpExportRequest {
     pub date_to: Option<NaiveDate>,
 }
 
+/// Exports issued hospital invoices into balanced TallyPrime XML, Zoho Books CSV, or SAP FI CSV.
 pub async fn export_to_erp(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -1556,46 +1560,15 @@ pub async fn export_to_erp(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
-    // Collect invoice IDs for the period
-    let invoice_ids = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM invoices WHERE tenant_id = $1 \
-         AND status IN ('issued', 'partially_paid', 'paid') \
-         AND ($2::date IS NULL OR issued_at::date >= $2) \
-         AND ($3::date IS NULL OR issued_at::date <= $3)",
+    let row = erp_export::run_erp_export_in_tx(
+        &mut tx,
+        claims.tenant_id,
+        claims.sub,
+        &body.target_system,
+        &body.export_type,
+        body.date_from,
+        body.date_to,
     )
-    .bind(claims.tenant_id)
-    .bind(body.date_from)
-    .bind(body.date_to)
-    .fetch_all(&mut *tx)
-    .await?;
-
-    // Build export payload stub (actual ERP API integration deferred)
-    let payload = serde_json::json!({
-        "target": body.target_system,
-        "type": body.export_type,
-        "invoice_count": invoice_ids.len(),
-        "date_from": body.date_from,
-        "date_to": body.date_to,
-        "format_version": "1.0",
-        "note": "ERP API integration pending — data formatted for export",
-    });
-
-    let row = sqlx::query_as::<_, ErpExportLog>(
-        "INSERT INTO erp_export_log \
-         (tenant_id, target_system, export_type, record_ids, date_from, date_to, \
-          status, payload, exported_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8) \
-         RETURNING *",
-    )
-    .bind(claims.tenant_id)
-    .bind(&body.target_system)
-    .bind(&body.export_type)
-    .bind(&invoice_ids)
-    .bind(body.date_from)
-    .bind(body.date_to)
-    .bind(&payload)
-    .bind(claims.sub)
-    .fetch_one(&mut *tx)
     .await?;
 
     tx.commit().await?;

@@ -143,12 +143,16 @@ pub async fn reprocess_dialyzer(
     require_permission(&claims, permissions::specialty::other::dialysis::MANAGE)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-    let d = sqlx::query_as::<_, Dialyzer>(&format!("{SELECT} AND id = $2 FOR UPDATE"))
-        .bind(claims.tenant_id)
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(AppError::NotFound)?;
+    let d = sqlx::query_as::<_, Dialyzer>(
+        "SELECT id, patient_id, label, model, serology, max_uses, uses, baseline_tcv_ml, \
+                last_tcv_ml, status, discard_reason, issued_at FROM dialyzers \
+          WHERE tenant_id = $1 AND deleted_at IS NULL AND id = $2 FOR UPDATE",
+    )
+    .bind(claims.tenant_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound)?;
     if d.status != "in_use" {
         return Err(AppError::Conflict(
             "This dialyzer has been discarded".to_owned(),

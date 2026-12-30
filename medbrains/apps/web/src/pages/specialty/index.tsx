@@ -1,18 +1,24 @@
-import { Card, SimpleGrid, Text, ThemeIcon, UnstyledButton } from "@mantine/core";
+import { Card, Group, SimpleGrid, Text, ThemeIcon, UnstyledButton } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { usePermissionStore } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import {
   IconBabyCarriage,
   IconBrain,
+  IconCalculator,
   IconHeartbeat,
   IconHeartHandshake,
   IconMicroscope,
+  IconPencil,
   IconStethoscope,
   IconStretching,
 } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import { PageHeader } from "@/components";
+import { ClinicalSketchModal } from "@/components/Clinical/ClinicalSketchModal";
+import { OncologyDosingModal } from "@/components/Clinical/OncologyDosingModal";
+import { Button } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 
 const SPECIALTIES = [
@@ -77,6 +83,8 @@ const SPECIALTIES = [
 export function SpecialtyIndexPage() {
   useRequirePermission(P.SPECIALTY.CATH_LAB.PROCEDURES_LIST);
   const navigate = useNavigate();
+  const [dosingOpen, { open: openDosing, close: closeDosing }] = useDisclosure(false);
+  const [sketchOpen, { open: openSketch, close: closeSketch }] = useDisclosure(false);
 
   // The filter used to call useHasPermission per specialty, inside the
   // callback — a hook in a loop. It survives only because SPECIALTIES is a
@@ -97,7 +105,32 @@ export function SpecialtyIndexPage() {
 
   return (
     <div>
-      <PageHeader title="Specialty Clinical" subtitle="Access specialty department modules" />
+      <PageHeader
+        title="Specialty Clinical"
+        subtitle="Access specialty department modules"
+        actions={
+          <Group gap="xs">
+            <Button
+              size="xs"
+              tone="secondary"
+              leftSection={<IconCalculator size={16} />}
+              onClick={openDosing}
+            >
+              Oncology BSA / Calvert
+            </Button>
+            <Button
+              size="xs"
+              tone="secondary"
+              leftSection={<IconPencil size={16} />}
+              onClick={openSketch}
+            >
+              Clinical Sketch
+            </Button>
+          </Group>
+        }
+      />
+      <OncologyDosingModal opened={dosingOpen} onClose={closeDosing} />
+      <ClinicalSketchModal opened={sketchOpen} onClose={closeSketch} />
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="lg" mt="md">
         {visibleSpecialties.map((s) => (
           <UnstyledButton key={s.path} onClick={() => navigate(s.path)}>

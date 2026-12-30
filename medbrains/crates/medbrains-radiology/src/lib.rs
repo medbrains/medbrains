@@ -11,17 +11,16 @@ use medbrains_core::permissions;
 use medbrains_core::radiology::{
     RadiationDoseRecord, RadiologyModality, RadiologyOrder, RadiologyReport,
 };
-use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-
-use axum::routing::{delete, get, post, put};
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::{
     require_any_permission, require_permission,
 };
 use medbrains_server_core::state::AppState;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
+pub mod contrast_screening;
 pub mod deidentify;
 pub mod dose;
 pub mod dose_capture;
@@ -30,265 +29,23 @@ pub mod drl;
 pub mod effective_dose;
 pub mod exams;
 pub mod form_f;
+pub mod mbz_archive;
 pub mod pacs;
 pub mod pacs_config;
 pub mod pacs_study;
 pub mod pregnancy_check;
 pub mod radiation_safety;
+mod routes;
 pub mod share;
 pub mod share_public;
+
+pub use routes::router;
 pub mod unmatched;
 pub mod viewer;
 
-// ══════════════════════════════════════════════════════════
-//  Pre-contrast safety screening
-// ══════════════════════════════════════════════════════════
-// Before IV iodinated contrast, screen for contrast-induced nephropathy (CIN) risk from renal
-// function, prior contrast-reaction history, and metformin (which must be held when renal function is
-// impaired). The eGFR-driven CIN risk is invisible on the order form today — the existing
-// allergy_flagged / pregnancy_checked booleans are attested, not computed. This pulls the patient's
-// latest eGFR from labs and computes the risk + a clearance recommendation server-side (ACR/AERB).
-
-#[derive(Debug, Deserialize)]
-pub struct ContrastScreeningRequest {
-    pub patient_id: Uuid,
-    /// Attested prior reaction to iodinated contrast: none | mild | moderate | severe.
-    pub prior_contrast_reaction: Option<String>,
-    #[serde(default)]
-    pub on_metformin: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ContrastScreeningResult {
-    /// Latest eGFR (mL/min/1.73m²) from labs, if any is recorded.
-    pub egfr: Option<f64>,
-    pub cin_risk: &'static str,
-    pub reaction_risk: &'static str,
-    pub metformin_action: &'static str,
-    /// Overall recommendation: proceed | proceed_with_caution | hold_review.
-    pub clearance: &'static str,
-    pub flags: Vec<String>,
-}
-
-async fn latest_egfr(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    tenant_id: Uuid,
-    patient_id: Uuid,
-) -> Result<Option<f64>, AppError> {
-    let egfr = sqlx::query_scalar::<_, Option<f64>>(
-        // Verified only -- see the same query in telehealth's renal CDS. This
-        // one decides whether a patient is held for review before contrast.
-        "SELECT lr.numeric_value::float8 FROM lab_results lr \
-         JOIN lab_orders lo ON lo.id = lr.order_id AND lo.tenant_id = lr.tenant_id \
-         WHERE lr.tenant_id = $1 AND lo.patient_id = $2 AND lr.numeric_value IS NOT NULL \
-           AND lo.status = 'verified'::lab_order_status \
-           AND (lower(lr.parameter_name) LIKE '%egfr%' OR lower(lr.parameter_name) LIKE '%gfr%') \
-         ORDER BY lr.created_at DESC LIMIT 1",
-    )
-    .bind(tenant_id)
-    .bind(patient_id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .flatten();
-    Ok(egfr)
-}
-
-async fn has_documented_contrast_allergy(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    tenant_id: Uuid,
-    patient_id: Uuid,
-) -> Result<bool, AppError> {
-    let found: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM patient_allergies \
-         WHERE tenant_id = $1 AND patient_id = $2 AND is_active \
-           AND (lower(allergen_name) LIKE '%contrast%' OR lower(allergen_name) LIKE '%iodine%' \
-             OR lower(allergen_name) LIKE '%iodinated%' OR lower(allergen_name) LIKE '%iohexol%' \
-             OR lower(allergen_name) LIKE '%iodixanol%' OR lower(allergen_name) LIKE '%ioversol%' \
-             OR lower(allergen_name) LIKE '%iopamidol%'))",
-    )
-    .bind(tenant_id)
-    .bind(patient_id)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok(found)
-}
-
-fn compute_contrast_screening(
-    egfr: Option<f64>,
-    prior_reaction: &str,
-    on_metformin: bool,
-    contrast_allergy_on_record: bool,
-) -> ContrastScreeningResult {
-    let mut flags = Vec::new();
-
-    // CIN risk from renal function.
-    let cin_risk = match egfr {
-        None => {
-            flags.push(
-                "No recent eGFR on record — check renal function before contrast.".to_owned(),
-            );
-            "unknown"
-        }
-        Some(e) if e < 30.0 => {
-            flags.push(format!(
-                "eGFR {e:.0} — high CIN risk; radiologist review, consider non-contrast or \
-                 alternative imaging and peri-procedure hydration."
-            ));
-            "high"
-        }
-        Some(e) if e < 45.0 => {
-            flags.push(format!(
-                "eGFR {e:.0} — moderate CIN risk; hydrate and minimise contrast volume."
-            ));
-            "moderate"
-        }
-        Some(e) if e < 60.0 => "low_moderate",
-        Some(_) => "low",
-    };
-
-    // Reaction risk from attested prior-reaction history.
-    let mut reaction_risk = match prior_reaction {
-        "severe" => {
-            flags.push(
-                "Prior SEVERE contrast reaction — radiologist must clear; premedication protocol \
-                 and resuscitation readiness required."
-                    .to_owned(),
-            );
-            "severe"
-        }
-        "moderate" => {
-            flags.push(
-                "Prior moderate contrast reaction — premedication protocol advised.".to_owned(),
-            );
-            "moderate"
-        }
-        "mild" => {
-            flags.push("Prior mild contrast reaction — observe post-injection.".to_owned());
-            "mild"
-        }
-        _ => "none",
-    };
-    // A documented iodinated-contrast / iodine allergy on the patient record is treated as at least a
-    // severe reaction risk — server-verified, independent of what was attested on the form.
-    if contrast_allergy_on_record {
-        flags.push(
-            "Documented iodinated-contrast / iodine allergy on record — radiologist clearance and a \
-             premedication protocol are required (or use a non-contrast alternative).".to_owned(),
-        );
-        reaction_risk = "severe";
-    }
-
-    // Metformin must be withheld when renal function is impaired or unknown.
-    let metformin_action = if on_metformin {
-        let impaired = egfr.is_none_or(|e| e < 45.0);
-        if impaired {
-            flags.push(
-                "On metformin with impaired/unknown renal function — hold metformin at contrast and \
-                 for 48h, recheck renal function before restarting.".to_owned(),
-            );
-            "hold_48h"
-        } else {
-            "continue"
-        }
-    } else {
-        "not_applicable"
-    };
-
-    // Overall clearance.
-    let clearance = if cin_risk == "high" || reaction_risk == "severe" {
-        "hold_review"
-    } else if cin_risk == "moderate" || cin_risk == "unknown" || reaction_risk == "moderate" {
-        "proceed_with_caution"
-    } else {
-        "proceed"
-    };
-
-    ContrastScreeningResult {
-        egfr,
-        cin_risk,
-        reaction_risk,
-        metformin_action,
-        clearance,
-        flags,
-    }
-}
-
-/// `POST /api/radiology/contrast-screening` — pre-contrast CIN + reaction risk from the patient's
-/// latest eGFR and attested history.
-pub async fn contrast_screening(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-    Json(body): Json<ContrastScreeningRequest>,
-) -> Result<Json<ContrastScreeningResult>, AppError> {
-    require_permission(&claims, permissions::radiology::orders::VIEW)?;
-    // Screening reads the patient's renal function and contrast allergy history
-    // to decide whether contrast is safe. The body names them.
-    medbrains_authz_gate::require_patient_access(&state, &claims, body.patient_id).await?;
-    medbrains_server_core::middleware::entitlement::require_module_enabled(
-        &state.db,
-        claims.tenant_id,
-        "radiology",
-    )
-    .await?;
-    let prior = body.prior_contrast_reaction.as_deref().unwrap_or("none");
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-    let egfr = latest_egfr(&mut tx, claims.tenant_id, body.patient_id).await?;
-    let contrast_allergy =
-        has_documented_contrast_allergy(&mut tx, claims.tenant_id, body.patient_id).await?;
-    tx.commit().await?;
-    Ok(Json(compute_contrast_screening(
-        egfr,
-        prior,
-        body.on_metformin,
-        contrast_allergy,
-    )))
-}
-
-#[cfg(test)]
-mod contrast_tests {
-    use super::compute_contrast_screening;
-
-    #[test]
-    fn good_renal_no_history_proceeds() {
-        let r = compute_contrast_screening(Some(90.0), "none", false, false);
-        assert_eq!(r.cin_risk, "low");
-        assert_eq!(r.clearance, "proceed");
-    }
-
-    #[test]
-    fn low_egfr_holds_for_review() {
-        let r = compute_contrast_screening(Some(25.0), "none", false, false);
-        assert_eq!(r.cin_risk, "high");
-        assert_eq!(r.clearance, "hold_review");
-    }
-
-    #[test]
-    fn severe_reaction_holds_even_with_good_renal() {
-        let r = compute_contrast_screening(Some(90.0), "severe", false, false);
-        assert_eq!(r.clearance, "hold_review");
-    }
-
-    #[test]
-    fn metformin_held_when_renal_impaired() {
-        let r = compute_contrast_screening(Some(40.0), "none", true, false);
-        assert_eq!(r.metformin_action, "hold_48h");
-    }
-
-    #[test]
-    fn unknown_egfr_proceeds_with_caution() {
-        let r = compute_contrast_screening(None, "none", false, false);
-        assert_eq!(r.cin_risk, "unknown");
-        assert_eq!(r.clearance, "proceed_with_caution");
-    }
-
-    #[test]
-    fn documented_allergy_holds_even_with_good_renal_and_no_attested_history() {
-        let r = compute_contrast_screening(Some(90.0), "none", false, true);
-        assert_eq!(r.reaction_risk, "severe");
-        assert_eq!(r.clearance, "hold_review");
-    }
-}
+pub use contrast_screening::{
+    ContrastScreeningRequest, ContrastScreeningResult, contrast_screening,
+};
 
 // ══════════════════════════════════════════════════════════
 //  Request / Response types
@@ -986,6 +743,19 @@ pub async fn update_order_status(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
+    // Enrich before commit so a DB failure rolls back cleanly.
+    let patient_name = if is_completed {
+        sqlx::query_scalar::<_, String>(
+            "SELECT first_name || ' ' || last_name FROM patients WHERE id = $1",
+        )
+        .bind(order.patient_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or_else(|| "Unknown".to_owned())
+    } else {
+        String::new()
+    };
+
     tx.commit().await?;
 
     if is_completed {
@@ -999,17 +769,6 @@ pub async fn update_order_status(
             "radiology_order",
             order.id,
         );
-
-        // Enrich payload with patient name for orchestration
-        let patient_name = sqlx::query_scalar::<_, String>(
-            "SELECT first_name || ' ' || last_name FROM patients WHERE id = $1",
-        )
-        .bind(order.patient_id)
-        .fetch_optional(&mut *medbrains_db::pool::tenant_conn(&state.db, &claims.tenant_id).await?)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| "Unknown".to_owned());
 
         let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
             &state.db,
@@ -2056,129 +1815,4 @@ pub async fn acknowledge_critical_alert(
     Ok(Json(
         serde_json::json!({ "id": alert_id, "acknowledged_at": acknowledged_at }),
     ))
-}
-
-/// Radiology (orders, studies, reports, PACS, dosimetry) authenticated routes.
-pub fn router() -> axum::Router<AppState> {
-    axum::Router::new()
-        .route(
-            "/api/radiology/orders",
-            get(list_orders).post(create_order),
-        )
-        .route(
-            "/api/radiology/contrast-screening",
-            post(contrast_screening),
-        )
-        .route(
-            "/api/radiology/cumulative-dose",
-            get(dose_summary::cumulative_dose),
-        )
-        .route(
-            "/api/radiology/orders/{id}",
-            get(get_order),
-        )
-        .route(
-            "/api/radiology/orders/{id}/status",
-            put(update_order_status),
-        )
-        .route(
-            "/api/radiology/orders/{id}/cancel",
-            put(cancel_order),
-        )
-        .route(
-            "/api/radiology/patients/{patient_id}/reports",
-            get(list_patient_reports),
-        )
-        .route(
-            "/api/radiology/orders/{id}/report",
-            post(create_report),
-        )
-        .route(
-            "/api/radiology/orders/{id}/dose",
-            post(dose::record_dose),
-        )
-        .route(
-            "/api/radiology/unmatched-studies",
-            get(unmatched::list_unmatched_studies),
-        )
-        .route(
-            "/api/radiology/unmatched-studies/{id}/link",
-            post(unmatched::link_unmatched_study),
-        )
-        .route(
-            "/api/radiology/unmatched-studies/{id}/dismiss",
-            post(unmatched::dismiss_unmatched_study),
-        )
-        .route(
-            "/api/radiology/dose-records/{id}/entered-in-error",
-            post(dose::mark_dose_entered_in_error),
-        )
-        .route(
-            "/api/radiology/patients/{patient_id}/dose-records",
-            get(dose_summary::list_patient_dose_records),
-        )
-        .route(
-            "/api/radiology/reports/{id}/verify",
-            put(verify_report),
-        )
-        .route(
-            "/api/radiology/critical-alerts/{id}/acknowledge",
-            put(acknowledge_critical_alert),
-        )
-        .route("/api/radiology/exams", get(exams::list_exams).post(exams::create_exam))
-        .route(
-            "/api/radiology/exams/{id}",
-            put(exams::update_exam).delete(exams::delete_exam),
-        )
-        .route(
-            "/api/radiology/modalities",
-            get(list_modalities).post(create_modality),
-        )
-        .route(
-            "/api/radiology/modalities/{id}",
-            put(update_modality).delete(delete_modality),
-        )
-        .route(
-            "/api/radiology/appointments",
-            get(list_radiology_appointments)
-                .post(create_radiology_appointment),
-        )
-        .route(
-            "/api/radiology/analytics/tat",
-            get(get_radiology_tat),
-        )
-        // Radiology Phase 2: PACS + Dosimetry
-        .route("/api/radiology/dicom-studies", get(list_dicom_studies))
-        .route("/api/radiology/dicom-studies/{patient_id}/prior", get(get_prior_studies))
-        .route("/api/radiology/share-links", post(share::create_share_link))
-        .route("/api/radiology/share-links/{id}/revoke", post(share::revoke_share_link))
-        .route(
-            "/api/radiology/dicom-studies/{id}/share-links",
-            get(share::list_share_links),
-        )
-        .route("/api/radiology/dicom-studies/{id}/view", post(viewer::open_study_viewer))
-        .route("/api/radiology/pacs/ohif/", get(viewer::staff_ohif))
-        .route("/api/radiology/pacs/ohif/{*rest}", get(viewer::staff_ohif))
-        .route("/api/radiology/pacs/dicom-web/{*rest}", get(viewer::staff_dicomweb))
-        .route(
-            "/api/radiology/pacs-config",
-            get(pacs_config::get_pacs_config).put(pacs_config::update_pacs_config),
-        )
-        .route(
-            "/api/radiology/dosimetry",
-            get(radiation_safety::list_dosimetry).post(radiation_safety::record_reading),
-        )
-        .route("/api/radiology/dosimetry/{id}", delete(radiation_safety::remove_reading))
-        .route(
-            "/api/radiology/radiation-equipment",
-            get(radiation_safety::list_equipment).put(radiation_safety::save_equipment),
-        )
-        .route(
-            "/api/radiology/orders/{id}/pregnancy-check",
-            post(pregnancy_check::record_pregnancy_check),
-        )
-        .route("/api/radiology/drls", get(drl::list_levels).put(drl::save_level))
-        .route("/api/radiology/drls/{id}", delete(drl::remove_level))
-        .route("/api/radiology/drl-audit", get(drl::drl_audit))
-        .route("/api/radiology/download-package/{study_id}", get(get_download_package))
 }

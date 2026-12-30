@@ -427,56 +427,6 @@ pub async fn add_touchpoint(
     Ok(Json(row))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{StageMove, source};
-    use uuid::Uuid;
-
-    /// The recorder drops a no-op move. Asserted on the predicate rather than
-    /// through the database because the reason it exists is arithmetic: a
-    /// zero-length span in the median is a wrong number, not a wasted row.
-    #[test]
-    fn a_move_to_the_same_stage_is_not_a_transition() {
-        let stage = Uuid::new_v4();
-        let mv = StageMove {
-            tenant_id: Uuid::new_v4(),
-            contact_id: Uuid::new_v4(),
-            from_stage_id: Some(stage),
-            to_stage_id: stage,
-            actor_id: None,
-            source: source::AGENT,
-            note: None,
-        };
-        assert_eq!(mv.from_stage_id, Some(mv.to_stage_id));
-    }
-
-    /// Entry has no origin, and must still be recorded — it is the start of
-    /// the first interval, which had no start at all before 0995.
-    #[test]
-    fn entry_into_the_funnel_has_no_from_stage() {
-        let mv = StageMove {
-            tenant_id: Uuid::new_v4(),
-            contact_id: Uuid::new_v4(),
-            from_stage_id: None,
-            to_stage_id: Uuid::new_v4(),
-            actor_id: None,
-            source: source::SYSTEM,
-            note: None,
-        };
-        assert!(mv.from_stage_id.is_none());
-        assert_ne!(mv.from_stage_id, Some(mv.to_stage_id));
-    }
-
-    /// The source vocabulary is a contract with the CHECK constraint in
-    /// `0995_marketing_funnel.sql`. A rename on either side fails the insert
-    /// at runtime, which is the worst place to find out.
-    #[test]
-    fn source_codes_match_the_check_constraint() {
-        assert_eq!(source::AGENT, "agent");
-        assert_eq!(source::SYSTEM, "system");
-    }
-}
-
 // ── Channel journey ──────────────────────────────────────────────────────
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -645,4 +595,54 @@ pub async fn area_performance(
 
     tx.commit().await?;
     Ok(Json(rows))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StageMove, source};
+    use uuid::Uuid;
+
+    /// The recorder drops a no-op move. Asserted on the predicate rather than
+    /// through the database because the reason it exists is arithmetic: a
+    /// zero-length span in the median is a wrong number, not a wasted row.
+    #[test]
+    fn a_move_to_the_same_stage_is_not_a_transition() {
+        let stage = Uuid::new_v4();
+        let mv = StageMove {
+            tenant_id: Uuid::new_v4(),
+            contact_id: Uuid::new_v4(),
+            from_stage_id: Some(stage),
+            to_stage_id: stage,
+            actor_id: None,
+            source: source::AGENT,
+            note: None,
+        };
+        assert_eq!(mv.from_stage_id, Some(mv.to_stage_id));
+    }
+
+    /// Entry has no origin, and must still be recorded — it is the start of
+    /// the first interval, which had no start at all before 0995.
+    #[test]
+    fn entry_into_the_funnel_has_no_from_stage() {
+        let mv = StageMove {
+            tenant_id: Uuid::new_v4(),
+            contact_id: Uuid::new_v4(),
+            from_stage_id: None,
+            to_stage_id: Uuid::new_v4(),
+            actor_id: None,
+            source: source::SYSTEM,
+            note: None,
+        };
+        assert!(mv.from_stage_id.is_none());
+        assert_ne!(mv.from_stage_id, Some(mv.to_stage_id));
+    }
+
+    /// The source vocabulary is a contract with the CHECK constraint in
+    /// `0995_marketing_funnel.sql`. A rename on either side fails the insert
+    /// at runtime, which is the worst place to find out.
+    #[test]
+    fn source_codes_match_the_check_constraint() {
+        assert_eq!(source::AGENT, "agent");
+        assert_eq!(source::SYSTEM, "system");
+    }
 }

@@ -14,9 +14,11 @@ const { name, role, credentials, bio, photo, type } = author.data;
   {photo ? (
     <Image src={photo} alt="" width={96} height={96} fit="cover" class="pic" />
   ) : (
-    <span class="pic mark" aria-hidden="true"><Icon name={type === "Organization" ? "building-community" : "rosette-discount-check"} size={32} /></span>
+    <span class="pic mark" aria-hidden="true">
+      <Icon name={type === "Organization" ? "building-community" : "rosette-discount-check"} size={26} />
+    </span>
   )}
-  <div>
+  <div class="copy">
     <p class="label">Written by</p>
     <p class="name"><a href={`/blog/author/${author.id}`}>{name}</a></p>
     <p class="role">{role}{credentials && `, ${credentials}`}</p>
@@ -24,15 +26,86 @@ const { name, role, credentials, bio, photo, type } = author.data;
   </div>
 </aside>
 
-<style>
-  .author { display: flex; gap: 20px; align-items: flex-start; margin-top: 40px; padding: 24px; border-radius: var(--radius-lg); background: var(--paper-2); }
-  .author :global(.pic) { flex: none; width: 64px; height: 64px; border-radius: 20px; object-fit: cover; }
-  .mark { display: grid; place-items: center; background: var(--blue-tint); color: var(--blue-deep); }
-  p { margin: 0; }
-  .label { font: 600 .72rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-  .name { font-weight: 700; font-size: 1.1rem; margin-top: 4px; }
-  .name a { text-decoration: none; }
-  .name a:hover { text-decoration: underline; }
-  .role { color: var(--ink-2); font-size: .92rem; }
-  .bio { margin-top: 10px; color: var(--ink-2); font-size: .98rem; }
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .author {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+    margin-top: 28px;
+    padding: 22px 24px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+  }
+
+  .author :global(.pic) {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    object-fit: cover;
+  }
+
+  .mark {
+    display: grid;
+    place-items: center;
+    background: var(--bg-raised);
+    color: var(--link);
+  }
+
+  .copy {
+    min-width: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .label {
+    font: 600 .7rem var(--mono);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .name {
+    font-weight: 700;
+    font-size: 1.05rem;
+    margin-top: 3px;
+    color: var(--text);
+
+    a {
+      text-decoration: none;
+      color: inherit;
+
+      &:hover {
+        color: var(--link);
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .role {
+    color: var(--link);
+    font-family: var(--mono);
+    font-size: .78rem;
+    margin-top: 2px;
+  }
+
+  .bio {
+    margin-top: 10px;
+    color: var(--text-2);
+    font-size: .95rem;
+    line-height: 1.55;
+  }
+
+  @include below(sm) {
+    .author {
+      flex-direction: column;
+      gap: 14px;
+    }
+  }
 </style>

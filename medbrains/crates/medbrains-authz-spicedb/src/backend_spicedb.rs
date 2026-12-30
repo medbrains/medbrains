@@ -145,61 +145,51 @@ impl SpiceDbBackend {
         }
     }
 
-    /// Default consistency hint: `minimize_latency`. Mutations use
-    /// `fully_consistent` below.
+    /// Consistency hint for reads: `fully_consistent` so revocations are never
+    /// served stale across the quantization window (#6043 item 3, RFC §5.1).
     const fn read_consistency() -> v1::Consistency {
         v1::Consistency {
-            requirement: Some(v1::consistency::Requirement::MinimizeLatency(true)),
+            requirement: Some(v1::consistency::Requirement::FullyConsistent(true)),
         }
     }
 }
 
 /// Map our `Relation` enum to a `SpiceDB` **permission** name (used by
-/// `check_permission` / `lookup_resources`). The schema in
-/// `infra/spicedb/schema.zed` defines `permission view = owner + ...`,
-/// `permission edit = ...`, etc., so a request for `Relation::Viewer`
-/// translates to permission `"view"` and gets the implied-by-owner
-/// resolution for free.
+/// `check_permission` / `lookup_resources`). Matches `Relation::implies()` and
+/// `infra/spicedb/schema.zed`.
 const fn relation_to_permission(rel: Relation) -> &'static str {
     match rel {
         Relation::Owner => "delete",
-        Relation::Editor => "edit",
-        Relation::Viewer => "view",
-        Relation::AttendingPhysician => "edit",
-        Relation::Consultant => "view",
-        Relation::Phlebotomist => "view",
-        Relation::Nurse => "view",
-        Relation::ReferredTo => "view",
-        Relation::FollowupAssignee => "view",
-        Relation::Approver => "edit",
-        Relation::Auditor => "view",
-        Relation::BillingViewer => "view",
-        Relation::BillingEditor => "edit",
+        Relation::Editor
+        | Relation::AttendingPhysician
+        | Relation::Attending
+        | Relation::Creator
+        | Relation::OrderingProvider
+        | Relation::Prescriber
+        | Relation::Approver
+        | Relation::BillingEditor => "edit",
+        Relation::Viewer
+        | Relation::Consultant
+        | Relation::Phlebotomist
+        | Relation::Nurse
+        | Relation::ReferredTo
+        | Relation::FollowupAssignee
+        | Relation::Auditor
+        | Relation::BillingViewer
+        | Relation::DeptMember
+        | Relation::Doctor
+        | Relation::GroupMember
+        | Relation::PatientAttending
+        | Relation::Runner
+        | Relation::WardMember => "view",
     }
 }
 
-/// Map our `Relation` enum to a `SpiceDB` **relation** name (used by
-/// `write_relationships` / `delete_relationships`). These match the
-/// `relation X: user` declarations in `schema.zed`. Note the divergence
-/// from `relation_to_permission` above — `Relation::Viewer` writes a
-/// `viewer` relation tuple, but checks resolve via the `view`
-/// permission expansion.
+/// Map our `Relation` enum 1:1 to its `SpiceDB` **relation** name (#6043 item 2).
+/// Every relation now exists verbatim in `infra/spicedb/schema.zed`, so writes
+/// and revocations are lossless and never collide with plain `viewer`/`editor`.
 const fn relation_to_relname(rel: Relation) -> &'static str {
-    match rel {
-        Relation::Owner => "owner",
-        Relation::Editor => "editor",
-        Relation::Viewer => "viewer",
-        Relation::AttendingPhysician => "attending",
-        Relation::Consultant => "viewer",
-        Relation::Phlebotomist => "viewer",
-        Relation::Nurse => "viewer",
-        Relation::ReferredTo => "viewer",
-        Relation::FollowupAssignee => "viewer",
-        Relation::Approver => "editor",
-        Relation::Auditor => "viewer",
-        Relation::BillingViewer => "viewer",
-        Relation::BillingEditor => "editor",
-    }
+    rel.as_code()
 }
 
 #[async_trait]
@@ -726,3 +716,45 @@ fn synthetic_tuple_id_str(
 // Avoid the second helper — the relationship_to_tuple path uses the
 // non-Relation variant by re-creating a string key. The compiler will
 // drop _synthetic_tuple_id_str if unused; keeping it for clarity.
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    /// Every `Relation` maps losslessly 1:1 to its own SpiceDB relation name (#6043 item 2).
+    #[test]
+    fn relation_to_relname_is_lossless_and_unique() {
+        let mut seen = HashSet::new();
+        for &rel in Relation::ALL {
+            let name = relation_to_relname(rel);
+            assert_eq!(name, rel.as_code());
+            assert!(seen.insert(name), "duplicate SpiceDB relname {name}");
+        }
+        assert_eq!(seen.len(), Relation::ALL.len());
+    }
+
+    /// SpiceDB permission mapping agrees with `Relation::implies()` for every variant (#6043 item 1).
+    #[test]
+    fn relation_to_permission_matches_implies() {
+        for &rel in Relation::ALL {
+            let perm = relation_to_permission(rel);
+            if rel == Relation::Owner {
+                assert_eq!(perm, "delete");
+            } else if rel.implies().contains(&Relation::Editor) {
+                assert_eq!(perm, "edit", "{rel:?} implies Editor");
+            } else {
+                assert_eq!(perm, "view", "{rel:?} is view-scoped");
+            }
+        }
+    }
+
+    /// Reads enforce `FullyConsistent` so revocations are never served stale (#6043 item 3).
+    #[test]
+    fn read_consistency_is_fully_consistent() {
+        assert!(matches!(
+            SpiceDbBackend::read_consistency().requirement,
+            Some(v1::consistency::Requirement::FullyConsistent(true))
+        ));
+    }
+}

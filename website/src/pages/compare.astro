@@ -1,0 +1,198 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `Compare MedBrains vs Marg, CrelioHealth & HMS | ${SITE.brand}`;
+const description = "Fair comparison of MedBrains AI-Native Rust Hospital OS vs Marg ERP, CrelioHealth, MocDoc, Practo Insta, and Bahmni/OpenEMR for Indian hospitals.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/compare", Astro.site).href;
+
+const MATRIX = [
+  {
+    feature: "Unified Patient UHID (OPD + IPD + Pharmacy + Lab + Billing)",
+    medbrains: "Yes — 1 PostgreSQL 17 DB, zero double entry",
+    marg: "Pharmacy/accounting focused; separate from clinical IPD/EMR",
+    crelio: "Diagnostics/LIMS focused; separate from IPD/Pharmacy",
+    legacy: "Often separate modules or add-on sync bridges",
+  },
+  {
+    feature: "Pharmacy India Compliance (Schedule H1/X, NDPS, Allergy Block, FEFO)",
+    medbrains: "Server-enforced allergy/DDI/H1/NDPS + FEFO + GST",
+    marg: "Strong retail/wholesale GST, rack & distributor billing",
+    crelio: "Not a hospital pharmacy system",
+    legacy: "Basic retail billing; clinical allergy blocks vary",
+  },
+  {
+    feature: "Clinical Lab LIS (Westgard QC, HL7 v2 / ASTM Bridge, Critical Alerts)",
+    medbrains: "Unified LIS + Rust MLLP/ASTM bridge + critical inbox alerts",
+    marg: "Basic MargLabz add-on",
+    crelio: "Strong standalone multi-branch diagnostic LIMS",
+    legacy: "Often requires paid 3rd-party middleware",
+  },
+  {
+    feature: "Clinician-Safe Local-First AI & Kill Switch",
+    medbrains: "Local whisper.cpp + Ollama, fail-closed PII redaction, 1-switch OFF",
+    marg: "Not built for clinical EMR AI",
+    crelio: "Cloud analytics & basic report summaries",
+    legacy: "Bolted-on cloud chatbots; opaque data residency",
+  },
+  {
+    feature: "Offline Hospital LAN Continuity",
+    medbrains: "Full on-prem Rust + MedBrains OS or 18 MB edge node",
+    marg: "Strong desktop offline; limited clinical cloud/mobile sync",
+    crelio: "Cloud-first SaaS",
+    legacy: "Cloud SaaS stops on ISP cut; legacy on-prem heavy to maintain",
+  },
+  {
+    feature: "Data Ownership & Lock-In",
+    medbrains: "Open-source AGPL-3.0 code, plain Postgres 17 + FHIR R4 export",
+    marg: "Proprietary desktop/cloud database",
+    crelio: "Proprietary cloud SaaS",
+    legacy: "Proprietary schema & migration fees",
+  },
+];
+
+const FAQS = [
+  {
+    q: "When should we keep Marg ERP or eVitalRx instead of switching to MedBrains?",
+    a: "If you run a standalone retail medical store or pharma distributor with no OPD, IPD, or clinical records, Marg ERP or eVitalRx is simpler. MedBrains wins when a 10–500 bed hospital needs pharmacy dispensing linked directly to doctor prescriptions, allergy checks, IPD eMAR, ward stock, and cashless patient billing on one UHID.",
+  },
+  {
+    q: "When should we choose CrelioHealth instead of MedBrains?",
+    a: "If you run a standalone multi-city diagnostic pathology chain with no beds or clinical doctors, CrelioHealth is purpose-built for that. Hospitals paying separately for CrelioHealth plus a separate HMS suffer double entry and split patient records — MedBrains unifies LIS and full HIS on one database.",
+  },
+  {
+    q: "How does MedBrains compare to Bahmni / OpenMRS or OpenEMR?",
+    a: "Bahmni/OpenMRS relies on a heavy Java + OpenERP multi-service stack requiring 4–8 GB RAM and significant Indian GST/NDPS/NHCX customisation. OpenEMR is PHP-based and US-centric. MedBrains compiles to a single Rust binary (~133–201 MB RAM) with India GST, Schedule H1/NDPS, ABDM/NHCX code paths, and native iOS/Android apps built in.",
+  },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "Compare", item: url },
+    ],
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main">
+    <section class="cmp-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MedBrains</a> / <span>Compare</span></nav>
+        <p class="eyebrow">Fair, Factual Comparisons · Updated Dec 2026</p>
+        <h1>Replace 4 disconnected hospital vendors with one Hospital OS.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> Many Indian hospitals stitch together a cloud HMS, Marg ERP for pharmacy,
+            CrelioHealth for lab, and Excel/WhatsApp for TPA and patient follow-ups. <strong>MedBrains</strong> replaces that fragmented
+            stack with one Rust + PostgreSQL 17 Hospital OS — while stating honestly where standalone tools still make sense.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="/pricing">View Per-Bed Pricing</a>
+          <a class="btn btn-ghost" href="/benchmarks">Inspect Rust Benchmarks</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Side-by-Side Capability Matrix</p>
+        <h2>MedBrains vs Marg ERP vs CrelioHealth vs Legacy Cloud HMS</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>MedBrains (Rust + Postgres 17)</th>
+                <th>Marg ERP / MargBooks</th>
+                <th>CrelioHealth</th>
+                <th>Legacy Cloud HMS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MATRIX.map((r) => (
+                <tr>
+                  <td><strong>{r.feature}</strong></td>
+                  <td class="win">{r.medbrains}</td>
+                  <td>{r.marg}</td>
+                  <td>{r.crelio}</td>
+                  <td>{r.legacy}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Honest Buying Guidance</p>
+        <h2>When you should — and should not — pick MedBrains</h2>
+        <div class="faq-grid">
+          {FAQS.map((f) => (
+            <article class="faq-card">
+              <h3>{f.q}</h3>
+              <p>{f.a}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <Demo source="compare" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .cmp-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 24px; color: var(--text);
+  }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .92rem; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.win { font-weight: 600; color: var(--text); background: var(--blue-tint); }
+  .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .faq-card {
+    padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+    h3 { margin: 0 0 10px; font-size: 1.08rem; color: var(--text); }
+    p { margin: 0; color: var(--text-2); font-size: .95rem; line-height: 1.55; }
+  }
+</style>

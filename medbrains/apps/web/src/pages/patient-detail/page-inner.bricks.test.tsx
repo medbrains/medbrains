@@ -2,7 +2,7 @@ import { useModuleStore, usePermissionStore } from "@medbrains/stores";
 import { act } from "react";
 import { Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@/test/test-utils";
+import { render, screen, userEvent, waitFor } from "@/test/test-utils";
 
 const PATIENT_ID = "11111111-1111-4111-8111-111111111111";
 const calls = new Set<string>();
@@ -90,10 +90,17 @@ describe("patient record — bricks switched off", () => {
 
   it("shows Billing, Camps and the ledger, and reads them, while every brick is on", async () => {
     renderRecord();
-    expect(await screen.findByRole("tab", { name: /Billing/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Camps/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Patient Ledger/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Patient Ledger/ })).toBeInTheDocument();
     expect(await screen.findByText(/1 pending bill/)).toBeInTheDocument();
+    const moreBtn = screen.queryByRole("button", { name: /More \(/i });
+    if (moreBtn) {
+      await userEvent.click(moreBtn);
+      expect(await screen.findByText("Billing")).toBeInTheDocument();
+      expect(await screen.findByText("Camps")).toBeInTheDocument();
+    } else {
+      expect(await screen.findByRole("tab", { name: /Billing/ })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Camps/ })).toBeInTheDocument();
+    }
     expect(calls).toContain("listPatientInvoices");
     expect(calls).toContain("listErVisits");
     expect(calls).toContain("listCampRegistrations");

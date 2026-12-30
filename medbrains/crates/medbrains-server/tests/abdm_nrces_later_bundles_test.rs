@@ -13,6 +13,7 @@ use chrono::NaiveDate;
 use medbrains_fhir::nrces::conformance::violations;
 use medbrains_server::routes::abdm::hip::bundle_records::Files;
 use medbrains_server::routes::abdm::hip::bundles::{ContextRow, build};
+use medbrains_server_core::hospital_time::tenant_local_today;
 use uuid::Uuid;
 
 async fn insert(db: &sqlx::PgPool, sql: &str, binds: &[Uuid]) -> Uuid {
@@ -34,6 +35,14 @@ async fn the_later_hi_types_are_captured_and_meet_their_profiles() {
     let w = world().await;
     let db = &w.app.db;
     let p = w.patient_id;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM patients WHERE id = $1")
+        .bind(p)
+        .fetch_one(db)
+        .await
+        .expect("tenant");
+    let hospital_today = tenant_local_today(db, tenant)
+        .await
+        .expect("hospital today");
     let nurse = insert(db, "INSERT INTO users (tenant_id, username, email, full_name, role) \
         SELECT tenant_id, 'nu' || left(md5(random()::text), 10), gen_random_uuid() || '@h.test', 'Sr Meena', 'nurse' \
           FROM patients WHERE id = $1 RETURNING id", &[p]).await;
@@ -48,10 +57,19 @@ async fn the_later_hi_types_are_captured_and_meet_their_profiles() {
             systolic_bp, diastolic_bp, respiratory_rate, spo2, weight_kg, height_cm, bmi) \
         SELECT tenant_id, $2, id, $3, 37.4, 88, 128, 84, 18, 97, 61.5, 158, 24.6 FROM patients WHERE id = $1")
         .bind(p).bind(visit).bind(nurse).execute(db).await.expect("vitals");
-    let given = insert(db, "INSERT INTO patient_immunizations (tenant_id, patient_id, encounter_id, vaccine_name, \
+    let given: Uuid = sqlx::query_scalar(
+        "INSERT INTO patient_immunizations (tenant_id, patient_id, encounter_id, vaccine_name, \
             vaccine_code, dose_number, administered_on, lot_number, route, recorded_by) \
-        SELECT tenant_id, id, $2, 'Hepatitis B vaccine', '836374004', 2, CURRENT_DATE, 'HB-2231', 'intramuscular', $3 \
-          FROM patients WHERE id = $1 RETURNING id", &[p, visit, nurse]).await;
+        SELECT tenant_id, id, $2, 'Hepatitis B vaccine', '836374004', 2, $4, 'HB-2231', 'intramuscular', $3 \
+          FROM patients WHERE id = $1 RETURNING id",
+    )
+    .bind(p)
+    .bind(visit)
+    .bind(nurse)
+    .bind(hospital_today)
+    .fetch_one(db)
+    .await
+    .expect("immunization");
     let card = insert(db, "INSERT INTO patient_immunizations (tenant_id, patient_id, vaccine_name, dose_number, \
             administered_on, given_elsewhere, recorded_by) \
         SELECT tenant_id, id, 'BCG vaccine', 1, DATE '1990-01-15', true, $2 FROM patients WHERE id = $1 RETURNING id",
@@ -85,12 +103,13 @@ async fn the_later_hi_types_are_captured_and_meet_their_profiles() {
         ("invoice", bill, "Invoice"),
     ] {
         sqlx::query(
-            "SELECT abdm_capture_care_context(tenant_id, id, $2, $3, NULL, CURRENT_DATE, $4) \
+            "SELECT abdm_capture_care_context(tenant_id, id, $2, $3, NULL, $4, $5) \
                      FROM patients WHERE id = $1",
         )
         .bind(p)
         .bind(kind)
         .bind(id)
+        .bind(hospital_today)
         .bind(display)
         .execute(db)
         .await
@@ -113,22 +132,13 @@ async fn the_later_hi_types_are_captured_and_meet_their_profiles() {
         ],
         "one care context per record: {captured:?}"
     );
-    assert!(
-        captured
-            .iter()
-            .all(|c| c.record_date <= chrono::Utc::now().date_naive())
-    );
+    assert!(captured.iter().all(|c| c.record_date <= hospital_today));
     assert!(
         captured
             .iter()
             .any(|c| c.record_date == NaiveDate::from_ymd_opt(1990, 1, 15).unwrap_or_default())
     );
 
-    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM patients WHERE id = $1")
-        .bind(p)
-        .fetch_one(db)
-        .await
-        .expect("tenant");
     let mut files = Files::new();
     files.insert(
         report,

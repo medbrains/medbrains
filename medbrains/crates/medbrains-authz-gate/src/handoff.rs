@@ -12,6 +12,13 @@
 
 use uuid::Uuid;
 
+#[path = "tx_grants.rs"]
+mod tx_grants;
+pub use tx_grants::{
+    grant_admission_care_team_in_tx, grant_encounter_owner_in_tx, grant_er_admission_in_tx,
+    hand_visit_to_billing_in_tx,
+};
+
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::state::AppState;

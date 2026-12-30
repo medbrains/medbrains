@@ -14,6 +14,7 @@ const createEncounter = vi.fn();
 vi.mock("@/services/opd.service", () => ({
   opdService: {
     listDepartments: () => listDepartments(),
+    listFacilities: () => Promise.resolve([]),
     getLastOpdVisit: () => Promise.resolve(null),
     createEncounter: (req: unknown) => createEncounter(req),
   },

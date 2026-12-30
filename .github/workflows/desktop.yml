@@ -16,8 +16,9 @@ name: Desktop Build
 # The signing secrets live only in the `release` environment, whose
 # deployment rule admits `v*` tags; a job joins it only when it has a release
 # to upload to, so a manual run never signs and never sees the secrets.
-# release.yml passes no secrets: a caller cannot hand environment secrets to a
-# reusable workflow, the job reads them from the environment itself.
+# release.yml must set `secrets: inherit` when calling this reusable workflow:
+# without it, GitHub Actions silently evaluates this job's `release` environment
+# secrets to empty strings even after joining the `release` environment.
 on:
   workflow_call:
     inputs:
@@ -26,6 +27,11 @@ on:
         type: string
         required: true
   workflow_dispatch:
+    inputs:
+      standalone:
+        description: Bundle local medbrains-server into Windows/macOS installers for 100% offline clinics.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -43,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - { os: macOS, arch: universal, runner: macos-15, args: --target universal-apple-darwin }
+          - { os: macOS, arch: universal, runner: macos-26, args: --target universal-apple-darwin }
           - { os: Windows, arch: x86_64, runner: windows-latest, args: '' }
           - { os: Linux, arch: x86_64, runner: ubuntu-22.04, args: '--bundles deb,appimage,rpm' }
 
@@ -77,6 +83,13 @@ jobs:
         run: |
           rustup toolchain install
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "medbrains -> target"
+          shared-key: "desktop-${{ matrix.target.os }}-${{ inputs.standalone }}"
+          cache-on-failure: true
       - name: Install Linux deps
         if: matrix.target.runner == 'ubuntu-22.04'
         run: |
@@ -192,6 +205,46 @@ jobs:
           $conf | ConvertTo-Json -Depth 4 | Set-Content medbrains/apps/desktop/src-tauri/tauri.windows-sign.conf.json
           "args=--config src-tauri/tauri.windows-sign.conf.json" >> $env:GITHUB_OUTPUT
           "signed=true" >> $env:GITHUB_OUTPUT
+      - name: Install Strawberry Perl for Windows OpenSSL build
+        if: inputs.standalone == true && matrix.target.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install strawberryperl nasm --no-progress -y
+          "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Bundle standalone offline server (Windows/macOS)
+        if: inputs.standalone == true && matrix.target.os != 'Linux'
+        id: standalone
+        shell: bash
+        working-directory: medbrains
+        env:
+          TARGET_OS: ${{ matrix.target.os }}
+        run: |
+          if [ "$TARGET_OS" = "Windows" ]; then
+            export PATH="/c/Strawberry/perl/bin:/c/Program Files/NASM:$PATH"
+            export PERL="C:/Strawberry/perl/bin/perl.exe"
+          fi
+          CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 SQLX_OFFLINE=true cargo build --release --locked -p medbrains-server --bin medbrains-server
+          mkdir -p apps/desktop/src-tauri/resources/standalone apps/desktop/src-tauri/resources/web apps/desktop/src-tauri/resources/postgres
+          ext=""
+          if [ "$TARGET_OS" = "Windows" ]; then
+            ext=".exe"
+            PG_DIR="$(cygpath -u "$RUNNER_TEMP")/pg17"
+            curl -fsSL "https://get.enterprisedb.com/postgresql/postgresql-17.5-1-windows-x64-binaries.zip" -o "${PG_DIR}.zip"
+            pwsh -NoProfile -Command "Expand-Archive -LiteralPath \"${RUNNER_TEMP}/pg17.zip\" -DestinationPath \"${RUNNER_TEMP}/pg17\" -Force"
+            cp -R "$PG_DIR/pgsql/bin" "$PG_DIR/pgsql/lib" "$PG_DIR/pgsql/share" apps/desktop/src-tauri/resources/postgres/
+          else
+            brew install postgresql@17
+            PG_PREFIX="$(brew --prefix postgresql@17)"
+            cp -RL "$PG_PREFIX/bin" "$PG_PREFIX/lib" "$PG_PREFIX/share" apps/desktop/src-tauri/resources/postgres/
+          fi
+          cp "target/release/medbrains-server${ext}" "apps/desktop/src-tauri/resources/standalone/medbrains-server${ext}"
+          cp -R apps/web/dist/. apps/desktop/src-tauri/resources/web/
+          rm -f apps/desktop/src-tauri/resources/web/home.html apps/desktop/src-tauri/resources/web/home.html.*
+          printf '{"bundle":{"resources":["resources/standalone/*","resources/web/**/*","resources/postgres/**/*"]}}\n' > apps/desktop/src-tauri/tauri.standalone.conf.json
+          echo "args=--config src-tauri/tauri.standalone.conf.json" >> "$GITHUB_OUTPUT"
+
       - name: Build Tauri app
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -202,7 +255,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: medbrains/apps/desktop
-          args: ${{ matrix.target.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }} -- --locked
+          args: ${{ matrix.target.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }} ${{ steps.standalone.outputs.args }} -- --locked
           releaseId: ${{ inputs.release-id }}
           uploadUpdaterJson: ${{ steps.updater.outputs.signed == 'true' }}
           # Not code-signed on macOS or Windows: say so in the uploaded names (latest.json uses them too).

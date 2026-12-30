@@ -35,19 +35,37 @@ describe("the framed print layout", () => {
 });
 
 describe("printing an on-screen preview in the frame", () => {
-  it("writes the preview under the repeated patient header, without a second letterhead", () => {
+  it("writes the preview under the repeated patient header via hidden iframe, even when pop-ups are blocked", () => {
     let written = "";
-    const fake = { document: { write: (html: string) => (written += html), close: () => {} } };
-    vi.spyOn(window, "open").mockReturnValue(fake as unknown as Window);
+    const origCreate = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+      const el = origCreate(tag);
+      if (tag === "iframe") {
+        Object.defineProperty(el, "contentDocument", {
+          value: { open: vi.fn(), write: (html: string) => (written += html), close: vi.fn() },
+        });
+        Object.defineProperty(el, "contentWindow", {
+          value: { focus: vi.fn(), print: vi.fn(), addEventListener: vi.fn() },
+        });
+      }
+      return el;
+    });
+    vi.spyOn(window, "open").mockReturnValue(null);
     expect(printFramed(frame, "<main>Preview</main>", "<style>.x{}</style>")).toBe(true);
     const doc = new DOMParser().parseFromString(written, "text/html");
     expect(doc.querySelector("table.frame > thead")?.textContent).toContain("SYN-UHID-1");
     expect(doc.querySelector("tbody main")?.textContent).toBe("Preview");
     expect(doc.querySelector(".lh")).toBeNull();
+    vi.restoreAllMocks();
   });
 
-  it("says so when the browser blocks the print window", () => {
+  it("returns false when neither hidden iframe nor pop-up print window can open", () => {
+    const fakeIframe = document.createElement("div") as unknown as HTMLIFrameElement;
+    Object.defineProperty(fakeIframe, "contentDocument", { value: null });
+    Object.defineProperty(fakeIframe, "contentWindow", { value: null });
+    vi.spyOn(document, "createElement").mockReturnValue(fakeIframe);
     vi.spyOn(window, "open").mockReturnValue(null);
     expect(printFramed(frame, "", "")).toBe(false);
+    vi.restoreAllMocks();
   });
 });

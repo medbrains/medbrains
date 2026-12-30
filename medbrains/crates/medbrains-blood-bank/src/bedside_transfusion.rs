@@ -105,7 +105,8 @@ pub async fn list_bedside_transfusions(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
     let rows = sqlx::query_as::<_, BedsideTransfusion>(
-        "SELECT id, admission_id, transfusion_date, product_type, bag_number, blood_group, \
+        "SELECT id, admission_id, transfusion_date, product_type, bag_number, \
+                blood_group::text AS blood_group, \
                 rh_factor, volume_ml, expiry_date, crossmatch_compatible, \
                 patient_verified_by_id, product_verified_by_id, consent_on_file, \
                 transfusion_start_time, transfusion_end_time, total_volume_infused_ml, \
@@ -134,6 +135,16 @@ struct UnitOnRecord {
     expiry_at: DateTime<Utc>,
     status: String,
     issued_to_patient: Option<Uuid>,
+}
+
+/// Validate and normalize a bedside blood group input into its canonical enum code.
+fn canonical_blood_group(raw: &str) -> Result<&'static str, AppError> {
+    medbrains_clinical_core::transfusion::normalize_blood_group(raw).ok_or_else(|| {
+        AppError::BadRequest(format!(
+            "Unrecognized blood group '{}'. Select a valid ABO/Rh blood group.",
+            raw.trim()
+        ))
+    })
 }
 
 /// `POST /api/ipd/admissions/{admission_id}/transfusions` — hang a unit.
@@ -237,7 +248,7 @@ pub async fn start_bedside_transfusion(
            FROM blood_components c \
           WHERE c.tenant_id = $1 AND upper(c.bag_number) = upper($2) \
             AND c.deleted_at IS NULL \
-          LIMIT 1",
+          LIMIT 1 FOR UPDATE",
     )
     .bind(claims.tenant_id)
     .bind(body.bag_number.trim())
@@ -324,12 +335,7 @@ pub async fn start_bedside_transfusion(
         ));
     }
 
-    if unit.status == "discarded" || unit.status == "quarantined" {
-        return Err(AppError::BadRequest(format!(
-            "This unit is {} in the blood bank's record. Do not transfuse it.",
-            unit.status
-        )));
-    }
+    crate::safety_gates::check_bedside(&mut tx, claims.tenant_id, &unit.status, &body).await?;
 
     // ABO/Rh, against the patient's recorded group and the unit's — the same
     // matrix the blood bank's own issue path uses.
@@ -361,38 +367,25 @@ pub async fn start_bedside_transfusion(
         }
     }
 
-    let verifier_active = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND tenant_id = $2 AND is_active = true)",
-    )
-    .bind(body.product_verified_by_id)
-    .bind(claims.tenant_id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !verifier_active {
-        return Err(AppError::BadRequest(
-            "The second checker must be an active member of staff for this hospital.".to_owned(),
-        ));
-    }
-
     let row = sqlx::query_as::<_, BedsideTransfusion>(
         "INSERT INTO transfusions \
          (tenant_id, admission_id, transfusion_date, product_type, bag_number, blood_group, \
           rh_factor, volume_ml, expiry_date, crossmatch_compatible, patient_verified_by_id, \
           product_verified_by_id, consent_on_file, transfusion_start_time, started_by_id, \
           wristband_uhid) \
-         VALUES ($1, $2, CURRENT_DATE, $3, $4, $5, $6, $7, $8, true, $9, $10, true, now(), $9, \
-                 $11) \
-         RETURNING id, admission_id, transfusion_date, product_type, bag_number, blood_group, \
-                   rh_factor, volume_ml, expiry_date, crossmatch_compatible, \
-                   patient_verified_by_id, product_verified_by_id, consent_on_file, \
-                   transfusion_start_time, transfusion_end_time, total_volume_infused_ml, \
-                   adverse_reaction, reaction_type, started_by_id",
+         VALUES ($1, $2, CURRENT_DATE, $3, $4, $5::blood_group, $6, $7, $8, true, $9, $10, true, \
+                 now(), $9, $11) \
+         RETURNING id, admission_id, transfusion_date, product_type, bag_number, \
+                   blood_group::text AS blood_group, rh_factor, volume_ml, expiry_date, \
+                   crossmatch_compatible, patient_verified_by_id, product_verified_by_id, \
+                   consent_on_file, transfusion_start_time, transfusion_end_time, \
+                   total_volume_infused_ml, adverse_reaction, reaction_type, started_by_id",
     )
     .bind(claims.tenant_id)
     .bind(admission_id)
     .bind(&body.product_type)
-    .bind(&body.bag_number)
-    .bind(&body.blood_group)
+    .bind(body.bag_number.trim())
+    .bind(canonical_blood_group(&body.blood_group)?)
     .bind(&body.rh_factor)
     .bind(body.volume_ml)
     .bind(body.expiry_date)
@@ -435,7 +428,8 @@ pub async fn complete_bedside_transfusion(
            completed_by_id = $2 \
          WHERE id = $1 AND tenant_id = $4 AND transfusion_end_time IS NULL \
            AND deleted_at IS NULL \
-         RETURNING id, admission_id, transfusion_date, product_type, bag_number, blood_group, \
+         RETURNING id, admission_id, transfusion_date, product_type, bag_number, \
+                   blood_group::text AS blood_group, \
                    rh_factor, volume_ml, expiry_date, crossmatch_compatible, \
                    patient_verified_by_id, product_verified_by_id, consent_on_file, \
                    transfusion_start_time, transfusion_end_time, total_volume_infused_ml, \

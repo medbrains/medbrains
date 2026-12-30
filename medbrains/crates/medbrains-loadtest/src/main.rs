@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
+mod auth;
 mod generated;
 
 // ── Session State ──────────────────────────────────────────────
@@ -157,8 +158,7 @@ async fn main() -> Result<(), GooseError> {
                 .set_wait_time(Duration::from_secs(1), Duration::from_secs(3))?
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
-                .register_transaction(transaction!(get_me))
-
+                .register_transaction(transaction!(get_me)),
         )
         // ── Scenario 3: Patient Browse (list + search) ──
         .register_scenario(
@@ -169,8 +169,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(list_patients))
                 .register_transaction(transaction!(search_patients))
-                .register_transaction(transaction!(list_patients_page2))
-
+                .register_transaction(transaction!(list_patients_page2)),
         )
         // ── Scenario 4: Patient Registration ──
         .register_scenario(
@@ -179,8 +178,7 @@ async fn main() -> Result<(), GooseError> {
                 .set_wait_time(Duration::from_secs(3), Duration::from_secs(8))?
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
-                .register_transaction(transaction!(create_patient))
-
+                .register_transaction(transaction!(create_patient)),
         )
         // ── Scenario 5: Dashboard Overview ──
         .register_scenario(
@@ -189,8 +187,7 @@ async fn main() -> Result<(), GooseError> {
                 .set_wait_time(Duration::from_secs(5), Duration::from_secs(10))?
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
-                .register_transaction(transaction!(dashboard_load))
-
+                .register_transaction(transaction!(dashboard_load)),
         )
         // ── Scenario 6: Master Data Reads ──
         .register_scenario(
@@ -201,8 +198,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(read_religions))
                 .register_transaction(transaction!(read_occupations))
-                .register_transaction(transaction!(read_relations))
-
+                .register_transaction(transaction!(read_relations)),
         )
         // ── Scenario 7: Lab Order Flow (multi-step) ──
         // patient → encounter → lab order → fetch → cancel
@@ -213,8 +209,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(lab_order_flow))
-
+                .register_transaction(transaction!(lab_order_flow)),
         )
         // ── Scenario 8: Pharmacy Dispense Flow (multi-step) ──
         // patient → encounter → prescription → pharmacy order → dispense
@@ -225,8 +220,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(pharmacy_dispense_flow))
-
+                .register_transaction(transaction!(pharmacy_dispense_flow)),
         )
         // ── Scenario 9: Billing Invoice Flow (multi-step) ──
         // patient → encounter → invoice → fetch detail
@@ -237,8 +231,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(billing_invoice_flow))
-
+                .register_transaction(transaction!(billing_invoice_flow)),
         )
         // ── Scenario 10: IPD Admission Flow (multi-step) ──
         // patient → admission → fetch detail
@@ -249,8 +242,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(init_session).set_on_start())
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
-                .register_transaction(transaction!(ipd_admission_flow))
-
+                .register_transaction(transaction!(ipd_admission_flow)),
         )
         .register_scenario(
             scenario!("ClinicalShift")
@@ -260,7 +252,7 @@ async fn main() -> Result<(), GooseError> {
                 .register_transaction(transaction!(login).set_on_start())
                 .register_transaction(transaction!(seed_cache).set_on_start())
                 .register_transaction(transaction!(shift_start).set_on_start())
-                .register_transaction(transaction!(clinical_shift))
+                .register_transaction(transaction!(clinical_shift)),
         )
         // ── Scenario 11: AllEndpoints (auto-generated breadth coverage) ──
         // One transaction per (method, path) parsed from routes/mod.rs.
@@ -290,57 +282,13 @@ async fn health_check(user: &mut GooseUser) -> TransactionResult {
 
 // ── Auth ───────────────────────────────────────────────────────
 
-/// One sign-in for the whole run, shared by every virtual user: the box limits sign-ins to 5 a
-/// minute per address on purpose, so sign-in is not what this tool measures.
-static SHARED_SESSION: tokio::sync::OnceCell<(String, String)> = tokio::sync::OnceCell::const_new();
-
-/// Signs in once (outside goose's metrics) and returns the session's cookie header and CSRF token.
-async fn shared_session(base: &str) -> Result<(String, String), String> {
-    let username = std::env::var("LOADTEST_USERNAME").unwrap_or_else(|_| "admin".to_owned());
-    let password = std::env::var("LOADTEST_PASSWORD").unwrap_or_else(|_| "admin123".to_owned());
-    let client = reqwest::Client::builder()
-        .danger_accept_invalid_certs(true)
-        .build()
-        .map_err(|e| e.to_string())?;
-    let resp = client
-        .post(format!("{base}/api/auth/login"))
-        .header("Content-Type", "application/json")
-        .body(json!({ "username": username, "password": password }).to_string())
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    let status = resp.status();
-    let cookies: Vec<String> = resp
-        .headers()
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .filter_map(|v| v.split(';').next().map(str::to_owned))
-        .collect();
-    let text = resp.text().await.map_err(|e| e.to_string())?;
-    let csrf = serde_json::from_str::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|v| {
-            v.get("csrf_token")
-                .and_then(|t| t.as_str())
-                .map(str::to_owned)
-        })
-        .ok_or_else(|| {
-            format!(
-                "sign-in {status}: {}",
-                text.chars().take(200).collect::<String>()
-            )
-        })?;
-    Ok((cookies.join("; "), csrf))
-}
-
 /// Gives this virtual user a client carrying the shared session. With `LOADTEST_FORWARDED=1`
 /// each user also sends its own `X-Forwarded-For`, so a box told to trust this computer as a
 /// proxy sees many staff terminals instead of one address.
 pub(crate) async fn login(user: &mut GooseUser) -> TransactionResult {
     let base = user.base_url.as_str().trim_end_matches('/').to_owned();
-    let (cookie, csrf) = match SHARED_SESSION
-        .get_or_try_init(|| shared_session(&base))
+    let (cookie, csrf) = match auth::SHARED_SESSION
+        .get_or_try_init(|| auth::shared_session(&base))
         .await
     {
         Ok(found) => found.clone(),
@@ -366,7 +314,7 @@ pub(crate) async fn login(user: &mut GooseUser) -> TransactionResult {
     }
     let builder = reqwest::Client::builder()
         .default_headers(headers)
-        .danger_accept_invalid_certs(true)
+        .danger_accept_invalid_certs(*auth::INSECURE_TLS)
         .timeout(Duration::from_secs(60));
     user.set_client_builder(builder).await?;
     let session: &Arc<Mutex<Session>> = user.get_session_data_unchecked();

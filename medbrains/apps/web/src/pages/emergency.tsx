@@ -23,6 +23,7 @@ import { PatientContextBanner } from "@/components/Patient/PatientContextBanner"
 import { Alert } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { CodesTab } from "./emergency/codes";
+import { EmergencyCommandRail } from "./emergency/EmergencyCommandRail";
 import { MassCasualtyTab } from "./emergency/mass-casualty";
 import { MlcTab } from "./emergency/mlc";
 import { ResuscitationTab } from "./emergency/resuscitation";
@@ -60,6 +61,55 @@ const EMERGENCY_PAGE_PERMISSIONS = [
   P.EMERGENCY.MASS_CASUALTY_UPDATE,
   P.EMERGENCY.MASS_CASUALTY_CLOSE,
 ] as const;
+
+/** Builds the caller's permitted Emergency Department tab descriptors. */
+function buildEmergencyTabs(
+  t: (key: string) => string,
+  allow: Record<
+    "visits" | "triage" | "resuscitation" | "codes" | "mlc" | "massCasualty" | "bays",
+    boolean
+  >,
+) {
+  return [
+    {
+      value: "visits" as const,
+      label: t("erVisits"),
+      icon: <IconUrgent size={16} />,
+      visible: allow.visits,
+    },
+    {
+      value: "triage" as const,
+      label: "Triage Log",
+      icon: <IconHeartbeat size={16} />,
+      visible: allow.triage,
+    },
+    {
+      value: "resuscitation" as const,
+      label: "Resuscitation",
+      icon: <IconFirstAidKit size={16} />,
+      visible: allow.resuscitation,
+    },
+    {
+      value: "codes" as const,
+      label: t("codeActivations"),
+      icon: <IconHeartbeat size={16} />,
+      visible: allow.codes,
+    },
+    {
+      value: "mlc" as const,
+      label: t("mlcCases"),
+      icon: <IconGavel size={16} />,
+      visible: allow.mlc,
+    },
+    {
+      value: "mass-casualty" as const,
+      label: t("massCasualty"),
+      icon: <IconUsers size={16} />,
+      visible: allow.massCasualty,
+    },
+    { value: "bays" as const, label: "Bays", icon: <IconBed size={16} />, visible: allow.bays },
+  ].filter((item) => item.visible);
+}
 
 export function EmergencyPage() {
   useRequirePermission(EMERGENCY_PAGE_PERMISSIONS);
@@ -137,65 +187,15 @@ export function EmergencyPage() {
   const canAccessMassCasualtyQueue =
     canViewMassCasualty || canUpdateMassCasualty || canCloseMassCasualty;
 
-  const availableTabs = [
-    {
-      value: "visits" as const,
-      label: t("erVisits"),
-      icon: <IconUrgent size={16} />,
-      visible: canViewVisits || canCreateVisit || canUpdateVisit,
-    },
-    {
-      value: "triage" as const,
-      label: "Triage Log",
-      icon: <IconHeartbeat size={16} />,
-      visible: canViewTriage || canCreateTriage,
-    },
-    {
-      value: "resuscitation" as const,
-      label: "Resuscitation",
-      icon: <IconFirstAidKit size={16} />,
-      visible: canViewResuscitation || canCreateResuscitation,
-    },
-    {
-      value: "codes" as const,
-      label: t("codeActivations"),
-      icon: <IconHeartbeat size={16} />,
-      visible: canViewCodes || canCreateCode || canUpdateCode,
-    },
-    {
-      value: "mlc" as const,
-      label: t("mlcCases"),
-      icon: <IconGavel size={16} />,
-      visible:
-        canViewMlc ||
-        canCreateMlc ||
-        canUpdateMlc ||
-        canPrintMlc ||
-        canReprintMlc ||
-        canCreateMlcDocument ||
-        canListMlcPoliceIntimations ||
-        canCreateMlcPoliceIntimation ||
-        canConfirmMlcPoliceReceipt ||
-        canPrintMlcPoliceIntimation ||
-        canReprintMlcPoliceIntimation,
-    },
-    {
-      value: "mass-casualty" as const,
-      label: t("massCasualty"),
-      icon: <IconUsers size={16} />,
-      visible:
-        canViewMassCasualty ||
-        canCreateMassCasualty ||
-        canUpdateMassCasualty ||
-        canCloseMassCasualty,
-    },
-    {
-      value: "bays" as const,
-      label: "Bays",
-      icon: <IconBed size={16} />,
-      visible: canViewVisits || canUpdateVisit,
-    },
-  ].filter((item) => item.visible);
+  const availableTabs = buildEmergencyTabs(t, {
+    visits: canViewVisits || canCreateVisit || canUpdateVisit,
+    triage: canViewTriage || canCreateTriage,
+    resuscitation: canViewResuscitation || canCreateResuscitation,
+    codes: canViewCodes || canCreateCode || canUpdateCode,
+    mlc: canAccessMlcQueue || canCreateMlc,
+    massCasualty: canAccessMassCasualtyQueue || canCreateMassCasualty,
+    bays: canViewVisits || canUpdateVisit,
+  });
   const fallbackTab = availableTabs[0]?.value ?? "visits";
   const visibleActiveTab = emergencyVisibleTab(
     requestedTab,
@@ -234,13 +234,12 @@ export function EmergencyPage() {
         </Text>
       ) : (
         <Tabs value={visibleActiveTab} onChange={setSelectedTab}>
-          <Tabs.List>
-            {availableTabs.map((tab) => (
-              <Tabs.Tab key={tab.value} value={tab.value} leftSection={tab.icon}>
-                {tab.label}
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
+          <EmergencyCommandRail
+            activeTab={visibleActiveTab}
+            onSelectTab={setSelectedTab}
+            tabs={availableTabs}
+            canCreateVisit={canCreateVisit}
+          />
 
           {(canViewVisits || canCreateVisit || canUpdateVisit) && (
             <Tabs.Panel value="visits">

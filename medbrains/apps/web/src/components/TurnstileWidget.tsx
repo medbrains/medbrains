@@ -1,9 +1,9 @@
 /** Explicit-render Cloudflare Turnstile widget + server config query for public HIS forms. */
-import { Box, useMantineColorScheme } from "@mantine/core";
+import { Box, Text, useMantineColorScheme } from "@mantine/core";
+import { ApiError } from "@medbrains/api";
 import { publicApi } from "@medbrains/api/modules/public";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text } from "@/components/ui";
 
 interface TurnstileApi {
   render: (
@@ -53,13 +53,26 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
   return scriptPromise;
 }
 
+/** Fetches Turnstile config, treating 404 (endpoint absent on server) as disabled (`sitekey: null`). */
+async function fetchTurnstileConfig(): Promise<{ sitekey: string | null }> {
+  try {
+    return await publicApi.getTurnstileConfig();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return { sitekey: null };
+    }
+    throw error;
+  }
+}
+
 /** Queries the server's Turnstile configuration (`sitekey: null` on air-gapped on-prem installs). */
 function useTurnstileConfigQuery() {
   return useQuery({
     queryKey: ["public-turnstile-config"],
-    queryFn: () => publicApi.getTurnstileConfig(),
+    queryFn: fetchTurnstileConfig,
     staleTime: Number.POSITIVE_INFINITY,
-    retry: 1,
+    retry: (failureCount, error) =>
+      !(error instanceof ApiError && error.status === 404) && failureCount < 1,
   });
 }
 
@@ -92,13 +105,13 @@ export function TurnstileWidget({
     if (!sitekey) return;
     let cancelled = false;
     setLoadFailed(false);
-    void loadTurnstile().then((api) => {
+    void loadTurnstile().then((turnstile) => {
       if (cancelled) return;
-      if (!api || !containerRef.current) {
+      if (!turnstile || !containerRef.current) {
         setLoadFailed(true);
         return;
       }
-      widgetIdRef.current = api.render(containerRef.current, {
+      widgetIdRef.current = turnstile.render(containerRef.current, {
         sitekey,
         action,
         theme: colorScheme === "dark" ? "dark" : "light",
@@ -110,9 +123,9 @@ export function TurnstileWidget({
     });
     return () => {
       cancelled = true;
-      const api = (window as TurnstileWindow).turnstile;
-      if (api && widgetIdRef.current) {
-        api.remove(widgetIdRef.current);
+      const turnstile = (window as TurnstileWindow).turnstile;
+      if (turnstile && widgetIdRef.current) {
+        turnstile.remove(widgetIdRef.current);
         widgetIdRef.current = null;
       }
       onTokenRef.current(null);
@@ -121,9 +134,9 @@ export function TurnstileWidget({
 
   useEffect(() => {
     if (resetKey === 0) return;
-    const api = (window as TurnstileWindow).turnstile;
-    if (api && widgetIdRef.current) {
-      api.reset(widgetIdRef.current);
+    const turnstile = (window as TurnstileWindow).turnstile;
+    if (turnstile && widgetIdRef.current) {
+      turnstile.reset(widgetIdRef.current);
     }
     onTokenRef.current(null);
   }, [resetKey]);
@@ -131,7 +144,7 @@ export function TurnstileWidget({
   if (!sitekey) return null;
   if (loadFailed) {
     return (
-      <Text size="xs" tone="danger" role="alert">
+      <Text size="xs" c="red" role="alert">
         Human verification could not load. Disable ad-blockers or reload to continue.
       </Text>
     );
@@ -148,7 +161,7 @@ export function useTurnstile(action: string) {
   const reset = useCallback(() => setResetKey((k) => k + 1), []);
   const ready = !isPending && !isError && (!sitekey || Boolean(token));
   const widget = isError ? (
-    <Text size="xs" tone="danger" role="alert">
+    <Text size="xs" c="red" role="alert">
       Human verification check could not be reached. Reload the page to continue.
     </Text>
   ) : (

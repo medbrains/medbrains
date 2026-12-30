@@ -1,0 +1,17 @@
+{
+  "actionlint": {
+    ".github/workflows/ci-release.yml": 1,
+    ".github/workflows/release.yml": 3
+  },
+  "shellcheck": {
+    "medbrains/os/build-kanidm.sh": 4,
+    "medbrains/os/mkosi.extra/usr/lib/medbrains/kanidm-lib.sh": 1,
+    "medbrains/os/qemu-run.sh": 3,
+    "medbrains/os/tests/memory-split.sh": 2,
+    "medbrains/scripts/build_guard.sh": 1,
+    "medbrains/scripts/dev_backend_reload.sh": 1,
+    "medbrains/scripts/doctor.sh": 1,
+    "medbrains/scripts/gate.sh": 1,
+    "medbrains/scripts/verify_refactor.sh": 1
+  }
+}

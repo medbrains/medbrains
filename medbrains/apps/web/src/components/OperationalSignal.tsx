@@ -43,7 +43,7 @@ export function OperationalSignal({
       title={shapeTitle}
     >
       <span className={styles.marker} aria-hidden="true">
-        {Icon && <Icon className={styles.icon} size={size === "xs" ? 10 : 12} stroke={2.4} />}
+        {Icon && <Icon className={styles.icon} size={16} stroke={2} />}
       </span>
       {value && <span className={styles.value}>{value}</span>}
       <span className={styles.label}>{label}</span>

@@ -1,4 +1,4 @@
-import { Box, type BoxProps } from "@mantine/core";
+import { Box, type BoxProps, Text } from "@mantine/core";
 import { IconActivityHeartbeat, IconCheck } from "@tabler/icons-react";
 import { forwardRef } from "react";
 import styles from "./ai-orb.module.scss";
@@ -54,3 +54,38 @@ export const AiOrb = forwardRef<HTMLSpanElement, AiOrbProps>(function AiOrb(
   );
 });
 AiOrb.displayName = "AiOrb";
+
+export interface AiThinkingLoaderProps {
+  /** Visible status text while AI works (e.g. "Thinking…", "Drafting summary…"). */
+  label?: string;
+  /** Orb style variant to pair with the loader. */
+  variant?: AiOrbVariant;
+  /** Orb diameter in px. */
+  size?: number;
+}
+
+const WAVE_BARS = ["a", "b", "c", "d"] as const;
+
+/**
+ * Reusable animated AI status loader combining the orbital `AiOrb`, shimmering
+ * status label, and 4-bar neural waveform. Honours `prefers-reduced-motion`.
+ */
+export function AiThinkingLoader({
+  label = "Thinking…",
+  variant = "glass",
+  size = 22,
+}: AiThinkingLoaderProps) {
+  return (
+    <Box className={styles.loaderRoot} role="status" aria-live="polite">
+      <AiOrb variant={variant} state="thinking" size={size} />
+      <Text component="span" className={styles.loaderText}>
+        {label}
+      </Text>
+      <Box component="span" className={styles.waveDots} aria-hidden="true">
+        {WAVE_BARS.map((bar) => (
+          <Box key={bar} component="span" className={styles.waveBar} />
+        ))}
+      </Box>
+    </Box>
+  );
+}

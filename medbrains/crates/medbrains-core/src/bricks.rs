@@ -72,6 +72,11 @@ const BILLING_PANELS: &[Panel] = &[
         id: "billing.encounter_bill",
         permission: p::billing::invoices::LIST,
     },
+    Panel {
+        slot: "opd.booking",
+        id: "billing.booking_eligibility",
+        permission: p::insurance::nhcx::VIEW,
+    },
 ];
 /// Sending an OPD patient to Emergency.
 const EMERGENCY_PANELS: &[Panel] = &[Panel {

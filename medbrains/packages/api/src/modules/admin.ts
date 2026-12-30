@@ -482,6 +482,22 @@ export const adminApi = {
       body: JSON.stringify(data),
     }),
   getDbTopologyAdmin: () => request<unknown>("/admin/db-topology"),
+  downloadStandaloneSnapshot: () => request<unknown>("/admin/standalone-snapshot"),
+  uploadStandaloneSnapshot: (body: BodyInit) =>
+    request<{ backup_name: string; size_bytes: number; recorded_at: string }>(
+      "/admin/standalone-snapshot",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body,
+      },
+    ),
+  getBackupAlertEmails: () => request<{ emails: string[] }>("/admin/backup-alert-emails"),
+  updateBackupAlertEmails: (emails: string[]) =>
+    request<{ emails: string[] }>("/admin/backup-alert-emails", {
+      method: "PUT",
+      body: JSON.stringify({ emails }),
+    }),
   updateDbTopologyAdmin: (data: Record<string, unknown>) =>
     request<unknown>("/admin/db-topology", {
       method: "POST",

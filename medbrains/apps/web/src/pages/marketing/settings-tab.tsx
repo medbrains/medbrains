@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Alert, Button, Card, toast } from "@/components/ui";
 import { marketingService } from "@/services/marketing.service";
 import { SuppressionList } from "./suppression-list";
+import { WhatsappBotPanel } from "./WhatsappBotPanel";
 import { WebFormCard } from "./web-form-card";
 
 /**
@@ -155,6 +156,7 @@ export function MarketingSettingsTab() {
       </Card>
 
       <SuppressionList />
+      <WhatsappBotPanel />
     </Stack>
   );
 }

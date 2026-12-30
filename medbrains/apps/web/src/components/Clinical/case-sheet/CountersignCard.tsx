@@ -20,12 +20,14 @@ export function CountersignCard() {
   });
   if (!canCosign) return null;
   return (
-    <Card padding="md" mb="md" withBorder aria-label="Notes to countersign">
+    <Card padding="sm" withBorder aria-label="Notes to countersign">
       <Group justify="space-between" mb="xs">
         <Text fw={600} size="sm">
           Notes to countersign
         </Text>
-        {notes.data && notes.data.length > 0 && <Badge tone="warning">{notes.data.length}</Badge>}
+        <Badge tone={notes.data && notes.data.length > 0 ? "warning" : "neutral"} size="xs">
+          {notes.data ? notes.data.length : "—"}
+        </Badge>
       </Group>
       {notes.isError && (
         <Alert tone="danger" title="Notes to countersign could not be loaded">

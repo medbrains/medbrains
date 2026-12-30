@@ -1,6 +1,7 @@
 ---
 import { Image } from "astro:assets";
 import { getCollection } from "astro:content";
+import BlogCta from "../../../components/blog/BlogCta.astro";
 import Icon from "../../../components/blog/Icon.astro";
 import PostGrid from "../../../components/blog/PostGrid.astro";
 import { SAME_AS, SITE } from "../../../consts";
@@ -56,16 +57,21 @@ const linkLabel = (href: string) => {
 ---
 
 <BlogLayout title={`${name} | ${SITE.brand} Blog`} description={description} schema={schema}>
-  <header class="head">
+  <header class="head blog-grid-surface">
     <div class="wrap inner">
       <nav aria-label="Breadcrumb">
-        <ol class="crumbs"><li><a href="/blog">Blog</a></li><li><span aria-current="page">{name}</span></li></ol>
+        <ol class="crumbs">
+          <li><a href="/blog">Blog</a></li>
+          <li><span aria-current="page">{name}</span></li>
+        </ol>
       </nav>
       <div class="profile">
         {photo ? (
           <Image src={photo} alt={`Photo of ${name}`} width={160} height={160} fit="cover" class="photo" loading="eager" />
         ) : (
-          <span class="photo mark" aria-hidden="true"><Icon name={type === "Organization" ? "building-community" : "rosette-discount-check"} size={48} /></span>
+          <span class="photo mark" aria-hidden="true">
+            <Icon name={type === "Organization" ? "building-community" : "rosette-discount-check"} size={40} />
+          </span>
         )}
         <div>
           <p class="eyebrow">{role}</p>
@@ -77,7 +83,14 @@ const linkLabel = (href: string) => {
             <ul class="links">
               {sameAs.map((href) => {
                 const [label, icon] = linkLabel(href);
-                return <li><a href={href} target="_blank" rel="noopener me"><Icon name={icon} size={18} />{label}</a></li>;
+                return (
+                  <li>
+                    <a href={href} target="_blank" rel="noopener noreferrer me">
+                      <Icon name={icon} size={16} />
+                      <span>{label}</span>
+                    </a>
+                  </li>
+                );
               })}
             </ul>
           )}
@@ -85,33 +98,130 @@ const linkLabel = (href: string) => {
       </div>
     </div>
   </header>
+
   <section class="wrap list" aria-labelledby="by-title">
-    <h2 id="by-title">Articles by {name}</h2>
+    <div class="blog-section-head">
+      <h2 id="by-title">Articles by {name}</h2>
+      <span class="section-meta">{posts.length} {posts.length === 1 ? "article" : "articles"}</span>
+    </div>
     {posts.length > 0 ? <PostGrid posts={posts} authorNames={authorNames} /> : <p>No articles yet.</p>}
+  </section>
+
+  <section class="wrap cta-wrap">
+    <BlogCta variant="band" />
   </section>
 </BlogLayout>
 
 <style lang="scss">
   @use "../../../styles/mixins" as *;
 
-  .head { background: linear-gradient(180deg, var(--paper-2), var(--paper)); padding: 40px 0 48px; }
-  .profile { display: flex; gap: 32px; align-items: flex-start; margin-top: 28px; max-width: 860px; }
-  .profile :global(.photo) { flex: none; width: 140px; height: 140px; border-radius: 36px; object-fit: cover; box-shadow: var(--shadow-soft); }
-  .mark { display: grid; place-items: center; background: var(--blue-tint); color: var(--blue-deep); }
-  .eyebrow { color: var(--blue-deep); }
-  h1 { font: 800 clamp(1.9rem, 4vw, 2.8rem)/1.1 var(--display); letter-spacing: -.03em; margin: 0 0 8px; }
-  .cred { margin: 0 0 4px; font-weight: 600; }
-  .reg { margin: 0 0 4px; color: var(--ink-2); font: 500 .9rem var(--mono); }
-  .bio { font-size: 1.1rem; color: var(--ink-2); max-width: 62ch; }
-  .links {
-    display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none;
-    a {
-      display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
-      border: 1px solid var(--line); border-radius: 999px; text-decoration: none; font-weight: 600; font-size: .92rem;
-    }
-    a:hover { border-color: var(--blue); color: var(--blue-deep); }
+  .head {
+    padding: 40px 0 44px;
   }
-  .list { padding-block: 16px 96px; }
-  h2 { font: 800 1.5rem var(--display); letter-spacing: -.02em; margin: 0 0 24px; }
-  @include below(md) { .profile { flex-direction: column; gap: 20px; } .profile :global(.photo) { width: 104px; height: 104px; border-radius: 28px; } }
+
+  .profile {
+    display: flex;
+    gap: 28px;
+    align-items: flex-start;
+    margin-top: 24px;
+    max-width: 880px;
+
+    :global(.photo) {
+      flex: none;
+      width: 112px;
+      height: 112px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      object-fit: cover;
+    }
+  }
+
+  .mark {
+    display: grid;
+    place-items: center;
+    background: var(--bg-raised);
+    color: var(--link);
+  }
+
+  .eyebrow {
+    color: var(--link);
+    margin: 0 0 8px;
+  }
+
+  h1 {
+    font: 800 clamp(1.9rem, 4vw, 2.75rem) / 1.08 var(--display);
+    letter-spacing: -.03em;
+    color: var(--text);
+    margin: 0 0 8px;
+  }
+
+  .cred {
+    margin: 0 0 4px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .reg {
+    margin: 0 0 4px;
+    color: var(--text-muted);
+    font: 500 .86rem var(--mono);
+  }
+
+  .bio {
+    margin: 10px 0 18px;
+    font-size: 1.06rem;
+    line-height: 1.55;
+    color: var(--text-2);
+    max-width: 62ch;
+  }
+
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-card);
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: .86rem;
+      transition: border-color .15s ease, color .15s ease;
+
+      &:hover {
+        border-color: var(--blue);
+        color: var(--link);
+      }
+    }
+  }
+
+  .list {
+    padding-block: 40px 48px;
+  }
+
+  .cta-wrap {
+    padding-bottom: 84px;
+  }
+
+  @include below(md) {
+    .profile {
+      flex-direction: column;
+      gap: 18px;
+
+      :global(.photo) {
+        width: 88px;
+        height: 88px;
+      }
+    }
+  }
 </style>

@@ -30,7 +30,7 @@ const WITHHELD: &str = "WITHHELD — this result could not be made safe to share
     it was not sent. Tell the user you could not use it; do not guess its contents.";
 
 /// A tool result as the model may see it.
-pub(super) fn for_model(session: &Session, text: &str) -> Redacted {
+pub(crate) fn for_model(session: &Session, text: &str) -> Redacted {
     let Ok(mut redactor) = session.lock() else {
         return Redacted::fixed(WITHHELD);
     };
@@ -41,7 +41,7 @@ pub(super) fn for_model(session: &Session, text: &str) -> Redacted {
 }
 
 /// Model text as the authorised user may see it.
-pub(super) fn for_user(session: &Session, text: &str) -> String {
+pub(crate) fn for_user(session: &Session, text: &str) -> String {
     session
         .lock()
         .map_or_else(|_| text.to_owned(), |r| r.rehydrate(text))

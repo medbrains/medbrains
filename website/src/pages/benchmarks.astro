@@ -1,0 +1,188 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `Measured Rust Benchmarks & Hardware Sizing | ${SITE.brand}`;
+const description = "Measured Rust + PostgreSQL 17 hospital benchmarks: 133 MB idle / 201 MB peak RAM, 1.2 s restart, zero GC pauses, and 881 Row-Level Security tables.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/benchmarks", Astro.site).href;
+
+const MEASURED = [
+  { metric: "Idle server memory (RSS)", value: "133 MB", condition: "Single compiled Rust binary, empty DB in dev container" },
+  { metric: "Peak load memory (10k auth reqs @ 50 concurrency)", value: "201 MB · 0 errors", condition: "Authenticated patient-list burst, zero GC pauses" },
+  { metric: "Warm restart time", value: "1.2 s", condition: "Systemd service restart to /api/health 200 OK" },
+  { metric: "Cold first-boot schema migration (932 tables)", value: "8.0 s", condition: "PostgreSQL 17 fresh schema + RLS policy creation" },
+  { metric: "Smoke suite API latency (16,779 requests)", value: "7 ms p50 · 54 ms p95 · 97 ms p99", condition: "Single-user automated smoke suite on dev host" },
+  { metric: "Database multi-tenant isolation", value: "881 / 932 RLS tables", condition: "Restricted medbrains_app Postgres role" },
+  { metric: "MedBrains OS appliance (v3.35.6 arm64)", value: "526 MB download · 595–613 MB idle RAM", condition: "Postgres 219 MB, server 197 MB, Pingora 13 MB, Kanidm 45 MB" },
+  { metric: "First-page web payload", value: "308 KB (zstd) / 328 KB (gzip)", condition: "Production Vite bundle with self-hosted fonts" },
+];
+
+const ARCHITECTURE = [
+  { dimension: "Core runtime", medbrains: "1 Rust binary + PostgreSQL 17 + Pingora (no JVM, no Redis/ES/MQ sprawl)", legacy: "JVM / IIS / PHP-FPM / Node + ORM + separate cache, queue & search clusters" },
+  { dimension: "Memory & GC pauses", medbrains: "133–201 MB measured; zero garbage-collection tail spikes", legacy: "2–8 GB app-tier RAM reservations + periodic GC stop-the-world pauses" },
+  { dimension: "Restart after power cut", medbrains: "1.2 s warm restart", legacy: "30–120+ s framework warmup" },
+  { dimension: "Compile-time safety", medbrains: "Zero unsafe repo-wide; unwrap/panic denied; SQLx compile-time SQL checks", legacy: "Null-pointer exceptions & runtime SQL errors caught on the ward" },
+  { dimension: "Offline LAN continuity", medbrains: "Runs on hospital LAN with zero internet; 18 MB Rust edge node optional", legacy: "Cloud-only SaaS halts when broadband drops" },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "Benchmarks", item: url },
+    ],
+  },
+  {
+    "@type": "Dataset",
+    name: "MedBrains Rust Hospital OS Performance Benchmarks",
+    description,
+    url,
+    creator: { "@type": "Organization", name: SITE.brand, url: home },
+    dateModified: "2026-12-10",
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main" class="bench-page">
+    <section class="bench-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="/">MedBrains</a> / <span>Benchmarks</span></nav>
+        <p class="eyebrow">Reproducible Engineering Proof · Updated Dec 2026</p>
+        <h1>Measured Rust performance. Zero server sprawl.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> MedBrains runs a full multi-specialty hospital on one compiled
+            <strong>Rust</strong> binary and <strong>PostgreSQL 17</strong> — measured at <strong>133 MB idle / 201 MB peak RAM</strong>
+            under 10,000 authenticated requests at 50 concurrency (0 failures), <strong>1.2 s warm restart</strong>, zero garbage-collection
+            pauses, and <strong>881 Row-Level Security tables</strong>.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="https://github.com/medbrains/medbrains/tree/main/medbrains/crates/medbrains-loadtest" target="_blank" rel="noopener">Inspect Goose Load Harness on GitHub</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Measured Today (With Exact Caveats)</p>
+        <h2>Every number below comes from real runs in our repository</h2>
+        <p class="lede">We separate measured figures from roadmap load targets and state test conditions plainly.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Measured Value</th>
+                <th>Test Condition &amp; Caveat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MEASURED.map((row) => (
+                <tr>
+                  <td><strong>{row.metric}</strong></td>
+                  <td><code>{row.value}</code></td>
+                  <td>{row.condition}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Architecture Comparison</p>
+        <h2>Rust + PostgreSQL 17 vs Legacy Hospital Software Stacks</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>MedBrains (Rust + PostgreSQL 17)</th>
+                <th>Typical Legacy HMS (Java / .NET / PHP / Node)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ARCHITECTURE.map((row) => (
+                <tr>
+                  <td><strong>{row.dimension}</strong></td>
+                  <td>{row.medbrains}</td>
+                  <td>{row.legacy}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Verify On Your Own Hardware</p>
+        <h2>Run our open-source Goose load harness yourself</h2>
+        <div class="terminal">
+          <pre><code># Run 50-bed or 200-bed hospital load profile against your own staging box
+cargo run --release -p medbrains-loadtest -- \
+  --host https://your-staging-hospital.local \
+  --users 50 --hatch-rate 5 --run-time 10m</code></pre>
+        </div>
+        <p class="note">
+          Next up on our public benchmark board: 100,000-patient seeded 50-bed and 200-bed Goose soak runs on AWS Mumbai
+          <code>t4g.medium</code>, <code>m7g.large</code>, and a bare-metal Intel N100/i5 hospital mini-PC.
+        </p>
+      </div>
+    </section>
+
+    <Demo source="benchmarks" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .bench-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.8vw, 3.6rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 14px; color: var(--text);
+  }
+  .lede { color: var(--text-2); max-width: 62ch; margin: 0 0 28px; }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .95rem; }
+  th, td { padding: 14px 18px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  code { font-family: var(--mono); font-size: .86rem; color: var(--link); }
+  .terminal {
+    background: #111315; color: #e6e8eb; border: 1px solid #30343a; border-radius: 6px; padding: 20px 24px; overflow-x: auto;
+    pre { margin: 0; }
+    code { color: #a7f0ba; font-size: .88rem; }
+  }
+  .note { margin-top: 16px; color: var(--text-muted); font-size: .92rem; max-width: 72ch; }
+</style>

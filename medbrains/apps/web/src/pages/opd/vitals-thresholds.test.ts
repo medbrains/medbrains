@@ -3,6 +3,7 @@ import {
   ADULT_VITAL_BANDS,
   bloodPressureGrade,
   bloodPressureSplitLabel,
+  computeNews2Summary,
   gradeLabel,
   gradeTone,
   gradeVital,
@@ -189,5 +190,88 @@ describe("gradeVital", () => {
     ]);
     expect([gradeTone("high"), gradeLabel("high")]).toEqual(["warning", "High"]);
     expect(gradeTone("normal")).toBe("primary");
+  });
+});
+
+describe("computeNews2Summary", () => {
+  it("returns null when no NEWS2 vitals are recorded and scores 0 for normal readings", () => {
+    expect(computeNews2Summary({})).toBeNull();
+    expect(
+      computeNews2Summary({
+        respiratory_rate: 16,
+        spo2: 98,
+        systolic_bp: 120,
+        pulse: 72,
+        temperature: "37.0",
+      }),
+    ).toEqual({
+      score: 0,
+      scoredCount: 5,
+      singleRed: false,
+      risk: "low",
+      label: "NEWS2 0",
+      tone: "success",
+    });
+  });
+
+  it("classifies low, single-red low_medium, medium urgent, and high emergency bands", () => {
+    expect(
+      computeNews2Summary({
+        respiratory_rate: 10,
+        spo2: 95,
+        systolic_bp: 105,
+        pulse: 45,
+        temperature: "35.5",
+      }),
+    ).toMatchObject({
+      score: 5,
+      singleRed: false,
+      risk: "medium",
+      label: "NEWS2 5 · Urgent review",
+      tone: "warning",
+    });
+    expect(
+      computeNews2Summary({
+        respiratory_rate: 22,
+        spo2: 93,
+        systolic_bp: 95,
+        pulse: 115,
+        temperature: "39.1",
+      }),
+    ).toMatchObject({
+      score: 10,
+      singleRed: false,
+      risk: "high",
+      label: "NEWS2 10 · Emergency",
+      tone: "danger",
+    });
+    expect(
+      computeNews2Summary({
+        respiratory_rate: 8,
+        spo2: 98,
+        systolic_bp: 120,
+        pulse: 72,
+        temperature: "37.0",
+      }),
+    ).toMatchObject({
+      score: 3,
+      singleRed: true,
+      risk: "low_medium",
+      label: "NEWS2 3 · Red param",
+      tone: "warning",
+    });
+    expect(
+      computeNews2Summary({ spo2: 91, systolic_bp: 220, pulse: 131, temperature: "35.0" }),
+    ).toMatchObject({
+      score: 12,
+      singleRed: true,
+      risk: "high",
+    });
+    expect(computeNews2Summary({ pulse: 100, temperature: "38.5" })).toMatchObject({
+      score: 2,
+      risk: "low",
+      label: "NEWS2 2 · Low",
+      tone: "neutral",
+    });
   });
 });

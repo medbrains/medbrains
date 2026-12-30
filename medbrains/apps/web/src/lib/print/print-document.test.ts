@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * One command, callable from any page: `printDocument(key, id)`.
@@ -28,15 +28,31 @@ vi.mock("./print-registry", async (importOriginal) => {
 
 const { printDocument } = await import("./printDocument");
 
-/** What the print window was handed, joined into one string. */
+/** Captures HTML written to the hidden print iframe, joined into one string. */
 function captureWrite(): () => string {
+  vi.restoreAllMocks();
   const chunks: string[] = [];
-  vi.stubGlobal(
-    "open",
-    vi.fn(() => ({
-      document: { write: (html: string) => chunks.push(html), close: vi.fn() },
-    })),
-  );
+  const origCreate = document.createElement.bind(document);
+  vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+    const el = origCreate(tag);
+    if (tag === "iframe") {
+      Object.defineProperty(el, "contentDocument", {
+        value: {
+          open: vi.fn(),
+          write: (html: string) => chunks.push(html),
+          close: vi.fn(),
+        },
+      });
+      Object.defineProperty(el, "contentWindow", {
+        value: {
+          focus: vi.fn(),
+          print: vi.fn(),
+          addEventListener: vi.fn(),
+        },
+      });
+    }
+    return el;
+  });
   return () => chunks.join("");
 }
 
@@ -47,6 +63,13 @@ describe("printDocument", () => {
       "open",
       vi.fn(() => ({ document: { write: vi.fn(), close: vi.fn() } })),
     );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const frame of document.querySelectorAll("iframe")) {
+      frame.remove();
+    }
   });
 
   it("prints a registered document for a record", async () => {
@@ -78,7 +101,23 @@ describe("printDocument", () => {
     expect(window.open).not.toHaveBeenCalled();
   });
 
-  it("says so when the pop-up is blocked, instead of failing silently", async () => {
+  it("still prints via hidden iframe when window.open pop-ups are blocked (e.g. Tauri Desktop)", async () => {
+    vi.stubGlobal(
+      "open",
+      vi.fn(() => null),
+    );
+    const written = captureWrite();
+    const result = await printDocument("consent.general", "adm-1");
+    expect(result.ok).toBe(true);
+    expect(written()).toContain("General consent");
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  it("says so when both hidden iframe and pop-up fallback are unavailable", async () => {
+    const fakeIframe = document.createElement("div") as unknown as HTMLIFrameElement;
+    Object.defineProperty(fakeIframe, "contentDocument", { value: null });
+    Object.defineProperty(fakeIframe, "contentWindow", { value: null });
+    vi.spyOn(document, "createElement").mockReturnValue(fakeIframe);
     vi.stubGlobal(
       "open",
       vi.fn(() => null),
@@ -265,7 +304,7 @@ describe("the generated registry", () => {
     await printDocument("opd-card", "pat-1");
     expect(written()).toContain("size: 85.6mm 54mm");
     expect(written()).not.toContain("OP-014");
-    expect(written()).toContain("document.fonts.ready");
+    expect(written()).not.toContain("<script>");
   });
 
   it("opens no window for a visit with no token, and says why", async () => {

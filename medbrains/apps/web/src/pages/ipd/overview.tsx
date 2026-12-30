@@ -20,6 +20,7 @@ import {
   nursingTaskTypeOptions,
 } from "@/forms/ipd.form";
 import { ipdService } from "@/services/ipd.service";
+import { IpdRoundsSnapshot } from "./IpdRoundsSnapshot";
 
 export function OverviewTab({ admissionId, tasks }: { admissionId: string; tasks: NursingTask[] }) {
   // Nursing tasks are created and ticked off under their own permission.
@@ -67,6 +68,7 @@ export function OverviewTab({ admissionId, tasks }: { admissionId: string; tasks
 
   return (
     <Stack>
+      <IpdRoundsSnapshot admissionId={admissionId} tasks={tasks} />
       {canRecord && (
         <Group>
           <Button

@@ -146,7 +146,7 @@ fn crash_free(rows: &[ReleaseHealth], environment: &str) -> (i64, Option<f64>) {
         clippy::cast_precision_loss,
         reason = "session counts are far below 2^52"
     )]
-    let rate = (total > 0).then(|| 1.0 - crashed as f64 / total as f64);
+    let rate = (total > 0).then_some(1.0 - crashed as f64 / total as f64);
     (total, rate)
 }
 

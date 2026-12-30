@@ -17,12 +17,15 @@ use serde::{Deserialize, Serialize};
 
 use medbrains_core::permissions;
 use medbrains_server_core::{
+    SettingsActor,
     error::AppError,
     middleware::auth::Claims,
     middleware::authorization::require_permission,
+    settings_config::upsert_setting_audited,
     settings_guard::{
         OWN_ENDPOINT_CATEGORIES, refuse_admin_only_category, refuse_own_endpoint_category,
     },
+    settings_schema::{CURRENT_SCHEMA_VERSION, prepare_setting_write, upcast_value},
     state::AppState,
 };
 
@@ -46,6 +49,8 @@ pub struct TemplateEntry {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ConfigBundle {
     pub bundle_version: i32,
+    #[serde(default)]
+    pub schema_version: u32,
     pub exported_at: String,
     pub settings: Vec<SettingEntry>,
     pub document_templates: Vec<TemplateEntry>,
@@ -61,7 +66,7 @@ pub async fn export_config(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
-    let settings = sqlx::query_as::<_, SettingEntry>(
+    let mut settings = sqlx::query_as::<_, SettingEntry>(
         "SELECT category, key, value FROM tenant_settings \
          WHERE tenant_id = $1 AND deleted_at IS NULL AND NOT (category = ANY($2)) \
          ORDER BY category, key",
@@ -82,8 +87,13 @@ pub async fn export_config(
 
     tx.commit().await?;
 
+    for entry in &mut settings {
+        entry.value = upcast_value(&entry.value, CURRENT_SCHEMA_VERSION, &[], None);
+    }
+
     Ok(Json(ConfigBundle {
         bundle_version: BUNDLE_VERSION,
+        schema_version: CURRENT_SCHEMA_VERSION,
         exported_at: chrono::Utc::now().to_rfc3339(),
         settings,
         document_templates,
@@ -162,9 +172,11 @@ pub async fn import_config(
         .fetch_optional(&mut *tx)
         .await?;
 
+        let target =
+            prepare_setting_write(existing.as_ref(), &entry.value, CURRENT_SCHEMA_VERSION, &[]);
         let action = match &existing {
             None => "create",
-            Some(current) if *current != entry.value => "update",
+            Some(cur) if upcast_value(cur, CURRENT_SCHEMA_VERSION, &[], None) != target => "update",
             Some(_) => "unchanged",
         };
         if action != "unchanged" {
@@ -177,19 +189,10 @@ pub async fn import_config(
                 action,
             });
             if !body.dry_run {
-                sqlx::query(
-                    "INSERT INTO tenant_settings (tenant_id, category, key, value) \
-                     VALUES ($1, $2, $3, $4) \
-                     ON CONFLICT (tenant_id, category, key) \
-                     DO UPDATE SET value = EXCLUDED.value, deleted_at = NULL, \
-                       updated_at = now()",
-                )
-                .bind(claims.tenant_id)
-                .bind(&entry.category)
-                .bind(&entry.key)
-                .bind(&entry.value)
-                .execute(&mut *tx)
-                .await?;
+                let actor = SettingsActor::from_claims(&claims);
+                let ck = (entry.category.as_str(), entry.key.as_str());
+                upsert_setting_audited(&mut tx, actor, ck, &entry.value, Some("config_import"))
+                    .await?;
             }
         }
     }

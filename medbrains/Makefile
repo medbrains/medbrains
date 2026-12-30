@@ -265,7 +265,7 @@ build-appliance-x86: ## Cross-compile Fat-LTO x86-64-v3 binary for MedBrains har
 
 build-appliance-arm64: ## Cross-compile Fat-LTO Graviton/ARM64 binary for cloud & ARM appliances
 	bash scripts/build_guard.sh --wait
-	RUSTFLAGS="-C target-cpu=neoverse-n1" SQLX_OFFLINE=true cargo zigbuild --locked --profile release-appliance --target aarch64-unknown-linux-gnu -p medbrains-server --bin medbrains-server
+	CARGO_ZIGBUILD_ZIG_COMMAND="$(CURDIR)/scripts/zig-cc-wrapper.sh" AR="zig ar" RANLIB="zig ranlib" RUSTFLAGS="-C target-cpu=neoverse-n1" SQLX_OFFLINE=true cargo zigbuild --locked --profile release-appliance --target aarch64-unknown-linux-gnu -p medbrains-server --bin medbrains-server
 
 build-pgo: ## Run 3-stage Profile-Guided Optimization build trained on medbrains-loadtest
 	bash scripts/build_pgo.sh
@@ -362,11 +362,15 @@ check-web-brick-imports: ## Ratchet: web imports from one brick's source into an
 check-ui-slop: ## Decorative effects in the web app only ever go down
 	python3 scripts/check_ui_slop.py
 
-.PHONY: check-icon-sizes ui-layout-ratchet ui-layout-report
-check-all: check-icon-sizes
+.PHONY: check-icon-sizes check-spacing-grid ui-layout-ratchet ui-layout-report
+check-all: check-icon-sizes check-spacing-grid
 check-icon-sizes: ## Ratchet: tabler icon size/stroke literals off the 16/20/24/32 grid only fall
 	python3 scripts/check_icon_sizes.py --self-test
 	python3 scripts/check_icon_sizes.py
+
+check-spacing-grid: ## Ratchet: SCSS/CSS padding/margin/gap literals off the 4/8px Carbon grid only fall
+	python3 scripts/check_spacing_grid.py --self-test
+	python3 scripts/check_spacing_grid.py
 
 ui-layout-ratchet: ## Overflow/reflow/target ratchet on every screen, mock API (needs vite on E2E_BASE_URL)
 	cd apps/web && pnpm exec playwright test --project mock-chromium --no-deps e2e/mock/ui-layout-ratchet.spec.ts
@@ -465,7 +469,7 @@ check-raw-key-bytes: ## Ban building keys from raw bytes, new in-repo dev keys a
 	python3 scripts/check_raw_key_bytes.py
 	bash deploy/standalone/test-jwt-keys.sh
 
-FONTS_PY = uv run --no-project --python 3.12 --with-requirements tools/fonts/requirements.txt python -I
+FONTS_PY = uv run --no-project --python 3.12 --with-requirements tools/fonts/requirements.generated.txt python -I
 
 fonts: ## Rebuild MedBrains Sans from the pinned IBM Plex release, then its review sheet
 	$(FONTS_PY) tools/fonts/build_medbrains_sans.py
@@ -623,6 +627,13 @@ check-marketing-wall: ## Keep clinical data out of the mkt_* schema
 check-patient-filter-bind: ## Ban a uuid[] patient predicate with no permitted set bound to it
 	python3 scripts/check_patient_filter_bind.py
 
+.PHONY: check-unindexed-fks
+check-all: check-unindexed-fks
+check-unindexed-fks: ## Refuse new migrations (>= 1546) that add a foreign key without a supporting index (#5971)
+	python3 scripts/check_unindexed_fks.py --self-test
+	python3 scripts/check_unindexed_fks.py
+
+check-all: check-relation-parity
 check-relation-parity: ## Verify schema.zed and the Relation enum name the same relations
 	python3 scripts/check_relation_parity.py
 
@@ -1139,7 +1150,7 @@ os-image: ## Build the MedBrains OS disk image (ARCH=arm64|x86-64, DEBUG=1 for a
 	bash scripts/build_guard.sh --wait
 	# jemalloc's build runs make itself, and would read this make's ARCH=... as a target. It also
 	# takes macOS ar and ranlib unless told, which index Linux objects as Mach-O and break the link.
-	env -u MAKEFLAGS -u ARCH AR="zig ar" RANLIB="zig ranlib" CARGO_TARGET_DIR=$(OS_TARGET_DIR) SQLX_OFFLINE=true cargo zigbuild --release --target=$(OS_ARCH_TRIPLE).2.36 -p medbrains-server --bin medbrains-server -p medbrains-os-setup --bin medbrains-os-setup -p medbrains-os-update --bin medbrains-os-update -p medbrains-agent --bin medbrains-agent -p medbrains-proxy --bin medbrains-front
+	env -u MAKEFLAGS -u ARCH CARGO_ZIGBUILD_ZIG_COMMAND="$(CURDIR)/scripts/zig-cc-wrapper.sh" AR="zig ar" RANLIB="zig ranlib" CARGO_TARGET_DIR=$(OS_TARGET_DIR) SQLX_OFFLINE=true cargo zigbuild --release --target=$(OS_ARCH_TRIPLE).2.36 -p medbrains-server --bin medbrains-server -p medbrains-os-setup --bin medbrains-os-setup -p medbrains-os-update --bin medbrains-os-update -p medbrains-agent --bin medbrains-agent -p medbrains-proxy --bin medbrains-front
 	OS_TARGET_DIR=$(OS_TARGET_DIR)-kanidm os/build-kanidm.sh --arch $(or $(ARCH),arm64)
 	pnpm turbo run build --filter=@medbrains/web...
 	CARGO_TARGET_DIR=$(OS_TARGET_DIR) os/build.sh --arch $(or $(ARCH),arm64) $(if $(DEBUG),--debug)

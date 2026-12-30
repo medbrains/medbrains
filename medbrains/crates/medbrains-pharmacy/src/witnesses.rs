@@ -124,6 +124,65 @@ pub struct WitnessAttempt<'a> {
     pub ip: Option<&'a str>,
 }
 
+/// Witness inputs for a manual NDPS register entry.
+#[derive(Debug, Clone, Copy)]
+pub struct NdpsWitnessInput<'a> {
+    pub action: &'a str,
+    pub catalog_item_id: Uuid,
+    pub witnessed_by: Option<Uuid>,
+    pub password: Option<&'a WitnessPassword>,
+    pub ip: Option<&'a str>,
+}
+
+/// Validates NDPS dual-control presence and distinctness before password check (#6029).
+pub fn validate_ndps_witness_presence(
+    action: &str,
+    witnessed_by: Option<Uuid>,
+    actor_sub: Uuid,
+) -> Result<Option<Uuid>, AppError> {
+    if matches!(action, "dispensed" | "destroyed" | "transferred") && witnessed_by.is_none() {
+        return Err(AppError::BadRequest(
+            "A witness is required to dispense, destroy, or transfer a controlled substance \
+             (NDPS dual-control)."
+                .to_owned(),
+        ));
+    }
+    if witnessed_by == Some(actor_sub) {
+        return Err(AppError::BadRequest(
+            "The witness must be a different person from the one recording the entry.".to_owned(),
+        ));
+    }
+    Ok(witnessed_by)
+}
+
+/// Authenticates any NDPS register witness with their own password (#6029).
+pub async fn verify_ndps_witness(
+    state: &AppState,
+    claims: &Claims,
+    input: &NdpsWitnessInput<'_>,
+) -> Result<Option<Uuid>, AppError> {
+    let Some(witness_id) =
+        validate_ndps_witness_presence(input.action, input.witnessed_by, claims.sub)?
+    else {
+        return Ok(None);
+    };
+    let attempt = WitnessAttempt {
+        witness_id,
+        password: input.password,
+        order_id: input.catalog_item_id,
+        ip: input.ip,
+    };
+    verify_witness_for(
+        state,
+        claims,
+        &attempt,
+        permissions::pharmacy::ndps::MANAGE,
+        "who may manage the NDPS register",
+    )
+    .await?;
+    Ok(Some(witness_id))
+}
+
 /// Checks the witness to a controlled dispense and returns their name.
 ///
 /// Refuses the dispenser as their own witness; a dispenser, or a witness, with
@@ -139,6 +198,25 @@ pub async fn verify_witness(
     state: &AppState,
     claims: &Claims,
     attempt: &WitnessAttempt<'_>,
+) -> Result<String, AppError> {
+    verify_witness_for(
+        state,
+        claims,
+        attempt,
+        permissions::pharmacy::dispensing::CREATE,
+        "who may dispense",
+    )
+    .await
+}
+
+/// Authenticates a second colleague who holds `required_permission` in a shared
+/// department using their own password, returning their display name.
+async fn verify_witness_for(
+    state: &AppState,
+    claims: &Claims,
+    attempt: &WitnessAttempt<'_>,
+    required_permission: &str,
+    role_phrase: &str,
 ) -> Result<String, AppError> {
     if attempt.witness_id == claims.sub {
         return Err(AppError::BadRequest(
@@ -183,17 +261,16 @@ pub async fn verify_witness(
             AND NOT COALESCE(u.access_matrix->'denied' ? $3, false)",
         attempt.witness_id,
         claims.tenant_id,
-        permissions::pharmacy::dispensing::CREATE,
+        required_permission,
         &claims.department_ids,
     )
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
     let Some(witness) = witness else {
-        return Err(AppError::BadRequest(
-            "The witness is not an active colleague in your department who may dispense."
-                .to_owned(),
-        ));
+        return Err(AppError::BadRequest(format!(
+            "The witness is not an active colleague in your department {role_phrase}."
+        )));
     };
     // A colleague locked out of signing in is not confirming anything here
     // either; disabled accounts never reach this point (`is_active` above).
@@ -252,7 +329,8 @@ async fn file_wrong_password(
 
 #[cfg(test)]
 mod tests {
-    use super::WitnessPassword;
+    use super::{WitnessPassword, validate_ndps_witness_presence};
+    use uuid::Uuid;
 
     #[test]
     fn a_witness_password_never_prints_and_keeps_its_spaces() -> Result<(), serde_json::Error> {
@@ -260,5 +338,30 @@ mod tests {
         assert_eq!(format!("{typed:?}"), "WitnessPassword(<redacted>)");
         assert_eq!(typed.expose(), " secret ");
         Ok(())
+    }
+
+    /// Validates NDPS witness presence and distinctness across all register actions (#6029).
+    #[test]
+    fn ndps_witness_presence_rules_hold() {
+        let (actor, colleague) = (Uuid::new_v4(), Uuid::new_v4());
+        for action in ["dispensed", "destroyed", "transferred"] {
+            assert!(validate_ndps_witness_presence(action, None, actor).is_err());
+            assert!(validate_ndps_witness_presence(action, Some(actor), actor).is_err());
+            assert_eq!(
+                validate_ndps_witness_presence(action, Some(colleague), actor).ok(),
+                Some(Some(colleague))
+            );
+        }
+        for action in ["receipt", "adjustment"] {
+            assert_eq!(
+                validate_ndps_witness_presence(action, None, actor).ok(),
+                Some(None)
+            );
+            assert!(validate_ndps_witness_presence(action, Some(actor), actor).is_err());
+            assert_eq!(
+                validate_ndps_witness_presence(action, Some(colleague), actor).ok(),
+                Some(Some(colleague))
+            );
+        }
     }
 }

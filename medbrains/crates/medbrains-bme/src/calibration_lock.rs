@@ -20,6 +20,9 @@ use medbrains_server_core::middleware::auth::Claims;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+#[path = "safety_cmms.rs"]
+pub mod safety_cmms;
+
 /// Most rows one pass locks; the next pass picks up the rest.
 const SWEEP_BATCH: i64 = 500;
 

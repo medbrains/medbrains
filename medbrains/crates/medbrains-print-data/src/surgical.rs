@@ -1399,7 +1399,7 @@ pub async fn get_transfusion_monitoring_print_data(
            t.transfusion_date, \
            t.product_type, \
            t.bag_number, \
-           t.blood_group, \
+           t.blood_group::text AS blood_group, \
            t.rh_factor, \
            t.volume_ml, \
            t.expiry_date, \

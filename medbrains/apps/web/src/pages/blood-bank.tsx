@@ -1,7 +1,21 @@
 import { Tabs } from "@mantine/core";
 import { P } from "@medbrains/types";
+import { useState } from "react";
 import { PageHeader } from "@/components";
+import { OverflowTabBar, type OverflowTabItem } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
+
+const BLOOD_BANK_TABS: OverflowTabItem[] = [
+  { value: "donors", label: "Donors", group: "Operations" },
+  { value: "inventory", label: "Inventory", group: "Operations" },
+  { value: "crossmatch", label: "Crossmatch", group: "Operations" },
+  { value: "transfusions", label: "Transfusions", group: "Operations" },
+  { value: "returns", label: "Returns & MSBOS", group: "Operations" },
+  { value: "coldchain", label: "Cold Chain", group: "Quality & Reports" },
+  { value: "reports", label: "Reports", group: "Quality & Reports" },
+  { value: "compliance", label: "Compliance", group: "Quality & Reports" },
+];
+
 import { ColdChainTab } from "./blood-bank/cold-chain-tab";
 import { ComplianceTab } from "./blood-bank/compliance-tab";
 import { CrossmatchTab } from "./blood-bank/crossmatch-tab";
@@ -18,21 +32,13 @@ import { TransfusionsTab } from "./blood-bank/transfusions-tab";
 
 export function BloodBankPage() {
   useRequirePermission(P.BLOOD_BANK.DONORS_LIST);
+  const [activeTab, setActiveTab] = useState("donors");
 
   return (
     <div>
       <PageHeader title="Blood Bank" subtitle="Donor management, inventory & transfusion" />
-      <Tabs defaultValue="donors">
-        <Tabs.List>
-          <Tabs.Tab value="donors">Donors</Tabs.Tab>
-          <Tabs.Tab value="inventory">Inventory</Tabs.Tab>
-          <Tabs.Tab value="crossmatch">Crossmatch</Tabs.Tab>
-          <Tabs.Tab value="transfusions">Transfusions</Tabs.Tab>
-          <Tabs.Tab value="reports">Reports</Tabs.Tab>
-          <Tabs.Tab value="returns">Returns & MSBOS</Tabs.Tab>
-          <Tabs.Tab value="coldchain">Cold Chain</Tabs.Tab>
-          <Tabs.Tab value="compliance">Compliance</Tabs.Tab>
-        </Tabs.List>
+      <Tabs value={activeTab} onChange={(v) => v && setActiveTab(v)}>
+        <OverflowTabBar items={BLOOD_BANK_TABS} activeTab={activeTab} onSelectTab={setActiveTab} />
         <Tabs.Panel value="donors">
           <DonorsTab />
         </Tabs.Panel>

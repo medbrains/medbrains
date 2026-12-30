@@ -207,9 +207,7 @@ fn under_path(path: &str, prefix: &str) -> bool {
 
 /// The raw Host header.
 fn host_header(req: &RequestHeader) -> Option<&str> {
-    req.headers
-        .get("host")
-        .and_then(|value| value.to_str().ok())
+    req.headers.get("host").and_then(|v| v.to_str().ok())
 }
 
 /// The declared body length; `head.rs` already refused any value but digits.
@@ -367,7 +365,7 @@ impl ProxyHttp for Site {
         Ok(Box::new(peer))
     }
 
-    /// Replaces whatever the client said about where it came from.
+    /// Coalesces split HTTP/2 cookie headers and replaces whatever the client said about where it came from.
     async fn upstream_request_filter(
         &self,
         session: &mut Session,
@@ -378,6 +376,7 @@ impl ProxyHttp for Site {
             return Error::e_explain(ErrorType::InternalError, "no client address");
         };
         let host = self.upstream_host(req, arrived_on_loopback(session));
+        crate::cookies::coalesce_cookie_headers(req)?;
         set_forwarding(req, client, &host)
     }
 

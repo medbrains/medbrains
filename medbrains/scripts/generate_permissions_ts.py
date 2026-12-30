@@ -141,6 +141,16 @@ def built_in_roles(constants: dict[str, str]) -> list[tuple[str, str, list[str]]
     if not os.path.exists(ROLES):
         return []
     text = open(ROLES, encoding="utf-8").read()
+    # Inline sibling role permission tables (`super::roles_foo::CONST_NAME`) so split role
+    # modules stay in parity with the generated TypeScript ROLE_TEMPLATES.
+    access_dir = os.path.dirname(ROLES)
+    for mod_name, const_name in set(re.findall(r"super::(roles_[a-z_0-9]+)::([A-Z_0-9]+)", text)):
+        sib = os.path.join(access_dir, f"{mod_name}.rs")
+        if os.path.exists(sib):
+            sib_text = open(sib, encoding="utf-8").read()
+            m = re.search(rf"const\s+{const_name}\s*:\s*&\[&str\]\s*=\s*&\[(.*?)\];", sib_text, re.DOTALL)
+            if m:
+                text = text.replace(f"super::{mod_name}::{const_name}", f"&[{m.group(1)}]")
     out = []
     # Split on the struct literal rather than matching to a closing brace: a
     # terminator of `\n    },` stops at the first nested close, which silently

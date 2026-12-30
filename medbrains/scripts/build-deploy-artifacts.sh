@@ -15,6 +15,8 @@ TARGET="${STARTER_TARGET:-aarch64-unknown-linux-gnu}"
 # jemalloc builds with autoconf, which takes macOS ar and ranlib unless told; they index the
 # Linux objects as Mach-O and the link then fails with undefined _rjem_* symbols.
 export AR="zig ar" RANLIB="zig ranlib"
+# Rust 1.101 passes `-mfix-cortex-a53-843419` on aarch64-unknown-linux-gnu, which Zig 0.15 rejects.
+export CARGO_ZIGBUILD_ZIG_COMMAND="$REPO_ROOT/scripts/zig-cc-wrapper.sh"
 
 cd "$REPO_ROOT"
 

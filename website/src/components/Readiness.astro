@@ -76,6 +76,11 @@ const count = (items: { status: string }[], s: string) => items.filter((i) => i.
   .not-started .state { color: var(--night-text); }
 
   .links { display: flex; flex-wrap: wrap; gap: 12px; margin: 36px 0 0; }
-  .btn-ghost { color: #fff; border-color: var(--night-line); }
+  .btn-ghost {
+    color: #f5f7fa;
+    border-color: rgb(255 255 255 / 34%);
+    background: rgb(255 255 255 / 4%);
+    &:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
+  }
   @include below(lg) { .meters { grid-template-columns: 1fr; } }
 </style>

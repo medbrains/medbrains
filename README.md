@@ -1,23 +1,21 @@
 <div align="center">
 
-<img src=".github/readme/banner.svg" alt="MedBrains — software that runs a whole hospital. Free, forever. Made with love for patients, hospitals and well-made software." width="100%">
+<img src=".github/readme/banner.svg" alt="MedBrains — AI-Native Rust Hospital Operating System for modern hospitals." width="100%">
 
-[![Free forever](https://img.shields.io/badge/💚_Free-forever-24A148?style=for-the-badge)](#why-is-it-free)
-[![For every patient](https://img.shields.io/badge/❤️_For-every_patient-DA1E28?style=for-the-badge)](#why-is-it-free)
-[![For every hospital](https://img.shields.io/badge/🏥_For-every_hospital-0F62FE?style=for-the-badge)](#who-its-for)
-[![Batteries included](https://img.shields.io/badge/🔋_Batteries-included-851B7F?style=for-the-badge)](#medbrains-os-a-hospital-in-a-box)
-[![Made with love](https://img.shields.io/badge/✨_Made_with-love-8A3FFC?style=for-the-badge)](#credits-and-contact)
+[![Live Sandbox](https://img.shields.io/badge/🚀_Live_Sandbox-app.medbrains.in-0F62FE?style=for-the-badge)](https://app.medbrains.in/login)
+[![Benchmarks](https://img.shields.io/badge/⚡_Benchmarks-133_MB_RAM-24A148?style=for-the-badge)](https://www.medbrains.in/benchmarks)
+[![Pricing & Support](https://img.shields.io/badge/🏥_Self--Hosted_%26_Cloud-Pricing-851B7F?style=for-the-badge)](https://www.medbrains.in/pricing)
+[![Compare](https://img.shields.io/badge/🔍_Compare-vs_Legacy_HMS-30343A?style=for-the-badge)](https://www.medbrains.in/compare)
 [![Website: medbrains.in](https://img.shields.io/badge/🌐_Website-medbrains.in-0F62FE?style=for-the-badge)](https://www.medbrains.in)
 
-# MedBrains
+# MedBrains — AI-Native Rust Hospital OS
 
-**Software that runs a whole hospital: registration, OPD, wards, pharmacy, lab, radiology, billing.**
+**One compiled Hospital Operating System for registration, OPD, IPD, eMAR, pharmacy, lab LIS, radiology PACS, OT, GST billing, and cashless claims — on one PostgreSQL 17 database.**
 
-**It is free. No licence fee, no per-user fee, ever.**
-
-**Batteries included:** the hospital software, its own operating system, built-in security, control of every machine, and compliance with each country's health rules. One install, nothing else to buy.
-
-*Every patient deserves safe care, and every hospital, big or small, rich or poor, deserves the tools to give it. Built with love for patients, for hospitals, and for well-made software, so cost never stands between them.*
+- **168 Rust crates** (edition 2024, MSRV `1.97.1`, zero `unsafe`, `unwrap`/`expect`/`panic` denied) + **PostgreSQL 17+** (`881/932` tables enforced by Row-Level Security) + **Pingora** front proxy
+- **Native multi-surface apps:** React 19 + Mantine 9 web, **Swift 6 + SwiftUI** (iOS), **Kotlin + Jetpack Compose** (Android), **Compose for TV** waiting-room displays, and a compiled Rust HL7 v2 / ASTM biomedical device bridge
+- **Clinician-safe local-first AI:** clinical dictation through a fail-closed PII redaction layer, explicit clinician sign-off, and a hospital-wide AI kill switch
+- **Open-source AGPL-3.0 + commercial dual-licence:** inspect every clinical safety rule in code; deploy self-hosted or managed cloud with transparent per-bed support ([medbrains.in/pricing](https://www.medbrains.in/pricing))
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-0F62FE.svg)](./LICENSE)
 [![CI](https://github.com/medbrains/medbrains/actions/workflows/ci.yml/badge.svg)](https://github.com/medbrains/medbrains/actions/workflows/ci.yml)
@@ -28,7 +26,7 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/medbrains/medbrains/badge)](https://scorecard.dev/viewer/?uri=github.com/medbrains/medbrains)
 [![Security policy](https://img.shields.io/badge/Security-policy-0F62FE.svg)](./SECURITY.md)
 [![Latest release](https://img.shields.io/github/v/release/medbrains/medbrains?label=Release&color=851B7F)](https://github.com/medbrains/medbrains/releases/latest)
-[![Rust](https://img.shields.io/badge/Rust-2024_·_1.95+-0F62FE?logo=rust&logoColor=white)](#why-rust)
+[![Rust](https://img.shields.io/badge/Rust-2024_·_1.97.1+-0F62FE?logo=rust&logoColor=white)](#why-rust)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-0F62FE.svg)](./CONTRIBUTING.md)
 
 [![OS strength](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/medbrains/medbrains/main/.github/badges/readiness-os.json)](#readiness)
@@ -46,19 +44,54 @@
 [![FHIR readiness](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/medbrains/medbrains/main/.github/badges/readiness-fhir.json)](#regulation-readiness)
 [![Medical device (SaMD) controls](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/medbrains/medbrains/main/.github/badges/readiness-samd.json)](#regulation-readiness)
 
-[Website](https://www.medbrains.in) · [Features](#features) · [Releases](#release-status) · [Quick start](#quick-start) · [MedBrains OS](#medbrains-os-a-hospital-in-a-box) · [Roadmap](#roadmap) · [Sponsor](#sponsor-the-work) · [Contribute](#contributing)
+[Live Sandbox](https://app.medbrains.in/login) · [Benchmarks](https://www.medbrains.in/benchmarks) · [Pricing & Support](https://www.medbrains.in/pricing) · [Compare](https://www.medbrains.in/compare) · [60-Second Quick Start](#60-second-docker-quick-start) · [MedBrains OS](#medbrains-os-a-hospital-in-a-box) · [Contribute](#contributing)
 
 </div>
 
-<!-- TODO: add screenshot — main dashboard (docs/screenshots/dashboard.png) -->
-
 ---
+
+## Try the live sandbox right now
+
+Explore a running hospital instance (synthetic data only, zero PHI) at **[app.medbrains.in](https://app.medbrains.in/login)**:
+
+| Field | Value |
+|---|---|
+| **Sandbox URL** | `https://app.medbrains.in/login` |
+| **Hospital Code** | `DEFAULT` |
+| **Demo Credentials** | Shown on the sandbox sign-in page (synthetic data reset regularly) |
+
+## 60-second Docker quick start
+
+Run the on-prem Hospital OS stack (pre-built container `ghcr.io/medbrains/medbrains` + PostgreSQL 17) on any Linux, macOS, or Windows Server host:
+
+```bash
+git clone https://github.com/medbrains/medbrains.git
+cd medbrains/medbrains/deploy/onprem
+cp .env.example .env
+# Edit .env with your host URL and MEDBRAINS_SEED_ADMIN_PASSWORD, then start:
+docker compose --env-file .env up -d
+```
+
+For production Linux single-server deployments with native `systemd`, PostgreSQL 17, and our Pingora edge proxy, see [`medbrains/deploy/standalone/`](medbrains/deploy/standalone/). For building from Rust source, jump to [Developer quick start](#quick-start).
+
+## Measured Rust benchmarks
+
+Every figure below comes from reproducible runs in this repository (see full methodology, caveats, and Goose load-test harness at **[medbrains.in/benchmarks](https://www.medbrains.in/benchmarks)**):
+
+| Metric | Measured Value | Condition |
+|---|---|---|
+| **Idle server RAM (RSS)** | `133 MB` | Single compiled Rust binary, no JVM / Redis / MQ sprawl |
+| **Peak load RAM** | `201 MB` (`0` errors) | 10,000 authenticated requests @ 50 concurrency, zero GC pauses |
+| **Warm restart** | `1.2 s` | `systemd` restart to `/api/health` 200 OK |
+| **Cold schema migration** | `8.0 s` | Fresh PostgreSQL 17 schema + RLS across 932 tables |
+| **Smoke suite API latency** | `7 ms` p50 · `54 ms` p95 · `97 ms` p99 | 16,779 automated single-user smoke requests on dev host |
+| **Multi-tenant DB isolation** | `881 / 932` RLS tables | Enforced per transaction on restricted `medbrains_app` role |
 
 ## In one minute
 
-- **For doctors and nurses:** register a patient, see the OPD queue, write notes and prescriptions, admit to a ward, give medicines with barcode checks, order labs and scans. One patient record across every department.
-- **For hospital owners:** the software costs nothing to use, on as many computers, staff and branches as you like. You can run it on your own server, and your data stays yours.
-- **For IT heads:** one Rust server, one PostgreSQL database, a web app, and staff apps for iPhone and Android. The code is public, so you can check every line.
+- **For doctors and nurses:** register a patient, run OPD queues, dictate and sign clinical notes, admit to wards, administer eMAR with bedside barcode checks, and order labs and radiology on one unified UHID.
+- **For hospital owners:** zero per-user seat fees and zero vendor lock-in. Run self-hosted on your own hardware or choose managed cloud with predictable per-bed support — see transparent plans at **[medbrains.in/pricing](https://www.medbrains.in/pricing)**.
+- **For IT & security teams:** 168 modular Rust crates (`1.97.1+`, zero `unsafe`), one PostgreSQL 17 database with Row-Level Security, native SwiftUI / Jetpack Compose / Compose TV apps, and public source you can audit line by line.
 
 ## Release status
 
@@ -313,18 +346,14 @@ They are counted the same way as the meters above. A grey "not assessed" badge m
 </details>
 <!-- regulation:end -->
 
-## Why is it free?
+## Licensing & transparent support
 
-People reasonably ask what the catch is. Here is the whole answer:
+- **Open-source AGPL-3.0 + commercial dual-licence:** the source code is published under the [GNU AGPL-3.0](./LICENSE), or under a [commercial licence](./COMMERCIAL-LICENSE.md) for organisations that need proprietary terms or warranty clarity.
+- **Public source pledge:** the source of every MedBrains release, including what subscribers and commercial licensees run, stays published in this repository and is never hidden behind a paywall.
+- **Transparent self-hosted & managed support:** hospitals choose predictable per-bed plans — Self-Hosted Hospital Support (starting at ₹99/bed/month with signed updates, backup verification, and engineering SLA) or Managed Cloud — with unlimited staff logins and zero per-user seat tax ([medbrains.in/pricing](https://www.medbrains.in/pricing)).
+- **Your data stays yours:** full PostgreSQL 17 and FHIR R4 export whenever you ask. We never see your data unless you choose managed hosting.
 
-- **The software is free forever** under the [GNU AGPL-3.0](./LICENSE). Any hospital, clinic or pharmacy can use it, change it and run it, without asking us. If you change it and let people use it over a network, you share your changes under the same licence.
-- **Selling it or building a closed product on it?** Take a [commercial licence](./COMMERCIAL-LICENSE.md) instead.
-- **The code is public.** Anyone can read how it checks a drug interaction or who can see a record.
-- **Every release's source stays public, and that is a pledge.** The source of every MedBrains release, including the ones subscribers and commercial licensees run, is published in this repository and never put behind a login, a paywall or a customer portal. No contract we sign, subscription, support or commercial, will ever contain a term against sharing that source. We sell updates, support and warranty, never access to the code.
-- **No licence fees, no per-user fees, no selling your data.** We never see your data unless you ask us to host it.
-- **How the team earns:** only from *optional* setup, training, hosting and support for hospitals that want help ([pricing](https://www.medbrains.in/pricing)). If you can run it yourself, you owe us nothing.
-
-**Why we are doing this:** good hospital software is expensive and locks hospitals in. The places that need it most (small, rural and charitable hospitals) can least afford it. Patient-safety rules such as drug checks, consent and controlled-drug registers should be open to inspection, and free for anyone to run. MedBrains aims to be a [Digital Public Good](#digital-public-good) for health.
+**Why we build in the open:** patient-safety rules such as allergy blocks, drug-interaction checks, consent tracking, and controlled-drug registers belong in inspectable code, not opaque vendor black boxes. MedBrains is designed to serve as a [Digital Public Good](#digital-public-good) for health.
 
 ## Who it's for
 
@@ -442,7 +471,7 @@ Only what the code does today. MedBrains is **built to** these standards; it doe
 
 > Today the quick start is for developers. A single-command Docker setup for hospitals is on the [roadmap](#roadmap).
 
-**You need:** macOS or Linux, Docker, Rust 1.85+ (`rustup`), Node 24 and pnpm 10. The first Rust build is large and takes a while; 16 GB RAM and about 60 GB of free disk are recommended.
+**You need:** macOS or Linux, Docker, Rust 1.97.1+ (`rustup`), Node 24 and pnpm 10. The first Rust build is large and takes a while; 16 GB RAM and about 60 GB of free disk are recommended.
 
 ```bash
 git clone https://github.com/medbrains/medbrains.git
@@ -486,7 +515,7 @@ flowchart LR
 
 - **One server, many hospitals.** Each hospital's rows are kept apart by PostgreSQL row-level security, set per request.
 - **SQL checked at compile time** with SQLx. A query that doesn't match the schema doesn't build.
-- **Split into about 119 Rust crates** by department, so one department's change doesn't touch the rest.
+- **Split into 168 Rust crates** by department, so one department's change doesn't touch the rest.
 - **Open dependencies.** PostgreSQL, Orthanc, SpiceDB and Gotenberg are all open source. Paid services such as SMS, email, payment gateways and AI are optional add-ons, and file storage can be S3 or local disk.
 
 ## MedBrains OS: a hospital in a box
@@ -565,17 +594,17 @@ Measured numbers we have so far: across 16,779 requests from our automated smoke
 
 The test suite has about 1,500 Rust tests, 206 Playwright browser specs and 177 web unit-test files.
 
-## MedBrains vs a typical commercial hospital system
+## MedBrains vs a typical legacy commercial HMS
 
-| | MedBrains | Typical commercial system |
+| | MedBrains | Typical legacy commercial HMS |
 |---|---|---|
-| Licence cost | Free | Upfront licence, often large |
-| Per-user / per-bed fees | None | Common |
-| Source code | Public, you can audit it | Closed |
-| Your data | Open PostgreSQL, FHIR and CSV export | Often a vendor format; export may cost extra |
-| Customisation | Change anything yourself, or hire anyone | Through the vendor only |
-| Hosting | Your server, any cloud, or ours (optional) | Usually the vendor decides |
-| Support | Community free; paid support optional | Bundled into the contract |
+| Pricing model | Transparent per-bed self-hosted support & managed cloud ([pricing](https://www.medbrains.in/pricing)) | Opaque upfront licence + per-user / add-on fees |
+| Per-user seat fees | None (unlimited staff logins) | Common |
+| Source code | Public AGPL-3.0 + commercial dual-licence | Closed black box |
+| Your data | Open PostgreSQL 17, FHIR R4 and CSV export | Often proprietary; export may cost extra |
+| Customisation | Inspect and extend yourself, or work with our engineers | Through the vendor only |
+| Hosting | Your server (LAN/offline), MedBrains OS, any cloud, or managed cloud | Usually vendor-controlled |
+| Support & SLA | Self-hosted SLA, managed cloud SLA, or community GitHub | Bundled into lock-in contracts |
 
 ## Roadmap
 

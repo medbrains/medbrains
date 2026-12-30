@@ -40,11 +40,27 @@ describe("VisitSummaryStrip", () => {
   it("names allergies with severity, flags only abnormal vitals, lists conditions and medicines", async () => {
     render(<VisitSummaryStrip encounterId="e1" patientId="p1" />);
     expect(await screen.findByText("Penicillin · life threatening")).toBeInTheDocument();
+    expect(await screen.findByText("NEWS2 2 · Low")).toBeInTheDocument();
     expect(await screen.findByText(/Temp 38\.6.* · High/)).toBeInTheDocument();
     expect(screen.getByText(/Pulse 104 bpm · High/)).toBeInTheDocument();
     expect(screen.queryByText(/SpO₂/)).not.toBeInTheDocument();
     expect(await screen.findByText("Type 2 diabetes")).toBeInTheDocument();
     expect(screen.getByText("Metformin 500 mg 1-0-1 +2 more")).toBeInTheDocument();
+  });
+
+  it("shows high-risk filled NEWS2 emergency escalation badge on critical composite vitals", async () => {
+    opd.listVitals.mockResolvedValue([
+      {
+        recorded_at: "2026-12-02T11:00:00Z",
+        respiratory_rate: 26,
+        spo2: 90,
+        systolic_bp: 88,
+        pulse: 118,
+        temperature: "39.2",
+      },
+    ]);
+    render(<VisitSummaryStrip encounterId="e2" patientId="p1" />);
+    expect(await screen.findByText("NEWS2 13 · Emergency")).toBeInTheDocument();
   });
 
   it("says allergies failed to load, never that there are none, and retries", async () => {

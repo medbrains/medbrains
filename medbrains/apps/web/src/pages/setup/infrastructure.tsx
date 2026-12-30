@@ -10,6 +10,7 @@ import { z } from "zod";
 import { PageHeader } from "@/components";
 import { StartupChecksCard } from "@/components/admin/StartupChecksCard";
 import { AiLabel, Alert, Badge, Button, Input, Select, Switch } from "@/components/ui";
+import { AI_STATUS_QUERY_KEY } from "@/hooks/useAiEnabled";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 
 const SECRETS_LABEL: Record<string, string> = {
@@ -176,6 +177,7 @@ export function InfrastructurePage() {
     onSuccess: () => {
       notifications.show({ title: "AI settings saved", message: "Updated.", color: "success" });
       void queryClient.invalidateQueries({ queryKey: ["ai-settings"] });
+      void queryClient.invalidateQueries({ queryKey: AI_STATUS_QUERY_KEY });
     },
     onError: (err: Error) =>
       notifications.show({ title: "Save failed", message: err.message, color: "danger" }),

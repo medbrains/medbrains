@@ -1,7 +1,8 @@
 ---
-// The newest blog posts on the landing page, so new writing is seen without visiting /blog.
-import PostGrid from "./blog/PostGrid.astro";
+// Newest articles strip on the landing page, matching the Light-default + Carbon Dark editorial grid.
 import { getAuthorNames, getPosts } from "../lib/blog";
+import Icon from "./blog/Icon.astro";
+import PostGrid from "./blog/PostGrid.astro";
 
 const posts = (await getPosts()).slice(0, 3);
 const authorNames = await getAuthorNames();
@@ -10,17 +11,75 @@ const authorNames = await getAuthorNames();
 {posts.length > 0 && (
   <section id="latest-blog" class="section latest-blog" aria-labelledby="latest-blog-title">
     <div class="wrap">
-      <p class="eyebrow">From the blog</p>
-      <h2 id="latest-blog-title" class="section-title">Latest writing.</h2>
+      <div class="head">
+        <div>
+          <p class="eyebrow">From the journal</p>
+          <h2 id="latest-blog-title" class="section-title">Latest writing.</h2>
+        </div>
+        <a class="all-link" href="/blog">
+          <span>All articles</span>
+          <Icon name="arrow-right" size={16} />
+        </a>
+      </div>
       <div class="grid-wrap">
         <PostGrid posts={posts} authorNames={authorNames} />
       </div>
-      <p class="all"><a href="/blog">All posts →</a></p>
     </div>
   </section>
 )}
 
 <style lang="scss">
-  .grid-wrap { margin-top: 40px; }
-  .all { margin-top: 32px; }
+  @use "../styles/mixins" as *;
+
+  .latest-blog {
+    background: var(--bg);
+    color: var(--text);
+    border-top: 1px solid var(--border);
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 24px;
+  }
+
+  .section-title {
+    margin-bottom: 0;
+  }
+
+  .all-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: .84rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: border-color .16s ease, color .16s ease, background .16s ease;
+
+    &:hover {
+      border-color: var(--blue);
+      color: var(--link);
+      background: var(--bg-raised);
+    }
+  }
+
+  .grid-wrap {
+    margin-top: 36px;
+  }
+
+  @include below(sm) {
+    .all-link {
+      width: 100%;
+      justify-content: center;
+    }
+  }
 </style>

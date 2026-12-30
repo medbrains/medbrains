@@ -91,6 +91,8 @@ if [ -x "$TOP/medbrains/.githooks/pre-commit-migrations.sh" ]; then
 fi
 # Squawk on staged new migrations only; skips with an install hint when squawk is absent.
 python3 "$TOP/medbrains/scripts/check_new_migrations_squawk.py" --staged
+# Actionlint + shellcheck ratchet on staged workflows/scripts; skips when tools are absent.
+python3 "$TOP/medbrains/scripts/check_workflows_and_shell.py" --staged
 
 if [ "$merging_base" = 0 ] && [ -n "$base" ] && mb="$(git merge-base HEAD "$base" 2>/dev/null)"; then
     git diff --cached --numstat "$mb" | python3 "$TOP/medbrains/scripts/check_pr_size.py" >&2 || {

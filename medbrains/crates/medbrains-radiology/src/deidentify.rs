@@ -26,7 +26,7 @@ const REPLACE: [&str; 2] = [
 ];
 
 /// Tags removed (profile action X/Z/D without a value worth keeping).
-const REMOVE: [&str; 29] = [
+const REMOVE: [&str; 30] = [
     "00080050", // AccessionNumber
     "00080080", // InstitutionName
     "00080081", // InstitutionAddress
@@ -44,6 +44,7 @@ const REMOVE: [&str; 29] = [
     "00101000", // OtherPatientIDs
     "00101001", // OtherPatientNames
     "00101002", // OtherPatientIDsSequence
+    "00101005", // PatientBirthName
     "00101040", // PatientAddress
     "00101060", // PatientMotherBirthName
     "00101090", // MedicalRecordLocator

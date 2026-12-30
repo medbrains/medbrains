@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use uuid::Uuid;
 
+use medbrains_kernel::{Actor, config as kcfg};
 use medbrains_server_core::error::AppError;
 use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::{
@@ -30,6 +31,9 @@ use medbrains_server_core::settings_guard::{
     refuse_admin_only_category, refuse_own_endpoint_category,
 };
 use medbrains_server_core::state::AppState;
+use medbrains_server_core::step_up::{
+    StepUpHeader, StepUpProof, clear_step_up_header, require_step_up,
+};
 use medbrains_server_core::validation::{self, ValidationErrors, validate_password};
 
 // ── PUT /api/setup/tenant ───────────────────────────────────
@@ -1125,12 +1129,15 @@ pub struct CreateRoleRequest {
     pub permissions: Option<Value>,
 }
 
+/// `POST /api/setup/roles` — create a custom role (requires fresh step-up, single-use).
 pub async fn create_role(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Json(body): Json<CreateRoleRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::CREATE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut errors = ValidationErrors::new();
     validation::validate_username(&mut errors, "code", &body.code);
     validation::validate_name(&mut errors, "name", &body.name);
@@ -1159,7 +1166,7 @@ pub async fn create_role(
 
     tx.commit().await?;
 
-    Ok(Json(row))
+    Ok((clear_step_up_header(&state.cookie_config), Json(row)))
 }
 
 // ── Setup Users CRUD ────────────────────────────────────────
@@ -1802,10 +1809,12 @@ pub async fn delete_user(
 pub async fn update_role(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<CreateRoleRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::UPDATE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -1850,7 +1859,8 @@ pub async fn update_role(
 
     tx.commit().await?;
 
-    row.map_or_else(|| Err(AppError::NotFound), |r| Ok(Json(r)))
+    let r = row.ok_or(AppError::NotFound)?;
+    Ok((clear_step_up_header(&state.cookie_config), Json(r)))
 }
 
 /// Make every account holding role `code` re-resolve its permissions: a
@@ -1879,9 +1889,11 @@ async fn bump_role_holders(
 pub async fn delete_role(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
-) -> Result<Json<Value>, AppError> {
+) -> Result<(StepUpHeader, Json<Value>), AppError> {
     require_permission(&claims, permissions::admin::roles::DELETE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -1898,7 +1910,10 @@ pub async fn delete_role(
 
     tx.commit().await?;
 
-    Ok(Json(serde_json::json!({ "status": "ok" })))
+    Ok((
+        clear_step_up_header(&state.cookie_config),
+        Json(serde_json::json!({ "status": "ok" })),
+    ))
 }
 
 // ── Role Permissions ────────────────────────────────────────
@@ -1913,10 +1928,12 @@ pub struct UpdateRolePermissionsRequest {
 pub async fn update_role_permissions(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateRolePermissionsRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::UPDATE)?;
+    require_step_up(&state, &proof, &claims)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
@@ -1949,14 +1966,7 @@ pub async fn update_role_permissions(
 
     // Bump perm_version for all users with this role + audit the privilege change.
     if let Some(ref role) = row {
-        sqlx::query(
-            "UPDATE users SET perm_version = perm_version + 1 \
-             WHERE tenant_id = $1 AND role::text = $2",
-        )
-        .bind(claims.tenant_id)
-        .bind(&role.code)
-        .execute(&mut *tx)
-        .await?;
+        bump_role_holders(&mut tx, claims.tenant_id, &role.code).await?;
         medbrains_db::audit::AuditLogger::log(
             &mut tx,
             &medbrains_db::audit::AuditEntry {
@@ -1976,7 +1986,8 @@ pub async fn update_role_permissions(
 
     tx.commit().await?;
 
-    row.map_or_else(|| Err(AppError::NotFound), |r| Ok(Json(r)))
+    let r = row.ok_or(AppError::NotFound)?;
+    Ok((clear_step_up_header(&state.cookie_config), Json(r)))
 }
 
 // ── User Access Matrix ─────────────────────────────────────
@@ -2008,7 +2019,8 @@ fn validate_field_access_map(
 /// Replace a user's extra and denied codes, field access and widget access.
 ///
 /// Added extras, lifted denials and widened fields must all be within the
-/// caller's own access, and nobody outside the bypass roles edits their own.
+/// caller's own access; nobody outside the bypass roles edits their own
+/// matrix or touches a bypass account.
 pub async fn update_user_access_matrix(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -2021,14 +2033,15 @@ pub async fn update_user_access_matrix(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let existing_matrix = sqlx::query_scalar::<_, Value>(
-        "SELECT access_matrix FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
+    let (existing_matrix, target_role) = sqlx::query_as::<_, (Value, String)>(
+        "SELECT access_matrix, role::text FROM users WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(id)
     .bind(claims.tenant_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    refuse_bypass_target(&claims, &target_role)?;
 
     // An added extra grants a code; so does lifting a denial.
     let old_extra = grants::codes_in(existing_matrix.get("extra"));
@@ -2049,13 +2062,11 @@ pub async fn update_user_access_matrix(
     if let Some(fa) = &body.field_access {
         validate_field_access_map(fa)?;
         refuse_fields_beyond_own(&state, &claims, existing_matrix.get("field_access"), fa).await?;
-        matrix["field_access"] =
-            serde_json::to_value(fa).unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+        matrix["field_access"] = serde_json::json!(fa);
     }
 
     if let Some(wa) = &body.widget_access {
-        matrix["widget_access"] =
-            serde_json::to_value(wa).unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+        matrix["widget_access"] = serde_json::json!(wa);
     }
 
     sqlx::query(
@@ -2110,10 +2121,12 @@ async fn refuse_fields_beyond_own(
 pub async fn update_role_field_access(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateRoleFieldAccessRequest>,
-) -> Result<Json<CustomRole>, AppError> {
+) -> Result<(StepUpHeader, Json<CustomRole>), AppError> {
     require_permission(&claims, permissions::admin::roles::UPDATE)?;
+    require_step_up(&state, &proof, &claims)?;
     validate_field_access_map(&body.field_access)?;
 
     let mut tx = state.db.begin().await?;
@@ -2129,12 +2142,11 @@ pub async fn update_role_field_access(
     .ok_or(AppError::NotFound)?;
     refuse_fields_beyond_own(&state, &claims, Some(&old), &body.field_access).await?;
 
-    let fa_json = serde_json::to_value(&body.field_access)
-        .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+    let fa_json = serde_json::json!(&body.field_access);
 
     let row = sqlx::query_as::<_, CustomRole>(
         "UPDATE roles SET field_access_defaults = $1, updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3 \
+         WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL \
          RETURNING *",
     )
     .bind(&fa_json)
@@ -2145,19 +2157,13 @@ pub async fn update_role_field_access(
 
     // Bump perm_version for all users with this role
     if let Some(ref role) = row {
-        sqlx::query(
-            "UPDATE users SET perm_version = perm_version + 1 \
-             WHERE tenant_id = $1 AND role::text = $2",
-        )
-        .bind(claims.tenant_id)
-        .bind(&role.code)
-        .execute(&mut *tx)
-        .await?;
+        bump_role_holders(&mut tx, claims.tenant_id, &role.code).await?;
     }
 
     tx.commit().await?;
 
-    row.map_or_else(|| Err(AppError::NotFound), |r| Ok(Json(r)))
+    let r = row.ok_or(AppError::NotFound)?;
+    Ok((clear_step_up_header(&state.cookie_config), Json(r)))
 }
 
 // ── Role Widget Access Defaults ─────────────────────────────
@@ -2184,7 +2190,7 @@ pub async fn update_role_widget_access(
 
     let row = sqlx::query_as::<_, CustomRole>(
         "UPDATE roles SET widget_access_defaults = $1, updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3 \
+         WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL \
          RETURNING *",
     )
     .bind(&wa_json)
@@ -2993,15 +2999,7 @@ pub async fn get_settings(
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
 
-    let rows = sqlx::query_as::<_, TenantSettings>(
-        "SELECT * FROM tenant_settings WHERE tenant_id = $1 AND category = $2 \
-           AND deleted_at IS NULL \
-         ORDER BY key LIMIT 5000",
-    )
-    .bind(claims.tenant_id)
-    .bind(&params.category)
-    .fetch_all(&mut *tx)
-    .await?;
+    let rows = kcfg::list_category_settings(&mut tx, &claims.tenant_id, &params.category).await?;
 
     tx.commit().await?;
 
@@ -3013,8 +3011,12 @@ pub struct UpdateSettingRequest {
     pub category: String,
     pub key: String,
     pub value: Value,
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
+/// Upsert a tenant setting with schema versioning, additive object merge (pass explicit `null`
+/// to clear a field; omitted keys persist), and immutable `settings.updated` audit logging.
 pub async fn update_setting(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -3026,24 +3028,10 @@ pub async fn update_setting(
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
-
-    let row = sqlx::query_as::<_, TenantSettings>(
-        "INSERT INTO tenant_settings (tenant_id, category, key, value) \
-         VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (tenant_id, category, key) \
-         DO UPDATE SET value = EXCLUDED.value, \
-                       deleted_at = NULL, deleted_by = NULL, delete_reason = NULL \
-         RETURNING *",
-    )
-    .bind(claims.tenant_id)
-    .bind(&body.category)
-    .bind(&body.key)
-    .bind(&body.value)
-    .fetch_one(&mut *tx)
-    .await?;
-
+    let (a, ck) = (Actor::from_claims(&claims), (&*body.category, &*body.key));
+    let row =
+        kcfg::upsert_setting_audited(&mut tx, a, ck, &body.value, body.reason.as_deref()).await?;
     tx.commit().await?;
-
     Ok(Json(row))
 }
 
@@ -5423,10 +5411,11 @@ pub async fn completeness_check(
         .fetch_one(&mut *tx)
         .await?;
 
-    let (role_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM roles WHERE tenant_id = $1")
-        .bind(claims.tenant_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let (role_count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM roles WHERE tenant_id = $1 AND deleted_at IS NULL")
+            .bind(claims.tenant_id)
+            .fetch_one(&mut *tx)
+            .await?;
 
     let (service_count,): (i64,) =
         sqlx::query_as("SELECT COUNT(*) FROM services WHERE tenant_id = $1")

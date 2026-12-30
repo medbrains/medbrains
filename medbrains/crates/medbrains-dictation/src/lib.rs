@@ -32,6 +32,10 @@ pub fn router() -> axum::Router<AppState> {
             post(session::create_dictation).layer(DefaultBodyLimit::max(session::MAX_AUDIO_BYTES)),
         )
         .route(
+            "/api/opd/encounters/{id}/dictations/latest",
+            get(session::latest_dictation),
+        )
+        .route(
             "/api/opd/dictations/{id}/retry",
             post(session::retry_dictation),
         )

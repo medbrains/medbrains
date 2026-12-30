@@ -80,6 +80,7 @@ async fn seed_dev_email_defaults(
     Ok(())
 }
 
+#[optimize(size)]
 pub async fn seed_canonical_fixtures_for_tenant(
     pool: &PgPool,
     tenant_id: uuid::Uuid,
@@ -95,6 +96,7 @@ pub async fn seed_canonical_fixtures_for_tenant(
 ///
 /// # Errors
 /// Propagates the first database error.
+#[optimize(size)]
 pub async fn seed_tenant(
     pool: &PgPool,
     tenant_id: uuid::Uuid,
@@ -129,6 +131,7 @@ const SEED_LOCK: i64 = 0x4d42_5345_4544;
 /// together on an empty database both try to create the first hospital and one
 /// exits on a duplicate key. The lock lives in a transaction of its own and is
 /// released whichever way this returns, including with an error.
+#[optimize(size)]
 pub async fn run_seed(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
     let _lock = medbrains_db::pool::hold_advisory_lock(pool, SEED_LOCK).await?;
     seed_everything(pool).await
@@ -136,6 +139,7 @@ pub async fn run_seed(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Insert the first tenant + `super_admin` user + built-in roles + operational
 /// master data if they don't already exist.
+#[optimize(size)]
 async fn seed_everything(pool: &PgPool) -> Result<(), Box<dyn std::error::Error>> {
     // The first hospital is created only on an empty database, and found by
     // age afterwards — never by its code. Keyed on `code = 'DEFAULT'`, renaming
@@ -331,6 +335,7 @@ fn demo_fixture_seed_enabled() -> bool {
 /// # Errors
 /// Propagates database errors; a tenant that fails stops the run rather than
 /// leaving the rest half-applied silently.
+#[optimize(size)]
 pub async fn reconcile_built_in_roles(pool: &PgPool) -> Result<usize, Box<dyn std::error::Error>> {
     let tenants: Vec<uuid::Uuid> =
         sqlx::query_scalar("SELECT id FROM tenants WHERE deleted_at IS NULL AND is_active = true")

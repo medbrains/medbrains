@@ -1,6 +1,6 @@
 // Radiology OrderDetailDrawer — split from radiology.tsx (pure move).
 
-import { Group, Stack, Switch, Tabs, Text, Textarea } from "@mantine/core";
+import { Group, Stack, Tabs, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconPrinter } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { DoseTab } from "./dose-tab";
 import { OrderImages } from "./OrderImages";
 import { OrderFormFNotice } from "./order-form-f-notice";
 import { PregnancyCheckCard } from "./pregnancy-check-card";
+import { RadiologyReportForm } from "./RadiologyAiDraftBar";
 import { colorToBadgeTone, printRadiologyReportPacket, statusColors } from "./shared";
 
 export function OrderDetailDrawer({
@@ -218,38 +219,21 @@ export function OrderDetailDrawer({
                   )}
                 </Stack>
               ) : canReport && ["completed", "in_progress"].includes(order.status) ? (
-                <Stack>
-                  <Textarea
-                    label="Findings"
-                    required
-                    value={findings}
-                    onChange={(e) => setFindings(e.currentTarget.value)}
-                    minRows={4}
-                  />
-                  <Textarea
-                    label="Impression"
-                    value={impression}
-                    onChange={(e) => setImpression(e.currentTarget.value)}
-                  />
-                  <Textarea
-                    label="Recommendations"
-                    value={recommendations}
-                    onChange={(e) => setRecommendations(e.currentTarget.value)}
-                  />
-                  <Switch
-                    label="Critical Finding"
-                    checked={isCritical}
-                    onChange={(e) => setIsCritical(e.currentTarget.checked)}
-                  />
-                  <Button
-                    tone="primary"
-                    onClick={() => reportMutation.mutate()}
-                    loading={reportMutation.isPending}
-                    disabled={!findings}
-                  >
-                    Submit Report
-                  </Button>
-                </Stack>
+                <RadiologyReportForm
+                  patientId={order.patient_id}
+                  bodyPart={order.body_part}
+                  clinicalIndication={order.clinical_indication}
+                  findings={findings}
+                  impression={impression}
+                  recommendations={recommendations}
+                  isCritical={isCritical}
+                  submitting={reportMutation.isPending}
+                  onFindingsChange={setFindings}
+                  onImpressionChange={setImpression}
+                  onRecommendationsChange={setRecommendations}
+                  onCriticalChange={setIsCritical}
+                  onSubmit={() => reportMutation.mutate()}
+                />
               ) : (
                 <Text c="dimmed" size="sm">
                   No report available yet.

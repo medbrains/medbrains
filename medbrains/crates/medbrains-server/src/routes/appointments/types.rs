@@ -121,6 +121,11 @@ pub struct PublicBookingRequest {
     /// The campaign code the booking link carried (`?c=DIWALI25`). A new
     /// patient is attributed to that campaign.
     pub campaign_code: Option<String>,
+    /// When `true`, also creates a `tele_consultations` row and queues video room creation.
+    #[serde(default)]
+    pub is_telehealth: bool,
+    /// Optional video provider override (`google_meet`, `teams`, `zoom`, `jitsi`).
+    pub video_provider: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,17 +134,7 @@ pub struct PublicBookingOtpRequest {
     pub patient_phone: String,
 }
 
-#[derive(Debug, Serialize)]
-pub struct PublicBookingResponse {
-    pub appointment_id: Uuid,
-    pub appointment_date: NaiveDate,
-    pub slot_start: NaiveTime,
-    pub doctor_name: String,
-    pub department_name: String,
-    pub qr_code_data: String,
-    pub status: String,
-    pub message: String,
-}
+pub use medbrains_telehealth::public_booking::PublicBookingResponse;
 
 #[derive(Debug, Deserialize)]
 pub struct PublicSlotsQuery {

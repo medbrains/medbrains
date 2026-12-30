@@ -455,6 +455,9 @@ const AnalyticsPage = lazy(() =>
 );
 const ReportsPage = lazy(() => import("./pages/reports").then((m) => ({ default: m.ReportsPage })));
 const AuditPage = lazy(() => import("./pages/audit").then((m) => ({ default: m.AuditPage })));
+const BackupsPage = lazy(() =>
+  import("./pages/admin/backups").then((m) => ({ default: m.BackupsPage })),
+);
 const AbdmDashboardPage = lazy(() =>
   import("./pages/abdm/dashboard").then((m) => ({ default: m.AbdmDashboardPage })),
 );
@@ -646,6 +649,7 @@ function routeTable() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="reports/nabh" element={<NabhIndicatorsPage />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="backups" element={<BackupsPage />} />
         <Route path="terminology/snomed" element={<SnomedPage />} />
         <Route path="abdm/dashboard" element={<AbdmDashboardPage />} />
         <Route path="regulatory" element={<RegulatoryPage />} />

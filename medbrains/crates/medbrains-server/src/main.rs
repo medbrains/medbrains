@@ -1,13 +1,13 @@
-use std::sync::Arc;
-use std::{net::SocketAddr, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     Router,
-    http::{HeaderName, HeaderValue, Method, header::CONTENT_TYPE},
+    http::{HeaderName, HeaderValue},
 };
 use tower_http::{
     compression::CompressionLayer,
     cors::{AllowOrigin, CorsLayer},
+    decompression::RequestDecompressionLayer,
     request_id::SetRequestIdLayer,
     set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
@@ -27,6 +27,7 @@ use medbrains_server::{
     config::AppConfig,
     middleware::{
         authz_write_guard::authz_write_guard,
+        etag_304::etag_304,
         payload_size_log::payload_size_log,
         request_id::{MakeRequestUuid, request_id_header},
         system_state::SystemStateCache,
@@ -258,7 +259,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // should also be spawned (a Postgres fallback has nothing to watch).
     let mut spicedb_live: Option<(String, String)> = None;
     let mut spicedb_outbox_client = None;
-    let authz: Arc<dyn medbrains_authz::AuthzBackend> = if let Some(spicedb) = spicedb {
+    let authz: Arc<dyn medbrains_server_core::AuthzBackend> = if let Some(spicedb) = spicedb {
         let (endpoint, token) = (spicedb.endpoint, spicedb.preshared_key);
         match medbrains_authz_spicedb::backend_spicedb::SpiceDbBackend::connect(&endpoint, &token)
             .await
@@ -277,16 +278,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err(e) => {
                 tracing::warn!(error = %e, endpoint = %endpoint,
                     "rebac: SpiceDB connect failed, falling back to Postgres backend");
-                Arc::new(medbrains_authz::backend_pg::PgAuthzBackend::new(
-                    db_pool.clone(),
-                ))
+                Arc::new(medbrains_server_core::PgAuthzBackend::new(db_pool.clone()))
             }
         }
     } else {
         tracing::warn!("rebac: SPICEDB_ENDPOINT unset, using Postgres-native authz backend");
-        Arc::new(medbrains_authz::backend_pg::PgAuthzBackend::new(
-            db_pool.clone(),
-        ))
+        Arc::new(medbrains_server_core::PgAuthzBackend::new(db_pool.clone()))
     };
 
     // ── SpiceDB Watch consumer — bumps users.perm_version when tuples change ──
@@ -506,39 +503,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(cors_origins))
-        .allow_methods([
-            Method::GET,
-            Method::POST,
-            Method::PUT,
-            Method::DELETE,
-            Method::PATCH,
-            Method::OPTIONS,
-        ])
-        .allow_headers([
-            CONTENT_TYPE,
-            axum::http::header::AUTHORIZATION,
-            HeaderName::from_static("x-csrf-token"),
-            HeaderName::from_static("x-medbrains-client"),
-        ])
+        .allow_methods(medbrains_server_core::middleware::etag_304::api_cors_methods())
+        .allow_headers(medbrains_server_core::middleware::etag_304::api_cors_headers())
+        .expose_headers(medbrains_server_core::middleware::etag_304::api_cors_expose_headers())
         .allow_credentials(true);
 
-    // Security response headers
-    let hsts = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("strict-transport-security"),
-        HeaderValue::from_static("max-age=31536000; includeSubDomains; preload"),
+    // Security response headers (disable HSTS on loopback standalone offline mode)
+    let hdr = |k: &'static str, v: &'static str| {
+        SetResponseHeaderLayer::overriding(HeaderName::from_static(k), HeaderValue::from_static(v))
+    };
+    let hsts = hdr(
+        "strict-transport-security",
+        if std::env::var("MEDBRAINS_STANDALONE_OFFLINE").as_deref() == Ok("true") {
+            "max-age=0"
+        } else {
+            "max-age=31536000; includeSubDomains; preload"
+        },
     );
-    let no_frame = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("x-frame-options"),
-        HeaderValue::from_static("SAMEORIGIN"),
-    );
-    let xss_filter = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("x-xss-protection"),
-        HeaderValue::from_static("1; mode=block"),
-    );
-    let no_sniff = SetResponseHeaderLayer::overriding(
-        HeaderName::from_static("x-content-type-options"),
-        HeaderValue::from_static("nosniff"),
-    );
+    let no_frame = hdr("x-frame-options", "SAMEORIGIN");
+    let xss_filter = hdr("x-xss-protection", "1; mode=block");
+    let no_sniff = hdr("x-content-type-options", "nosniff");
     // `if_not_present`, not `overriding`: this is an outer layer, so
     // `overriding` would stamp no-store onto the hashed assets below no matter
     // what their own service set. Everything that does not set its own
@@ -560,10 +544,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeaderName::from_static("cache-control"),
         HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
-    // Tightened CSP — blocks plugins, iframes, web workers from CDNs,
-    // forces HTTPS for any nested loads. Same allow-list as before
-    // for the frontend SPA.
-    let csp = SetResponseHeaderLayer::overriding(
+    // Tightened CSP (`if_not_present` so PDF routes emit their own tight CSP).
+    let csp = SetResponseHeaderLayer::if_not_present(
         HeaderName::from_static("content-security-policy"),
         content_security_policy(std::env::var("ANATOMY_CDN_ORIGIN").ok().as_deref()),
     );
@@ -574,23 +556,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         HeaderValue::from_static("strict-origin-when-cross-origin"),
     );
 
-    // Permissions-Policy — only what the app uses: location for the attendance
-    // geofence and campus-fence setup (weather only when already granted), and
-    // payment for Razorpay checkout. Everything else stays off for every origin.
+    // Permissions-Policy: allow camera, microphone, and geolocation on self only + Razorpay payment.
     let permissions_policy = SetResponseHeaderLayer::overriding(
         HeaderName::from_static("permissions-policy"),
-        HeaderValue::from_static(
-            "camera=(), microphone=(), geolocation=(self), payment=(self \"https://api.razorpay.com\"), \
-             usb=(), magnetometer=(), accelerometer=(), gyroscope=(), \
-             interest-cohort=()",
-        ),
+        HeaderValue::from_static(PERMISSIONS_POLICY),
     );
 
-    // Cross-Origin-Opener-Policy — isolates the browsing context so
-    // window.opener attacks from popups can't reach back into our app.
+    // Cross-Origin-Opener-Policy — isolates cross-origin openers while
+    // keeping Razorpay, Cashfree, and OAuth checkout popups working.
     let coop = SetResponseHeaderLayer::overriding(
         HeaderName::from_static("cross-origin-opener-policy"),
-        HeaderValue::from_static("same-origin"),
+        HeaderValue::from_static("same-origin-allow-popups"),
     );
 
     // Static file serving — SPA fallback for frontend dist
@@ -598,12 +574,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .static_dir
         .clone()
         .unwrap_or_else(|| "/var/www/medbrains".to_owned());
-    // Precompressed .br/.gz bundles emitted by Vite; fallback keeps deep links 200.
+    // Precompressed .zst/.br/.gz bundles emitted by Vite; fallback keeps deep links 200.
     let spa_fallback = tower_http::services::ServeDir::new(&static_dir)
+        .precompressed_zstd()
         .precompressed_br()
         .precompressed_gzip()
         .fallback(
             tower_http::services::ServeFile::new(format!("{static_dir}/index.html"))
+                .precompressed_zstd()
                 .precompressed_br()
                 .precompressed_gzip(),
         );
@@ -614,6 +592,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(immutable_assets)
         .service(
             tower_http::services::ServeDir::new(format!("{static_dir}/assets"))
+                .precompressed_zstd()
                 .precompressed_br()
                 .precompressed_gzip(),
         );
@@ -652,6 +631,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         router.route_service(
             "/",
             tower_http::services::ServeFile::new(home_page)
+                .precompressed_zstd()
                 .precompressed_br()
                 .precompressed_gzip(),
         )
@@ -668,6 +648,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // field-projection candidates. Innermost layer → reads the handler's
         // Content-Length before the CompressionLayer rewrites it.
         .layer(axum::middleware::from_fn(payload_size_log))
+        // Conditional weak-ETag (304 Not Modified) on buffered GET /api/* JSON
+        // responses — cuts repeat master-catalog and ward list egress to 0 bytes.
+        .layer(axum::middleware::from_fn(etag_304))
         // Authz write guard self-scopes to /api/admin/{roles,users},
         // /api/setup/{roles,users}, /api/sharing/* — denies mutations
         // when the bridge marks the tunnel as offline.
@@ -678,6 +661,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(no_sniff)
         .layer(no_cache)
         .layer(csp)
+        .layer(axum::middleware::from_fn(
+            medbrains_server_core::middleware::embed_headers::allow_public_booking_embed,
+        ))
         .layer(referrer_policy)
         .layer(permissions_policy)
         .layer(coop)
@@ -688,11 +674,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(axum::middleware::from_fn(
             medbrains_server_core::payload_log::log_failed_payload,
         ))
-        // Negotiated response compression (brotli / zstd / gzip / deflate).
-        // JSON API payloads are highly repetitive → typically 70–90% smaller
-        // on the wire. Picks the best algorithm from the request's
-        // Accept-Encoding; passes through when the client offers none.
-        .layer(CompressionLayer::new())
+        // Negotiated response compression at Fastest level (10-40x lower CPU than default
+        // Brotli q11 on small hospital hosts) plus inbound decompression for sync/bulk uploads.
+        .layer(CompressionLayer::new().quality(tower_http::CompressionLevel::Fastest))
+        .layer(RequestDecompressionLayer::new())
         // Responses are logged at a level that matches their status, so a 5xx
         // arrives in aggregation as an ERROR rather than as another INFO line
         // among thousands.
@@ -1182,14 +1167,10 @@ mod tests {
 
 /// The SPA's Content-Security-Policy.
 ///
-/// No 'unsafe-inline' on script-src — Vite emits all JS as external bundles.
-/// Inline styles are allowed (Mantine generates them at runtime);
-/// 'wasm-unsafe-eval' permits the Loro CRDT wasm without enabling JS eval.
-///
-/// `anatomy_origin` (env `ANATOMY_CDN_ORIGIN`) is the CDN the body-site
-/// picker loads its anatomy model from; it joins `connect-src`. Only a bare
-/// `https://host[:port]` is accepted — anything else is ignored rather than
-/// spliced into a security header.
+/// Default `Permissions-Policy`: camera, microphone, and geolocation on `self` only.
+const PERMISSIONS_POLICY: &str = "camera=(self), microphone=(self), geolocation=(self), payment=(self \"https://api.razorpay.com\"), usb=(), magnetometer=(), accelerometer=(), gyroscope=(), interest-cohort=()";
+
+/// Build CSP header; optional `https://host[:port]` `anatomy_origin` joins `connect-src`.
 fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
     let anatomy = anatomy_origin
         .filter(|o| {
@@ -1202,6 +1183,11 @@ fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
         })
         .map(|o| format!(" {o}"))
         .unwrap_or_default();
+    let upgrade = if std::env::var("MEDBRAINS_STANDALONE_OFFLINE").as_deref() == Ok("true") {
+        ""
+    } else {
+        "; upgrade-insecure-requests"
+    };
     let policy = format!(
         "default-src 'self'; \
              script-src 'self' 'wasm-unsafe-eval' https://*.razorpay.com https://sdk.cashfree.com; \
@@ -1217,8 +1203,7 @@ fn content_security_policy(anatomy_origin: Option<&str>) -> HeaderValue {
              frame-src https://*.razorpay.com https://*.cashfree.com; \
              frame-ancestors 'none'; \
              base-uri 'self'; \
-             form-action 'self' https://secure.payu.in https://test.payu.in; \
-             upgrade-insecure-requests",
+             form-action 'self' https://secure.payu.in https://test.payu.in{upgrade}",
     );
     HeaderValue::from_str(&policy)
         .unwrap_or_else(|_| HeaderValue::from_static("default-src 'self'"))
@@ -1261,5 +1246,11 @@ mod csp_tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn permissions_policy_allows_mic_and_camera_on_self_only() {
+        assert!(super::PERMISSIONS_POLICY.contains("microphone=(self)"));
+        assert!(super::PERMISSIONS_POLICY.contains("camera=(self)"));
     }
 }

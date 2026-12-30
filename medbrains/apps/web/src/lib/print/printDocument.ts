@@ -12,6 +12,7 @@ import { renderOpdPrescription, renderPrescription } from "./prescription-page";
 import { esc, type PrintPage } from "./print-html";
 import type { PrintLetterheadData } from "./print-layout";
 import { printDocumentDef } from "./print-registry";
+import { printHtmlDocument } from "./print-transport";
 import { HAND_SIGN_CSS, signatureSection, verifyQrHtml } from "./signature-html";
 import { renderThermalCard } from "./thermal-card";
 import { renderTokenTicket } from "./token-ticket";
@@ -206,25 +207,15 @@ export async function printDocument(
   const page = await pageFor(documentKey, def.label, data);
   if ("problem" in page) return { ok: false, problem: page.problem };
 
-  // Opened before the await would be lost to the popup blocker; opened after,
-  // it is a direct consequence of the click that started this.
-  const win = window.open("", "_blank", "width=900,height=700");
-  if (!win) {
+  const html =
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(def.label)}</title>` +
+    `<style>${page.css}</style></head><body>${page.body}</body></html>`;
+
+  if (!printHtmlDocument(html, "width=900,height=700")) {
     return {
       ok: false,
       problem: "The print window was blocked. Allow pop-ups for this site and try again.",
     };
   }
-
-  // Printed once the fonts have arrived, or the dialog previews the fallback.
-  win.document.write(
-    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(def.label)}</title>` +
-      `<style>${page.css}</style></head><body>` +
-      page.body +
-      `<script>window.onload=function(){document.fonts.ready.then(function(){` +
-      `window.print();window.close();});};</script>` +
-      `</body></html>`,
-  );
-  win.document.close();
   return { ok: true };
 }

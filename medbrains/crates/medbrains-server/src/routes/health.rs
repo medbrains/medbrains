@@ -60,7 +60,7 @@ pub async fn authz_probe(
     let ctx = authz_context(&claims);
     let result = state
         .authz
-        .list_accessible(&ctx, "patient", medbrains_authz::Relation::Viewer)
+        .list_accessible(&ctx, "patient", medbrains_kernel::authz::Relation::Viewer)
         .await;
     let (count, error) = match result {
         Ok(ids) => (ids.len(), None),

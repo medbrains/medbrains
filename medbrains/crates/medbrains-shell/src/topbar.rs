@@ -14,6 +14,8 @@ use crate::{netmenu, power, timezone, ui, updates};
 const LOGO: &str = "/usr/share/medbrains/shell/logo.svg";
 /// How often the clock is redrawn. Its text changes once a minute.
 const CLOCK_SECONDS: u32 = 5;
+/// Shown whenever a TPM-sealed disk's security chip stops responding at runtime.
+const TPM_WARNING: &str = "Security chip not responding: keep recovery key ready before restarting";
 /// What this machine is, by the role setup gave it.
 const fn role_words(role: &str) -> &'static str {
     match role.as_bytes() {
@@ -54,6 +56,7 @@ pub(crate) struct TopBar {
     firewall_words: gtk::Label,
     disk: gtk::Box,
     disk_words: gtk::Label,
+    tpm: gtk::Box,
     network_icon: gtk::Image,
     network_words: gtk::Label,
     update: gtk::Button,
@@ -68,6 +71,30 @@ fn chip(icon: &gtk::Image, words: &gtk::Label) -> gtk::Box {
     chip.append(icon);
     chip.append(words);
     chip
+}
+
+/// A chip with an icon, label and status dot; warning chips start hidden in warning style.
+fn dot_chip(icon: &str, text: &str, warning: bool) -> (gtk::Box, gtk::Box, gtk::Label) {
+    let words = ui::line(text, "");
+    let widget = chip(&gtk::Image::from_icon_name(icon), &words);
+    let dot = ui::column(0);
+    dot.add_css_class("dot");
+    dot.set_valign(gtk::Align::Center);
+    if warning {
+        ui::set_warning(&dot, true);
+        widget.set_visible(false);
+    }
+    widget.prepend(&dot);
+    (widget, dot, words)
+}
+
+/// The warning for a TPM-sealed disk whose security chip stopped responding at runtime.
+const fn tpm_warning(tpm_ok: Option<bool>) -> Option<&'static str> {
+    if matches!(tpm_ok, Some(false)) {
+        Some(TPM_WARNING)
+    } else {
+        None
+    }
 }
 
 /// The warning for the data disk, if it needs one. Anything not known to be encrypted gets one, so
@@ -123,27 +150,13 @@ impl TopBar {
         left.append(&role);
 
         let right = ui::row(ui::GAP);
-        let firewall_dot = ui::column(0);
-        firewall_dot.add_css_class("dot");
-        firewall_dot.set_valign(gtk::Align::Center);
-        let firewall_words = ui::line("", "");
+        let (firewall, firewall_dot, firewall_words) =
+            dot_chip("security-high-symbolic", "", false);
         let network_icon = gtk::Image::from_icon_name(netmenu::icon_name(&Network::default()));
         let network_words = ui::line("", "");
-        let firewall = chip(
-            &gtk::Image::from_icon_name("security-high-symbolic"),
-            &firewall_words,
-        );
-        firewall.prepend(&firewall_dot);
         right.append(&firewall);
-        let update_words = ui::line("", "");
-        let update_chip = chip(
-            &gtk::Image::from_icon_name("software-update-available-symbolic"),
-            &update_words,
-        );
-        let update_dot = ui::column(0);
-        update_dot.add_css_class("dot");
-        update_dot.set_valign(gtk::Align::Center);
-        update_chip.prepend(&update_dot);
+        let (update_chip, update_dot, update_words) =
+            dot_chip("software-update-available-symbolic", "", false);
         let update = gtk::Button::builder()
             .child(&update_chip)
             .visible(false)
@@ -153,18 +166,10 @@ impl TopBar {
         let open_for_update = Rc::clone(&open_settings);
         update.connect_clicked(move |_| open_for_update());
         right.append(&update);
-        let disk_words = ui::line("", "");
-        let disk = chip(
-            &gtk::Image::from_icon_name("drive-harddisk-symbolic"),
-            &disk_words,
-        );
-        let disk_dot = ui::column(0);
-        disk_dot.add_css_class("dot");
-        disk_dot.set_valign(gtk::Align::Center);
-        ui::set_warning(&disk_dot, true);
-        disk.prepend(&disk_dot);
-        disk.set_visible(false);
+        let (disk, _, disk_words) = dot_chip("drive-harddisk-symbolic", "", true);
         right.append(&disk);
+        let (tpm, _, _) = dot_chip("dialog-warning-symbolic", TPM_WARNING, true);
+        right.append(&tpm);
         right.append(&netmenu::button(
             &chip(&network_icon, &network_words),
             open_settings,
@@ -205,6 +210,7 @@ impl TopBar {
             firewall_words,
             disk,
             disk_words,
+            tpm,
             network_icon,
             network_words,
             update,
@@ -252,6 +258,7 @@ impl TopBar {
         let warning = disk_warning(&state.disk);
         self.disk.set_visible(warning.is_some());
         self.disk_words.set_label(warning.unwrap_or_default());
+        self.tpm.set_visible(tpm_warning(state.tpm_ok).is_some());
         self.network_icon
             .set_icon_name(Some(netmenu::icon_name(&state.network)));
         self.network_words
@@ -339,7 +346,7 @@ fn clock_button(
 
 #[cfg(test)]
 mod tests {
-    use super::{clock_note, disk_warning, firewall_words};
+    use super::{TPM_WARNING, clock_note, disk_warning, firewall_words, tpm_warning};
 
     /// Only a disk known to be encrypted goes without a warning.
     #[test]
@@ -362,5 +369,13 @@ mod tests {
         assert!(clock_note("checking").starts_with("Checking"));
         assert!(clock_note("unconfirmed").contains("may be wrong"));
         assert!(clock_note("").contains("may be wrong"));
+    }
+
+    /// Only an explicitly failing TPM check shows the persistent recovery-key warning.
+    #[test]
+    fn tpm_warning_shows_only_when_tpm_check_fails() {
+        assert_eq!(tpm_warning(Some(false)), Some(TPM_WARNING));
+        assert_eq!(tpm_warning(Some(true)), None);
+        assert_eq!(tpm_warning(None), None);
     }
 }

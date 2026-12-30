@@ -18,6 +18,7 @@ import { useNavigate } from "react-router";
 import { StatCard } from "@/components";
 import { NotesBoardWidget } from "@/components/notes/NotesBoardWidget";
 import { Button, IconButton, Modal, Tooltip } from "@/components/ui";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import { AbdmDashboardWidget } from "./AbdmDashboardWidget";
 import { KpiCompareMenu } from "./KpiCompareMenu";
 import { KpiDepartmentMenu } from "./KpiDepartmentMenu";
@@ -31,31 +32,24 @@ import { asOfNote, cellText, field, formatValue, rows } from "./widget-data";
 import { WidgetIcon } from "./widgetIcons";
 
 const WidgetAskAi = lazy(() => import("./WidgetAskAi"));
-// Charts (recharts) load after the tile itself has drawn.
 const TrendChart = lazy(() => import("./TrendChart").then((m) => ({ default: m.TrendChart })));
 const CHART_LOADING_HEIGHT = 160;
-// The expanded view (its own charts and tables) loads when a widget is expanded.
 const WidgetExpandedView = lazy(() =>
   import("./WidgetExpandedView").then((m) => ({ default: m.WidgetExpandedView })),
 );
-
 interface Props {
   widget: DashboardWidget;
   data: unknown;
   loading: boolean;
-  /** What a management KPI is set against; the same weekday unless chosen. */
   compare?: KpiBaseline;
-  /** The past day the dashboard is read for (YYYY-MM-DD); null when live. */
   asOf?: string | null;
 }
-
 interface QuickAction {
   icon?: string;
   label: string;
   route: string;
   permission?: string;
 }
-
 function dataUnavailable(data: unknown): boolean {
   return Boolean(field(data, "error"));
 }
@@ -137,6 +131,7 @@ const EXPANDABLE = new Set(["stat_card", "chart", "data_table", "list"]);
 /** A dashboard widget, with its expanded view one click away. */
 export function DashboardWidgetCard(props: Props) {
   const { widget, data, loading } = props;
+  const { enabled: aiEnabled } = useAiEnabled();
   const [expanded, setExpanded] = useState(false);
   const [compare, setCompare] = useWidgetCompare(widget.id, props.compare ?? "weekday");
   const canExpand = EXPANDABLE.has(widget.widget_type) && !loading && !dataUnavailable(data);
@@ -153,7 +148,7 @@ export function DashboardWidgetCard(props: Props) {
           <Tabs defaultValue="details" keepMounted={false}>
             <Tabs.List mb="md">
               <Tabs.Tab value="details">Details</Tabs.Tab>
-              <Tabs.Tab value="ask">Ask AI</Tabs.Tab>
+              {aiEnabled && <Tabs.Tab value="ask">Ask AI</Tabs.Tab>}
             </Tabs.List>
             <Tabs.Panel value="details">
               <Suspense fallback={<Loader size="sm" />}>
@@ -165,11 +160,13 @@ export function DashboardWidgetCard(props: Props) {
                 />
               </Suspense>
             </Tabs.Panel>
-            <Tabs.Panel value="ask">
-              <Suspense fallback={<Loader size="sm" />}>
-                <WidgetAskAi widget={widget} data={data} compare={compare} />
-              </Suspense>
-            </Tabs.Panel>
+            {aiEnabled && (
+              <Tabs.Panel value="ask">
+                <Suspense fallback={<Loader size="sm" />}>
+                  <WidgetAskAi widget={widget} data={data} compare={compare} />
+                </Suspense>
+              </Tabs.Panel>
+            )}
           </Tabs>
         )}
       </Modal>

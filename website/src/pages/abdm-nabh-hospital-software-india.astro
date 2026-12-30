@@ -1,0 +1,207 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `ABDM, NHCX & NABH Hospital Software India | ${SITE.brand}`;
+const description = "Hospital software engineered for India: ABDM M1-M3 code paths, NHCX cashless claims, DPDP Act 2023 consent workflows, NABH quality metrics, and audit chains.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/abdm-nabh-hospital-software-india", Astro.site).href;
+
+const FRAMEWORKS = [
+  {
+    standard: "ABDM M1, M2, M3 & Scan & Share",
+    built: "ABHA creation/verification (encrypted Aadhaar, never stored), counter Scan & Share QR queue, HIP care-context linking with Fidelius encryption, HIU consent fetch, HFR/HPR IDs, and NRCeS IG 6.5.0 FHIR R4 bundles.",
+    honesty: "Built in code (72% measured readiness meter); NHA sandbox certification and production keys are in progress — we never claim certification before it is granted.",
+  },
+  {
+    standard: "NHCX Cashless Claims",
+    built: "Eligibility checks, pre-authorisation submissions, final claim bundles, and status tracking tied directly to inpatient billing and TPA rate cards.",
+    honesty: "Implemented in code; connects using your hospital's own NHCX credentials.",
+  },
+  {
+    standard: "DPDP Act, 2023 Privacy",
+    built: "Purpose-by-purpose consent capture at registration, self-service withdrawal, 90-day patient rights requests (access, correction, erasure, nominee, grievance), DPO/grievance officer notice, processor register, and 72-hour breach clock.",
+    honesty: "74% measured readiness meter; your hospital remains the data fiduciary with full PostgreSQL ownership.",
+  },
+  {
+    standard: "NABH & Clinical Safety Controls",
+    built: "Two-identifier verification, bedside barcode eMAR, WHO surgical safety checklist, CAPA aging and incident registers, credential expiry tracking, Westgard lab QC, Schedule H1/X & NDPS registers, and quality-indicator dashboards.",
+    honesty: "Evidence-backed operational registers built directly into daily clinical workflows rather than static spreadsheets.",
+  },
+  {
+    standard: "Tamper-Evident Audit & CERT-In",
+    built: "Append-only, SHA-256 hash-chained audit log of every clinical change, record open, and access refusal; signed prints with QR verification; 6-hour CERT-In reportable incident clock.",
+    honesty: "Enforced at PostgreSQL trigger and Rust service layers with 881/932 Row-Level Security tables.",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Is MedBrains already NHA ABDM certified?",
+    a: "Not yet — and we state that plainly on every page and in our public readiness meters (/readiness). ABDM M1–M3, Scan & Share, Fidelius encryption, NRCeS IG 6.5.0 FHIR bundles, and NHCX claim flows are merged in code with automated tests, while formal NHA sandbox functional sign-off and production certification are on our active release path.",
+  },
+  {
+    q: "How does MedBrains help hospitals prepare for NABH accreditation audits?",
+    a: "Instead of scrambling before an assessment, NABH evidence is captured as staff work: signed case sheets, barcode eMAR, WHO OT checklists, CAPA verification aging, credential expiry tracking, critical lab value alerts, infection control, and tamper-evident audit logs.",
+  },
+  {
+    q: "Can we inspect the exact compliance code and readiness evidence?",
+    a: "Yes. Every item on our public readiness meters links to merged pull requests, SQL migrations, and automated integration tests in our open-source GitHub repository.",
+  },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "ABDM, NHCX & NABH Hospital Software India", item: url },
+    ],
+  },
+  {
+    "@type": "SoftwareApplication",
+    name: `${SITE.brand} Hospital OS — India Compliance Edition`,
+    applicationCategory: "HealthApplication",
+    operatingSystem: "Linux, Web, iOS, Android, Android TV",
+    url,
+    description,
+    offers: {
+      "@type": "Offer",
+      url: new URL("/pricing", Astro.site).href,
+      priceCurrency: "INR",
+      description: "Per-bed pricing starting at ₹99/bed/month for self-hosted hospital support and managed cloud tiers.",
+    },
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main" class="seo-page">
+    <section class="seo-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">MedBrains</a> / <span>ABDM, NHCX &amp; NABH Hospital Software India</span>
+        </nav>
+        <p class="eyebrow">Built for Indian Healthcare Law &amp; Audits · Evidence-Backed</p>
+        <h1>ABDM, NHCX, DPDP &amp; NABH readiness engineered into every screen.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> MedBrains builds India's regulatory requirements directly into its
+            <strong>Rust + PostgreSQL 17</strong> Hospital OS — ABDM M1–M3 &amp; Scan &amp; Share code paths, NHCX
+            cashless claims, DPDP Act 2023 consent &amp; breach registers, Schedule H1/X &amp; NDPS pharmacy enforcement,
+            and hash-chained audit logs — backed by public, test-verified readiness meters instead of vague badges.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="/readiness">Inspect Public Readiness Meters</a>
+          <a class="btn btn-ghost" href="/pricing">View Per-Bed Pricing</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Regulatory Engineering Matrix</p>
+        <h2>What is merged in code today — and what stays honest about certification</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Standard / Law</th>
+                <th>Implemented in MedBrains</th>
+                <th>Current Status &amp; Honesty Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {FRAMEWORKS.map((f) => (
+                <tr>
+                  <td><strong>{f.standard}</strong></td>
+                  <td>{f.built}</td>
+                  <td>{f.honesty}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div class="link-strip">
+          <a href="/resources/abdm-incentive-calculator">Calculate ABDM DHIS hospital incentives →</a>
+          <a href="/dpdp-readiness">Read the DPDP Act 2023 hospital checklist →</a>
+          <a href="/benchmarks">Inspect Rust + PostgreSQL 17 security &amp; RLS benchmarks →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Frequently Asked Questions</p>
+        <h2>Compliance questions from Hospital Owners and Quality Managers</h2>
+        <div class="faq-grid">
+          {FAQS.map((f) => (
+            <article class="faq-card">
+              <h3>{f.q}</h3>
+              <p>{f.a}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <Demo source="abdm-nabh-india" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .seo-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 22px; color: var(--text);
+  }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .faq-card {
+    padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+    h3 { margin: 0 0 10px; font-size: 1.08rem; color: var(--text); }
+    p { margin: 0; color: var(--text-2); font-size: .95rem; line-height: 1.55; }
+  }
+  .link-strip {
+    display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 28px;
+    a { color: var(--link); font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  }
+</style>

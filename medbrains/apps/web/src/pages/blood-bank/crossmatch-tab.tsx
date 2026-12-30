@@ -10,9 +10,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DataTable, StatusDot } from "@/components";
 import { PatientSearchSelect } from "@/components/PatientSearchSelect";
-import { PrintDocumentIconMenu } from "@/components/Print/PrintDocumentIconMenu";
 import { Badge, Button, Modal, toast } from "@/components/ui";
 import { bloodBankService } from "@/services/bloodBank.service";
+import { CrossmatchRowActions, MarkCompatibleModal } from "./MarkCompatibleModal";
 
 const crossmatchStatusColors: Record<string, string> = {
   requested: "primary",
@@ -94,6 +94,8 @@ export function CrossmatchTab() {
   const qc = useQueryClient();
   const canCreate = useHasPermission(P.BLOOD_BANK.CROSSMATCH_CREATE);
   const [createOpen, { open: openCreate, close: closeCreate }] = useDisclosure(false);
+  const [compatOpen, { open: openCompat, close: closeCompat }] = useDisclosure(false);
+  const [selectedReq, setSelectedReq] = useState<CrossmatchRequest | null>(null);
 
   const [page, setPage] = useState(1);
   const { data: requests, isLoading } = useQuery({
@@ -112,13 +114,15 @@ export function CrossmatchTab() {
   });
 
   const updateMut = useMutation({
-    mutationFn: ({ id, status, result }: { id: string; status: string; result?: string }) =>
-      bloodBankService.updateCrossmatchRequest(id, {
-        status: status as CrossmatchRequest["status"],
-        result,
-      }),
+    mutationFn: ({
+      id,
+      ...body
+    }: { id: string } & Parameters<typeof bloodBankService.updateCrossmatchRequest>[1]) =>
+      bloodBankService.updateCrossmatchRequest(id, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["blood-bank", "crossmatch"] });
+      closeCompat();
+      setSelectedReq(null);
       toast.success("Crossmatch request updated", { title: "Updated" });
     },
     onError: (e: Error) => toast.error(e.message, { title: "Could not update crossmatch" }),
@@ -159,48 +163,18 @@ export function CrossmatchTab() {
       key: "id" as const,
       label: "Actions",
       render: (r: CrossmatchRequest) => (
-        <Group gap={4}>
-          {canCreate && r.status === "requested" && (
-            <Button
-              tone="secondary"
-              size="compact-xs"
-              onClick={() => updateMut.mutate({ id: r.id, status: "testing" })}
-            >
-              Start Testing
-            </Button>
-          )}
-          {canCreate && r.status === "testing" && (
-            <>
-              <Button
-                tone="secondary"
-                size="compact-xs"
-                onClick={() =>
-                  updateMut.mutate({ id: r.id, status: "compatible", result: "compatible" })
-                }
-              >
-                Compatible
-              </Button>
-              <Button
-                tone="subtle-danger"
-                size="compact-xs"
-                onClick={() =>
-                  updateMut.mutate({
-                    id: r.id,
-                    status: "incompatible",
-                    result: "incompatible",
-                  })
-                }
-              >
-                Incompatible
-              </Button>
-            </>
-          )}
-          <PrintDocumentIconMenu
-            idKind="crossmatch_request"
-            recordId={r.id}
-            recordLabel={`crossmatch request ${bloodGroupLabel(r.blood_group)} ${r.component_type}`}
-          />
-        </Group>
+        <CrossmatchRowActions
+          row={r}
+          canCreate={canCreate}
+          onStartTesting={(id) => updateMut.mutate({ id, status: "testing" })}
+          onMarkCompatible={(row) => {
+            setSelectedReq(row);
+            openCompat();
+          }}
+          onMarkIncompatible={(id) =>
+            updateMut.mutate({ id, status: "incompatible", result: "incompatible" })
+          }
+        />
       ),
     },
   ];
@@ -230,6 +204,18 @@ export function CrossmatchTab() {
       <Modal opened={createOpen} onClose={closeCreate} title="New Crossmatch Request" fullScreen>
         <CreateCrossmatchForm onSubmit={(d) => createMut.mutate(d)} loading={createMut.isPending} />
       </Modal>
+      <MarkCompatibleModal
+        request={selectedReq}
+        opened={compatOpen}
+        onClose={() => {
+          closeCompat();
+          setSelectedReq(null);
+        }}
+        onConfirm={(id, component_id) =>
+          updateMut.mutate({ id, status: "compatible", result: "compatible", component_id })
+        }
+        loading={updateMut.isPending}
+      />
     </Stack>
   );
 }
