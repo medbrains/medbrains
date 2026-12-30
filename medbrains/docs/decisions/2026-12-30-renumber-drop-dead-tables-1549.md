@@ -1,7 +1,7 @@
 ---
 date: 2026-12-30
 title: "Failure: duplicate migration version 1548 on main"
-status: accepted
+status: decided
 area: db
 ---
 
