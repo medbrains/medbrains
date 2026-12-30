@@ -26,6 +26,7 @@ import { notifications } from "@mantine/notifications";
 import {
   IconArrowLeft,
   IconBook,
+  IconBrandWhatsapp,
   IconCalendarEvent,
   IconClock,
   IconMapPin,
@@ -35,6 +36,7 @@ import {
   IconVideo,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import { buildWhatsAppUrl } from "../data/clinicalHelpers";
 import { buildPublicDoctorUrl } from "../data/doctorUrls";
 import { buildDoctorJsonLd } from "../data/geoCompliance";
 import {

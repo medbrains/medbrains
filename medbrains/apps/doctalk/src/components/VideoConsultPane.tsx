@@ -6,6 +6,7 @@
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useEffect, useRef, useState } from "react";
+import { buildWhatsAppUrl } from "../data/clinicalHelpers";
 import {
   type CapturedAudioSession,
   startBothSidesAudioCapture,

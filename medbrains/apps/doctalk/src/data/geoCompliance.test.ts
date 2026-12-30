@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ClinicProfile } from "../store/clinicStore";
+import type { ClinicProfile } from "../store/clinicTypes";
 import {
   auditNmcCompliance,
   buildDoctorJsonLd,

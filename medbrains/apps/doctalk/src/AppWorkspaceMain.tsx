@@ -18,6 +18,7 @@ import {
   type TabKey,
 } from "./appViews";
 import type { PrintPayload } from "./components/PrintableSheet";
+import type { BillEntry } from "./store/clinicTypes";
 
 export interface AppWorkspaceMainProps {
   activeTab: TabKey;
@@ -30,6 +31,7 @@ export interface AppWorkspaceMainProps {
   sessionState: "checking" | "verified" | "expired" | "offline";
   hasLiveServer: boolean;
   signedInUser: string;
+  bills: BillEntry[];
   screenFallback: React.ReactNode;
   onOpenSignIn: () => void;
   onManualSync: () => void;
@@ -53,6 +55,7 @@ export function AppWorkspaceMain({
   sessionState,
   hasLiveServer,
   signedInUser,
+  bills,
   screenFallback,
   onOpenSignIn,
   onManualSync,
@@ -97,16 +100,16 @@ export function AppWorkspaceMain({
             onRequireAuth={onOpenSignIn}
             onSelectVisit={setSelectedVisitId}
             onNavigateTab={(tab) => setActiveTab(tab)}
-            onPrintCaseSheet={(sheet) => onPrint({ kind: "case_sheet", sheet })}
+            onPrintCaseSheet={(sheet) => onPrint({ kind: "casesheet", data: sheet })}
             onPrintDocument={(title, body) => onPrint({ kind: "document", title, body })}
           />
         )}
         {activeTab === "pharmacy" && (
-          <PharmacyScreen onPrintRx={(rx) => onPrint({ kind: "rx", rx })} />
+          <PharmacyScreen onPrintRx={(rx) => onPrint({ kind: "rx", data: rx })} />
         )}
         {activeTab === "labs" && <LabsScreen />}
         {activeTab === "ipd" && (
-          <IpdScreen onPrintDischarge={(bed) => onPrint({ kind: "discharge", bed })} />
+          <IpdScreen onPrintDischarge={(bed) => onPrint({ kind: "discharge", data: bed })} />
         )}
         {activeTab === "callbacks" && (
           <CallbacksScreen onBookedVisit={() => setActiveTab("queue")} />
@@ -116,8 +119,8 @@ export function AppWorkspaceMain({
         {activeTab === "billing" && (
           <BillingScreen
             onOpenSettings={() => setActiveTab("settings")}
-            onPrintBill={(bill) => onPrint({ kind: "bill", bill })}
-            onPrintDayClose={() => onPrint({ kind: "day_close" })}
+            onPrintBill={(bill) => onPrint({ kind: "receipt", data: bill })}
+            onPrintDayClose={() => onPrint({ kind: "dayclose", bills })}
           />
         )}
         {activeTab === "settings" && (
