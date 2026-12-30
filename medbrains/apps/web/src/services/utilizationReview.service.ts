@@ -14,6 +14,8 @@ export type ListUrConversionParams = Parameters<typeof utilizationReviewApi.list
 export const utilizationReviewService = {
   listReviews: (params?: ListUrReviewParams) => utilizationReviewApi.listUrReviews(params),
   createReview: (data: CreateUrReviewInput) => utilizationReviewApi.createUrReview(data),
+  updateReview: (id: string, data: Parameters<typeof utilizationReviewApi.updateUrReview>[1]) =>
+    utilizationReviewApi.updateUrReview(id, data),
   listOutliers: () => utilizationReviewApi.listUrOutliers(),
   extractReview: (id: string) => utilizationReviewApi.aiExtractStub(id),
   listCommunications: (params?: ListUrCommunicationParams) =>

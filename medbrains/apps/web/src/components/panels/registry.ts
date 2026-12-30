@@ -17,10 +17,16 @@ export interface EncounterPanelProps {
   onClose: () => void;
 }
 
+/** What an `opd.booking` panel is handed: the patient chosen in the appointment modal. */
+export interface BookingPanelProps {
+  patientId: string;
+}
+
 /** Each slot's props, so a panel cannot be plugged into a slot it was not written for. */
 export interface SlotProps {
   "patient.tabs": PatientTabPanelProps;
   "opd.encounter": EncounterPanelProps;
+  "opd.booking": BookingPanelProps;
 }
 
 export type PanelSlot = keyof SlotProps;
@@ -49,6 +55,13 @@ export const PANEL_COMPONENTS: {
     "emergency.er_visit": lazy(() =>
       import("@/components/Emergency/EmergencyVisitModal").then((m) => ({
         default: m.EmergencyVisitModal,
+      })),
+    ),
+  },
+  "opd.booking": {
+    "billing.booking_eligibility": lazy(() =>
+      import("@/components/Nhcx/NhcxEligibilityCard").then((m) => ({
+        default: m.BookingNhcxEligibilityPanel,
       })),
     ),
   },

@@ -1,0 +1,198 @@
+---
+import Demo from "../components/Demo.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import WhatsAppFloat from "../components/WhatsAppFloat.astro";
+import { DEMO_SANDBOX, SITE } from "../consts";
+import Base from "../layouts/Base.astro";
+
+const title = `Marg Pharmacy Alternative for Hospitals | ${SITE.brand}`;
+const description = "Switch from disconnected retail pharmacy billing to a unified hospital pharmacy: FEFO batches, GST, Schedule H1/X & NDPS registers, allergy blocks, and eMAR.";
+const home = new URL("/", Astro.site).href;
+const url = new URL("/marg-pharmacy-alternative-for-hospitals", Astro.site).href;
+
+const COMPARE = [
+  {
+    area: "Doctor prescription to dispensing",
+    medbrains: "OPD & IPD prescriptions land directly in the pharmacy queue on the same UHID — zero re-typing from paper slips.",
+    marg: "Built for standalone retail chemists; hospital pharmacists must re-enter doctor prescriptions and patient names manually.",
+  },
+  {
+    area: "Server-enforced allergy & DDI safety",
+    medbrains: "Patient allergies, drug-drug interactions, and controlled repeat blocks are enforced by the Rust server before dispensing.",
+    marg: "Focuses on billing, margins, and rack location rather than clinical patient-chart allergy or interaction checks.",
+  },
+  {
+    area: "Schedule H / H1 / X & NDPS registers",
+    medbrains: "Server-enforced Schedule H1/X and NDPS dispensing rules with prescriber linkage, witness/audit trail, and exportable registers.",
+    marg: "Supports retail Schedule H1 reporting, but lacks live link to IPD MAR rounds and hospital clinical audit chains.",
+  },
+  {
+    area: "IPD ward stock, eMAR & cashless billing",
+    medbrains: "Ward indents, bedside barcode eMAR administration, pharmacy returns quarantine, and automatic TPA/cashless bill roll-up.",
+    marg: "Disconnected from ward nursing charts and inpatient final-bill consolidation; requires manual reconciliation at discharge.",
+  },
+  {
+    area: "Batch FEFO, expiry alerts & GST",
+    medbrains: "First-Expiry-First-Out batch picking, expired-batch dispensing blocks, GST HSN/CGST/SGST returns, and counter POS.",
+    marg: "Strong retail/wholesale GST billing, distributor purchase imports, and rack management.",
+  },
+  {
+    area: "Platform & database ownership",
+    medbrains: "Runs on Linux, macOS, Windows browsers, and native apps over open PostgreSQL 17 with zero per-user seat tax.",
+    marg: "Primarily Windows desktop-centric with proprietary data storage and per-user/edition add-on licensing.",
+  },
+];
+
+const FAQS = [
+  {
+    q: "When should a pharmacy stay on Marg ERP instead of moving to MedBrains?",
+    a: "If you operate a standalone retail medical store or pharmaceutical wholesale distributor with no OPD doctors, wards, or lab, Marg ERP is purpose-built for wholesale/retail trading. MedBrains is built for 10 to 1,000+ bed hospitals where pharmacy must be tightly linked to doctors, nurses, and inpatient billing.",
+  },
+  {
+    q: "Does MedBrains support counter (OTC) sales and GST returns too?",
+    a: "Yes. MedBrains includes a fast counter POS with FEFO batch picking, expiry blocks, return quarantine checks (blocking expired or cold-chain-broken stock from returning to the shelf), credit notes, and GST return exports.",
+  },
+  {
+    q: "How do hospital pharmacy returns and controlled drugs stay NABH-ready?",
+    a: "Every dispense, return, override, and Schedule H1/X or NDPS movement is written to an append-only, hash-chained audit log tied to the patient UHID and signed-in clinician.",
+  },
+];
+
+const schema = [
+  {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: SITE.brand, item: home },
+      { "@type": "ListItem", position: 2, name: "Marg Pharmacy Alternative for Hospitals", item: url },
+    ],
+  },
+  {
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({
+      "@type": "Question",
+      name: f.q,
+      acceptedAnswer: { "@type": "Answer", text: f.a },
+    })),
+  },
+];
+---
+
+<Base title={title} description={description} schema={schema}>
+  <Header />
+  <main id="main" class="seo-page">
+    <section class="seo-hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">MedBrains</a> / <a href="/compare">Compare</a> / <span>Marg Pharmacy Alternative</span>
+        </nav>
+        <p class="eyebrow">Unified Hospital Pharmacy · Clinical Safety + GST</p>
+        <h1>A hospital pharmacy system — not a retail billing box bolted to your wards.</h1>
+        <div class="answer-box">
+          <p>
+            <strong>Short answer:</strong> Marg ERP works well for standalone retail chemists, but inside a hospital
+            it creates double entry, missed allergy checks, and slow discharge reconciliation. <strong>MedBrains</strong>
+            unifies OPD prescribing, IPD barcode eMAR, FEFO batch inventory, Schedule H1/X &amp; NDPS compliance,
+            and GST billing on one PostgreSQL 17 database.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href={DEMO_SANDBOX.url} target="_blank" rel="noopener noreferrer">Try Live Sandbox →</a>
+          <a class="btn btn-ghost" href="/compare">Full Competitor Matrix</a>
+          <a class="btn btn-ghost" href="/pricing">View Per-Bed Pricing</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="wrap">
+        <p class="eyebrow">Hospital Pharmacy Comparison</p>
+        <h2>MedBrains Hospital Pharmacy vs Standalone Marg ERP</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hospital Workflow</th>
+                <th>MedBrains Unified Pharmacy</th>
+                <th>Standalone Marg ERP / Retail Billing</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARE.map((r) => (
+                <tr>
+                  <td><strong>{r.area}</strong></td>
+                  <td class="win">{r.medbrains}</td>
+                  <td>{r.marg}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div class="link-strip">
+          <a href="/creliohealth-alternative">Also replacing separate lab software? See CrelioHealth alternative →</a>
+          <a href="/benchmarks">Inspect measured Rust server benchmarks →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section band">
+      <div class="wrap">
+        <p class="eyebrow">Honest Buying Guidance</p>
+        <h2>Frequently asked questions from Hospital Pharmacy Heads</h2>
+        <div class="faq-grid">
+          {FAQS.map((f) => (
+            <article class="faq-card">
+              <h3>{f.q}</h3>
+              <p>{f.a}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <Demo source="marg-pharmacy-alternative" />
+  </main>
+  <Footer />
+  <WhatsAppFloat />
+</Base>
+
+<style lang="scss">
+  .seo-hero {
+    padding: 64px 0 56px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--border);
+  }
+  h1 {
+    font-family: var(--display); font-weight: 900; letter-spacing: -.03em;
+    font-size: clamp(2.1rem, 4.6vw, 3.5rem); line-height: 1.04; margin: 0 0 22px; color: var(--text);
+  }
+  h2 {
+    font-family: var(--display); font-weight: 800; letter-spacing: -.02em;
+    font-size: clamp(1.5rem, 3vw, 2.2rem); margin: 0 0 22px; color: var(--text);
+  }
+  .answer-box {
+    max-width: 74ch; padding: 20px 24px; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 6px; background: var(--bg-card); margin-bottom: 28px;
+    p { margin: 0; color: var(--text-2); line-height: 1.6; }
+    strong { color: var(--text); }
+  }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; .btn { border-radius: 6px; } }
+  .band { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); background: var(--bg-raised); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.win { font-weight: 600; color: var(--text); background: var(--blue-tint); }
+  .faq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+  .faq-card {
+    padding: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-card);
+    h3 { margin: 0 0 10px; font-size: 1.08rem; color: var(--text); }
+    p { margin: 0; color: var(--text-2); font-size: .95rem; line-height: 1.55; }
+  }
+  .link-strip {
+    display: flex; flex-wrap: wrap; gap: 18px 28px; margin-top: 28px;
+    a { color: var(--link); font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  }
+</style>

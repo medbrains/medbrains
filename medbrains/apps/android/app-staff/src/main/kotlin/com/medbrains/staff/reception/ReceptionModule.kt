@@ -52,6 +52,7 @@ import com.medbrains.ui.CarbonActionRow
 import com.medbrains.ui.CarbonSectionTitle
 import com.medbrains.ui.CarbonStatTile
 import com.medbrains.ui.Eyebrow
+import kotlinx.coroutines.CancellationException
 
 /**
  * What survives between two walk-ins at the same desk: the department, the
@@ -97,7 +98,15 @@ suspend fun ReceptionSession.load(api: ReceptionApi, can: (String) -> Boolean) {
 
 /** Replaces [rows] with what [fetch] returns, or adds [name] to [missing] when it fails. */
 private suspend fun <T> refill(name: String, rows: MutableList<T>, missing: MutableList<String>, fetch: suspend () -> List<T>) {
-    runCatching { fetch() }.onSuccess { rows.clear(); rows.addAll(it) }.onFailure { missing += name }
+    try {
+        val fetched = fetch()
+        rows.clear()
+        rows.addAll(fetched)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        missing += name
+    }
 }
 
 @Composable

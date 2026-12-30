@@ -1,0 +1,97 @@
+// Stitch-aligned Enterprise Carbon styles for Doctor Sign-off Queue (tokens only).
+
+.kpiCard {
+  position: relative;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--mb-border);
+  border-left: 3px solid var(--mb-accent-primary);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  &[data-tone="danger"] {
+    border-left-color: var(--mb-accent-danger);
+  }
+
+  &[data-tone="warning"] {
+    border-left-color: var(--mb-accent-warning);
+  }
+
+  &[data-tone="neutral"] {
+    border-left-color: var(--mb-border);
+  }
+}
+
+.kpiValue {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 1.65rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspaceShell {
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  overflow: hidden;
+}
+
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--mb-border-subtle);
+  background: var(--mb-bg-subtle);
+}
+
+.searchWrap {
+  flex: 1;
+  min-width: 220px;
+}
+
+.queueRow {
+  position: relative;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--mb-border-subtle);
+  border-left: 3px solid var(--mb-accent-primary);
+  background: var(--mb-card-bg);
+  transition: background-color 140ms ease;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: var(--mb-bg-subtle);
+  }
+
+  &[data-urgency="overdue"] {
+    border-left-color: var(--mb-accent-danger);
+  }
+
+  &[data-urgency="warning"] {
+    border-left-color: var(--mb-accent-warning);
+  }
+}
+
+.uhidPill {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  padding: 1px 6px;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+  color: var(--mb-text-muted);
+}
+
+.notesItem {
+  padding: 6px 10px;
+  border: 1px solid var(--mb-border-subtle);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+}

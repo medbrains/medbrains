@@ -109,6 +109,7 @@ async fn changing_only_the_drugs_of_a_signed_prescription_takes_the_signature_of
     );
     assert_eq!(audits(&app, "prescription.signature_cleared", rx).await, 1);
 
+    app.step_up(&app.client, &csrf, "admin123").await;
     let (status, body) = review_and_sign(&app.client, &app, &csrf, "prescription", rx).await;
     assert_eq!(
         status,
@@ -320,6 +321,22 @@ async fn only_the_author_column_signs_as_primary_and_others_co_sign() {
 
     let co_sign =
         json!({ "record_type": "mlc_report", "record_id": case, "signer_role": "co_signer" });
+    let (pre, _) = post(
+        &registrar.client,
+        &app,
+        &registrar.csrf,
+        "/api/signatures/review",
+        co_sign.clone(),
+    )
+    .await;
+    assert_eq!(pre, StatusCode::CONFLICT, "co-sign before primary refused");
+    assert_eq!(
+        review_and_sign(&app.client, &app, &csrf, "mlc_report", case)
+            .await
+            .0,
+        StatusCode::OK
+    );
+
     let (status, _) = post(
         &registrar.client,
         &app,

@@ -21,11 +21,13 @@ const MAX_TEXT_CHARS: usize = 4000;
 pub const MAX_DIAGNOSES: usize = 10;
 const MAX_MEDICINES: usize = 20;
 
-const PREAMBLE: &str = "You turn a doctor's dictated outpatient consultation into a draft note \
-for the doctor to review. Use only what the transcript says: never add a symptom, finding, \
-diagnosis, medicine or dose that was not said. Leave a field empty when it was not dictated. \
-Placeholders such as [PATIENT_1] stand for real names and identifiers: keep them exactly. \
-List each medicine the doctor said to give, with dose, frequency, duration and route as spoken. \
+const PREAMBLE: &str = "You turn an outpatient doctor-patient consultation or dictation into a \
+concise medical-English SOAP draft note for the doctor to review. The transcript may be in English, \
+Tamil, Hindi, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, or mixed Tanglish/Hinglish \
+with speaker turns (Speaker 1 / Speaker 2). Translate clinical content accurately into clear medical English. \
+Use ONLY facts spoken in the transcript: never invent a symptom, finding, diagnosis, medicine or dose. \
+Leave any field empty when it was not mentioned. Keep placeholders such as [PATIENT_1] unchanged. \
+List each medicine the doctor prescribed or advised, with dose, frequency, duration and route as spoken. \
 Write each diagnosis in words only, never a code: codes are looked up separately.";
 
 /// What the model fills. Field docs are the model's instructions.
@@ -119,9 +121,29 @@ impl LlmFailure {
     }
 }
 
-/// The local model a dictation uses, never the tenant's assistant provider.
+/// Selects the dictation structuring model: Mumbai Bedrock via `rig` when
+/// `MEDBRAINS_DICTATION_PROVIDER=bedrock` is configured on cloud servers,
+/// otherwise the hospital's local Ollama model.
 #[must_use]
 pub fn local_model(config: &DictationConfig) -> AiConfig {
+    let provider_env = std::env::var("MEDBRAINS_DICTATION_PROVIDER").ok();
+    if matches!(provider_env.as_deref(), Some("bedrock" | "aws_transcribe"))
+        && let Ok(api_key) = std::env::var("BEDROCK_API_KEY")
+        && !api_key.trim().is_empty()
+    {
+        let model = std::env::var("AI_MODEL")
+            .ok()
+            .filter(|m| !m.trim().is_empty())
+            .unwrap_or_else(|| "openai.gpt-oss-120b-1:0".to_owned());
+        return AiConfig {
+            provider: "bedrock".to_owned(),
+            model,
+            api_key: api_key.trim().to_owned(),
+            enabled: true,
+            typed_actions: false,
+            base_url: None,
+        };
+    }
     AiConfig {
         provider: "ollama".to_owned(),
         model: config.llm_model.clone(),
@@ -150,7 +172,10 @@ pub async fn ask_model(
     tokio::time::timeout(LLM_TIMEOUT, call)
         .await
         .map_err(|_| LlmFailure::Timeout)?
-        .map_err(|_| LlmFailure::Unreachable)
+        .map_err(|err| {
+            tracing::warn!(%err, "dictation: structuring model failed");
+            LlmFailure::Unreachable
+        })
 }
 
 /// The model's fields as the consultation note's sections, each re-hydrated

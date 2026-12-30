@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@/test/test-utils";
-import { AiOrb, type AiOrbState, type AiOrbVariant } from "./AiOrb";
+import { AiOrb, type AiOrbState, type AiOrbVariant, AiThinkingLoader } from "./AiOrb";
 
 const VARIANTS: AiOrbVariant[] = ["halo", "glass", "blob", "pulse"];
 const STATES: AiOrbState[] = ["idle", "thinking", "listening", "loading", "done"];
@@ -40,5 +40,11 @@ describe("AiOrb", () => {
     expect(container.querySelector("[data-variant]")?.getAttribute("aria-hidden")).toBe("true");
     render(<AiOrb label="AI is thinking" state="thinking" />);
     expect(screen.getByRole("img", { name: "AI is thinking" })).toBeInTheDocument();
+  });
+
+  it("renders AiThinkingLoader with live status text and orbital orb", () => {
+    const { container } = render(<AiThinkingLoader label="Drafting clinical note…" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Drafting clinical note…");
+    expect(container.querySelector('[data-state="thinking"]')).toBeInTheDocument();
   });
 });

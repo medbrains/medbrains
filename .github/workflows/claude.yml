@@ -288,10 +288,15 @@ jobs:
             -q "[.[] | select(.created_at > \"$since\") | {rule: .rule.id, severity: .rule.security_severity_level, tool: .tool.name, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line}]" > review/new_alerts.json
           # SonarCloud takes an offset (+0000), not "Z" (that answered 400, so this file was always
           # empty); -G with --data-urlencode keeps the "+" from turning into a space.
-          curl -fsS -G https://sonarcloud.io/api/issues/search -d componentKeys=medbrains_medbrains \
-            -d branch=main -d resolved=false -d ps=100 \
-            --data-urlencode "createdAfter=$(date -u -d "$since" +%Y-%m-%dT%H:%M:%S%z)" \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([{k:i.get(k) for k in ("rule","severity","type","component","line","message")} for i in d.get("issues",[])]))' > review/new_sonar.json || echo "[]" > review/new_sonar.json
+          # Saved, then read: piping a download into an interpreter is Scorecard's downloadThenRun.
+          if curl -fsS -o review/sonar_raw.json -G https://sonarcloud.io/api/issues/search \
+            -d componentKeys=medbrains_medbrains -d branch=main -d resolved=false -d ps=100 \
+            --data-urlencode "createdAfter=$(date -u -d "$since" +%Y-%m-%dT%H:%M:%S%z)"; then
+            python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([{k:i.get(k) for k in ("rule","severity","type","component","line","message")} for i in d.get("issues",[])]))' < review/sonar_raw.json > review/new_sonar.json || echo "[]" > review/new_sonar.json
+          else
+            echo "[]" > review/new_sonar.json
+          fi
+          rm -f review/sonar_raw.json
           gh issue list --repo "$GITHUB_REPOSITORY" --label daily-review --state open --limit 200 --json title > review/open_issues.json
           wc -c review/*
       - uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289

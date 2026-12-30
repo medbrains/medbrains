@@ -62,6 +62,39 @@ pub async fn last_verification(tx: &mut Tx) -> Result<Option<ChainVerdict>, Kern
     Ok(row)
 }
 
+/// One bounded audit-log record returned by [`list_by_entity_type`].
+#[derive(Debug, Clone, Serialize, sqlx::FromRow)]
+pub struct AuditRow {
+    pub id: Uuid,
+    pub user_id: Option<Uuid>,
+    pub action: String,
+    pub entity_id: Option<Uuid>,
+    pub new_values: Option<serde_json::Value>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Reads the newest tenant-scoped audit rows for a single `entity_type`, bounded to `1..=200`.
+pub async fn list_by_entity_type(
+    tx: &mut Tx,
+    entity_type: &str,
+    limit: i64,
+) -> Result<Vec<AuditRow>, KernelError> {
+    let tenant_id = tx.actor().tenant_id;
+    let bounded = limit.clamp(1, 200);
+    let rows = sqlx::query_as::<_, AuditRow>(
+        "SELECT id, user_id, action, entity_id, new_values, created_at \
+           FROM audit_log \
+          WHERE tenant_id = $1 AND entity_type = $2 \
+          ORDER BY created_at DESC LIMIT $3",
+    )
+    .bind(tenant_id)
+    .bind(entity_type)
+    .bind(bounded)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows)
+}
+
 /// Re-verify the chain rows written since `since` (the hourly check). Reads
 /// across the tenant's chain on `pool`, which must see its rows: the worker
 /// pool, as the nightly job uses.

@@ -193,9 +193,34 @@ async fn min_issue_shelf_days(
     Ok(days.flatten().unwrap_or(DEFAULT_MIN_ISSUE_SHELF_LIFE_DAYS))
 }
 
+/// Chooses [`StockError::ShortDated`] only when short-dated stock would actually
+/// cover `short_by`; otherwise returns [`StockError::Insufficient`] so the
+/// storekeeper is not told to lower a setting that still could not fill the order.
+fn classify_shortfall(
+    catalog_item_id: Uuid,
+    min_days: i32,
+    short_by: i32,
+    earliest_short: Option<(String, chrono::NaiveDate, String, i64)>,
+) -> StockError {
+    match earliest_short {
+        Some((batch_number, expiry, name, short_qty)) if short_qty >= i64::from(short_by) => {
+            StockError::ShortDated {
+                name,
+                min_days,
+                batch_number,
+                expiry,
+            }
+        }
+        _ => StockError::Insufficient {
+            catalog_item_id,
+            short_by,
+        },
+    }
+}
+
 /// Why `item` could not be covered: [`StockError::ShortDated`], naming the
-/// earliest in-date batch on hand, when only short-dated stock is left;
-/// [`StockError::Insufficient`] when the store simply does not hold enough.
+/// earliest in-date batch on hand, when short-dated stock alone could cover the
+/// shortfall; [`StockError::Insufficient`] when the store simply does not hold enough.
 async fn shortfall(
     tx: &mut Transaction<'_, Postgres>,
     tenant_id: Uuid,
@@ -203,8 +228,9 @@ async fn shortfall(
     item: &StockRequest,
     (min_days, short_by): (i32, i32),
 ) -> Result<StockError, StockError> {
-    let earliest: Option<(String, chrono::NaiveDate, String)> = sqlx::query_as(
-        "SELECT b.batch_number, b.expiry_date, c.name \
+    let earliest: Option<(String, chrono::NaiveDate, String, i64)> = sqlx::query_as(
+        "SELECT b.batch_number, b.expiry_date, c.name, \
+                COALESCE(SUM(b.quantity_on_hand) OVER (), 0)::bigint AS short_qty \
            FROM pharmacy_batches b JOIN pharmacy_catalog c ON c.id = b.catalog_item_id \
           WHERE b.tenant_id = $1 AND b.store_location_id = $2 AND b.catalog_item_id = $3 \
             AND b.quantity_on_hand > 0 AND b.deleted_at IS NULL \
@@ -218,18 +244,12 @@ async fn shortfall(
     .bind(min_days)
     .fetch_optional(&mut **tx)
     .await?;
-    Ok(match earliest {
-        Some((batch_number, expiry, name)) => StockError::ShortDated {
-            name,
-            min_days,
-            batch_number,
-            expiry,
-        },
-        None => StockError::Insufficient {
-            catalog_item_id: item.catalog_item_id,
-            short_by,
-        },
-    })
+    Ok(classify_shortfall(
+        item.catalog_item_id,
+        min_days,
+        short_by,
+        earliest,
+    ))
 }
 
 /// Credit `lines` to `to_location`, preserving batch identity.
@@ -392,5 +412,65 @@ mod tests {
         let line: StockLine = serde_json::from_value(existing).expect("must still deserialise");
         assert_eq!(line.batch_number, "B-42");
         assert_eq!(line.quantity, 20);
+    }
+
+    /// Shortfall reports `ShortDated` only when short-dated stock can cover the gap.
+    #[test]
+    fn shortfall_is_short_dated_only_when_short_dated_stock_covers_the_gap() {
+        let item_id = Uuid::nil();
+        let expiry = chrono::NaiveDate::from_ymd_opt(2027, 2, 15).unwrap_or_default();
+
+        // 100 requested, 10 fresh -> short by 90, only 1 short-dated unit on hand:
+        // lowering the shelf-life floor still cannot fill the order, so report Insufficient.
+        let err = classify_shortfall(
+            item_id,
+            90,
+            90,
+            Some((
+                "SHORT-1".to_owned(),
+                expiry,
+                "Amoxicillin 500".to_owned(),
+                1,
+            )),
+        );
+        assert!(matches!(
+            err,
+            StockError::Insufficient {
+                catalog_item_id,
+                short_by: 90
+            } if catalog_item_id == item_id
+        ));
+
+        // Short-dated stock covers the exact gap -> ShortDated naming the earliest batch.
+        let err = classify_shortfall(
+            item_id,
+            90,
+            10,
+            Some((
+                "SHORT-1".to_owned(),
+                expiry,
+                "Amoxicillin 500".to_owned(),
+                10,
+            )),
+        );
+        assert!(matches!(
+            err,
+            StockError::ShortDated {
+                ref name,
+                min_days: 90,
+                ref batch_number,
+                expiry: got_expiry,
+            } if name == "Amoxicillin 500" && batch_number == "SHORT-1" && got_expiry == expiry
+        ));
+
+        // No short-dated stock at all -> Insufficient.
+        let err = classify_shortfall(item_id, 90, 5, None);
+        assert!(matches!(
+            err,
+            StockError::Insufficient {
+                catalog_item_id,
+                short_by: 5
+            } if catalog_item_id == item_id
+        ));
     }
 }

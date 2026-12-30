@@ -5,6 +5,8 @@ import { useRef, useState } from "react";
 import { AiLabel, RichTextEditor } from "@/components/ui";
 import styles from "../soap-notes.module.scss";
 import { AiDraftInsert } from "./AiDraftInsert";
+import { DotPhraseBar } from "./DotPhraseBar";
+import { expandDotPhraseInText, loadDotPhrases } from "./dot-phrases";
 import { hasVisibleText } from "./section-summary";
 import { soapHeading } from "./soap-heading";
 
@@ -53,11 +55,19 @@ function SectionField({
           patientId={props.patientId}
           onAccept={(html) => props.onAcceptAi(section.code, html)}
         />
+        <DotPhraseBar
+          onInsert={(snippet) =>
+            props.onChange(section.code, section.text ? `${section.text}${snippet}` : snippet)
+          }
+        />
       </Group>
       <RichTextEditor
         ariaLabel={heading}
         value={section.text}
-        onChange={(html) => props.onChange(section.code, html)}
+        onChange={(html) => {
+          const { expanded, text } = expandDotPhraseInText(html, loadDotPhrases());
+          props.onChange(section.code, expanded ? text : html);
+        }}
         minHeight={minHeight}
         toolbar="compact"
       />

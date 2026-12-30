@@ -1,10 +1,10 @@
 ---
-title: "Why MedBrains software is free, and what we charge for instead"
-description: "MedBrains software and updates are free. Here is why we chose to charge for implementation, customisation and AMC, and what that changes for a hospital."
-summary: "The MedBrains software and every update are free for every hospital and clinic. We charge for implementation, customisation and a yearly AMC, because that work, not a licence key, decides whether a hospital system succeeds."
+title: "Why MedBrains is open-source (AGPL-3.0), zero-services, and priced per bed"
+description: "How we moved from free-core AMC services to a pure software product: inspectable GNU AGPL-3.0 code, simple per-bed pricing, and zero per-user seat fees."
+summary: "MedBrains publishes its core hospital software under GNU AGPL-3.0 and sells transparent per-bed product plans — with zero per-user seat tax, zero agency services, and zero vendor lock-in."
 date: 2026-10-25
 category: hospital-leadership
-seoTitle: "Why MedBrains software is free | MedBrains Blog"
+seoTitle: "Open-Source AGPL-3.0 & Per-Bed Pricing | MedBrains"
 featured: false
 tags: ["Pricing", "HIMS", "Hospital IT", "Implementation", "AMC", "Charitable hospitals"]
 sources:
@@ -15,13 +15,15 @@ sources:
   - title: "Ministry of Electronics and Information Technology. The Digital Personal Data Protection Act, 2023"
     url: "https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf"
 faq:
-  - q: "Is MedBrains really free?"
-    a: "Yes. The software and every update are free for every hospital and clinic, with no subscription and no charge per user. Hospitals pay for implementation, any customisation they ask for, and a yearly AMC."
-  - q: "How does MedBrains make money?"
-    a: "From implementation, customisation and the Annual Maintenance Contract. We take no money from pharmaceutical companies or advertisers, and we never sell clinical data."
-  - q: "What if a hospital stops its AMC?"
-    a: "The software keeps working, updates stay free and the data stays the hospital's. Support and monitoring stop. If we host the system, we give 30 days' notice and a full export before hosting stops."
+  - q: "Is MedBrains open source?"
+    a: "Yes. Every core clinical release is public under GNU AGPL-3.0 on GitHub with zero per-user seat fees. See /pricing for our self-serve Clinic (₹499–₹2,499/mo), Self-Hosted Hospital (₹99/bed/mo), and Managed Cloud (₹8,000 + ₹220/bed/mo) product plans."
+  - q: "Does MedBrains sell custom development or AMC services?"
+    a: "No. We operate as a pure software product company. Every hospital starts self-serve on control.medbrains.in; optional local on-site setup is delivered independently by Certified Regional Partners."
+  - q: "What if a hospital leaves Managed Cloud?"
+    a: "Your data stays yours. We give 30 days' notice and a full PostgreSQL + FHIR R4 export so you can move to your own hospital server with zero vendor lock-in."
 ---
+
+> **December 2026 Commercial Update:** This post originally explained our Oct 2026 free-core + services/AMC experiment. We have since standardized on a **pure-product, zero-services model**: GNU AGPL-3.0 open-source code, transparent per-bed plans on our [pricing page](/pricing) (Clinics from ₹499/mo, Self-Hosted ₹99/bed/mo, Managed Cloud ₹8,000 + ₹220/bed/mo), and optional local setup handled independently by [Certified Regional Partners](/partners). The original architectural principles below — zero per-user seat taxes, one shared release, and zero pharma/data-sale money — remain unchanged.
 
 Most hospital software is sold the way office software is: a licence or a
 monthly subscription, often counted per user or per module. We decided not to

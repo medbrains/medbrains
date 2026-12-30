@@ -1,52 +1,34 @@
 // IPD BedDashboardTab — split from ipd.tsx (pure move).
 
-import { Card, Group, Select, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { DateTimePicker } from "@mantine/dates";
 import { useHasPermission } from "@medbrains/stores";
 import type { BedDashboardRow, BedDashboardSummary, BedReservation } from "@medbrains/types";
-import {
-  BED_BOARD_MUTABLE_STATUS_VALUES,
-  BED_BOARD_STATUS_VALUES,
-  P,
-  PATIENT_NAME_FIELD_ACCESS_KEYS,
-  PATIENT_UHID_FIELD_ACCESS_KEY,
-} from "@medbrains/types";
-import {
-  IconArrowsExchange,
-  IconBookmark,
-  IconBuildingHospital,
-  IconEye,
-} from "@tabler/icons-react";
+import { P, PATIENT_NAME_FIELD_ACCESS_KEYS, PATIENT_UHID_FIELD_ACCESS_KEY } from "@medbrains/types";
+import { IconSearch } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
-import { OperationalSignal, PatientSearchSelect, useProtectedFieldAccess } from "@/components";
+import { PatientSearchSelect, useProtectedFieldAccess } from "@/components";
 import { loadFailedTitle, QueryError } from "@/components/QueryError";
 import { Alert, Button, Input, Modal, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
-import { ipdAdmissionWorkspaceTabRoute } from "../ipd-workspace";
+import { BedCensusCard } from "./BedCensusCard";
+import { filterBedDashboardRows, WARD_BOARD_QUICK_STATUSES } from "./bed-board-filters";
 import { BedTransferModal } from "./bed-transfer-modal";
 import { BedTurnaroundView } from "./bed-turnaround";
-import {
-  bedDashboardSignalLabel,
-  bedDashboardStatusIcon,
-  bedDashboardStatusLabel,
-  bedDashboardStatusShape,
-  bedDashboardStatusTone,
-  bedStatusColors,
-  protectedIpdPatientIdentifier,
-  protectedIpdPatientName,
-} from "./shared";
+import { protectedIpdPatientIdentifier, protectedIpdPatientName } from "./shared";
+import { WardChipBar } from "./WardChipBar";
 
 export function BedDashboardTab() {
   const { t } = useTranslation("ipd");
   const canManageBeds = useHasPermission(P.IPD.BEDS_MANAGE);
   const canViewAdmissions = useHasPermission(P.IPD.ADMISSIONS_VIEW);
+  const canAdmit = useHasPermission(P.IPD.ADMISSIONS_CREATE);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [filterWard, setFilterWard] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [showTurnaround, setShowTurnaround] = useState(false);
   const patientNameAccess = useProtectedFieldAccess(undefined, PATIENT_NAME_FIELD_ACCESS_KEYS);
   const uhidAccess = useProtectedFieldAccess(PATIENT_UHID_FIELD_ACCESS_KEY);
@@ -201,43 +183,16 @@ export function BedDashboardTab() {
 
   const summaryRows = (summaryData ?? []) as BedDashboardSummary[];
   const beds = (bedsData ?? []) as BedDashboardRow[];
-
-  // Aggregate totals across all wards
-  const totals = summaryRows.reduce(
-    (acc, r) => ({
-      total: acc.total + r.total,
-      vacant_clean: acc.vacant_clean + r.vacant_clean,
-      vacant_dirty: acc.vacant_dirty + r.vacant_dirty,
-      occupied: acc.occupied + r.occupied,
-      reserved: acc.reserved + r.reserved,
-      maintenance: acc.maintenance + r.maintenance,
-      blocked: acc.blocked + r.blocked,
-    }),
-    {
-      total: 0,
-      vacant_clean: 0,
-      vacant_dirty: 0,
-      occupied: 0,
-      reserved: 0,
-      maintenance: 0,
-      blocked: 0,
-    },
-  );
+  const visibleBeds = useMemo(() => filterBedDashboardRows(beds, search), [beds, search]);
 
   const wardOptions = summaryRows.flatMap((row) =>
     row.ward_id
       ? [{ value: row.ward_id, label: row.ward_name ?? t("bedDashboard.unknownWard") }]
       : [],
   );
-  const statusOptions = BED_BOARD_STATUS_VALUES.map((status) => ({
-    value: status,
-    label: bedDashboardStatusLabel(t, status),
-  }));
 
   return (
-    <Stack>
-      {/* Zero vacant beds is a fact a bed manager acts on; a failed read
-          must say so instead of drawing seven zeros. */}
+    <Stack gap="sm">
       {summaryError && (
         <QueryError
           error={summaryError}
@@ -245,100 +200,35 @@ export function BedDashboardTab() {
           title={loadFailedTitle("Bed counts", summaryData !== undefined)}
         />
       )}
-      {(!summaryError || summaryData !== undefined) && (
-        <SimpleGrid cols={{ base: 2, sm: 4, md: 7 }}>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              label={t("bedDashboard.summary.total")}
-              shape="pill"
-              size="xs"
-              tone="neutral"
-              value={totals.total}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("vacant_clean")}
-              label={bedDashboardSignalLabel(t, "vacant_clean")}
-              shape={bedDashboardStatusShape("vacant_clean")}
-              size="xs"
-              tone={bedDashboardStatusTone("vacant_clean")}
-              value={totals.vacant_clean}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("vacant_dirty")}
-              label={bedDashboardSignalLabel(t, "vacant_dirty")}
-              shape={bedDashboardStatusShape("vacant_dirty")}
-              size="xs"
-              tone={bedDashboardStatusTone("vacant_dirty")}
-              value={totals.vacant_dirty}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("occupied")}
-              label={bedDashboardSignalLabel(t, "occupied")}
-              shape={bedDashboardStatusShape("occupied")}
-              size="xs"
-              tone={bedDashboardStatusTone("occupied")}
-              value={totals.occupied}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("reserved")}
-              label={bedDashboardSignalLabel(t, "reserved")}
-              shape={bedDashboardStatusShape("reserved")}
-              size="xs"
-              tone={bedDashboardStatusTone("reserved")}
-              value={totals.reserved}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("maintenance")}
-              label={bedDashboardSignalLabel(t, "maintenance")}
-              shape={bedDashboardStatusShape("maintenance")}
-              size="xs"
-              tone={bedDashboardStatusTone("maintenance")}
-              value={totals.maintenance}
-            />
-          </Card>
-          <Card withBorder p="xs">
-            <OperationalSignal
-              icon={bedDashboardStatusIcon("blocked")}
-              label={bedDashboardSignalLabel(t, "blocked")}
-              shape={bedDashboardStatusShape("blocked")}
-              size="xs"
-              tone={bedDashboardStatusTone("blocked")}
-              value={totals.blocked}
-            />
-          </Card>
-        </SimpleGrid>
-      )}
 
-      <Group>
-        <Select
-          placeholder={t("placeholder.filterByWard")}
-          data={wardOptions}
-          value={filterWard}
-          onChange={setFilterWard}
-          clearable
-          w={200}
-        />
-        <Select
-          placeholder={t("placeholder.filterByStatus")}
-          data={statusOptions}
-          value={filterStatus}
-          onChange={setFilterStatus}
-          clearable
-          w={200}
-        />
+      <WardChipBar wards={wardOptions} activeWard={filterWard} onSelect={setFilterWard} />
+      <Group justify="space-between" wrap="wrap" gap="xs">
+        <Group gap="xs" wrap="wrap">
+          <Input
+            placeholder="Search patient, UHID, or bed"
+            aria-label="Search ward beds"
+            leftSection={<IconSearch size={16} />}
+            value={search}
+            onChange={(e) => setSearch(e.currentTarget.value)}
+            w={240}
+          />
+          {WARD_BOARD_QUICK_STATUSES.map((chip) => {
+            const active = filterStatus === chip.value;
+            return (
+              <Button
+                key={chip.label}
+                size="compact-xs"
+                tone={active ? "primary" : "secondary"}
+                onClick={() => setFilterStatus(chip.value)}
+              >
+                {chip.label}
+              </Button>
+            );
+          })}
+        </Group>
         <Button
           tone={showTurnaround ? "primary" : "secondary"}
-          size="sm"
+          size="xs"
           onClick={() => setShowTurnaround((v) => !v)}
         >
           {t("bedDashboard.actions.turnaround")}
@@ -367,186 +257,30 @@ export function BedDashboardTab() {
       {isLoading ? (
         <Text c="dimmed">{t("bedDashboard.loadingBeds")}</Text>
       ) : bedsError && bedsData === undefined ? null : (
-        <SimpleGrid cols={{ base: 2, sm: 3, md: 4, lg: 6 }}>
-          {beds.map((bed) => {
-            const bedStatus = bed.bed_status;
-            const admissionId = bed.admission_id;
-            // A map lookup, not a hook — hooks cannot be called in a map.
-            const held = heldByLocationId.get(bed.bed_location_id);
-            const patientName = protectedIpdPatientName(bed.patient_name, patientNameAccess);
-            const patientUhid = protectedIpdPatientIdentifier(bed.patient_uhid, uhidAccess);
-
-            return (
-              <Card
-                key={bed.bed_state_id}
-                withBorder
-                p="xs"
-                style={{
-                  borderLeft: `4px solid var(--mantine-color-${bedStatusColors[bedStatus] ?? "slate"}-5)`,
-                }}
-              >
-                <Text size="sm" fw={600}>
-                  {bed.bed_name}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {bed.ward_name ?? t("bedDashboard.unassignedWard")}
-                  {" · "}
-                  {/* "Is a bed free" is rarely the question. "Is an ICU bed
-                      free", "is a private room free" is — the class sets both
-                      the tariff and whether the patient can safely go there.
-                      Saying "No class set" rather than showing nothing is the
-                      difference between a bed nobody has classified and a
-                      general-ward bed. */}
-                  {bed.bed_type_name ?? t("bedDashboard.noBedType")}
-                </Text>
-                <Group gap={4} mt={6} wrap="wrap">
-                  <OperationalSignal
-                    icon={bedDashboardStatusIcon(bedStatus)}
-                    label={bedDashboardSignalLabel(t, bedStatus)}
-                    shape={bedDashboardStatusShape(bedStatus)}
-                    size="xs"
-                    tone={bedDashboardStatusTone(bedStatus)}
-                    value={bedDashboardStatusLabel(t, bedStatus)}
-                  />
-                  {admissionId && (
-                    <OperationalSignal
-                      icon={IconBuildingHospital}
-                      label={t("bedDashboard.patient.activeAdmission")}
-                      shape="token"
-                      size="xs"
-                      tone="active"
-                    />
-                  )}
-                  {/* Without this a held bed is indistinguishable from a free
-                      one, and the clerk who holds it is the only person who
-                      knows. The admission gate would refuse the assignment
-                      with no warning anywhere on the board. */}
-                  {held && (
-                    <OperationalSignal
-                      icon={IconBookmark}
-                      label={t("bedDashboard.hold.signalLabel")}
-                      shape="token"
-                      size="xs"
-                      tone="blocked"
-                      value={t("bedDashboard.hold.signalValue")}
-                    />
-                  )}
-                </Group>
-                {admissionId ? (
-                  <Stack gap={0} mt={4}>
-                    <Text size="xs">{patientName}</Text>
-                    <Text size="xs" c="dimmed">
-                      {patientUhid}
-                    </Text>
-                  </Stack>
-                ) : (
-                  <Text size="xs" c="dimmed" mt={4}>
-                    {t("bedDashboard.patient.noActiveAdmission")}
-                  </Text>
-                )}
-                {canViewAdmissions && admissionId && (
-                  <Button
-                    tone="ghost"
-                    size="compact-xs"
-                    mt={6}
-                    leftSection={<IconEye size={12} />}
-                    onClick={() => navigate(ipdAdmissionWorkspaceTabRoute(admissionId, "overview"))}
-                  >
-                    {t("bedDashboard.actions.openAdmission")}
-                  </Button>
-                )}
-                {/* Moving a patient between beds is the board's most common
-                    action — step-up from Emergency to ICU, out of recovery
-                    after theatre, a class change the family has asked for.
-                    It existed only on the admission record, which means the
-                    person looking at the beds had to go and find the patient
-                    first. */}
-                {canManageBeds && admissionId && bed.patient_id && (
-                  <Button
-                    tone="secondary"
-                    size="compact-xs"
-                    mt={6}
-                    leftSection={<IconArrowsExchange size={12} />}
-                    onClick={() =>
-                      setTransferFor({
-                        admissionId,
-                        patientId: bed.patient_id ?? "",
-                      })
-                    }
-                  >
-                    {t("bedDashboard.actions.transfer")}
-                  </Button>
-                )}
-                {bed.blocked_reason && (
-                  <Text size="xs" c="dimmed" mt={4}>
-                    {bed.blocked_reason}
-                    {bed.status_changed_by_name
-                      ? ` — ${bed.status_changed_by_name}${
-                          bed.status_changed_at
-                            ? `, ${new Date(bed.status_changed_at).toLocaleString()}`
-                            : ""
-                        }`
-                      : ""}
-                  </Text>
-                )}
-                {held && (
-                  <Text size="xs" c="dimmed" mt={4}>
-                    {t("bedDashboard.hold.untilLabel", {
-                      until: new Date(held.reserved_until).toLocaleString(),
-                    })}
-                    {held.purpose ? ` — ${held.purpose}` : ""}
-                  </Text>
-                )}
-                {canReserveBeds &&
-                  (held ? (
-                    <Button
-                      tone="ghost"
-                      size="compact-xs"
-                      mt={6}
-                      loading={releaseMutation.isPending}
-                      onClick={() => releaseMutation.mutate(held.id)}
-                    >
-                      {t("bedDashboard.hold.release")}
-                    </Button>
-                  ) : (
-                    bedStatus === "vacant_clean" &&
-                    !admissionId && (
-                      <Button
-                        tone="secondary"
-                        size="compact-xs"
-                        mt={6}
-                        leftSection={<IconBookmark size={12} />}
-                        onClick={() => openHoldModal(bed)}
-                      >
-                        {t("bedDashboard.hold.action")}
-                      </Button>
-                    )
-                  ))}
-                {canManageBeds && bedStatus !== "occupied" && (
-                  <Select
-                    size="xs"
-                    mt={4}
-                    placeholder={t("placeholder.changeStatus")}
-                    data={BED_BOARD_MUTABLE_STATUS_VALUES.filter(
-                      (statusOption) => statusOption !== bedStatus,
-                    ).map((statusOption) => ({
-                      value: statusOption,
-                      label: bedDashboardStatusLabel(t, statusOption),
-                    }))}
-                    onChange={(value) => {
-                      if (value) requestStatusChange(bed, value);
-                    }}
-                    clearable
-                  />
-                )}
-              </Card>
-            );
-          })}
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="sm">
+          {visibleBeds.map((bed) => (
+            <BedCensusCard
+              key={bed.bed_state_id}
+              bed={bed}
+              held={heldByLocationId.get(bed.bed_location_id)}
+              patientName={protectedIpdPatientName(bed.patient_name, patientNameAccess)}
+              patientUhid={protectedIpdPatientIdentifier(bed.patient_uhid, uhidAccess)}
+              canViewAdmissions={canViewAdmissions}
+              canAdmit={canAdmit}
+              canManageBeds={canManageBeds}
+              canReserveBeds={canReserveBeds}
+              releasePending={releaseMutation.isPending}
+              onTransfer={(admissionId, patientId) => setTransferFor({ admissionId, patientId })}
+              onOpenHold={openHoldModal}
+              onReleaseHold={(holdId) => releaseMutation.mutate(holdId)}
+              onStatusChange={requestStatusChange}
+            />
+          ))}
         </SimpleGrid>
       )}
-      {beds.length === 0 && !isLoading && !bedsError && (
+      {visibleBeds.length === 0 && !isLoading && !bedsError && (
         <Text c="dimmed" size="sm">
-          {t("bedDashboard.noBedsFound")}
+          {search.trim() ? "No beds match your search." : t("bedDashboard.noBedsFound")}
         </Text>
       )}
 

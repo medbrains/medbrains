@@ -867,6 +867,10 @@ export interface Encounter {
   visit_type: string | null;
   /** The hospital OPD number for this visit, when it keeps one per visit. */
   encounter_number?: string | null;
+  /** Facility where this visit took place; null for unbackfilled multi-facility history (MB-205). */
+  facility_id?: string | null;
+  /** Provenance of `facility_id`: explicitly recorded or backfilled for a single-facility tenant. */
+  facility_source?: "recorded" | "backfill_single" | null;
   /** Recorded at reception. The doctor's clinical version lives on the consultation. */
   chief_complaint: string | null;
   created_at: string;
@@ -882,6 +886,116 @@ export interface OpdRegistrationPolicy {
 export interface OpdAutoCloseSetting {
   /** 15 to 1440; null is off. */
   after_minutes: number | null;
+}
+
+/** Execution autonomy mode for an individual hospital workflow module. */
+export type AutonomyMode = "Off" | "DraftAndConfirm" | "HandsFree";
+
+/** Immovable clinical/statutory checkpoint that can never run in HandsFree mode. */
+export type StatutoryHardLock =
+  | "ControlledSubstanceDispense"
+  | "StatutoryDiagnosticForm"
+  | "BloodCrossmatch"
+  | "CriticalLabValue"
+  | "ClinicalSignOff";
+
+/** Per-module autonomy policy with fail-safe Off defaults. */
+export interface AutonomyPolicy {
+  registration_intake: AutonomyMode;
+  triage_vitals: AutonomyMode;
+  opd_lifecycle: AutonomyMode;
+  lab_normal_dispatch: AutonomyMode;
+  pharmacy_staging: AutonomyMode;
+  housekeeping_turnover: AutonomyMode;
+}
+
+/** Descriptor for an immovable statutory hard lock returned alongside policy. */
+export interface StatutoryLockDescriptor {
+  lock: StatutoryHardLock;
+  allows_hands_free: boolean;
+  basis: string;
+}
+
+/** Response payload for GET and PUT /api/opd/agentic/policy. */
+export interface AgenticPolicyResponse {
+  policy: AutonomyPolicy;
+  statutory_locks: StatutoryLockDescriptor[];
+}
+
+/** Request payload for PUT /api/opd/agentic/policy. */
+export interface UpdateAgenticPolicyRequest {
+  policy: AutonomyPolicy;
+  reason?: string;
+}
+
+/** Encounter order snapshot for POST /api/opd/agentic/lifecycle/evaluate. */
+export interface EvaluateOpdLifecycleRequest {
+  clinician_signed_off: boolean;
+  pending_lab_orders: number;
+  pending_radiology_orders: number;
+  pending_pharmacy_orders: number;
+  normal_diagnostic_results_arrived: boolean;
+  has_critical_lab_value: boolean;
+}
+
+/** Deterministic next transition returned by the OPD lifecycle state machine. */
+export type OpdLifecycleDecision =
+  | "HardBlockedCriticalAlert"
+  | "AwaitingClinicianSignOff"
+  | "AutoCloseEncounter"
+  | "DraftAutoClosePrompt"
+  | "StayOpenManual"
+  | "HoldForDiagnostics"
+  | "QueueZeroFeeReportReview"
+  | "HoldForPharmacyDispense";
+
+/** Response payload for POST /api/opd/agentic/lifecycle/evaluate. */
+export interface EvaluateOpdLifecycleResponse {
+  policy_mode: AutonomyMode;
+  decision: OpdLifecycleDecision;
+}
+
+/** Recorded outcome for a single agentic evaluation or action. */
+export type AgenticRunOutcome =
+  | "AutoApplied"
+  | "HitlDrafted"
+  | "HitlApproved"
+  | "HitlRejected"
+  | "StatutoryBlocked"
+  | "Failed";
+
+/** Persisted trace entry returned inside GET /api/opd/agentic/observability. */
+export interface AgenticTraceEntry {
+  id: string;
+  created_at: string;
+  actor_id?: string | null;
+  record: {
+    module_key: string;
+    action: string;
+    autonomy_mode: AutonomyMode;
+    outcome: AgenticRunOutcome;
+    statutory_lock?: string | null;
+    model_provider: string;
+    latency_ms: number;
+    input_tokens: number;
+    output_tokens: number;
+    rationale: string;
+  };
+}
+
+/** Response payload for GET /api/opd/agentic/observability. */
+export interface AgenticObservabilitySummary {
+  total_runs: number;
+  auto_applied: number;
+  hitl_drafted: number;
+  hitl_approved: number;
+  hitl_rejected: number;
+  statutory_blocked: number;
+  failed: number;
+  p95_latency_ms: number;
+  total_tokens: number;
+  by_module: Array<{ module_key: string; total_runs: number }>;
+  recent_traces: AgenticTraceEntry[];
 }
 
 export interface OpdQueue {
@@ -975,6 +1089,8 @@ export interface EncounterListResponse {
 export interface CreateEncounterRequest {
   patient_id: string;
   department_id: string;
+  /** Facility where the visit is taking place (optional; auto-resolved for single-facility tenants). */
+  facility_id?: string;
   doctor_id?: string;
   appointment_id?: string | null;
   notes?: string;
@@ -1683,6 +1799,25 @@ export interface Vital {
   recorded_by: string;
   recorded_at: string;
   created_at: string;
+}
+
+/** Vitals and red-flag payload for POST /api/opd/agentic/triage/classify. */
+export interface TriageVitalsInput {
+  spo2_pct?: number | null;
+  systolic_bp?: number | null;
+  heart_rate?: number | null;
+  temp_tenths_c?: number | null;
+  red_flag_symptom: boolean;
+}
+
+/** Deterministic clinical triage acuity bucket. */
+export type TriageAcuity = "RedImmediate" | "YellowUrgent" | "GreenRoutine";
+
+/** Response payload for POST /api/opd/agentic/triage/classify. */
+export interface TriageAssessment {
+  acuity: TriageAcuity;
+  reason: string;
+  escalate_immediately: boolean;
 }
 
 /** A nursing reading with the early-warning score charted with it. */

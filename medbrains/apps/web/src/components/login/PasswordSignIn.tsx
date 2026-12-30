@@ -7,6 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
+import { useTurnstile } from "@/components/TurnstileWidget";
 import { Alert, Button } from "@/components/ui";
 import {
   DEFAULT_LOGIN_FORM_VALUES,
@@ -24,31 +25,33 @@ interface PasswordSignInProps {
   initialCredentials?: { username: string; password: string } | null;
 }
 
-/** Username and password for one hospital, with the two-factor step. */
-export function PasswordSignIn({ hospitalCode, initialCredentials }: PasswordSignInProps) {
+/** Submits username/password login with Turnstile verification and MFA state handling. */
+function usePasswordLogin(
+  hospitalCode: string,
+  mfaStep: boolean,
+  mfaCode: string,
+  captcha: ReturnType<typeof useTurnstile>,
+  onMfaRequired: () => void,
+) {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
   const setPermissions = usePermissionStore((s) => s.setPermissions);
-  const form = useForm<LoginFormInput>({
-    resolver: zodResolver(loginFormSchema),
-    defaultValues: { ...DEFAULT_LOGIN_FORM_VALUES, ...initialCredentials },
-  });
-  const [mfaStep, setMfaStep] = useState(false);
-  const [mfaCode, setMfaCode] = useState("");
-
-  const login = useMutation({
+  return useMutation({
     mutationFn: (values: LoginFormInput) =>
-      sessionService.login({
-        username: values.username,
-        password: values.password,
-        hospital_code: hospitalCode,
-        ...(mfaStep ? { mfa_code: mfaCode } : {}),
-      }),
-    // The refusal is shown on the form (below); no global "Action failed" toast.
+      sessionService.login(
+        {
+          username: values.username,
+          password: values.password,
+          hospital_code: hospitalCode,
+          ...(mfaStep ? { mfa_code: mfaCode } : {}),
+        },
+        captcha.token,
+      ),
+    onSettled: captcha.reset,
     onError: () => undefined,
     onSuccess: (data) => {
       if (data.mfa_required) {
-        setMfaStep(true);
+        onMfaRequired();
         return;
       }
       rememberHospitalCode(hospitalCode);
@@ -65,6 +68,18 @@ export function PasswordSignIn({ hospitalCode, initialCredentials }: PasswordSig
       void navigate("/home");
     },
   });
+}
+
+/** Username and password for one hospital, with the two-factor step. */
+export function PasswordSignIn({ hospitalCode, initialCredentials }: PasswordSignInProps) {
+  const form = useForm<LoginFormInput>({
+    resolver: zodResolver(loginFormSchema),
+    defaultValues: { ...DEFAULT_LOGIN_FORM_VALUES, ...initialCredentials },
+  });
+  const [mfaStep, setMfaStep] = useState(false);
+  const [mfaCode, setMfaCode] = useState("");
+  const captcha = useTurnstile("his_login");
+  const login = usePasswordLogin(hospitalCode, mfaStep, mfaCode, captcha, () => setMfaStep(true));
 
   return (
     <form onSubmit={form.handleSubmit((values) => login.mutate(values))}>
@@ -123,7 +138,15 @@ export function PasswordSignIn({ hospitalCode, initialCredentials }: PasswordSig
             size="md"
           />
         )}
-        <Button tone="primary" type="submit" fullWidth loading={login.isPending} size="md">
+        {captcha.widget}
+        <Button
+          tone="primary"
+          type="submit"
+          fullWidth
+          loading={login.isPending}
+          disabled={!captcha.ready}
+          size="md"
+        >
           {mfaStep ? "Verify & Sign In" : "Sign In"}
         </Button>
       </Stack>

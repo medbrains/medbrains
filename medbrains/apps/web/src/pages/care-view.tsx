@@ -2,41 +2,11 @@ import { Select, Tabs } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
 import type { WardListRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import {
-  IconActivityHeartbeat,
-  IconBabyBottle,
-  IconBabyCarriage,
-  IconBed,
-  IconBellRinging,
-  IconBottle,
-  IconBrain,
-  IconCandy,
-  IconClipboardList,
-  IconDroplet,
-  IconDropletFilled,
-  IconDroplets,
-  IconFlask,
-  IconHeartbeat,
-  IconHeartRateMonitor,
-  IconLogout,
-  IconLungs,
-  IconLungsFilled,
-  IconMedicalCross,
-  IconMoodConfuzed,
-  IconMoodSad,
-  IconPill,
-  IconReportMedical,
-  IconSalad,
-  IconStethoscope,
-  IconUserHeart,
-  IconVirus,
-  IconWalk,
-  IconWaveSine,
-} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { PageHeader } from "@/components";
+import { OverflowTabBar } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { careViewService } from "@/services/careView.service";
 import { AldreteTab } from "./care-view/AldreteTab";
@@ -46,6 +16,7 @@ import { ChildPughTab } from "./care-view/ChildPughTab";
 import { CiwaArTab } from "./care-view/CiwaArTab";
 import { CpotTab } from "./care-view/CpotTab";
 import { Curb65Tab } from "./care-view/Curb65Tab";
+import { buildCareViewTabs } from "./care-view/care-view-tabs";
 import { DischargeTrackerTab } from "./care-view/DischargeTrackerTab";
 import { EscalationsTab } from "./care-view/EscalationsTab";
 import { GcsTab } from "./care-view/GcsTab";
@@ -98,6 +69,11 @@ export function CareViewPage() {
     ...(wards?.map((ward) => ({ value: ward.id, label: ward.name })) ?? []),
   ];
 
+  const careTabs = useMemo(
+    () => buildCareViewTabs({ canEws, canMyTasks, canHandover, canDischarge }),
+    [canEws, canMyTasks, canHandover, canDischarge],
+  );
+
   return (
     <div>
       <PageHeader
@@ -116,103 +92,11 @@ export function CareViewPage() {
       />
 
       <Tabs value={activeTab} onChange={setActiveTab}>
-        <Tabs.List>
-          <Tabs.Tab value="grid" leftSection={<IconBed size={16} />}>
-            Patient Grid
-          </Tabs.Tab>
-          {canEws && (
-            <Tabs.Tab value="escalations" leftSection={<IconBellRinging size={16} />}>
-              Escalations
-            </Tabs.Tab>
-          )}
-          {canMyTasks && (
-            <Tabs.Tab value="tasks" leftSection={<IconClipboardList size={16} />}>
-              My Tasks
-            </Tabs.Tab>
-          )}
-          {canHandover && (
-            <Tabs.Tab value="handover" leftSection={<IconUserHeart size={16} />}>
-              Handover
-            </Tabs.Tab>
-          )}
-          {canDischarge && (
-            <Tabs.Tab value="discharge" leftSection={<IconLogout size={16} />}>
-              Discharge Tracker
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="vte" leftSection={<IconHeartbeat size={16} />}>
-            VTE Risk
-          </Tabs.Tab>
-          <Tabs.Tab value="news2" leftSection={<IconActivityHeartbeat size={16} />}>
-            NEWS2
-          </Tabs.Tab>
-          <Tabs.Tab value="sepsis" leftSection={<IconVirus size={16} />}>
-            Sepsis (qSOFA)
-          </Tabs.Tab>
-          <Tabs.Tab value="sepsis-bundle" leftSection={<IconDroplet size={16} />}>
-            Sepsis Bundle
-          </Tabs.Tab>
-          <Tabs.Tab value="med-recon" leftSection={<IconPill size={16} />}>
-            Med Reconciliation
-          </Tabs.Tab>
-          <Tabs.Tab value="aldrete" leftSection={<IconLungs size={16} />}>
-            Aldrete (PACU)
-          </Tabs.Tab>
-          <Tabs.Tab value="meows" leftSection={<IconBabyCarriage size={16} />}>
-            MEOWS
-          </Tabs.Tab>
-          <Tabs.Tab value="pews" leftSection={<IconBabyBottle size={16} />}>
-            PEWS
-          </Tabs.Tab>
-          <Tabs.Tab value="nutrition" leftSection={<IconSalad size={16} />}>
-            Nutrition (MUST)
-          </Tabs.Tab>
-          <Tabs.Tab value="hypoglycemia" leftSection={<IconCandy size={16} />}>
-            Hypoglycaemia
-          </Tabs.Tab>
-          <Tabs.Tab value="gcs" leftSection={<IconBrain size={16} />}>
-            GCS
-          </Tabs.Tab>
-          <Tabs.Tab value="cam-icu" leftSection={<IconMoodConfuzed size={16} />}>
-            CAM-ICU
-          </Tabs.Tab>
-          <Tabs.Tab value="cpot" leftSection={<IconMoodSad size={16} />}>
-            CPOT Pain
-          </Tabs.Tab>
-          <Tabs.Tab value="wells-pe" leftSection={<IconLungsFilled size={16} />}>
-            Wells PE
-          </Tabs.Tab>
-          <Tabs.Tab value="cha2ds2-vasc" leftSection={<IconHeartRateMonitor size={16} />}>
-            CHA₂DS₂-VASc
-          </Tabs.Tab>
-          <Tabs.Tab value="has-bled" leftSection={<IconDroplets size={16} />}>
-            HAS-BLED
-          </Tabs.Tab>
-          <Tabs.Tab value="ciwa-ar" leftSection={<IconBottle size={16} />}>
-            CIWA-Ar
-          </Tabs.Tab>
-          <Tabs.Tab value="child-pugh" leftSection={<IconFlask size={16} />}>
-            Child-Pugh
-          </Tabs.Tab>
-          <Tabs.Tab value="sofa" leftSection={<IconWaveSine size={16} />}>
-            SOFA
-          </Tabs.Tab>
-          <Tabs.Tab value="meld" leftSection={<IconReportMedical size={16} />}>
-            MELD
-          </Tabs.Tab>
-          <Tabs.Tab value="curb-65" leftSection={<IconStethoscope size={16} />}>
-            CURB-65
-          </Tabs.Tab>
-          <Tabs.Tab value="glasgow-blatchford" leftSection={<IconMedicalCross size={16} />}>
-            GI Bleed (GBS)
-          </Tabs.Tab>
-          <Tabs.Tab value="wells-dvt" leftSection={<IconWalk size={16} />}>
-            Wells DVT
-          </Tabs.Tab>
-          <Tabs.Tab value="paeds-fluid" leftSection={<IconDropletFilled size={16} />}>
-            Paeds Fluid
-          </Tabs.Tab>
-        </Tabs.List>
+        <OverflowTabBar
+          items={careTabs}
+          activeTab={activeTab ?? "grid"}
+          onSelectTab={setActiveTab}
+        />
 
         <Tabs.Panel value="grid" pt="md">
           <PatientGridTab wardId={selectedWard} />

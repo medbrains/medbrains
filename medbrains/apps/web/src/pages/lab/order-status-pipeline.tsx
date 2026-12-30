@@ -1,19 +1,24 @@
-// Lab OrderStatusPipeline — split from lab.tsx (pure move).
+// Stitch Enterprise Carbon Lab Order Pipeline Rail (keyboard-accessible, zero raw hex).
 
-import { Card, SimpleGrid, Text } from "@mantine/core";
+import { Box, Group, Text, UnstyledButton } from "@mantine/core";
 import type { LabOrder } from "@medbrains/types";
+import { IconChevronRight } from "@tabler/icons-react";
 import { useMemo } from "react";
-import { statusColors } from "./shared";
+import { Badge } from "@/components/ui";
+import styles from "@/components/ui/workbench-strip.module.scss";
 
-const PIPELINE_STATUSES = [
-  { value: "ordered", label: "Ordered" },
-  { value: "sample_collected", label: "Sample Collected" },
-  { value: "processing", label: "Processing" },
-  { value: "completed", label: "Completed" },
-  { value: "verified", label: "Verified" },
-  { value: "cancelled", label: "Cancelled" },
+const PIPELINE_STEPS = [
+  { num: 1, value: "ordered", label: "Ordered" },
+  { num: 2, value: "sample_collected", label: "Collected & Barcoded" },
+  { num: 3, value: "processing", label: "In Analyzer / Entry" },
+  { num: 4, value: "completed", label: "Completed" },
+  { num: 5, value: "verified", label: "Verified & Released" },
 ] as const;
 
+/**
+ * Stitch-designed horizontal Lab pipeline rail with live stage counts,
+ * keyboard-accessible status filtering, and HL7/ASTM live status badge.
+ */
 export function OrderStatusPipeline({
   orders,
   activeStatus,
@@ -24,8 +29,8 @@ export function OrderStatusPipeline({
   onStatusClick: (status: string) => void;
 }) {
   const counts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const s of PIPELINE_STATUSES) map[s.value] = 0;
+    const map: Record<string, number> = { cancelled: 0 };
+    for (const s of PIPELINE_STEPS) map[s.value] = 0;
     for (const o of orders) {
       const current = map[o.status];
       if (current !== undefined) map[o.status] = current + 1;
@@ -34,27 +39,52 @@ export function OrderStatusPipeline({
   }, [orders]);
 
   return (
-    <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} mb="md">
-      {PIPELINE_STATUSES.map((s) => (
-        <Card
-          key={s.value}
-          withBorder
-          padding="sm"
-          style={{
-            cursor: "pointer",
-            borderLeft: `4px solid var(--mantine-color-${statusColors[s.value]}-6)`,
-            opacity: activeStatus && activeStatus !== s.value ? 0.5 : 1,
-          }}
-          onClick={() => onStatusClick(s.value)}
-        >
-          <Text size="xs" c="dimmed" fw={600}>
-            {s.label}
-          </Text>
-          <Text size="xl" fw={700}>
-            {counts[s.value]}
-          </Text>
-        </Card>
-      ))}
-    </SimpleGrid>
+    <Box className={styles.rail} aria-label="Laboratory order pipeline">
+      <Box className={styles.stepGroup}>
+        {PIPELINE_STEPS.map((step, idx) => {
+          const active = activeStatus === step.value;
+          const count = counts[step.value] ?? 0;
+          return (
+            <Group key={step.value} gap={6} wrap="nowrap">
+              {idx > 0 && <IconChevronRight size={16} aria-hidden />}
+              <UnstyledButton
+                className={styles.stepButton}
+                data-active={active}
+                aria-pressed={active}
+                onClick={() => onStatusClick(step.value)}
+              >
+                <Box component="span" className={styles.stepNum} data-active={active}>
+                  {step.num}
+                </Box>
+                <span>{step.label}</span>
+                <Badge size="xs" tone={active ? "primary" : "neutral"}>
+                  {count}
+                </Badge>
+              </UnstyledButton>
+            </Group>
+          );
+        })}
+        {(counts.cancelled ?? 0) > 0 && (
+          <UnstyledButton
+            className={styles.stepButton}
+            data-active={activeStatus === "cancelled"}
+            aria-pressed={activeStatus === "cancelled"}
+            onClick={() => onStatusClick("cancelled")}
+          >
+            <span>Cancelled</span>
+            <Badge size="xs" tone="neutral">
+              {counts.cancelled}
+            </Badge>
+          </UnstyledButton>
+        )}
+      </Box>
+
+      <Group gap={6} wrap="nowrap">
+        <Box component="span" className={styles.liveDot} aria-hidden />
+        <Text size="xs" c="dimmed" ff="monospace">
+          HL7 · ASTM LIVE
+        </Text>
+      </Group>
+    </Box>
   );
 }

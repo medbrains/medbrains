@@ -23,7 +23,13 @@ pub mod report_runner;
 pub mod s3_presign;
 pub mod scrub;
 pub mod search;
+pub use medbrains_authz::{AuthzBackend, backend_pg::PgAuthzBackend};
+pub use medbrains_kernel::{
+    Actor as SettingsActor, config as settings_config, config_schema as settings_schema,
+};
 pub mod settings_guard;
+#[cfg(test)]
+mod settings_guard_tests;
 pub mod shutdown;
 pub mod state;
 pub mod step_up;

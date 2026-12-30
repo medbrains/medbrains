@@ -1,0 +1,63 @@
+// Stitch-aligned Enterprise Carbon IPD Bed Census Grid styles (tokens only).
+
+.bedCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--mantine-radius-xs);
+  border: 1px solid var(--mb-border);
+  background: var(--mb-card-bg);
+  min-block-size: 168px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+
+  &:hover {
+    border-color: var(--mb-accent-primary);
+  }
+
+  &[data-state="occupied"] {
+    border-top: 2px solid var(--mb-accent-primary);
+  }
+
+  &[data-state="vacant_clean"] {
+    border-style: dashed;
+    border-color: var(--mb-normal-border);
+  }
+
+  &[data-state="vacant_dirty"] {
+    border-style: dashed;
+    border-color: var(--mb-abnormal-border);
+  }
+
+  &[data-state="blocked"],
+  &[data-state="maintenance"] {
+    border-top: 2px solid var(--mb-accent-danger);
+  }
+
+  &[data-state="reserved"] {
+    border-top: 2px solid var(--mb-accent-warning);
+  }
+}
+
+.bedTitle {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mb-text-muted);
+}
+
+.infoBox {
+  padding: 6px 8px;
+  border: 1px solid var(--mb-border-subtle);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-bg-subtle);
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

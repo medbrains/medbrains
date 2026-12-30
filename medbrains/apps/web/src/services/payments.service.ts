@@ -21,8 +21,10 @@ export const paymentsService = {
     paymentsApi.createVirtualAccount(data),
   getPaymentStatus: (id: string) => paymentsApi.getPaymentStatus(id),
   verifyPayment: (data: VerifyPaymentInput) => paymentsApi.verifyPayment(data),
-  initiateRefund: (data: Parameters<typeof paymentsApi.initiateRefund>[0]) =>
-    paymentsApi.initiateRefund(data),
+  initiateRefund: (
+    data: Parameters<typeof paymentsApi.initiateRefund>[0],
+    idempotencyKey?: string,
+  ) => paymentsApi.initiateRefund(data, idempotencyKey),
   generateUpiQr: (data: GenerateUpiQrInput) => paymentsApi.generateUpiQr(data),
   createPaymentLink: (data: Parameters<typeof paymentsApi.createPaymentLink>[0]) =>
     paymentsApi.createPaymentLink(data),

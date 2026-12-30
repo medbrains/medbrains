@@ -11,7 +11,7 @@
 //! object fan-out is **bounded** (`MAX_FANOUT`) and **batched** into a single
 //! `bulk_check` (N→1) rather than a per-object loop.
 
-mod handoff;
+pub mod handoff;
 pub mod mental_health;
 mod order_cancel;
 pub use handoff::{BILLING, HandOff, PATHOLOGY, PHARMACY, hand_off, hand_visit_to_billing};

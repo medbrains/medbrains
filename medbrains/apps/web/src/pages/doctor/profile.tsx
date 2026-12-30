@@ -21,6 +21,8 @@ import { IconUserCog } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { PageHeader } from "@/components/PageHeader";
+import { MySignatureCard } from "@/components/Signatures/MySignatureCard";
+import { PasskeysCard } from "@/components/Signatures/PasskeysCard";
 import { Badge, Button } from "@/components/ui";
 import {
   DEFAULT_DOCTOR_PROFILE_FORM_VALUES,
@@ -121,6 +123,10 @@ export default function DoctorProfilePage() {
               </Group>
             </Stack>
           </Card>
+          <Stack mt="md">
+            <MySignatureCard />
+            <PasskeysCard />
+          </Stack>
         </Grid.Col>
 
         <Grid.Col span={{ base: 12, md: 8 }}>
@@ -205,6 +211,10 @@ export default function DoctorProfilePage() {
               </ReadOnly>
             </Stack>
           </Card>
+          <Stack mt="md">
+            <MySignatureCard />
+            <PasskeysCard />
+          </Stack>
         </Grid.Col>
       </Grid>
     </div>

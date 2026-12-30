@@ -55,7 +55,7 @@ export function PatientBillingModal({
     onSuccess: (invoice: Invoice) => {
       void queryClient.invalidateQueries({ queryKey: ["patient-invoices", patientId] });
       close();
-      void navigate(`/billing?tab=invoices&invoice_id=${invoice.id}`);
+      void navigate(`/billing/invoices/${invoice.id}`);
     },
   });
 
@@ -98,7 +98,7 @@ export function PatientBillingModal({
               style={{ cursor: "pointer" }}
               onClick={() => {
                 close();
-                void navigate(`/billing?tab=invoices&invoice_id=${invoice.id}`);
+                void navigate(`/billing/invoices/${invoice.id}`);
               }}
             >
               <Group justify="space-between" wrap="nowrap">

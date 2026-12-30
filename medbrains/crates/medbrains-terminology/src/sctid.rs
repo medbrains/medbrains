@@ -6,47 +6,6 @@
 //! exceed 2^53, and a JavaScript client would round them into a different
 //! concept.
 
-/// Verhoeff multiplication table (dihedral group D5).
-const D: [[u8; 10]; 10] = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
-    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
-    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
-    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
-    [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
-    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
-    [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
-    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
-    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
-];
-
-/// Verhoeff permutation table, as SNOMED generates it (spec 6.4.2:
-/// `F[i][j] = F[i-1][F[1][j]]`). Row 4 differs from the table printed in
-/// some general references; copying one of those rejects real SCTIDs.
-const P: [[u8; 10]; 8] = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
-    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
-    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
-    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
-    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
-    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
-    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
-];
-
-/// Whether `digits` (check digit included) passes the Verhoeff check.
-fn verhoeff_valid(digits: &str) -> bool {
-    let mut c = 0u8;
-    for (i, ch) in digits.bytes().rev().enumerate() {
-        let n = ch.wrapping_sub(b'0');
-        if n > 9 {
-            return false;
-        }
-        c = D[usize::from(c)][usize::from(P[i % 8][usize::from(n)])];
-    }
-    c == 0
-}
-
 /// Parse a caller-supplied SCTID: 6–18 digits with a valid check digit.
 ///
 /// Returns `None` for anything else — the caller says "not a SNOMED CT
@@ -56,7 +15,7 @@ pub fn parse_sctid(value: &str) -> Option<i64> {
     if !(6..=18).contains(&value.len()) || !value.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    if value.starts_with('0') || !verhoeff_valid(value) {
+    if value.starts_with('0') || !medbrains_core::verhoeff::is_valid(value) {
         return None;
     }
     value.parse().ok()

@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -23,6 +24,12 @@ const FRONT_HEALTH: &str = "https://127.0.0.1:8443/api/health";
 const DATA_MOUNT: &str = "/var";
 /// How setup protected the data disk, written by `disk-setup`.
 const DISK_PROTECTION: &str = "/var/lib/medbrains/config/disk-protection";
+/// TPM 2.0 resource manager device and its sysfs paths for bounded runtime health checks.
+const TPM_DEVICE: &str = "/dev/tpmrm0";
+const TPM_SYSFS_RM: &str = "/sys/class/tpmrm/tpmrm0";
+const TPM_SYSFS_PCR0: &str = "/sys/class/tpm/tpm0/pcr-sha256/0";
+/// Short bound for the runtime TPM probe so a hung security chip never stalls `/state`.
+const TPM_PROBE_LIMIT: Duration = Duration::from_secs(2);
 /// `local stratum 10` in `chrony.conf`: the clock of a machine with nothing to set it by.
 const UNCONFIRMED_STRATUM: u32 = 10;
 const FIREWALL_TABLE: [&str; 5] = ["-n", "list", "table", "inet", "medbrains"];
@@ -35,6 +42,7 @@ pub(crate) fn state() -> Result<Value, String> {
     let uptime = fs::read_to_string("/proc/uptime").unwrap_or_default();
     let uptime_seconds = first_number(&uptime);
     let node = machine::is_node();
+    let disk = disk_protection();
     Ok(json!({
         "set_up": set_up,
         "role": role_word(set_up, node),
@@ -44,7 +52,8 @@ pub(crate) fn state() -> Result<Value, String> {
         "timezone": timezone(),
         "firewall": output("nft", &FIREWALL_TABLE).is_some(),
         "update": medbrains_os_update::view::view(),
-        "disk": disk_protection(),
+        "disk": disk,
+        "tpm_ok": tpm_ok(&disk),
         "machine": machine_health(),
         "network": machine::network_links(),
     }))
@@ -55,6 +64,37 @@ pub(crate) fn state() -> Result<Value, String> {
 fn disk_protection() -> String {
     fs::read_to_string(DISK_PROTECTION)
         .map_or_else(|_| "unknown".to_owned(), |text| text.trim().to_owned())
+}
+
+/// True if `text` is a 32-byte SHA-256 PCR digest (64 hex digits) returned by TPM sysfs.
+fn is_valid_pcr_digest(text: &str) -> bool {
+    let trimmed = text.trim();
+    trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Runtime TPM 2.0 health using injectable paths and a bounded probe; `None` if not TPM-sealed.
+fn check_tpm_health(
+    disk: &str,
+    dev: &Path,
+    sysfs_rm: &Path,
+    probe: impl FnOnce() -> bool,
+) -> Option<bool> {
+    if !matches!(disk, "encrypted-tpm2" | "encrypted-tpm2-pin") {
+        return None;
+    }
+    if !dev.exists() && !sysfs_rm.exists() {
+        return Some(false);
+    }
+    Some(probe())
+}
+
+/// Probes TPM 2.0 health via sysfs PCR 0 with a short timeout (works under `PrivateDevices=yes`).
+fn tpm_ok(disk: &str) -> Option<bool> {
+    check_tpm_health(disk, Path::new(TPM_DEVICE), Path::new(TPM_SYSFS_RM), || {
+        child::run("head", &["-c", "128", TPM_SYSFS_PCR0], TPM_PROBE_LIMIT)
+            .filter(|done| done.success)
+            .is_some_and(|done| is_valid_pcr_digest(&String::from_utf8_lossy(&done.stdout)))
+    })
 }
 
 /// What this machine is, for the screen.
@@ -262,9 +302,11 @@ fn parse_df(df: &str) -> Option<(u64, u64)> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::{
-        clock_word, first_number, has_synced_nts_source, is_zone_name, meminfo_kb, parse_df,
-        parse_failed, parse_zone_list,
+        check_tpm_health, clock_word, first_number, has_synced_nts_source, is_valid_pcr_digest,
+        is_zone_name, meminfo_kb, parse_df, parse_failed, parse_zone_list,
     };
 
     const NTS: &str = "162.159.200.1,NTS,1,15,256,33d,0,0,8,100\n";
@@ -345,5 +387,19 @@ mod tests {
         assert_eq!(parse_failed(failed), ["medbrains-front.service", "x.mount"]);
         let zones = "# comment\nIN\t+2232+08822\tAsia/Kolkata\nAQ\t-6617\tAntarctica/Casey\tNote\n";
         assert_eq!(parse_zone_list(zones), ["Asia/Kolkata", "Antarctica/Casey"]);
+    }
+
+    /// Runtime TPM health applies only to TPM-sealed disks and fails closed on missing device or probe failure.
+    #[test]
+    fn tpm_health_checks_only_tpm_sealed_disks() {
+        let (ok_p, no_p) = (Path::new("/"), Path::new("/nonexistent/medbrains-tpmrm0"));
+        let run = |d, a, b, v| check_tpm_health(d, a, b, move || v);
+        assert_eq!(run("unencrypted-chosen", no_p, no_p, true), None);
+        assert_eq!(run("unknown", ok_p, ok_p, true), None);
+        assert_eq!(run("encrypted-tpm2", no_p, no_p, true), Some(false));
+        assert_eq!(run("encrypted-tpm2", ok_p, no_p, true), Some(true));
+        assert_eq!(run("encrypted-tpm2-pin", no_p, ok_p, false), Some(false));
+        assert!(is_valid_pcr_digest(&format!("{}\n", "a1".repeat(32))));
+        assert!(!is_valid_pcr_digest("") && !is_valid_pcr_digest(&"g".repeat(64)));
     }
 }

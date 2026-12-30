@@ -1,0 +1,38 @@
+# DocTalk (docta.lk) — allow public discovery & AI search, block private clinical/call routes.
+User-agent: *
+Allow: /
+Allow: /find
+Allow: /dr/
+Disallow: /call/
+Disallow: /dashboard
+Disallow: /app
+Disallow: /meet-addon
+
+User-agent: GPTBot
+Allow: /
+Allow: /find
+Allow: /dr/
+Disallow: /call/
+Disallow: /dashboard
+Disallow: /app
+Disallow: /meet-addon
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /find
+Allow: /dr/
+Disallow: /call/
+Disallow: /dashboard
+Disallow: /app
+Disallow: /meet-addon
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /find
+Allow: /dr/
+Disallow: /call/
+Disallow: /dashboard
+Disallow: /app
+Disallow: /meet-addon
+
+Sitemap: https://docta.lk/sitemap.xml

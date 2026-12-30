@@ -36,6 +36,7 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("src/migrations");
 /// later query row level security applies to ("query would be affected by
 /// row-level security policy"). Which caller drew it depended on who happened
 /// to migrate a fresh database first.
+#[optimize(size)]
 pub async fn run(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut conn = pool.acquire().await?.detach();
     let migrated = MIGRATOR.run(&mut conn).await;
@@ -51,6 +52,7 @@ pub async fn run(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError>
 ///
 /// # Errors
 /// The database could not be read.
+#[optimize(size)]
 pub async fn pending(pool: &sqlx::PgPool) -> Result<usize, sqlx::Error> {
     let exists: bool = sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
         .fetch_one(pool)

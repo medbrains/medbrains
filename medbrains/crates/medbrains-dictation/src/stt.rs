@@ -35,6 +35,7 @@ pub struct Form {
     body: Bytes,
     audio: Range<usize>,
     content_type: String,
+    language_options: Option<String>,
 }
 
 impl Form {
@@ -71,7 +72,21 @@ impl Form {
             body: Bytes::from(body),
             audio: start..end,
             content_type: content_type.to_owned(),
+            language_options: None,
         }
+    }
+
+    /// Attaches optional Indian language hints (e.g. `"ta-IN,en-IN"`) for multilingual STT.
+    #[must_use]
+    pub fn with_language_options(mut self, lang: Option<String>) -> Self {
+        self.language_options = lang.filter(|s| !s.trim().is_empty());
+        self
+    }
+
+    /// Optional language options chosen by the clinician.
+    #[must_use]
+    pub fn language_options(&self) -> Option<&str> {
+        self.language_options.as_deref()
     }
 
     /// The recording inside the form, to store.
@@ -142,10 +157,11 @@ pub struct CloudStt {
 pub enum Adapter {
     Local(LocalWhisper),
     Cloud(CloudStt),
+    Bedrock,
+    AwsTranscribe,
 }
 
-/// Local unless the cloud is explicitly enabled; the cloud key is resolved
-/// only then (`resolve_key` is not called otherwise), by its short name.
+/// Local unless cloud dictation is enabled or `MEDBRAINS_DICTATION_PROVIDER` selects an India cloud adapter.
 ///
 /// # Errors
 /// Whatever `resolve_key` returns.
@@ -155,6 +171,14 @@ where
     Fut: Future<Output = Result<String, E>>,
 {
     if !config.cloud_enabled {
+        match std::env::var("MEDBRAINS_DICTATION_PROVIDER")
+            .ok()
+            .as_deref()
+        {
+            Some("aws_transcribe") => return Ok(Adapter::AwsTranscribe),
+            Some("bedrock") => return Ok(Adapter::Bedrock),
+            _ => {}
+        }
         return Ok(Adapter::Local(LocalWhisper {
             base_url: config.stt_url.clone(),
         }));
@@ -172,6 +196,8 @@ impl SpeechToText for Adapter {
         match self {
             Self::Local(a) => a.name(),
             Self::Cloud(a) => a.name(),
+            // `dictation_sessions_stt_adapter_check` constrains `stt_adapter` to `'local' | 'cloud'`.
+            Self::Bedrock | Self::AwsTranscribe => "cloud",
         }
     }
 
@@ -180,6 +206,29 @@ impl SpeechToText for Adapter {
         match self {
             Self::Local(a) => a.transcribe(form).await,
             Self::Cloud(a) => a.transcribe(form).await,
+            Self::AwsTranscribe => {
+                medbrains_server_services::llm::transcribe_audio::transcribe_aws_streaming(
+                    form.audio(),
+                    form.language_options(),
+                )
+                .await
+                .map_err(|err| {
+                    tracing::warn!(%err, "dictation: aws transcribe streaming failed");
+                    SttFailure::Unreachable
+                })
+            }
+            Self::Bedrock => {
+                medbrains_server_services::llm::bedrock_audio::transcribe_bedrock_audio(
+                    form.audio(),
+                    form.content_type(),
+                    None,
+                )
+                .await
+                .map_err(|err| {
+                    tracing::warn!(%err, "dictation: bedrock audio transcription failed");
+                    SttFailure::Unreachable
+                })
+            }
         }
     }
 }
@@ -359,5 +408,10 @@ mod tests {
         assert!(text.contains("name=\"response_format\"\r\n\r\njson\r\n"));
         assert!(text.contains("filename=\"dictation.webm\""));
         assert!(text.ends_with("--\r\n"));
+    }
+
+    #[test]
+    fn bedrock_adapter_reports_cloud_for_db_constraint() {
+        assert_eq!(Adapter::Bedrock.name(), "cloud");
     }
 }

@@ -2,14 +2,16 @@ import { Group, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import { useModuleStore, usePermissionStore } from "@medbrains/stores";
 import { BRICK_MANIFESTS, type LauncherResponse } from "@medbrains/types";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
 import { QueryError } from "@/components/QueryError";
+import { Button } from "@/components/ui";
 import type { NavItemConfig } from "@/config/navigation";
 import { NAV_GROUPS } from "@/config/navigation";
 import { AppTile } from "@/features/launcher/AppTile";
 import { FavouriteChip } from "@/features/launcher/FavouriteChip";
+import { LauncherHeader } from "@/features/launcher/LauncherHeader";
 import { LauncherSection } from "@/features/launcher/LauncherSection";
 import styles from "@/features/launcher/launcher.module.scss";
 import {
@@ -26,6 +28,31 @@ import { needsNow, useMyWork, visibleItems } from "@/features/launcher/workModel
 
 /** Six app tiles a row on a desktop, as on the board, down to two on a phone. */
 const APP_COLS = { base: 2, sm: 3, md: 4, lg: 6 };
+
+type AppCategory = "all" | "clinical" | "diagnostics" | "operations";
+
+const CLINICAL_BRICKS = new Set([
+  "opd",
+  "ipd",
+  "emergency",
+  "doctor",
+  "nursing",
+  "icu",
+  "ot",
+  "care",
+  "maternity",
+  "dialysis",
+  "rehab",
+  "camp",
+]);
+const DIAGNOSTICS_BRICKS = new Set(["lab", "radiology", "blood_bank", "pharmacy"]);
+
+/** Maps a brick code to a top-level launcher filter group. */
+function brickCategory(brick: string): Exclude<AppCategory, "all"> {
+  if (CLINICAL_BRICKS.has(brick)) return "clinical";
+  if (DIAGNOSTICS_BRICKS.has(brick)) return "diagnostics";
+  return "operations";
+}
 
 /** What the signed-in person may open now, by the side panel's rule. */
 interface ViewerDoors {
@@ -60,32 +87,43 @@ function TileSkeletons() {
   return (
     <SimpleGrid cols={APP_COLS} aria-busy="true" aria-label={t("launcherLoading")}>
       {[0, 1, 2, 3, 4, 5].map((n) => (
-        <Skeleton key={n} height={120} animate={!reduceMotion} />
+        <Skeleton key={n} height={112} animate={!reduceMotion} />
       ))}
     </SimpleGrid>
   );
 }
 
-/** The person's starred screens they can still open, as inline chips with their app's name. */
+/** The person's starred screens they can still open, filtered live by search query. */
 function FavouritesSection({
   data,
   screens,
+  query,
 }: {
   data: LauncherResponse;
   screens: NavItemConfig[];
+  query: string;
 }) {
   const { t } = useTranslation("nav");
   const toggle = useToggleFavourite();
-  const favourites = useMemo(
-    () => visibleFavourites(data.favourites, screens),
-    [data.favourites, screens],
-  );
+  const q = query.trim().toLowerCase();
+  const favourites = useMemo(() => {
+    const list = visibleFavourites(data.favourites, screens);
+    if (!q) return list;
+    return list.filter((item) => {
+      const label = t(item.i18nKey).toLowerCase();
+      const app = (BRICK_MANIFESTS[item.moduleCode ?? ""]?.name ?? "").toLowerCase();
+      return label.includes(q) || app.includes(q);
+    });
+  }, [data.favourites, screens, q, t]);
+
   return (
     <LauncherSection title={t("groupFavorites")} aside={t("launcherFavouritesNote")}>
       {favourites.length === 0 ? (
-        <Text c="dimmed">{t("launcherNoFavourites")}</Text>
+        <Text size="sm" c="dimmed">
+          {q ? "No starred screens match your filter." : t("launcherNoFavourites")}
+        </Text>
       ) : (
-        <Group gap="sm">
+        <Group gap="xs">
           {favourites.map((item) => (
             <FavouriteChip
               key={item.path}
@@ -104,16 +142,63 @@ function FavouritesSection({
 }
 
 /** One tile per app, then Administration for those who have it; hidden, never greyed. */
-function AppsSection({ doors }: { doors: ViewerDoors }) {
+function AppsSection({ doors, query }: { doors: ViewerDoors; query: string }) {
   const { t } = useTranslation("nav");
+  const [category, setCategory] = useState<AppCategory>("all");
   const { apps, admin } = doors;
+  const q = query.trim().toLowerCase();
+
+  const filteredApps = useMemo(
+    () =>
+      apps.filter((app) => {
+        if (category !== "all" && brickCategory(app.brick) !== category) return false;
+        if (!q) return true;
+        const name = (BRICK_MANIFESTS[app.brick]?.name ?? t(app.home.i18nKey)).toLowerCase();
+        return name.includes(q) || app.brick.toLowerCase().includes(q);
+      }),
+    [apps, category, q, t],
+  );
+  const showAdmin =
+    Boolean(admin) &&
+    (category === "all" || category === "operations") &&
+    (!q || t("admin").toLowerCase().includes(q));
+  const showFilters = apps.length > 4;
+
   return (
-    <LauncherSection title={t("launcherApps")}>
+    <LauncherSection
+      title={t("launcherApps")}
+      rightControl={
+        showFilters ? (
+          <Group gap={6} wrap="wrap">
+            {(["all", "clinical", "diagnostics", "operations"] as const).map((cat) => (
+              <Button
+                key={cat}
+                size="xs"
+                tone={category === cat ? "primary" : "ghost"}
+                onClick={() => setCategory(cat)}
+              >
+                {cat === "all"
+                  ? "All"
+                  : cat === "clinical"
+                    ? "Clinical"
+                    : cat === "diagnostics"
+                      ? "Diagnostics"
+                      : "Operations"}
+              </Button>
+            ))}
+          </Group>
+        ) : undefined
+      }
+    >
       {apps.length === 0 && !admin ? (
         <Text c="dimmed">{t("launcherNoApps")}</Text>
+      ) : filteredApps.length === 0 && !showAdmin ? (
+        <Text size="sm" c="dimmed">
+          No apps match your filter.
+        </Text>
       ) : (
-        <SimpleGrid cols={APP_COLS}>
-          {apps.map((app) => (
+        <SimpleGrid cols={APP_COLS} spacing="sm">
+          {filteredApps.map((app) => (
             <AppTile
               key={app.brick}
               label={BRICK_MANIFESTS[app.brick]?.name ?? t(app.home.i18nKey)}
@@ -121,10 +206,12 @@ function AppsSection({ doors }: { doors: ViewerDoors }) {
               icon={app.home.icon}
             />
           ))}
-          {admin && <AppTile label={t("admin")} path={admin.path} icon="IconSettings" />}
+          {admin && showAdmin && (
+            <AppTile label={t("admin")} path={admin.path} icon="IconSettings" />
+          )}
         </SimpleGrid>
       )}
-      <Text size="sm" c="dimmed">
+      <Text size="xs" c="dimmed">
         {t("launcherAppsNote")}
       </Text>
     </LauncherSection>
@@ -132,16 +219,13 @@ function AppsSection({ doors }: { doors: ViewerDoors }) {
 }
 
 /**
- * The web home after sign-in, as on the approved Launcher board: what needs the person now (a
- * slim strip, only when there is something), what is waiting for them, their favourites, then
- * the apps their roles and the hospital's switched-on bricks allow, hidden, never greyed. It
- * replaces navigation, so the shell shows no side panel here. Someone with one app and no
- * Administration is taken straight into it, unless a safety item needs them first.
- *
- * Recent patients (#5994) is not shown: no endpoint lists recently opened patients yet.
+ * Stitch-designed web home after sign-in: workspace context header with live filter,
+ * critical safety strip (only when needed), Waiting for you KPI action cards,
+ * Favourites rail, and the 6-column Carbon app tile grid.
  */
 export default function LauncherPage() {
   const { t } = useTranslation("nav");
+  const [query, setQuery] = useState("");
   const doors = useViewerDoors();
   const launcher = useLauncherData();
   const work = useMyWork();
@@ -159,7 +243,8 @@ export default function LauncherPage() {
   if (onlyApp && work.isPending) return <TileSkeletons />;
 
   return (
-    <Stack gap="3xl" className={styles.page}>
+    <Stack gap="xl" className={styles.page}>
+      <LauncherHeader query={query} onQueryChange={setQuery} />
       <NeedsYouNow items={now} />
       <WaitingForYou work={work} items={items} />
       {launcher.isError ? (
@@ -172,8 +257,8 @@ export default function LauncherPage() {
         <TileSkeletons />
       ) : (
         <>
-          <FavouritesSection data={launcher.data} screens={doors.screens} />
-          <AppsSection doors={doors} />
+          <FavouritesSection data={launcher.data} screens={doors.screens} query={query} />
+          <AppsSection doors={doors} query={query} />
         </>
       )}
     </Stack>

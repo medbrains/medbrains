@@ -3365,6 +3365,14 @@ pub mod regulatory {
     pub mod calendar {
         pub const MANAGE: &str = "regulatory.calendar.manage";
     }
+
+    pub mod submissions {
+        /// View regulatory submissions list.
+        ///
+        /// List regulatory filings and submissions tracked in the compliance
+        /// calendar without granting authority to create or edit submissions.
+        pub const LIST: &str = "regulatory.submissions.list";
+    }
 }
 
 pub mod care_view {
@@ -4818,5 +4826,55 @@ pub mod control_plane {
         /// Validate hybrid Ed25519 + ML-DSA-65 `.mblease` signatures, anti-rollback
         /// watermarks, and read-only archive brick entitlements.
         pub const VERIFY: &str = "control_plane.lease.verify";
+    }
+}
+
+#[cfg(test)]
+mod admission_and_regulatory_role_tests {
+    use super::{billing, insurance, ipd, regulatory};
+    use crate::access::BUILT_IN_ROLES;
+
+    /// Look up the static permission slice for a built-in role by code.
+    fn role_permissions(code: &str) -> &'static [&'static str] {
+        BUILT_IN_ROLES
+            .iter()
+            .find(|r| r.code == code)
+            .map_or(&[], |r| r.permissions)
+    }
+
+    /// MB-235: read-only audit/compliance roles view submissions via `regulatory.submissions.list`.
+    #[test]
+    fn regulatory_submissions_list_separates_read_from_calendar_manage() {
+        let audit = role_permissions("audit_officer");
+        assert!(audit.contains(&regulatory::submissions::LIST));
+        assert!(!audit.contains(&regulatory::calendar::MANAGE));
+        assert!(role_permissions("quality_officer").contains(&regulatory::submissions::LIST));
+        assert!(role_permissions("facilities_manager").contains(&regulatory::submissions::LIST));
+    }
+
+    /// MB-36..MB-39: `ward_secretary` and `admission_team` hold scoped IPD rights without clinical writes.
+    #[test]
+    fn admission_roles_hold_scoped_permissions_without_clinical_writes() {
+        let ward = role_permissions("ward_secretary");
+        assert!(ward.contains(&ipd::admissions::LIST) && ward.contains(&ipd::beds::MANAGE));
+        assert!(
+            ward.contains(&ipd::transfers::CREATE)
+                && ward.contains(&ipd::discharge_checklist::UPDATE)
+        );
+        assert!(
+            !ward.contains(&ipd::admissions::CREATE) && !ward.contains(&ipd::reservations::MANAGE)
+        );
+        assert!(!ward.contains(&ipd::discharge::CREATE) && !ward.contains(&ipd::mar::CREATE));
+        let adm = role_permissions("admission_team");
+        assert!(adm.contains(&ipd::admissions::CREATE) && adm.contains(&ipd::reservations::MANAGE));
+        assert!(
+            adm.contains(&billing::collect::IPD)
+                && adm.contains(&insurance::room_eligibility::RESOLVE)
+        );
+        assert!(
+            !adm.contains(&ipd::discharge::CREATE)
+                && !adm.contains(&ipd::discharge_summary::CREATE)
+        );
+        assert!(!adm.contains(&ipd::mar::CREATE) && !adm.contains(&ipd::wards::MANAGE));
     }
 }

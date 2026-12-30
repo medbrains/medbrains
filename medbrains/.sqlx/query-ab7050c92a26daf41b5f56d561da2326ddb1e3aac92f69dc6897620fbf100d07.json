@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM quality_incidents q WHERE q.tenant_id = $1 AND q.incident_type = 'transfusion_reaction' AND q.deleted_at IS NULL AND (q.source_ref = $2 OR (q.source_ref IS NULL AND q.description = $3))) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ab7050c92a26daf41b5f56d561da2326ddb1e3aac92f69dc6897620fbf100d07"
+}

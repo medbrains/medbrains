@@ -1,9 +1,8 @@
 import { Stack, Text } from "@mantine/core";
-import { useHasPermission } from "@medbrains/stores";
 import type { DashboardWidget } from "@medbrains/types";
-import { P } from "@medbrains/types";
 import { useMemo } from "react";
 import { AiInlinePanel, SseTransport } from "@/components/ai";
+import { useAiEnabled } from "@/hooks/useAiEnabled";
 import type { KpiBaseline } from "./kpi-reading";
 import { useReportWidgetData } from "./useReportWidgetData";
 import { widgetAiContext } from "./widget-ai-context";
@@ -24,7 +23,7 @@ const SUGGESTIONS = [
 /** Ask the assistant about the widget open in front of you. */
 // Default export for React.lazy: the assistant loads when its tab opens.
 export default function WidgetAskAi({ widget, data, compare }: Props) {
-  const canAsk = useHasPermission(P.AI.ASSISTANT.USE);
+  const { enabled: canAsk } = useAiEnabled();
   // The real assistant — the panel's own default is a mock that would answer
   // with invented text.
   const transport = useMemo(() => new SseTransport(), []);

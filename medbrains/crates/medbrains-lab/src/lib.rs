@@ -14,7 +14,7 @@ use medbrains_core::lab::{
     LabReportTemplateListItem, LabResult, LabResultAmendment, LabResultFlag, LabSampleArchive,
     LabTestCatalog, LabTestPanel,
 };
-use medbrains_core::permissions;
+use medbrains_core::{permissions, synonyms::clean_synonyms};
 use medbrains_health_services::patient as gate;
 use medbrains_kernel as kernel;
 use rust_decimal::Decimal;
@@ -32,8 +32,10 @@ use medbrains_server_core::state::AppState;
 mod age_band;
 pub mod analyser;
 mod analyser_review;
+pub mod antibiogram;
 mod catalog_search;
 pub mod critical_call;
+mod critical_guards;
 pub mod critical_rule;
 pub mod direct;
 mod hl7_flag;
@@ -44,8 +46,6 @@ mod units;
 mod westgard;
 use catalog_search::{search_catalog, search_limit};
 use critical_rule::TenantCritical;
-use medbrains_core::synonyms::clean_synonyms;
-use order_filter::{Bind, build_order_filter};
 use priority::{normalize_lab_priority, token_priority};
 use reference_range::{LabRefRow, RefVerdict, judge};
 use units::{Converted, to_reference_unit};
@@ -58,6 +58,7 @@ use units::{Converted, to_reference_unit};
 pub struct ListOrdersQuery {
     pub page: Option<i64>,
     pub per_page: Option<i64>,
+    pub after: Option<String>,
     pub status: Option<String>,
     pub priority: Option<String>,
     pub patient_id: Option<Uuid>,
@@ -479,12 +480,18 @@ pub async fn list_orders(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Query(params): Query<ListOrdersQuery>,
-) -> Result<Json<OrderListResponse>, AppError> {
+) -> Result<(axum::http::HeaderMap, Json<OrderListResponse>), AppError> {
     let permit = kernel::authz::permit(&claims, permissions::lab::orders::LIST)?;
-
     let page = params.page.unwrap_or(1).max(1);
-    let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
-    let offset = (page - 1) * per_page;
+    let win = medbrains_server_core::pagination::resolve_keyset_window_with_limits(
+        params.after.as_deref(),
+        params.page,
+        params.per_page,
+        20,
+        100,
+    )
+    .map_err(|e| AppError::BadRequest(e.to_owned()))?;
+    let per_page = win.per_page;
 
     // ── ReBAC scope — only lab orders caller has `view` on ────
     let authz_ctx = kernel::authz::authz_context(&claims);
@@ -514,43 +521,26 @@ pub async fn list_orders(
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
     if visible_ids.as_ref().is_some_and(Vec::is_empty) {
-        return Ok(Json(OrderListResponse {
-            orders: Vec::new(),
-            patients: Vec::new(),
-            total: 0,
-            page,
-            per_page,
-        }));
+        return Ok((
+            axum::http::HeaderMap::new(),
+            Json(OrderListResponse {
+                orders: Vec::new(),
+                patients: Vec::new(),
+                total: 0,
+                page,
+                per_page,
+            }),
+        ));
     }
 
-    let (where_clause, binds, next_idx) = build_order_filter(&params, visible_ids.as_deref());
-
-    let count_sql =
-        format!("SELECT COUNT(*) FROM lab_orders WHERE {where_clause} AND deleted_at IS NULL");
-    let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(claims.tenant_id);
-    for bind in &binds {
-        cq = match bind {
-            Bind::Uuid(value) => cq.bind(*value),
-            Bind::Text(value) => cq.bind(value.clone()),
-            Bind::UuidList(value) => cq.bind(value.clone()),
-        };
-    }
-    let total = cq.fetch_one(&mut *tx).await?;
-
-    let data_sql = format!(
-        "SELECT * FROM lab_orders WHERE {where_clause} AND deleted_at IS NULL \
-         ORDER BY created_at DESC LIMIT ${next_idx} OFFSET ${}",
-        next_idx + 1
-    );
-    let mut dq = sqlx::query_as::<_, LabOrder>(&data_sql).bind(claims.tenant_id);
-    for bind in &binds {
-        dq = match bind {
-            Bind::Uuid(value) => dq.bind(*value),
-            Bind::Text(value) => dq.bind(value.clone()),
-            Bind::UuidList(value) => dq.bind(value.clone()),
-        };
-    }
-    let orders = dq.bind(per_page).bind(offset).fetch_all(&mut *tx).await?;
+    let (total, orders, headers) = order_filter::fetch_orders_page(
+        &mut tx,
+        claims.tenant_id,
+        &params,
+        visible_ids.as_deref(),
+        &win,
+    )
+    .await?;
     let restricted = medbrains_server_core::middleware::field_access::resolve_restricted_fields(
         &state.db,
         claims.tenant_id,
@@ -568,13 +558,16 @@ pub async fn list_orders(
     .await?;
 
     tx.commit().await?;
-    Ok(Json(OrderListResponse {
-        orders,
-        patients,
-        total,
-        page,
-        per_page,
-    }))
+    Ok((
+        headers,
+        Json(OrderListResponse {
+            orders,
+            patients,
+            total,
+            page,
+            per_page,
+        }),
+    ))
 }
 
 // ══════════════════════════════════════════════════════════
@@ -1013,27 +1006,25 @@ async fn mark_order_collected(
 /// Why a status change found nothing to update. A double click, or a
 /// colleague who moved the order first, used to read as "not found" — as if
 /// the order had vanished. Only a missing order is a 404.
-async fn transition_refused(
+async fn transition_refused<T>(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     tenant_id: Uuid,
     id: Uuid,
     expected: &str,
-) -> AppError {
+) -> Result<T, AppError> {
     let status = sqlx::query_scalar::<_, String>(
         "SELECT status::text FROM lab_orders WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL",
     )
     .bind(id)
     .bind(tenant_id)
     .fetch_optional(&mut **tx)
-    .await;
-    match status {
-        Ok(Some(status)) => AppError::Conflict(format!(
+    .await?;
+    Err(status.map_or(AppError::NotFound, |status| {
+        AppError::Conflict(format!(
             "This order is {}; it must be {expected}. Refresh and try again.",
             status.replace('_', " ")
-        )),
-        Ok(None) => AppError::NotFound,
-        Err(error) => error.into(),
-    }
+        ))
+    }))
 }
 
 pub async fn collect_sample(
@@ -1061,9 +1052,7 @@ pub async fn collect_sample(
     .await?;
 
     if order.is_none() {
-        return Err(
-            transition_refused(&mut tx, claims.tenant_id, id, "waiting for collection").await,
-        );
+        return transition_refused(&mut tx, claims.tenant_id, id, "waiting for collection").await;
     }
 
     tx.commit().await?;
@@ -1096,7 +1085,7 @@ pub async fn start_processing(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(&mut tx, claims.tenant_id, id, "sample collected").await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "sample collected").await;
     }
 
     tx.commit().await?;
@@ -1147,7 +1136,7 @@ pub async fn complete_order(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(&mut tx, claims.tenant_id, id, "processing").await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "processing").await;
     }
 
     if let Some(ref o) = order {
@@ -1172,20 +1161,14 @@ pub async fn complete_order(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
-    tx.commit().await?;
-
-    // Emit integration event
-    if let Some(ref o) = order {
-        // Enrich payload with names for orchestration
-        let mut conn = kernel::tenant_session(&state.db, &permit).await?;
+    // Enrich payload before commit so a DB failure rolls back cleanly.
+    let event_enrichment = if let Some(ref o) = order {
         let patient_info = sqlx::query_as::<_, (String, String)>(
             "SELECT first_name || ' ' || last_name, uhid FROM patients WHERE id = $1",
         )
         .bind(o.patient_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten();
+        .fetch_optional(&mut *tx)
+        .await?;
 
         let (patient_name, uhid) =
             patient_info.unwrap_or_else(|| ("Unknown".to_owned(), "N/A".to_owned()));
@@ -1193,10 +1176,8 @@ pub async fn complete_order(
         let doctor_name =
             sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
                 .bind(o.ordered_by)
-                .fetch_optional(&mut *conn)
-                .await
-                .ok()
-                .flatten()
+                .fetch_optional(&mut *tx)
+                .await?
                 .unwrap_or_else(|| "Unknown".to_owned());
 
         let tests_count = sqlx::query_scalar::<_, i64>(
@@ -1204,12 +1185,20 @@ pub async fn complete_order(
         )
         .bind(o.id)
         .bind(claims.tenant_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or(0);
+        .fetch_one(&mut *tx)
+        .await?;
 
+        Some((patient_name, uhid, doctor_name, tests_count))
+    } else {
+        None
+    };
+
+    tx.commit().await?;
+
+    // Emit integration event
+    if let (Some(o), Some((patient_name, uhid, doctor_name, tests_count))) =
+        (&order, event_enrichment)
+    {
         let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
             &state.db,
             claims.tenant_id,
@@ -1363,7 +1352,7 @@ pub async fn verify_results(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(&mut tx, claims.tenant_id, id, "completed").await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "completed").await;
     }
 
     if let Some(ref o) = order {
@@ -1485,13 +1474,8 @@ pub async fn cancel_order(
     .await?;
 
     if order.is_none() {
-        return Err(transition_refused(
-            &mut tx,
-            claims.tenant_id,
-            id,
-            "ordered or sample collected",
-        )
-        .await);
+        return transition_refused(&mut tx, claims.tenant_id, id, "ordered or sample collected")
+            .await;
     }
 
     if let Some(ref o) = order {
@@ -2527,7 +2511,9 @@ pub async fn amend_result(
 
     // Check report not locked
     let order =
-        sqlx::query_as::<_, LabOrder>("SELECT * FROM lab_orders WHERE id = $1 AND tenant_id = $2")
+        sqlx::query_as::<_, LabOrder>(
+            "SELECT * FROM lab_orders WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
+        )
             .bind(order_id)
             .bind(claims.tenant_id)
             .fetch_optional(&mut *tx)
@@ -2541,11 +2527,7 @@ pub async fn amend_result(
     // A cancelled order's results are void and must not be amended — mirrors the guard on
     // result entry (add_results). A verified result IS the expected amendment target, so it
     // stays allowed.
-    if matches!(order.status, medbrains_core::lab::LabOrderStatus::Cancelled) {
-        return Err(AppError::Conflict(
-            "This lab order is cancelled — its results are void and cannot be amended.".to_owned(),
-        ));
-    }
+    critical_guards::check_amend_status(order.status)?;
 
     // Get original result
     let original = sqlx::query_as::<_, LabResult>(
@@ -2557,6 +2539,8 @@ pub async fn amend_result(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+
+    let effective_flag = critical_guards::eff_flag(&mut tx, &order, &original, &body).await?;
 
     // Create amendment record
     let amendment = sqlx::query_as::<_, LabResultAmendment>(
@@ -2577,7 +2561,7 @@ pub async fn amend_result(
             .as_ref()
             .map(|f| format!("{f:?}").to_lowercase()),
     )
-    .bind(&body.amended_flag)
+    .bind(&effective_flag)
     .bind(&body.reason)
     .bind(claims.sub)
     .fetch_one(&mut *tx)
@@ -2589,7 +2573,7 @@ pub async fn amend_result(
          WHERE id = $3 AND tenant_id = $4",
     )
     .bind(&body.amended_value)
-    .bind(&body.amended_flag)
+    .bind(&effective_flag)
     .bind(body.result_id)
     .bind(claims.tenant_id)
     .execute(&mut *tx)
@@ -2642,8 +2626,7 @@ pub async fn amend_result(
     // If the amendment makes the value critical, re-fire the critical-results loop so the corrected
     // critical value is acknowledged/escalated like any other — an amendment must not let a critical
     // value slip through unacknowledged.
-    let amended_is_critical = body
-        .amended_flag
+    let amended_is_critical = effective_flag
         .as_deref()
         .is_some_and(|f| f == "critical_low" || f == "critical_high");
     if amended_is_critical {
@@ -2659,7 +2642,7 @@ pub async fn amend_result(
         .bind(order.patient_id)
         .bind(&original.parameter_name)
         .bind(&body.amended_value)
-        .bind(body.amended_flag.as_deref())
+        .bind(effective_flag.as_deref())
         .bind(recipient)
         .execute(&mut *tx)
         .await?;
@@ -2726,7 +2709,7 @@ pub async fn list_critical_alerts(
     Query(params): Query<CriticalAlertQuery>,
 ) -> Result<Json<Vec<LabCriticalAlert>>, AppError> {
     require_permission(&claims, permissions::lab::orders::LIST)?;
-
+    let permitted = gate::patient_filter(&state, &claims, None).await?;
     let actor = medbrains_kernel::Actor::from_claims(&claims);
     let mut tx = medbrains_kernel::begin(&state.db, actor).await?;
 
@@ -2739,11 +2722,13 @@ pub async fn list_critical_alerts(
           WHERE a.tenant_id = $1 AND a.deleted_at IS NULL \
             AND ($2::uuid IS NULL OR a.order_id = $2::uuid) \
             AND ($3::bool IS NULL OR (a.acknowledged_at IS NOT NULL) = $3::bool) \
+            AND ($4::uuid[] IS NULL OR a.patient_id = ANY($4)) \
           ORDER BY a.created_at DESC LIMIT 200",
     )
     .bind(claims.tenant_id)
     .bind(params.order_id)
     .bind(params.acknowledged)
+    .bind(permitted.as_deref())
     .fetch_all(&mut *tx)
     .await?;
 
@@ -2763,22 +2748,14 @@ pub async fn acknowledge_critical_alert(
     Path(alert_id): Path<Uuid>,
     Json(body): Json<AcknowledgeCriticalAlertRequest>,
 ) -> Result<Json<LabCriticalAlert>, AppError> {
-    require_permission(&claims, permissions::lab::results::UPDATE)?;
+    critical_guards::require_clinician_ack(&claims)?;
 
     gate::require_access_via(&state, &claims, gate::links::LAB_CRITICAL_ALERT, alert_id).await?;
 
     let actor = medbrains_kernel::Actor::from_claims(&claims);
     let mut tx = medbrains_kernel::begin(&state.db, actor).await?;
 
-    let existing = sqlx::query_as::<_, LabCriticalAlert>(
-        "SELECT * FROM lab_critical_alerts \
-         WHERE id = $1 AND tenant_id = $2 AND acknowledged_at IS NULL FOR UPDATE",
-    )
-    .bind(alert_id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let existing_value = critical_guards::lock_and_guard_ack(&mut tx, &claims, alert_id).await?;
 
     // NABL read-back: the acknowledging clinician must re-state the exact reported value.
     let readback = body.readback_value.trim();
@@ -2787,11 +2764,11 @@ pub async fn acknowledge_critical_alert(
             "Read-back value is required to acknowledge a critical result.".to_owned(),
         ));
     }
-    if !readback.eq_ignore_ascii_case(existing.value.trim()) {
+    if !readback.eq_ignore_ascii_case(existing_value.trim()) {
         return Err(AppError::BadRequest(format!(
             "Read-back mismatch — you entered '{readback}' but the reported result is '{}'. \
              Confirm the value before acknowledging.",
-            existing.value.trim()
+            existing_value.trim()
         )));
     }
 
@@ -3914,37 +3891,28 @@ pub async fn list_home_collections(
     Query(params): Query<HomeCollectionQuery>,
 ) -> Result<Json<Vec<LabHomeCollection>>, AppError> {
     let permit = kernel::authz::permit(&claims, permissions::lab::samples::LIST)?;
+    let permitted = gate::patient_filter(&state, &claims, None).await?;
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
-
-    let rows = if let Some(ref status) = params.status {
-        sqlx::query_as::<_, LabHomeCollection>(
-            "SELECT * FROM lab_home_collections \
-             WHERE tenant_id = $1 AND deleted_at IS NULL AND status::text = $2 \
-             ORDER BY scheduled_date, created_at DESC LIMIT 5000",
-        )
-        .bind(claims.tenant_id)
-        .bind(status)
-        .fetch_all(&mut *tx)
-        .await?
-    } else if let Some(date) = params.date {
-        sqlx::query_as::<_, LabHomeCollection>(
-            "SELECT * FROM lab_home_collections \
-             WHERE tenant_id = $1 AND deleted_at IS NULL AND scheduled_date = $2 \
-             ORDER BY created_at DESC LIMIT 5000",
-        )
-        .bind(claims.tenant_id)
-        .bind(date)
-        .fetch_all(&mut *tx)
-        .await?
+    let limit: i64 = if params.status.is_some() || params.date.is_some() {
+        5000
     } else {
-        sqlx::query_as::<_, LabHomeCollection>(
-            "SELECT * FROM lab_home_collections WHERE tenant_id = $1 AND deleted_at IS NULL \
-             ORDER BY scheduled_date DESC, created_at DESC LIMIT 200",
-        )
-        .bind(claims.tenant_id)
-        .fetch_all(&mut *tx)
-        .await?
+        200
     };
+    let rows = sqlx::query_as::<_, LabHomeCollection>(
+        "SELECT * FROM lab_home_collections \
+          WHERE tenant_id = $1 AND deleted_at IS NULL \
+            AND ($2::text IS NULL OR status::text = $2) \
+            AND ($3::date IS NULL OR scheduled_date = $3) \
+            AND ($4::uuid[] IS NULL OR patient_id = ANY($4)) \
+          ORDER BY scheduled_date DESC, created_at DESC LIMIT $5",
+    )
+    .bind(claims.tenant_id)
+    .bind(params.status.as_deref())
+    .bind(params.date)
+    .bind(permitted.as_deref())
+    .bind(limit)
+    .fetch_all(&mut *tx)
+    .await?;
 
     tx.commit().await?;
     Ok(Json(rows))
@@ -5249,6 +5217,7 @@ pub async fn auto_validate_result(
 //  Doctor Critical Alerts
 // ══════════════════════════════════════════════════════════
 
+/// List critical lab alerts notified to, escalated to, or ordered under a doctor's encounter.
 pub async fn list_doctor_critical_alerts(
     Extension(claims): Extension<Claims>,
     State(state): State<AppState>,
@@ -5269,15 +5238,15 @@ pub async fn list_doctor_critical_alerts(
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    // Every join is tenant-scoped explicitly. The tenant context is set, so
-    // RLS should already contain this, but this query named no tenant on any
-    // of its three tables and a table whose policy is missing would have
-    // leaked across the whole deployment rather than one doctor.
+    // Every join is tenant-scoped explicitly. LEFT JOIN keeps alerts notified
+    // or escalated directly to this doctor visible even when the order has no
+    // encounter doctor, matching the launcher's "Needs you now" count (#6049).
     let rows = sqlx::query_as::<_, LabCriticalAlert>(
         "SELECT ca.* FROM lab_critical_alerts ca \
-         JOIN lab_orders lo ON lo.id = ca.order_id AND lo.tenant_id = ca.tenant_id \
-         JOIN encounters e ON e.id = lo.encounter_id AND e.tenant_id = lo.tenant_id \
-         WHERE ca.tenant_id = $2 AND e.doctor_id = $1 \
+         LEFT JOIN lab_orders lo ON lo.id = ca.order_id AND lo.tenant_id = ca.tenant_id \
+         LEFT JOIN encounters e ON e.id = lo.encounter_id AND e.tenant_id = lo.tenant_id \
+         WHERE ca.tenant_id = $2 \
+           AND (ca.notified_to = $1 OR ca.escalated_to = $1 OR e.doctor_id = $1) \
            AND ca.deleted_at IS NULL \
          ORDER BY ca.created_at DESC \
          LIMIT 50",
@@ -5510,16 +5479,19 @@ pub async fn bulk_print_reports(
     }
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    let mut dispatched = 0;
-    for order_id in &body.order_ids {
-        sqlx::query(
-            "INSERT INTO lab_report_dispatches (tenant_id, order_id, dispatch_method, dispatched_at, dispatched_by) \
-             VALUES ($1, $2, 'counter', now(), $3) ON CONFLICT DO NOTHING",
-        )
-        .bind(claims.tenant_id).bind(order_id).bind(claims.sub)
-        .execute(&mut *tx).await?;
-        dispatched += 1;
-    }
+    let dispatched = sqlx::query(
+        "INSERT INTO lab_report_dispatches \
+         (tenant_id, order_id, patient_id, dispatch_method, dispatched_at, dispatched_by) \
+         SELECT tenant_id, id, patient_id, 'counter', now(), $3 \
+         FROM lab_orders WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(claims.tenant_id)
+    .bind(&body.order_ids)
+    .bind(claims.sub)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
 
     tx.commit().await?;
     Ok(Json(
@@ -5871,8 +5843,14 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/analyser-review/{id}/candidates",
             get(analyser_review::list_candidates),
         )
-        .route("/api/lab/analyser-review/{id}/attach", post(analyser_review::attach))
-        .route("/api/lab/analyser-review/{id}/dismiss", post(analyser_review::dismiss))
+        .route(
+            "/api/lab/analyser-review/{id}/attach",
+            post(analyser_review::attach),
+        )
+        .route(
+            "/api/lab/analyser-review/{id}/dismiss",
+            post(analyser_review::dismiss),
+        )
         .route(
             "/api/lab/home-collections",
             get(list_home_collections).post(create_home_collection),
@@ -5925,18 +5903,9 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/report-templates/{id}",
             put(update_report_template),
         )
-        .route(
-            "/api/lab/stat-orders",
-            get(list_stat_orders),
-        )
-        .route(
-            "/api/lab/eqas",
-            get(list_eqas).post(create_eqas),
-        )
-        .route(
-            "/api/lab/eqas/{id}",
-            put(update_eqas),
-        )
+        .route("/api/lab/stat-orders", get(list_stat_orders))
+        .route("/api/lab/eqas", get(list_eqas).post(create_eqas))
+        .route("/api/lab/eqas/{id}", put(update_eqas))
         .route(
             "/api/lab/proficiency-tests",
             get(list_proficiency_tests).post(create_proficiency_test),
@@ -5945,55 +5914,25 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/nabl-documents",
             get(list_nabl_documents).post(create_nabl_document),
         )
-        .route(
-            "/api/lab/nabl-documents/{id}",
-            put(update_nabl_document),
-        )
-        .route(
-            "/api/lab/reagent-consumption",
-            get(get_reagent_consumption),
-        )
-        .route(
-            "/api/lab/histopath/{order_id}",
-            get(get_histopath_report),
-        )
-        .route(
-            "/api/lab/histopath",
-            post(create_histopath_report),
-        )
-        .route(
-            "/api/lab/cytology/{order_id}",
-            get(get_cytology_report),
-        )
-        .route(
-            "/api/lab/cytology",
-            post(create_cytology_report),
-        )
-        .route(
-            "/api/lab/molecular/{order_id}",
-            get(get_molecular_report),
-        )
-        .route(
-            "/api/lab/molecular",
-            post(create_molecular_report),
-        )
+        .route("/api/lab/nabl-documents/{id}", put(update_nabl_document))
+        .route("/api/lab/reagent-consumption", get(get_reagent_consumption))
+        .route("/api/lab/histopath/{order_id}", get(get_histopath_report))
+        .route("/api/lab/histopath", post(create_histopath_report))
+        .route("/api/lab/cytology/{order_id}", get(get_cytology_report))
+        .route("/api/lab/cytology", post(create_cytology_report))
+        .route("/api/lab/molecular/{order_id}", get(get_molecular_report))
+        .route("/api/lab/molecular", post(create_molecular_report))
         .route(
             "/api/lab/b2b-clients",
             get(list_b2b_clients).post(create_b2b_client),
         )
-        .route(
-            "/api/lab/b2b-clients/{id}",
-            put(update_b2b_client),
-        )
+        .route("/api/lab/b2b-clients/{id}", put(update_b2b_client))
         .route(
             "/api/lab/b2b-clients/{id}/rates",
             get(list_b2b_rates).post(create_b2b_rate),
         )
         // Phase 2 static routes (MUST be before /orders/{id})
-        .route(
-            "/api/lab/critical-alerts",
-            get(list_critical_alerts),
-        )
+        .route("/api/lab/critical-alerts", get(list_critical_alerts))
         .route(
             "/api/lab/critical-alerts/{id}/acknowledge",
             put(acknowledge_critical_alert),
@@ -6002,18 +5941,12 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/critical-alerts/{id}/phone-call",
             post(critical_call::record_critical_call),
         )
-        .route(
-            "/api/lab/tat-monitoring",
-            get(get_tat_monitoring),
-        )
+        .route("/api/lab/tat-monitoring", get(get_tat_monitoring))
         .route(
             "/api/lab/reagent-lots",
             get(list_reagent_lots).post(create_reagent_lot),
         )
-        .route(
-            "/api/lab/reagent-lots/{id}",
-            put(update_reagent_lot),
-        )
+        .route("/api/lab/reagent-lots/{id}", put(update_reagent_lot))
         .route(
             "/api/lab/qc-results",
             get(list_qc_results).post(create_qc_result),
@@ -6035,10 +5968,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/outsourced",
             get(list_outsourced_orders).post(create_outsourced_order),
         )
-        .route(
-            "/api/lab/outsourced/{id}",
-            put(update_outsourced_order),
-        )
+        .route("/api/lab/outsourced/{id}", put(update_outsourced_order))
         .route(
             "/api/lab/patients/{pid}/cumulative/{test_id}",
             get(get_cumulative_report),
@@ -6047,81 +5977,51 @@ pub fn router() -> axum::Router<AppState> {
         .route("/api/lab/analyzer-worklist", get(get_analyzer_worklist))
         .route("/api/lab/phlebotomy/{id}/assign", put(assign_phlebotomist))
         .route("/api/lab/reports/bulk-print", post(bulk_print_reports))
-        .route("/api/lab/report-delivery-config", get(get_report_delivery_config).put(update_report_delivery_config))
+        .route(
+            "/api/lab/report-delivery-config",
+            get(get_report_delivery_config).put(update_report_delivery_config),
+        )
         .route("/api/lab/direct-orders", post(direct::create_direct_orders))
-        .route("/api/lab/referral-doctors", get(list_referral_doctors).post(create_referral_doctor))
-        .route("/api/lab/referral-doctors/{id}", put(update_referral_doctor))
-        .route("/api/lab/referral-payouts", get(list_referral_payouts).post(create_referral_payout))
+        .route(
+            "/api/lab/referral-doctors",
+            get(list_referral_doctors).post(create_referral_doctor),
+        )
+        .route(
+            "/api/lab/referral-doctors/{id}",
+            put(update_referral_doctor),
+        )
+        .route(
+            "/api/lab/referral-payouts",
+            get(list_referral_payouts).post(create_referral_payout),
+        )
         .route("/api/lab/b2b-credit-summary", get(get_b2b_credit_summary))
         // Phase 1 Lab routes
-        .route(
-            "/api/lab/orders",
-            get(list_orders).post(create_order),
-        )
-        .route(
-            "/api/lab/orders/{id}",
-            get(get_order),
-        )
-        .route(
-            "/api/lab/orders/{id}/collect",
-            put(collect_sample),
-        )
-        .route(
-            "/api/lab/orders/{id}/process",
-            put(start_processing),
-        )
-        .route(
-            "/api/lab/orders/{id}/complete",
-            put(complete_order),
-        )
-        .route(
-            "/api/lab/orders/{id}/verify",
-            put(verify_results),
-        )
-        .route(
-            "/api/lab/orders/{id}/cancel",
-            put(cancel_order),
-        )
+        .route("/api/lab/orders", get(list_orders).post(create_order))
+        .route("/api/lab/orders/{id}", get(get_order))
+        .route("/api/lab/orders/{id}/collect", put(collect_sample))
+        .route("/api/lab/orders/{id}/process", put(start_processing))
+        .route("/api/lab/orders/{id}/complete", put(complete_order))
+        .route("/api/lab/orders/{id}/verify", put(verify_results))
+        .route("/api/lab/orders/{id}/cancel", put(cancel_order))
         .route(
             "/api/lab/orders/{id}/results",
             get(list_results).post(add_results),
         )
-        .route(
-            "/api/lab/orders/{id}/results/amend",
-            post(amend_result),
-        )
-        .route(
-            "/api/lab/orders/{id}/amendments",
-            get(list_amendments),
-        )
+        .route("/api/lab/orders/{id}/results/amend", post(amend_result))
+        .route("/api/lab/orders/{id}/amendments", get(list_amendments))
         .route(
             "/api/lab/orders/{id}/report-status",
             put(update_report_status),
         )
-        .route(
-            "/api/lab/orders/{id}/lock-report",
-            put(lock_report),
-        )
-        .route(
-            "/api/lab/orders/{id}/add-on",
-            post(add_on_test),
-        )
-        .route(
-            "/api/lab/orders/{id}/reject",
-            put(reject_sample),
-        )
+        .route("/api/lab/orders/{id}/lock-report", put(lock_report))
+        .route("/api/lab/orders/{id}/add-on", post(add_on_test))
+        .route("/api/lab/orders/{id}/reject", put(reject_sample))
         .route(
             "/api/lab/catalog",
             get(list_catalog).post(create_catalog_entry),
         )
-        .route(
-            "/api/lab/catalog/{id}",
-            put(update_catalog_entry),
-        )
-        .route(
-            "/api/lab/panels",
-            get(list_panels).post(create_panel),
-        )
+        .route("/api/lab/catalog/{id}", put(update_catalog_entry))
+        .route("/api/lab/panels", get(list_panels).post(create_panel))
         .route(
             "/api/lab/panels/{id}",
             get(get_panel).put(update_panel).delete(delete_panel),
@@ -6134,12 +6034,6 @@ pub fn router() -> axum::Router<AppState> {
             "/api/lab/critical-alerts/doctor/{doctor_id}",
             get(list_doctor_critical_alerts),
         )
-        .route(
-            "/api/lab/analytics/tat",
-            get(get_tat_analytics),
-        )
-        .route(
-            "/api/lab/orders/{id}/crossmatch",
-            get(get_order_crossmatch),
-        )
+        .route("/api/lab/analytics/tat", get(get_tat_analytics))
+        .route("/api/lab/orders/{id}/crossmatch", get(get_order_crossmatch))
 }

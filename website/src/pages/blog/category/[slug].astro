@@ -1,24 +1,34 @@
 ---
 import { getImage } from "astro:assets";
+import BlogCta from "../../../components/blog/BlogCta.astro";
 import CategoryArt from "../../../components/blog/CategoryArt.astro";
 import PageHead from "../../../components/blog/PageHead.astro";
 import PostGrid from "../../../components/blog/PostGrid.astro";
 import { SITE } from "../../../consts";
 import { BLOG_CATEGORIES, type BlogCategory } from "../../../data/blog-categories";
-import BlogLayout from "../../../layouts/BlogLayout.astro";
 import { topicImage } from "../../../data/topic-images";
+import BlogLayout from "../../../layouts/BlogLayout.astro";
 import { absolute, breadcrumbs, collectionPage, getAuthorNames, getPosts, type Post } from "../../../lib/blog";
 
 export async function getStaticPaths() {
   const posts = await getPosts();
   return BLOG_CATEGORIES.map((category) => ({
     params: { slug: category.slug },
-    props: { category, posts: posts.filter((p) => p.data.category === category.slug) },
+    props: {
+      category,
+      posts: posts.filter((p) => p.data.category === category.slug),
+      allPosts: posts,
+    },
   }));
 }
 
-const { category, posts } = Astro.props as { category: BlogCategory; posts: Post[] };
+const { category, posts, allPosts } = Astro.props as {
+  category: BlogCategory;
+  posts: Post[];
+  allPosts: Post[];
+};
 const authorNames = await getAuthorNames();
+const counts = new Map(BLOG_CATEGORIES.map((c) => [c.slug, allPosts.filter((p) => p.data.category === c.slug).length]));
 const path = `/blog/category/${category.slug}`;
 const title = `${category.name} | ${SITE.brand} Blog`;
 // The topic's illustration, padded to a 1200x630 share card.
@@ -33,13 +43,33 @@ const schema = [
 <BlogLayout title={title} description={category.description} schema={schema} image={image} noindex={posts.length === 0}>
   <PageHead
     crumbs={[{ name: "Blog", href: "/blog" }, { name: category.name }]}
-    eyebrow="Topic"
+    eyebrow={`Topic · ${posts.length} ${posts.length === 1 ? "article" : "articles"}`}
     title={category.name}
     intro={category.description}
-    tint={category.tint}
   >
     <div class="art"><CategoryArt slug={category.slug} size="lg" eager /></div>
+    <ul slot="below" class="blog-filter-strip topic-pills" aria-label="Switch topic">
+      <li>
+        <a class="blog-filter-pill" href="/blog">
+          <span>All</span>
+          <span class="pill-count">{allPosts.length}</span>
+        </a>
+      </li>
+      {BLOG_CATEGORIES.map((c) => (
+        <li>
+          <a
+            class:list={["blog-filter-pill", { active: c.slug === category.slug }]}
+            href={`/blog/category/${c.slug}`}
+            aria-current={c.slug === category.slug ? "page" : undefined}
+          >
+            <span>{c.name.split(" & ")[0]}</span>
+            <span class="pill-count">{counts.get(c.slug) ?? 0}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   </PageHead>
+
   <section class="wrap list">
     {posts.length > 0 ? (
       <PostGrid posts={posts} authorNames={authorNames} />
@@ -47,13 +77,53 @@ const schema = [
       <p class="empty">No articles in this topic yet. <a href="/blog">Read the latest articles</a>.</p>
     )}
   </section>
+
+  <section class="wrap cta-wrap">
+    <BlogCta variant="band" />
+  </section>
 </BlogLayout>
 
 <style lang="scss">
   @use "../../../styles/mixins" as *;
 
-  .art { width: 300px; flex: none; border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-soft); }
-  .list { padding-block: 16px 96px; }
-  .empty { font-size: 1.1rem; color: var(--ink-2); a { color: var(--blue-deep); font-weight: 600; } }
-  @include below(md) { .art { display: none; } }
+  .art {
+    width: 240px;
+    flex: none;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    overflow: hidden;
+    background: var(--bg-card);
+  }
+
+  .topic-pills {
+    margin-top: 24px;
+  }
+
+  .list {
+    padding-block: 40px 48px;
+  }
+
+  .empty {
+    padding: 28px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-card);
+    font-size: 1.05rem;
+    color: var(--text-2);
+
+    a {
+      color: var(--link);
+      font-weight: 600;
+    }
+  }
+
+  .cta-wrap {
+    padding-bottom: 84px;
+  }
+
+  @include below(md) {
+    .art {
+      display: none;
+    }
+  }
 </style>

@@ -1,6 +1,5 @@
-// ── ECG Loader — Signature Spectrum design system ──
-// One indigo stroke, one coral beacon, one P-QRS-T cycle per traverse.
-// Cadence: 1.8s inline, 1.6s top-bar, 1.4s button. stroke-width 1.75.
+// ── Enhanced ECG Loader — MedBrains clinical monitor animation ──
+// Smooth P-QRS-T phosphor sweep with synchronized R-wave apex beacon & ripple.
 
 .ecgLoader {
   display: inline-block;
@@ -10,20 +9,28 @@
 
 .baseline {
   stroke: var(--ss-rule);
-  stroke-width: 1;
+  stroke-width: 0.75;
+  opacity: 0.45;
+}
+
+.ghostTrace {
+  fill: none;
+  stroke: var(--ss-brand);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.16;
 }
 
 .trace {
   fill: none;
   stroke: var(--ss-brand);
-  stroke-width: 1.75;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  // dash length = measured path length (~248) + slack so the lead/tail
-  // clear the viewBox edges and the loop seam is invisible.
-  stroke-dasharray: 260;
-  stroke-dashoffset: 260;
-  animation: ecg-travel var(--ecg-cadence, 1.8s) cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  stroke-dasharray: 92 220;
+  stroke-dashoffset: 312;
+  animation: ecg-sweep var(--ecg-cadence, 1.5s) cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .beacon {
@@ -31,57 +38,90 @@
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  // beacon shares the trace cadence so the pulse lands on the R-wave
-  // every cycle regardless of speed override.
-  animation: ecg-beacon var(--ecg-cadence, 1.8s) ease-in-out infinite;
+  animation: ecg-beacon var(--ecg-cadence, 1.5s) ease-out infinite;
 }
 
-// The stroke reaches the R-wave apex at ~52% of its travel, so the
-// beacon fires there. Keep these keyframes in sync with ecg-travel.
-@keyframes ecg-travel {
+.beaconRipple {
+  fill: none;
+  stroke: var(--mb-pulse);
+  stroke-width: 1.25;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ecg-ripple var(--ecg-cadence, 1.5s) ease-out infinite;
+}
+
+@keyframes ecg-sweep {
   0% {
-    stroke-dashoffset: 260;
+    stroke-dashoffset: 312;
+    opacity: 0.35;
   }
-  62% {
-    stroke-dashoffset: 0;
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
   }
   100% {
-    stroke-dashoffset: -260;
+    stroke-dashoffset: 0;
+    opacity: 0.25;
   }
 }
 
 @keyframes ecg-beacon {
+  0%,
+  44% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  68%,
+  100% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes ecg-ripple {
   0%,
   46% {
     opacity: 0;
     transform: scale(0.8);
   }
   52% {
-    opacity: 1;
-    transform: scale(1.4);
+    opacity: 0.85;
+    transform: scale(1.1);
   }
-  64%,
+  74%,
   100% {
     opacity: 0;
-    transform: scale(0.8);
+    transform: scale(3.1);
   }
 }
 
 // Top-bar / global progress context
 :global(.app-topbar) {
   .trace {
-    --ecg-cadence: 1.6s;
+    --ecg-cadence: 1.4s;
   }
 }
 
-// Button variant: stroke in the button text colour, no beacon or baseline
+// Button variant: crisp currentColor stroke without baseline/beacon clutter
 :global(.mantine-Button-root) {
   .trace {
     stroke: currentColor;
     stroke-width: 2;
-    --ecg-cadence: 1.4s;
+    --ecg-cadence: 1.25s;
+  }
+  .ghostTrace {
+    stroke: currentColor;
+    opacity: 0.22;
   }
   .beacon,
+  .beaconRipple,
   .baseline {
     display: none;
   }
@@ -90,10 +130,16 @@
 @media (prefers-reduced-motion: reduce) {
   .trace {
     animation: none;
+    stroke-dasharray: none;
     stroke-dashoffset: 0;
+    opacity: 1;
   }
   .beacon {
     animation: none;
-    opacity: 0.6;
+    opacity: 0.85;
+  }
+  .beaconRipple {
+    animation: none;
+    opacity: 0;
   }
 }

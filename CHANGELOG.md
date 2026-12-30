@@ -10,6 +10,32 @@ GitHub release notes, so write each section for a hospital IT team.
 
 ## [Unreleased]
 
+## [3.36.1] - 2026-12-14
+
+Performance, printing, and desktop reliability release for hospital workstations.
+Includes additive database migrations `1513`–`1545` (indexes, passkeys, audit/safety constraints; applied automatically on startup).
+
+### Performance
+- **HTTP/2 ALPN in `medbrains-proxy`:** Pingora now negotiates HTTP/2 (`h2`) with browsers and
+  the desktop client, eliminating HTTP/1.1 6-connection waterfall stalls on startup (#6971).
+- **Consolidated web vendor bundles:** Vite 8 build output drops from 110 micro-chunks to 23
+  cached chunks, cutting cold-load round-trips dramatically (#6976).
+- **Faster dynamic API compression:** `medbrains-server` switches dynamic HTTP compression to
+  `CompressionLevel::Fastest` to cut CPU contention on small clinic servers (#6974).
+- **Smoother desktop & web frame pacing:** Passive scroll/touch listeners, GPU-composited 240 ms
+  `TopProgressBar`, disabled refocus refetch storms, and versioned i18n assets (#6973).
+
+### Printing & Desktop
+- **Native desktop printing:** MedBrains Desktop now invokes Tauri `WebviewWindow::print()`
+  (`NSPrintOperation` on macOS, WebView2 print dialog on Windows) with `@media print` `#mb-print-root`
+  isolation, fixing silent/popup-blocked print failures in WKWebView (#6972, #7006).
+- **Upgraded CR80 Patient ID Card:** Two-column Label | Value table beside the scannable UHID QR
+  code, hospital address under logo/banner, bold IBM Plex Mono 700 UHID and Mobile, separate
+  Age and Sex cells, conditional separate OPD number (omitted in one-number `uhid` mode), and
+  compact `Powered by MedBrains` footer credit (#7007).
+- **Fail-safe Turnstile config fallback:** Login treats HTTP `404` from `/api/public/turnstile-config`
+  as Turnstile disabled while remaining fail-closed on network/5xx errors (#6994).
+
 ## [3.36.0] - 2026-12-09
 
 This release introduces **Control Plane Studio** (`/control-plane`), **opt-in Hardened Stalwart

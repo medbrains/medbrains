@@ -9,7 +9,7 @@ import { type BillPayer, P, type PayerSplitLine } from "@medbrains/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DocumentActions } from "@/components/DocumentActions";
-import { Alert, Badge, Button, Input, Modal, Select, Table, toast } from "@/components/ui";
+import { Alert, Badge, Button, Card, Input, Modal, Select, Table, toast } from "@/components/ui";
 import { billingService } from "@/services/billing.service";
 
 interface PayerSplitPanelProps {
@@ -24,6 +24,46 @@ const inr = (v: string) =>
 interface Move {
   line: PayerSplitLine;
   payer: BillPayer | null;
+}
+
+/** Canonical "Who pays" coordination order and reasons shown on every bill split (MB-209). */
+export const PAYER_PRIORITY_RULES = [
+  [1, "scheme", "Government scheme (PM-JAY / CGHS / ECHS)", "Primary statutory cover billed first"],
+  [2, "corporate", "Employer / Corporate TPA", "Negotiated corporate tariff before personal cover"],
+  [3, "insurer", "Private Insurance", "Secondary indemnity cover for residual eligible items"],
+  [4, "patient", "Patient self-pay", "Co-pay, deductible, and non-payable balance"],
+] as const;
+
+/** Ordered "Who pays" strip with plain-language reason badges for each payer tier. */
+function PayerPriorityRules({ activeKind }: { activeKind: string | null }) {
+  return (
+    <Card withBorder padding="sm" pattern={false} aria-label="Payer priority order">
+      <Text size="xs" fw={600} mb="xs">
+        Who pays — priority order
+      </Text>
+      <Stack gap={6}>
+        {PAYER_PRIORITY_RULES.map(([order, kind, label, reason]) => {
+          const active = kind === activeKind || (kind === "patient" && activeKind === null);
+          return (
+            <Group key={kind} justify="space-between" wrap="wrap" gap="xs">
+              <Group gap="xs" wrap="nowrap">
+                <Badge tone={active ? "primary" : "neutral"} size="xs">
+                  {order}
+                </Badge>
+                <Text size="xs" fw={active ? 600 : 500}>
+                  {label}
+                  {active ? " (Active)" : ""}
+                </Text>
+              </Group>
+              <Badge tone={kind === "patient" ? "warning" : "info"} size="xs">
+                {reason}
+              </Badge>
+            </Group>
+          );
+        })}
+      </Stack>
+    </Card>
+  );
 }
 
 function Total({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -68,13 +108,12 @@ export function PayerSplitPanel({ invoiceId }: PayerSplitPanelProps) {
     onSuccess: done("Written to the claim"),
   });
 
-  if (split.isError) {
+  if (split.isError)
     return (
       <Alert tone="danger" title="The split could not be loaded">
         {(split.error as Error).message}
       </Alert>
     );
-  }
   const s = split.data;
   if (!s) return <Text size="sm">Loading the split…</Text>;
   const party = s.third_party;
@@ -97,6 +136,7 @@ export function PayerSplitPanel({ invoiceId }: PayerSplitPanelProps) {
           No insurer, scheme or corporate is on this bill, so the patient pays every line.
         </Alert>
       )}
+      <PayerPriorityRules activeKind={party?.kind ?? null} />
       {failure && (
         <Alert tone="danger" title="Not done">
           {(failure as Error).message}

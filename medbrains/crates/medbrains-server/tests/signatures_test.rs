@@ -425,22 +425,37 @@ async fn test_co_signer_creates_separate_row() {
         .await
         .expect("primary sign");
     assert_eq!(p_resp.status(), StatusCode::OK);
+    let p_body: serde_json::Value = p_resp.json().await.expect("primary json");
+    let primary_sig_id: uuid::Uuid = p_body["signed_record"]["id"]
+        .as_str()
+        .expect("primary sig id")
+        .parse()
+        .expect("primary sig uuid");
 
-    // Co-signer (same admin in this test — verifies multi-row handling
-    // even if same user; in real flow it'd be a different user)
-    let c_resp = app
-        .client
-        .post(app.url("/api/signatures/sign"))
-        .header("x-csrf-token", &csrf)
-        .json(&json!({
-            "record_type": "prescription",
-            "record_id": record_id,
-            "signer_role": "co_signer",
-        }))
-        .send()
-        .await
-        .expect("co-sign");
-    assert_eq!(c_resp.status(), StatusCode::OK);
+    // Distinct supervising doctor co-signs; primary pointer stays intact (#5272).
+    let co = co_signer_for_rx(&app, &csrf, &record_id).await;
+    let w = (&co.client, co.csrf.as_str());
+    assert_eq!(
+        rx_sig(w, &app, &record_id, "/api/signatures/review", "co_signer").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        rx_sig(w, &app, &record_id, "/api/signatures/sign", "co_signer").await,
+        StatusCode::OK
+    );
+
+    let (is_signed, pointer): (bool, Option<uuid::Uuid>) =
+        sqlx::query_as("SELECT is_signed, signed_record_id FROM prescriptions WHERE id = $1")
+            .bind(record_id.parse::<uuid::Uuid>().expect("record uuid"))
+            .fetch_one(&app.db)
+            .await
+            .expect("prescription row");
+    assert!(is_signed, "record remains marked signed");
+    assert_eq!(
+        pointer,
+        Some(primary_sig_id),
+        "co-sign must not overwrite the primary signed_record_id pointer (#5272)"
+    );
 
     // List signatures for the record — must be 2 rows in chronological order
     let list_resp = app
@@ -462,6 +477,72 @@ async fn test_co_signer_creates_separate_row() {
         .collect();
     assert!(roles.contains(&"primary"));
     assert!(roles.contains(&"co_signer"));
+}
+
+/// Helper: provision a registered, stepped-up doctor with co-sign permission for `rx_id`.
+async fn co_signer_for_rx(app: &common::TestApp, csrf: &str, rx_id: &str) -> common::Staff {
+    let s = common::provision_staff_with(
+        app,
+        csrf,
+        "doctor",
+        &[medbrains_core::permissions::doctor::signature::CO_SIGN],
+        &[],
+    )
+    .await;
+    issue_default_credential(app, csrf, &s.user_id.to_string()).await;
+    app.step_up(&s.client, &s.csrf, &s.password).await;
+    let (tid, pid): (uuid::Uuid, uuid::Uuid) =
+        sqlx::query_as("SELECT tenant_id, patient_id FROM prescriptions WHERE id = $1::uuid")
+            .bind(rx_id)
+            .fetch_one(&app.db)
+            .await
+            .expect("rx patient");
+    crate::signable_types_test::attend(app, tid, pid, s.user_id).await;
+    s
+}
+
+/// Helper: POST `path` for a prescription signature action and return its status.
+async fn rx_sig(
+    who: (&reqwest::Client, &str),
+    app: &common::TestApp,
+    id: &str,
+    path: &str,
+    role: &str,
+) -> StatusCode {
+    let body = json!({ "record_type": "prescription", "record_id": id, "signer_role": role });
+    crate::signable_types_test::post(who.0, app, who.1, path, body)
+        .await
+        .0
+}
+
+#[tokio::test]
+async fn test_signature_dedup_caps_and_role_policy() {
+    let app = common::spawn_app_as_request_role().await;
+    let csrf = signer_session(&app).await;
+    let admin_id = admin_user_id(&app, &csrf).await;
+    issue_default_credential(&app, &csrf, &admin_id).await;
+    let rx = doctor_prescription(&app, &admin_id).await;
+    let co1 = co_signer_for_rx(&app, &csrf, &rx).await;
+    let co2 = co_signer_for_rx(&app, &csrf, &rx).await;
+    let (rev, sign) = ("/api/signatures/review", "/api/signatures/sign");
+    let (ok, conflict, forbid) = (StatusCode::OK, StatusCode::CONFLICT, StatusCode::FORBIDDEN);
+    let (adm, w1, w2) = (
+        (&app.client, csrf.as_str()),
+        (&co1.client, co1.csrf.as_str()),
+        (&co2.client, co2.csrf.as_str()),
+    );
+
+    assert_eq!(rx_sig(w1, &app, &rx, rev, "co_signer").await, conflict);
+    assert_eq!(rx_sig(w1, &app, &rx, rev, "witness").await, forbid);
+    assert_eq!(rx_sig(w1, &app, &rx, sign, "witness").await, forbid);
+    review(&app, &csrf, "prescription", &rx).await;
+    assert_eq!(rx_sig(adm, &app, &rx, sign, "primary").await, ok);
+    assert_eq!(rx_sig(adm, &app, &rx, rev, "primary").await, conflict);
+    assert_eq!(rx_sig(adm, &app, &rx, rev, "co_signer").await, conflict);
+    assert_eq!(rx_sig(w1, &app, &rx, rev, "co_signer").await, ok);
+    assert_eq!(rx_sig(w1, &app, &rx, sign, "co_signer").await, ok);
+    assert_eq!(rx_sig(w1, &app, &rx, rev, "co_signer").await, conflict);
+    assert_eq!(rx_sig(w2, &app, &rx, rev, "co_signer").await, conflict);
 }
 
 #[tokio::test]

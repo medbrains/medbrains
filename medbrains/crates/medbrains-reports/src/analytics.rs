@@ -28,7 +28,6 @@ use axum::routing::get;
 use axum::{
     Extension, Json,
     extract::{Query, State},
-    http::{HeaderMap, HeaderValue, header},
     response::IntoResponse,
 };
 use medbrains_core::analytics::{
@@ -46,6 +45,7 @@ use medbrains_server_core::middleware::auth::Claims;
 use medbrains_server_core::middleware::authorization::require_permission;
 use medbrains_server_core::report_runner::begin_report;
 use medbrains_server_core::state::AppState;
+use medbrains_server_core::step_up::{StepUpProof, export_download_headers, require_step_up};
 
 use crate::report_dates::default_range;
 
@@ -1050,28 +1050,26 @@ fn rows_to_csv<T: Serialize>(rows: &[T]) -> String {
     csv
 }
 
+/// `GET /api/analytics/export` — export analytics rows as CSV (requires fresh step-up and stamps `X-Exported-By`).
 pub async fn export_csv(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Query(params): Query<ExportQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     require_permission(&claims, permissions::analytics::EXPORT)?;
+    require_step_up(&state, &proof, &claims)?;
     let range = DateRangeQuery {
-        from: params.from.clone(),
-        to: params.to.clone(),
+        from: params.from,
+        to: params.to,
     };
     let csv = match params.report.as_str() {
         "dept_revenue" => {
-            let d = dept_revenue(
-                State(state.clone()),
-                Extension(claims.clone()),
-                Query(range),
-            )
-            .await?;
+            let d = dept_revenue(State(state), Extension(claims.clone()), Query(range)).await?;
             rows_to_csv(&d.0)
         }
         "bed_occupancy" => {
-            let d = bed_occupancy(State(state.clone()), Extension(claims.clone())).await?;
+            let d = bed_occupancy(State(state), Extension(claims.clone())).await?;
             rows_to_csv(&d.0)
         }
         other => {
@@ -1080,12 +1078,7 @@ pub async fn export_csv(
             )));
         }
     };
-    let mut headers = HeaderMap::new();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/csv"));
-    headers.insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=analytics_export.csv"),
-    );
+    let headers = export_download_headers("text/csv", "analytics_export.csv", &claims);
     Ok((headers, csv))
 }
 

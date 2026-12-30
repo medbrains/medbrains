@@ -24,6 +24,7 @@ import { IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { useSearchParams } from "react-router";
 import { DataTable } from "@/components";
 import { EncounterSelect } from "@/components/EncounterSelect";
 import { PatientSearchSelect } from "@/components/PatientSearchSelect";
@@ -37,6 +38,11 @@ import {
 } from "@/forms/billing.form";
 import { statusColor } from "@/lib/status-colors";
 import { billingService } from "@/services/billing.service";
+import {
+  ADJUSTMENT_DEFAULTS,
+  ADVANCE_DEFAULTS,
+  ADVANCE_REFUND_DEFAULTS,
+} from "./billing-tab-helpers";
 import { toBadgeTone } from "./shared";
 
 export function AdvancesTab() {
@@ -45,26 +51,6 @@ export function AdvancesTab() {
   const canRefund = useHasPermission(P.BILLING.ADVANCES_REFUND);
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
-  const advanceDefaults: BillingAdvanceFormInput = {
-    patient_id: "",
-    encounter_id: "",
-    amount: 0,
-    payment_mode: "cash",
-    reference_number: "",
-    purpose: "general",
-    notes: "",
-  };
-  const adjustmentDefaults: BillingAdvanceAdjustmentFormInput = {
-    invoice_id: "",
-    amount: 0,
-    notes: "",
-  };
-  const advanceRefundDefaults: BillingAdvanceRefundFormInput = {
-    amount: 0,
-    reason: "",
-    mode: "cash",
-    reference_number: "",
-  };
   const {
     control: advanceControl,
     register: registerAdvance,
@@ -73,7 +59,7 @@ export function AdvancesTab() {
     formState: { errors: advanceErrors },
   } = useForm<BillingAdvanceFormInput>({
     resolver: zodResolver(billingAdvanceFormSchema),
-    defaultValues: advanceDefaults,
+    defaultValues: ADVANCE_DEFAULTS,
   });
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const {
@@ -84,7 +70,7 @@ export function AdvancesTab() {
     formState: { errors: adjustmentErrors },
   } = useForm<BillingAdvanceAdjustmentFormInput>({
     resolver: zodResolver(billingAdvanceAdjustmentFormSchema),
-    defaultValues: adjustmentDefaults,
+    defaultValues: ADJUSTMENT_DEFAULTS,
   });
   const [refundId, setRefundId] = useState<string | null>(null);
   const {
@@ -95,12 +81,15 @@ export function AdvancesTab() {
     formState: { errors: advanceRefundErrors },
   } = useForm<BillingAdvanceRefundFormInput>({
     resolver: zodResolver(billingAdvanceRefundFormSchema),
-    defaultValues: advanceRefundDefaults,
+    defaultValues: ADVANCE_REFUND_DEFAULTS,
   });
 
+  const [searchParams] = useSearchParams();
+  const patientFilterId = searchParams.get("patient_id")?.trim() || undefined;
   const { data: advances = [], isLoading } = useQuery({
-    queryKey: ["advances"],
-    queryFn: () => billingService.listAdvances(),
+    queryKey: ["advances", patientFilterId ?? "all"],
+    queryFn: () =>
+      billingService.listAdvances(patientFilterId ? { patient_id: patientFilterId } : undefined),
   });
 
   const createMutation = useMutation({
@@ -109,7 +98,7 @@ export function AdvancesTab() {
       void queryClient.invalidateQueries({ queryKey: ["advances"] });
       toast.success("Patient advance recorded", { title: "Advance created" });
       setShowForm(false);
-      resetAdvance(advanceDefaults);
+      resetAdvance(ADVANCE_DEFAULTS);
     },
     onError: () => toast.error("Failed to create advance", { title: "Error" }),
   });
@@ -121,7 +110,7 @@ export function AdvancesTab() {
       void queryClient.invalidateQueries({ queryKey: ["advances"] });
       toast.success("Advance adjusted against invoice", { title: "Adjusted" });
       setAdjustId(null);
-      resetAdjustment(adjustmentDefaults);
+      resetAdjustment(ADJUSTMENT_DEFAULTS);
     },
     onError: () => toast.error("Failed to adjust advance", { title: "Error" }),
   });
@@ -133,7 +122,7 @@ export function AdvancesTab() {
       void queryClient.invalidateQueries({ queryKey: ["advances"] });
       toast.success("Advance refunded", { title: "Refunded" });
       setRefundId(null);
-      resetAdvanceRefund(advanceRefundDefaults);
+      resetAdvanceRefund(ADVANCE_REFUND_DEFAULTS);
     },
     onError: () => toast.error("Failed to refund advance", { title: "Error" }),
   });
@@ -374,7 +363,10 @@ export function AdvancesTab() {
 
       <Modal
         opened={adjustId !== null}
-        onClose={() => setAdjustId(null)}
+        onClose={() => {
+          setAdjustId(null);
+          resetAdjustment(ADJUSTMENT_DEFAULTS);
+        }}
         title="Adjust Advance Against Invoice"
         size="sm"
       >
@@ -413,7 +405,10 @@ export function AdvancesTab() {
 
       <Modal
         opened={refundId !== null}
-        onClose={() => setRefundId(null)}
+        onClose={() => {
+          setRefundId(null);
+          resetAdvanceRefund(ADVANCE_REFUND_DEFAULTS);
+        }}
         title="Refund Advance"
         size="sm"
       >

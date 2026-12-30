@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { useSearchParams } from "react-router";
 import { ClinicalEventProvider } from "@/components";
+import { OverflowTabBar, type OverflowTabItem } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { AppointmentsTab } from "./radiology/appointments-tab";
 import { DicomStudiesTab } from "./radiology/dicom-studies-tab";
@@ -37,51 +38,64 @@ export function RadiologyPage() {
   // Staff doses are personal health data: the RSO's registers only.
   const canKeepSafety = useHasPermission(P.RADIOLOGY.RADIATION_SAFETY_MANAGE);
 
+  /** Persists the active radiology tab to the URL and clears stale order selection. */
+  const handleTabChange = (value: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) {
+      next.set("tab", value);
+    } else {
+      next.delete("tab");
+    }
+    // Leaving the orders tab drops the study the drawer was opened for,
+    // so a stale order_id cannot reopen it on the way back.
+    if (value !== "orders") {
+      next.delete("order_id");
+    }
+    setSearchParams(next, { replace: true });
+  };
+
+  const radiologyTabs: OverflowTabItem[] = [
+    { value: "orders", label: "Orders", icon: <IconRadar size={16} />, group: "Worklist" },
+    { value: "dicom", label: "DICOM Studies", icon: <IconEye size={16} />, group: "Worklist" },
+    {
+      value: "appointments",
+      label: "Appointments",
+      icon: <IconCalendar size={16} />,
+      group: "Worklist",
+    },
+    { value: "modalities", label: "Modalities", group: "Setup" },
+    { value: "exams", label: "Exams", group: "Setup" },
+    ...(canReconcile
+      ? [
+          {
+            value: "unmatched",
+            label: "Unmatched studies",
+            icon: <IconLinkPlus size={16} />,
+            group: "Worklist",
+          },
+        ]
+      : []),
+    ...(canKeepSafety
+      ? [
+          {
+            value: "safety",
+            label: "Radiation safety",
+            icon: <IconRadioactive size={16} />,
+            group: "Compliance",
+          },
+        ]
+      : []),
+    { value: "tat", label: "TAT Analytics", icon: <IconChartBar size={16} />, group: "Reports" },
+  ];
+
   return (
     <ClinicalEventProvider moduleCode="radiology" contextCode="radiology-orders">
-      <Tabs
-        value={activeTab}
-        onChange={(value) => {
-          const next = new URLSearchParams(searchParams);
-          if (value) {
-            next.set("tab", value);
-          } else {
-            next.delete("tab");
-          }
-          // Leaving the orders tab drops the study the drawer was opened for,
-          // so a stale order_id cannot reopen it on the way back.
-          if (value !== "orders") {
-            next.delete("order_id");
-          }
-          setSearchParams(next, { replace: true });
-        }}
-      >
-        <Tabs.List>
-          <Tabs.Tab value="orders" leftSection={<IconRadar size={16} />}>
-            Orders
-          </Tabs.Tab>
-          <Tabs.Tab value="modalities">Modalities</Tabs.Tab>
-          <Tabs.Tab value="exams">Exams</Tabs.Tab>
-          <Tabs.Tab value="appointments" leftSection={<IconCalendar size={16} />}>
-            Appointments
-          </Tabs.Tab>
-          <Tabs.Tab value="dicom" leftSection={<IconEye size={16} />}>
-            DICOM Studies
-          </Tabs.Tab>
-          {canReconcile && (
-            <Tabs.Tab value="unmatched" leftSection={<IconLinkPlus size={16} />}>
-              Unmatched studies
-            </Tabs.Tab>
-          )}
-          {canKeepSafety && (
-            <Tabs.Tab value="safety" leftSection={<IconRadioactive size={16} />}>
-              Radiation safety
-            </Tabs.Tab>
-          )}
-          <Tabs.Tab value="tat" leftSection={<IconChartBar size={16} />}>
-            TAT Analytics
-          </Tabs.Tab>
-        </Tabs.List>
+      <Tabs value={activeTab} onChange={handleTabChange}>
+        <OverflowTabBar
+          items={radiologyTabs}
+          activeTab={activeTab}
+          onSelectTab={(v) => handleTabChange(v)}
+        />
 
         <Tabs.Panel value="orders" pt="md">
           <RadiologyOrdersTab />

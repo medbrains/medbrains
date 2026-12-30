@@ -59,6 +59,16 @@ IF_LET_OK = re.compile(
     r"\blet Ok\([^;{]*?\.fetch_(?:all|optional|one)\([^;{]*?\)\s*\.await\s*(?:else\s*)?\{"
 )
 
+# `.fetch_*(..).await.ok()` (single-line or split across lines) turns a
+# database error into `None`, which callers then `.flatten().unwrap_or*(..)`
+# as if no row existed (#6015). `_FETCH_ARGS` allows up to two levels of nested
+# parens inside the executor argument (e.g. `tenant_conn(..).await?`) without
+# crossing the closing `)` of `.fetch_*(..)` into a later non-query `.ok()`.
+_FETCH_ARGS = r"(?:[^();{]|\((?:[^();{]|\([^();{]*\))*\))*"
+AWAIT_OK = re.compile(
+    rf"\.fetch_(?:all|optional|one)\({_FETCH_ARGS}\)\s*\.await\s*\.ok\(\)"
+)
+
 # Reviewed and deliberately left degrading, with the reason.
 #
 # All five are the demo simulator and the push-notification worker: developer
@@ -100,6 +110,16 @@ ACCEPTED: dict[str, str] = {
     # resolve to `false`. It gates a wellness add-on, not a clinical read.
     "crates/medbrains-server/src/routes/portal.rs::portal_entitlements":
         "patient-facing entitlement; documented fail-CLOSED for a non-clinical add-on",
+    # Non-clinical fallback lookups that return Option / Value (no Result) and
+    # intentionally degrade when DB config or pace data is absent or unreachable.
+    "crates/medbrains-infra-utils/src/dlt.rs::lookup_template_for_send":
+        "SMS DLT template helper returning Option; callers fall back when no template is available",
+    "crates/medbrains-outbox/src/handlers/email_stub.rs::load_email_config":
+        "outbox email provider config returning Value; falls back to SecretResolver/env keys",
+    "crates/medbrains-server/src/routes/ws.rs::tenant_of_scope":
+        "unauthenticated queue TV socket scope lookup; fail-closed None refuses the socket",
+    "crates/medbrains-tv/src/lib.rs::estimate_wait_minutes":
+        "TV wait-time heuristic returning Option; falls back to default minutes-per-patient pace",
 }
 
 # `[^{]*` so the captured text includes the RETURN TYPE. Without it the match
@@ -123,7 +143,11 @@ def offenders() -> list[tuple[str, int, str, bool]]:
             except OSError:
                 continue
             fns = [(m.start(), m.group(0), m.group(1)) for m in FN.finditer(text)]
-            for match in [*COLLAPSE.finditer(text), *IF_LET_OK.finditer(text)]:
+            for match in [
+                *COLLAPSE.finditer(text),
+                *IF_LET_OK.finditer(text),
+                *AWAIT_OK.finditer(text),
+            ]:
                 prior = [f for f in fns if f[0] < match.start()]
                 signature, handler = (prior[-1][1], prior[-1][2]) if prior else ("", "?")
                 if f"{rel}::{handler}" in ACCEPTED:
@@ -146,6 +170,27 @@ def self_test() -> None:
     # A lock guard whose body matches on a read: the `{` ends the condition.
     assert not IF_LET_OK.search(f"if let Ok(map) = cache.lock() {{ match {q} {{ Ok(r) => r }} }}")
     assert not IF_LET_OK.search(f"let rows = {q}?;")
+
+    # `.fetch_*(..).await.ok()` single-line, line-split, and nested-paren forms (#6015).
+    assert AWAIT_OK.search(f"let r = {q}.ok();")
+    assert AWAIT_OK.search('let r = sqlx::query!("SELECT 1").fetch_one(&mut *tx).await.ok();')
+    assert AWAIT_OK.search(
+        'let r = sqlx::query!("SELECT 1")\n    .fetch_optional(&mut *conn)\n    .await\n    .ok()\n    .flatten();'
+    )
+    assert AWAIT_OK.search(
+        'let r = sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")\n'
+        '    .fetch_optional(&mut *tenant_conn(&state.db, &id).await?)\n'
+        '    .await\n'
+        '    .ok();'
+    )
+    # Non-query `.ok()` and properly propagated `.await?` must NOT match.
+    assert not AWAIT_OK.search("let base = secrets.get(API_BASE_OVERRIDE).await.ok();")
+    assert not AWAIT_OK.search("let id = Uuid::parse_str(s).ok();")
+    assert not AWAIT_OK.search(f"let row = {q}?;\nlet n = parse(&row).ok();")
+    assert not AWAIT_OK.search(
+        'foo(sqlx::query!("SELECT 1").fetch_optional(&mut *tx).await?, bar().await.ok());'
+    )
+    assert not AWAIT_OK.search(f"let rows = {q}?;")
 
 
 def main() -> int:

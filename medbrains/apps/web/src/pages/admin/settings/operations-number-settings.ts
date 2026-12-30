@@ -6,6 +6,8 @@ export interface NumberSettingDef {
   label: string;
   description: string;
   fallback: number;
+  /** Lowest value the admin may save; defaults to 1 when omitted. */
+  min?: number;
 }
 
 export const NUMBER_SETTINGS: NumberSettingDef[] = [
@@ -59,6 +61,7 @@ export const NUMBER_SETTINGS: NumberSettingDef[] = [
     description:
       "A pharmacy transfer or store indent takes only batches with this many days left, oldest first, and is refused if none has.",
     fallback: 90,
+    min: 0,
   },
   {
     key: "grn_invoice_tolerance_inr",

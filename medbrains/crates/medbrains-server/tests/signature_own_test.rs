@@ -144,6 +144,8 @@ async fn replacing_keeps_the_old_row_and_an_earlier_record_keeps_its_image() {
     let (status, signed) = sign_a_prescription(&app, &staff).await;
     assert_eq!(status, StatusCode::OK, "{signed}");
 
+    app.step_up(&staff.client, &staff.csrf, &staff.password)
+        .await;
     let (status, second) = set(&app, &staff, json!({ "image": null })).await;
     assert_eq!(status, StatusCode::OK, "{second}");
     assert_eq!(second["replaced"], true);

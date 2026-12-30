@@ -19,9 +19,12 @@
 //! - [`sequence`] — Atomic sequence generation (UHID, invoice numbers)
 //! - [`stock`] — Batch-level stock movement between store locations
 
+pub mod access_group_tuples;
 pub mod audit;
 mod audit_chain;
+pub mod metadata_cache;
 pub mod pool;
+pub mod query_budget;
 pub mod sequence;
 pub mod stock;
 mod tenant_timezone;

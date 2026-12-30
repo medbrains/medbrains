@@ -12,9 +12,7 @@ import {
 } from "@medbrains/types";
 import { fieldAccessText } from "@medbrains/utils";
 import {
-  IconCalendarStats,
   IconCheck,
-  IconDeviceHeartMonitor,
   IconEye,
   IconHeartbeat,
   IconPhone,
@@ -22,9 +20,7 @@ import {
   IconPlus,
   IconSearch,
   IconStethoscope,
-  IconTransferIn,
   IconUserOff,
-  IconUsers,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -41,7 +37,14 @@ import {
 } from "@/components";
 import { useCollectAtCheckIn } from "@/components/payments/collect/use-collect-at-checkin";
 import { ClinicalText, RecordAccessNotice } from "@/components/RecordAccess";
-import { Alert, Button, IconButton, SegmentedControl, toast } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  IconButton,
+  OverflowTabBar,
+  SegmentedControl,
+  toast,
+} from "@/components/ui";
 import { opdService } from "@/services/opd.service";
 import type {
   OpdQueueRowActionId,
@@ -50,6 +53,7 @@ import type {
 } from "../opd-queue-actions";
 import { resolveOpdQueueRowActions } from "../opd-queue-actions";
 import { OpdHeaderPolicies } from "./auto-close-select";
+import { opdLandingTabs } from "./landing-tabs";
 import { doctorQueueParams } from "./open-visit-steps";
 import { EarlierOpenVisits } from "./open-visits";
 import { isStaleRowError } from "./queue-action-error";
@@ -116,6 +120,7 @@ export function OpdPageInner() {
   // but the box read as "no date filter", and a desk looking at an empty date
   // beside yesterday's leftovers cannot tell whether it is seeing today's
   // queue or every queue. Say which day this is.
+  const [activeOpdTab, setActiveOpdTab] = useState("queue");
   const [filterDate, setFilterDate] = useState(todayIsoDate);
   const [filterStatus, setFilterStatus] = useState<string | null>(null);
   const [filterDeptId, setFilterDeptId] = useState<string | null>(null);
@@ -533,21 +538,13 @@ export function OpdPageInner() {
         }
       />
 
-      <Tabs defaultValue="queue">
-        <Tabs.List mb="md">
-          <Tabs.Tab value="queue" leftSection={<IconUsers size={16} />}>
-            {t("queue")}
-          </Tabs.Tab>
-          <Tabs.Tab value="vitals-counter" leftSection={<IconDeviceHeartMonitor size={16} />}>
-            {t("vitalsCounter.tab")}
-          </Tabs.Tab>
-          <Tabs.Tab value="referral-tracking" leftSection={<IconTransferIn size={16} />}>
-            {t("referralTracking")}
-          </Tabs.Tab>
-          <Tabs.Tab value="followup-compliance" leftSection={<IconCalendarStats size={16} />}>
-            {t("followUpCompliance")}
-          </Tabs.Tab>
-        </Tabs.List>
+      <Tabs value={activeOpdTab} onChange={(v) => v && setActiveOpdTab(v)}>
+        <OverflowTabBar
+          mb="md"
+          activeTab={activeOpdTab}
+          onSelectTab={setActiveOpdTab}
+          items={opdLandingTabs(t)}
+        />
 
         <Tabs.Panel value="queue">
           <Stack gap="md" mb="md">

@@ -1,32 +1,50 @@
 ---
-// The blog's own bar under the site header: topics menu, search, RSS.
-// The menu is a native <details>, so it opens with Enter/Space and works
-// without JavaScript; the small script only adds Escape and click-away.
+// Blog editorial sub-bar under the site header: Journal home, Topics menu, RSS, and quick search.
+// Uses native <details> for progressive enhancement (Enter/Space works without JS).
 import { BLOG_CATEGORIES } from "../../data/blog-categories";
 import Icon from "./Icon.astro";
 import SearchForm from "./SearchForm.astro";
+
+const pathname = Astro.url.pathname.replace(/\/$/, "") || "/";
+const isJournalHome = pathname === "/blog" || pathname.startsWith("/blog/page/");
+const isTopicPage = pathname.startsWith("/blog/category/");
 ---
 
 <div class="blognav" data-nosnippet>
   <div class="wrap row">
     <nav aria-label="Blog">
-      <a class="home" href="/blog">Blog</a>
-      <details class="topics" data-menu>
-        <summary>Topics <Icon name="chevron-down" size={16} class="chev" /></summary>
+      <a class:list={["nav-item", "home", { active: isJournalHome }]} href="/blog" aria-current={isJournalHome ? "page" : undefined}>
+        Journal
+      </a>
+      <details class:list={["topics", { active: isTopicPage }]} data-menu>
+        <summary class="nav-item">
+          Topics <Icon name="chevron-down" size={15} class="chev" />
+        </summary>
         <ul class="menu">
-          {BLOG_CATEGORIES.map((c) => (
-            <li>
-              <a href={`/blog/category/${c.slug}`} style={`--tint:${c.tint};--tone:${c.ink}`}>
-                <span class="ico"><Icon name={c.icon} size={18} /></span>
-                <span><strong>{c.name}</strong><small>{c.description}</small></span>
-              </a>
-            </li>
-          ))}
+          {BLOG_CATEGORIES.map((c) => {
+            const accent = c.ink === "#851b7f" ? "purple" : "blue";
+            return (
+              <li>
+                <a href={`/blog/category/${c.slug}`} data-accent={accent}>
+                  <span class="ico"><Icon name={c.icon} size={18} /></span>
+                  <span>
+                    <strong>{c.name}</strong>
+                    <small>{c.description}</small>
+                  </span>
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </details>
-      <a class="rss" href="/blog/rss.xml"><Icon name="rss" size={16} />RSS</a>
+      <a class="nav-item rss" href="/blog/rss.xml">
+        <Icon name="rss" size={15} />
+        <span>RSS</span>
+      </a>
     </nav>
-    <div class="find"><SearchForm id="nav-search" /></div>
+    <div class="find">
+      <SearchForm id="nav-search" placeholder="Search articles, e.g. DPDP, ABDM, Rust..." />
+    </div>
   </div>
 </div>
 
@@ -51,41 +69,195 @@ import SearchForm from "./SearchForm.astro";
 <style lang="scss">
   @use "../../styles/mixins" as *;
 
-  .blognav { border-bottom: 1px solid var(--line); background: var(--paper); color: var(--ink); }
-  .row { display: flex; align-items: center; gap: 24px; min-height: 64px; flex-wrap: wrap; padding-block: 10px; }
-  nav { display: flex; align-items: center; gap: 8px; }
-  .home, summary, .rss {
-    display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px;
-    border-radius: 10px; font-weight: 600; font-size: .95rem; text-decoration: none; color: var(--ink); cursor: pointer;
+  .blognav {
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
   }
-  .home:hover, summary:hover, .rss:hover, .topics[open] summary { background: var(--paper-2); }
-  .rss { color: var(--ink-2); font-weight: 500; }
-  .topics { position: relative; }
-  summary { list-style: none; }
-  summary::-webkit-details-marker { display: none; }
-  .topics :global(.chev) { transition: transform .18s ease; }
-  .topics[open] :global(.chev) { transform: rotate(180deg); }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    min-height: 56px;
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .nav-item {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: .9rem;
+    text-decoration: none;
+    color: var(--text-2);
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+
+    &:hover {
+      background: var(--bg-raised);
+      color: var(--text);
+    }
+  }
+
+  .home.active,
+  .topics.active > summary {
+    color: var(--text);
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: -9px;
+      height: 2px;
+      background: var(--blue);
+    }
+  }
+
+  .topics[open] > summary {
+    background: var(--bg-raised);
+    color: var(--text);
+  }
+
+  .rss {
+    font-weight: 500;
+  }
+
+  .topics {
+    position: relative;
+  }
+
+  summary {
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .topics :global(.chev) {
+    transition: transform .18s ease;
+  }
+
+  .topics[open] :global(.chev) {
+    transform: rotate(180deg);
+  }
+
   .menu {
-    position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: min(440px, calc(100vw - 32px));
-    margin: 0; padding: 8px; list-style: none; background: var(--paper);
-    border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lift);
+    position: absolute;
+    z-index: 45;
+    top: calc(100% + 10px);
+    left: 0;
+    width: min(460px, calc(100vw - 32px));
+    margin: 0;
+    padding: 8px;
+    list-style: none;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
   }
+
   .menu a {
-    display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; text-decoration: none;
-    strong { display: block; font-size: .95rem; }
-    small { display: block; color: var(--muted); font-size: .84rem; line-height: 1.4; margin-top: 2px; }
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--text);
+    transition: background .15s ease;
+
+    strong {
+      display: block;
+      font-size: .92rem;
+      color: var(--text);
+    }
+
+    small {
+      display: block;
+      color: var(--text-muted);
+      font-size: .82rem;
+      line-height: 1.4;
+      margin-top: 2px;
+    }
+
+    &:hover {
+      background: var(--bg-raised);
+    }
   }
-  .menu a:hover { background: var(--paper-2); }
+
   .ico {
-    flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px;
-    background: var(--tint); color: var(--tone);
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    color: var(--blue);
   }
-  .find { margin-left: auto; width: min(340px, 100%); }
+
+  .menu a[data-accent="purple"] .ico {
+    color: var(--purple);
+  }
+
+  :global(html[data-theme="dark"]) .menu a[data-accent="blue"] .ico {
+    color: var(--sky);
+  }
+
+  :global(html[data-theme="dark"]) .menu a[data-accent="purple"] .ico {
+    background: var(--purple);
+    border-color: var(--purple);
+    color: var(--night-ink);
+  }
+
+  .find {
+    margin-left: auto;
+    width: min(320px, 100%);
+  }
+
   @include below(md) {
-    .row { gap: 8px; position: relative; }
-    .topics { position: static; }
-    .menu { left: 16px; right: 16px; width: auto; }
-    .find { width: 100%; margin-left: 0; }
-    nav { margin-left: -12px; }
+    .row {
+      gap: 8px;
+      position: relative;
+    }
+
+    .topics {
+      position: static;
+    }
+
+    .menu {
+      left: 16px;
+      right: 16px;
+      width: auto;
+    }
+
+    .find {
+      width: 100%;
+      margin-left: 0;
+    }
+
+    nav {
+      margin-left: -12px;
+    }
+
+    .home.active::after,
+    .topics.active > summary::after {
+      display: none;
+    }
   }
 </style>

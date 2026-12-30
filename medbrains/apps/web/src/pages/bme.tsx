@@ -19,6 +19,7 @@ import { CalibrationTab } from "./bme/calibration-tab";
 import { ContractsTab } from "./bme/contracts-tab";
 import { EquipmentTab } from "./bme/equipment-tab";
 import { PmTab } from "./bme/pm-tab";
+import { SafetyComplianceButton } from "./bme/SafetyComplianceButton";
 
 // ── Constants ──────────────────────────────────────────
 
@@ -56,6 +57,7 @@ export function BmePage() {
       <PageHeader
         title="BME / CMMS"
         subtitle="Biomedical equipment management, maintenance, calibration & contracts"
+        actions={<SafetyComplianceButton />}
       />
       <IpdContextStrip context={ipdContext} />
       <Tabs defaultValue={initialTab} keepMounted={false}>

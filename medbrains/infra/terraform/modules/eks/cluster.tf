@@ -77,9 +77,18 @@ resource "aws_eks_cluster" "this" {
   vpc_config {
     subnet_ids              = var.private_subnet_ids
     endpoint_private_access = true
-    endpoint_public_access  = var.endpoint_public_access
-    public_access_cidrs     = var.public_access_cidrs
-    security_group_ids      = [aws_security_group.cluster.id]
+    #trivy:ignore:AWS-0040 Public endpoint is a module input for dev until CI/CD runners move in-VPC; prod 0.0.0.0/0 is blocked by lifecycle precondition below.
+    endpoint_public_access = var.endpoint_public_access
+    #trivy:ignore:AWS-0041 Public CIDRs are narrowed per environment; prod 0.0.0.0/0 is blocked by lifecycle precondition below.
+    public_access_cidrs = var.public_access_cidrs
+    security_group_ids  = [aws_security_group.cluster.id]
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.environment != "prod" || !var.endpoint_public_access || !contains(var.public_access_cidrs, "0.0.0.0/0")
+      error_message = "Production EKS clusters must not expose the Kubernetes API to 0.0.0.0/0; disable endpoint_public_access or restrict public_access_cidrs."
+    }
   }
 
   # Envelope-encrypt Kubernetes secrets with the caller-supplied KMS
@@ -158,6 +167,7 @@ resource "aws_security_group_rule" "nodes_self" {
   security_group_id = aws_security_group.nodes.id
 }
 
+#trivy:ignore:AWS-0104 Per-pod egress is enforced via Cilium CNI NetworkPolicy; node SG allows registry pulls and runtime-configured hospital/ABDM integrations.
 resource "aws_security_group_rule" "nodes_egress_all" {
   #checkov:skip=CKV_AWS_382: workers pull images from any registry and pods reach hospital integrations and payment/ABDM APIs on ports set at runtime; egress control is per pod, through network policy on the Cilium CNI this module installs
   description       = "Workers to anywhere (images, AWS APIs, integrations)"

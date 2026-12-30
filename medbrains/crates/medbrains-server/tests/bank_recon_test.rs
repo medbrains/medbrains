@@ -341,3 +341,76 @@ async fn a_manual_match_is_one_line_to_one_receipt() -> R<()> {
     );
     Ok(())
 }
+
+/// Given a live bank line already matched to a payment or refund, When a second live
+/// bank line attempts to point at that same payment or refund directly in SQL, Then
+/// PostgreSQL refuses both with unique violation 23505 (#5548).
+#[tokio::test]
+async fn partial_unique_indexes_refuse_duplicate_payment_or_refund_matches() -> R<()> {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let clerk = common::provision_staff(&app, &csrf, "billing_clerk", &[]).await;
+    let (day, amount) = (quiet_day(), odd_amount());
+    let pay = receipt(&app, day, amount).await?;
+    let back = refund(&app, amount).await?;
+    let ids = import(
+        &app,
+        &clerk,
+        &batch(),
+        vec![
+            line(day, amount, true),
+            line(day, amount, true),
+            line(day, amount, false),
+            line(day, amount, false),
+        ],
+    )
+    .await?;
+    let (c1, c2, d1, d2) = (ids[0], ids[1], ids[2], ids[3]);
+
+    let (s1, _) = post(
+        &app,
+        &clerk,
+        &format!("/api/billing/bank-transactions/{c1}/match"),
+        &json!({ "payment_id": pay }),
+    )
+    .await?;
+    assert_eq!(s1, StatusCode::OK);
+
+    let pay_err = sqlx::query("UPDATE bank_transactions SET matched_payment_id = $1 WHERE id = $2")
+        .bind(pay)
+        .bind(c2)
+        .execute(&app.db)
+        .await
+        .expect_err("second live line referencing same payment must violate unique index");
+    assert_eq!(
+        pay_err
+            .as_database_error()
+            .and_then(|e| e.code())
+            .as_deref(),
+        Some("23505")
+    );
+
+    let (s2, _) = post(
+        &app,
+        &clerk,
+        &format!("/api/billing/bank-transactions/{d1}/match"),
+        &json!({ "refund_id": back }),
+    )
+    .await?;
+    assert_eq!(s2, StatusCode::OK);
+
+    let ref_err = sqlx::query("UPDATE bank_transactions SET matched_refund_id = $1 WHERE id = $2")
+        .bind(back)
+        .bind(d2)
+        .execute(&app.db)
+        .await
+        .expect_err("second live line referencing same refund must violate unique index");
+    assert_eq!(
+        ref_err
+            .as_database_error()
+            .and_then(|e| e.code())
+            .as_deref(),
+        Some("23505")
+    );
+    Ok(())
+}
