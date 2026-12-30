@@ -1,0 +1,42 @@
+// IPD Admission Desk interconnected Department -> Ward -> Bed styles (Carbon tokens only).
+
+.wardPill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--mb-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  text-align: left;
+
+  &:hover,
+  &[data-selected="true"] {
+    border-color: var(--mb-accent-primary);
+    background: var(--mb-bg-subtle);
+  }
+
+  &[data-selected="true"] {
+    border-left: 3px solid var(--mb-accent-primary);
+  }
+}
+
+.bedTile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--mb-border);
+  border-top: 2px solid var(--mb-normal-border);
+  border-radius: var(--mantine-radius-xs);
+  background: var(--mb-card-bg);
+  text-align: left;
+
+  &:hover,
+  &[data-selected="true"] {
+    border-color: var(--mb-accent-primary);
+    border-top-color: var(--mb-accent-primary);
+    background: var(--mb-bg-subtle);
+  }
+}

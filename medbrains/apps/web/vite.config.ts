@@ -5,10 +5,12 @@ import { compression } from "vite-plugin-compression2";
 import wasm from "vite-plugin-wasm";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { execSync } from "child_process";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import pkg from "./package.json" with { type: "json" };
 import { releaseName } from "./src/lib/release-name";
+import { sriPlugin } from "./vite-sri-plugin.ts";
 
 /** Where built source maps go: beside dist, never inside it. */
 const SOURCE_MAP_DIR = path.resolve(import.meta.dirname, "sourcemaps");
@@ -131,6 +133,7 @@ function websiteAtRoot(): PluginOption {
     configureServer: serveWebsite,
     configurePreviewServer: serveWebsite,
     closeBundle() {
+      if (process.env.VITE_APP_ONLY === "true") return;
       const home = path.join(WEBSITE_DIST, "index.html");
       if (!isBuild || !fs.existsSync(home)) return;
       const outDir = path.resolve(import.meta.dirname, "dist");
@@ -143,7 +146,50 @@ function websiteAtRoot(): PluginOption {
         force: false,
         filter: (src) => src !== home && src !== admin,
       });
-      fs.copyFileSync(home, path.join(outDir, "home.html"));
+      const homeDst = path.join(outDir, "home.html");
+      fs.copyFileSync(home, homeDst);
+      // Precompress home.html so ServeFile serves .br/.gz with zero per-request CPU.
+      const homeRaw = fs.readFileSync(homeDst);
+      fs.writeFileSync(`${homeDst}.gz`, zlib.gzipSync(homeRaw, { level: 9 }));
+      fs.writeFileSync(`${homeDst}.br`, zlib.brotliCompressSync(homeRaw));
+    },
+  };
+}
+
+/** Precompress static `dist/help` and `dist/locales` assets so `ServeDir` serves `.br`/`.gz` with zero runtime CPU. */
+function precompressStaticDirs(): PluginOption {
+  const TEXT_EXT = /\.(json|html|js|css|svg)$/i;
+  const MAX_DIRS = 512;
+  const MAX_FILES = 4096;
+  const MAX_FILE_BYTES = 16 * 1024 * 1024;
+  let outDir = "dist";
+  return {
+    name: "precompress-static-dirs",
+    configResolved(cfg) {
+      outDir = path.resolve(cfg.root, cfg.build.outDir);
+    },
+    closeBundle() {
+      const queue = [path.join(outDir, "locales"), path.join(outDir, "help")];
+      let dirs = 0;
+      let files = 0;
+      while (queue.length > 0 && dirs < MAX_DIRS) {
+        const dir = queue.pop();
+        if (!dir || !fs.existsSync(dir)) continue;
+        dirs += 1;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (dirs + queue.length >= MAX_DIRS) throw new Error("precompress directory limit exceeded");
+            queue.push(full);
+          } else if (TEXT_EXT.test(entry.name)) {
+            if (++files > MAX_FILES) throw new Error("precompress file limit exceeded");
+            const raw = fs.readFileSync(full);
+            if (raw.length < 1024 || raw.length > MAX_FILE_BYTES) continue;
+            if (!fs.existsSync(`${full}.br`)) fs.writeFileSync(`${full}.br`, zlib.brotliCompressSync(raw));
+            if (!fs.existsSync(`${full}.gz`)) fs.writeFileSync(`${full}.gz`, zlib.gzipSync(raw, { level: 9 }));
+          }
+        }
+      }
     },
   };
 }
@@ -157,6 +203,8 @@ export default defineConfig(async () => {
     keepSourceMapsPrivate(),
     anatomyOnlyWhenSameOrigin(),
     websiteAtRoot(),
+    precompressStaticDirs(),
+    sriPlugin(),
     // Precompress hashed, immutable build assets once (brotli-max + gzip).
     // The server serves these directly (ServeDir precompressed_*), so the
     // bundle ships at max ratio with zero per-request CPU. Originals are kept
@@ -270,6 +318,26 @@ export default defineConfig(async () => {
       // `esbuild.pure`/`drop` options, so they had silently stopped working.)
       rolldownOptions: {
         treeshake: { manualPureFunctions: ["console.log", "console.info", "console.debug"] },
+        output: {
+          // Group tightly coupled UI/runtime packages into two cacheable vendor chunks
+          // (keeping React + Mantine + Floating-UI together avoids cross-chunk TDZ cycles)
+          // so entry HTML stops preloading 90+ sub-2 KiB micro-chunks.
+          codeSplitting: {
+            minSize: 20_000,
+            groups: [
+              {
+                name: "vendor-ui",
+                test: /node_modules\/(react|react-dom|scheduler|@mantine|@floating-ui|@tabler\/icons-react|clsx)/,
+                priority: 20,
+              },
+              {
+                name: "vendor-data",
+                test: /node_modules\/(@tanstack|zustand|zod|i18next|react-i18next|react-router|dayjs)/,
+                priority: 10,
+              },
+            ],
+          },
+        },
       },
       // No custom manualChunks. A hand-rolled split forced interdependent
       // modules (Mantine family, dayjs, and app barrel-file re-exports) into

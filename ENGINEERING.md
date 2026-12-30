@@ -45,7 +45,7 @@ All RFCs live in `RFCs/` at the project root.
 
 | Layer | Technology |
 |-------|------------|
-| Language | Rust (edition 2024, MSRV 1.97.1; toolchain pinned 1.100.0) |
+| Language | Rust (edition 2024, MSRV 1.97.1; toolchain pinned 1.101.0) |
 | Web framework | Axum 0.8 + Tower 0.5 |
 | Async runtime | Tokio 1.54.1+ (full features; 1.54.0 is yanked and denied) |
 | Serialization | serde + serde_json |
@@ -208,7 +208,7 @@ medbrains/
 
 ### Rust
 
-- **Edition 2024**, minimum Rust version **1.97.1** (workspace `rust-version`; toolchain pinned to 1.100.0)
+- **Edition 2024**, minimum Rust version **1.97.1** (workspace `rust-version`; toolchain pinned to 1.101.0)
 - `unsafe` code is **forbidden**
 - **Strict clippy** — `clippy::all` denied, `clippy::pedantic` + `clippy::nursery` warned
 - The following are **denied** (will not compile):
@@ -308,7 +308,7 @@ open on 2026-11-26; most were waiting for a read nobody had time for.
 
    - **Refactor apart from behaviour.** A move, rename or split goes in its own PR, before the
      change that uses it, so the behaviour change is small and readable.
-   - **Tests count toward the limit** but may take it to 500 when the test is most of the diff.
+   - **Tests count toward the limit** but may take it to 650 when the test is most of the diff.
    - **Over the limit** only for a pure move, a generated file or a mechanical rename, said in
      the body ("mechanical: <how it was produced>"); never for a safety, money or security change.
    - **Too big?** Split it: schema first, then the server, then the screen; or feature-flag the
@@ -438,7 +438,8 @@ over 20 lines, 593 are over 80, the longest is 1,615 lines, and 204 files are ov
 5. **Safety-class changes wait for the owner's read** even when CI is green: medication, patient
    identity, money, authorization and migrations.
 6. **AI-written PRs carry the `ai-authored` label.**
-7. **One job per function.** Aim for 20 lines; 40 is the cap for new or changed functions. Name the
+7. **Zero open quality findings & coverage gate before merge (enforced by `before_bash.py`).** Gitar is currently paused and not required to merge (if present with open findings, it still blocks). Never merge a PR while SonarCloud reports new issues, >3% duplication, or <80% new-code coverage on Web/Android/iOS, or while any CI check is failing. Every merge must pass `python3 medbrains/scripts/check_ai_review_gate.py <PR>` (and `--admin` is forbidden).
+8. **One job per function.** Aim for 20 lines; 40 is the cap for new or changed functions. Name the
    steps so the top-level function reads like the hospital's procedure. Types, not strings, for
    rules (an `OrderMode` enum, not `"verbal"`). Delete before adding, reuse before writing, and add
    no dependency a few lines can replace.

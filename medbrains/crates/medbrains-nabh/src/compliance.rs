@@ -8,6 +8,9 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
+#[path = "ops_compliance.rs"]
+pub mod ops_compliance;
+
 /// Column names that may appear in a generated query.
 ///
 /// The catalogue is compiled in, so these are not user input today. They are

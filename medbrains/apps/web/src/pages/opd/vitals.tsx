@@ -12,6 +12,7 @@ import { useClinicalEmit, VitalsRecorder } from "@/components";
 import { Badge, Button } from "@/components/ui";
 import { useVitalsSource } from "@/hooks/useVitalsSource";
 import { opdService } from "@/services/opd.service";
+import { OpdTriageHitlStrip } from "./triage-hitl-strip";
 import { VitalChips } from "./vital-chip";
 
 export function VitalsTab({
@@ -63,13 +64,14 @@ export function VitalsTab({
           </Button>
         </Group>
       )}
-      <Modal opened={formOpened} onClose={formHandlers.close} title="Record Vitals" size="lg">
+      <Modal opened={formOpened} onClose={formHandlers.close} title="Record Vitals" size="920px">
         <VitalsRecorder
           onSubmit={handleSubmit}
           isSubmitting={unsyncedOps > 0}
           onCancel={formHandlers.close}
         />
       </Modal>
+      {vitals[0] && <OpdTriageHitlStrip latestVital={vitals[0]} />}
       {vitals.length > 0 && (
         <Timeline
           active={0}

@@ -25,6 +25,8 @@ profile medbrains-server /usr/bin/medbrains-server flags=(attach_disconnected) {
   /var/lib/medbrains/{objects,cold,archive}/** rwk,
   /var/log/medbrains/ rw,
   /var/log/medbrains/** rwk,
+  /run/medbrains/ rw,
+  /run/medbrains/** rwk,
   owner /tmp/** rwk,
   @{PROC}/@{pid}/** r,
   @{PROC}/sys/kernel/** r,

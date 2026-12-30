@@ -38,6 +38,8 @@ UtmpMode=user
 # LP_NUM_THREADS=0: software GL (no GPU driver) rasterises in the caller. Threaded, frames
 # were presented before all llvmpipe's 64px tiles finished: black rectangles on screen.
 Environment=LP_NUM_THREADS=0 WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1 WLR_LIBINPUT_NO_DEVICES=1 GSK_RENDERER=cairo
+# MALLOC_ARENA_MAX=2: cap glibc per-thread malloc arenas so WebKit + GTK avoid heap fragmentation on 4 GiB boxes.
+Environment=MALLOC_ARENA_MAX=2
 # The kiosk trusts this box's own two fronts, loopback and the identity provider. No warning, and no other site.
 BindReadOnlyPaths=/var/lib/medbrains-settings/local-front.pem:/etc/ssl/certs/ca-certificates.crt
 # -s lets Ctrl+Alt+F2 reach the support console's boot-health view (#5383), which shows and takes no

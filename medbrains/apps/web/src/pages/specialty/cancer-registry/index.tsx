@@ -4,12 +4,14 @@
  * submitted; the abstract itself; and the sheet of complete cases for NCDIR.
  */
 import { Group, Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import { P, type RegistryStatus, type RegistryWorklistRow } from "@medbrains/types";
-import { IconDownload } from "@tabler/icons-react";
+import { IconCalculator, IconDownload } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { DataTable, PageHeader } from "@/components";
+import { OncologyDosingModal } from "@/components/Clinical/OncologyDosingModal";
 import type { Column } from "@/components/DataTable";
 import { Badge, type BadgeTone, Button, SegmentedControl, toast } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
@@ -34,11 +36,43 @@ const STATUS: Record<RegistryStatus, { tone: BadgeTone; label: string }> = {
   submitted: { tone: "neutral", label: "Submitted" },
 };
 
+/** PageHeader action buttons for the cancer registry worklist. */
+function RegistryHeaderActions({
+  canExport,
+  exporting,
+  onOpenDosing,
+  onExport,
+}: {
+  canExport: boolean;
+  exporting: boolean;
+  onOpenDosing: () => void;
+  onExport: () => void;
+}) {
+  return (
+    <Group gap="xs">
+      <Button tone="secondary" leftSection={<IconCalculator size={16} />} onClick={onOpenDosing}>
+        BSA / Calvert
+      </Button>
+      {canExport && (
+        <Button
+          tone="primary"
+          leftSection={<IconDownload size={16} />}
+          loading={exporting}
+          onClick={onExport}
+        >
+          Export for NCDIR
+        </Button>
+      )}
+    </Group>
+  );
+}
+
 export function CancerRegistryPage() {
   useRequirePermission(P.SPECIALTY.OTHER.ONCOLOGY_REGISTRY_LIST);
   const canExport = useHasPermission(P.SPECIALTY.OTHER.ONCOLOGY_REGISTRY_EXPORT);
   const [filter, setFilter] = useState<Filter>("open");
   const [open, setOpen] = useState<string | null>(null);
+  const [dosingOpen, { open: openDosing, close: closeDosing }] = useDisclosure(false);
   const worklist = useQuery({
     queryKey: ["cancer-registry"],
     queryFn: () => specialtyService.listCancerRegistry(),
@@ -119,16 +153,12 @@ export function CancerRegistryPage() {
         title="Cancer registry"
         subtitle="NCDIR hospital-based cancer registry: abstracts due, complete and submitted"
         actions={
-          canExport ? (
-            <Button
-              tone="primary"
-              leftSection={<IconDownload size={16} />}
-              loading={exportSheet.isPending}
-              onClick={() => exportSheet.mutate()}
-            >
-              Export for NCDIR
-            </Button>
-          ) : undefined
+          <RegistryHeaderActions
+            canExport={canExport}
+            exporting={exportSheet.isPending}
+            onOpenDosing={openDosing}
+            onExport={() => exportSheet.mutate()}
+          />
         }
       />
       <Group my="md">
@@ -150,6 +180,7 @@ export function CancerRegistryPage() {
         emptyDescription="Every cancer staged in oncology appears here for the registry."
       />
       <AbstractModal stagingId={open} onClose={() => setOpen(null)} />
+      <OncologyDosingModal opened={dosingOpen} onClose={closeDosing} />
     </>
   );
 }

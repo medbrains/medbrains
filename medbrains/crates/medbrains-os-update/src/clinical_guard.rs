@@ -15,8 +15,8 @@ use serde::Deserialize;
 
 use crate::paths;
 
-/// Maximum age of a runtime clinical safety snapshot before it is treated as stale.
-pub const MAX_SNAPSHOT_AGE_SECS: u64 = 180;
+/// Maximum age of a runtime clinical safety snapshot before it is treated as stale (3x 15s cadence).
+pub const MAX_SNAPSHOT_AGE_SECS: u64 = 45;
 /// Maximum allowed future clock skew on a clinical safety snapshot timestamp.
 pub const MAX_FUTURE_SKEW_SECS: u64 = 60;
 /// Maximum clinician deferral horizon (4 hours). Timestamps beyond this horizon

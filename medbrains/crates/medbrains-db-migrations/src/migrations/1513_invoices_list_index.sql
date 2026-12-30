@@ -1,0 +1,16 @@
+-- no-transaction
+-- ====================================================================
+-- Migration: 1513_invoices_list_index.sql
+-- RLS-Posture: tenant-scoped
+-- Tenant-Column: tenant_id
+-- New-Tables: none
+-- Drops: none
+-- ====================================================================
+-- The billing invoice list (GET /api/billing/invoices) reads a hospital's
+-- live invoices newest first, a page at a time:
+--   WHERE tenant_id = $1 AND ... AND deleted_at IS NULL ORDER BY created_at DESC
+-- No index led with (tenant_id, created_at), so every page sorted all of the
+-- hospital's invoices first. Built CONCURRENTLY outside a transaction (one
+-- statement per file) so live billing writes are never blocked. Predicate uses
+-- IS NULL, never now().
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_invoices_tenant_created_live ON public.invoices (tenant_id, created_at DESC) WHERE deleted_at IS NULL;

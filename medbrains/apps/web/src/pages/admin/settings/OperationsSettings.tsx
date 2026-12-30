@@ -56,7 +56,7 @@ function NumberSettingRow({
         </Text>
       </Stack>
       <Group gap="xs" wrap="nowrap">
-        <NumberInput value={draft} onChange={setDraft} min={1} w={110} size="xs" />
+        <NumberInput value={draft} onChange={setDraft} min={def.min ?? 1} w={110} size="xs" />
         <Button
           tone="secondary"
           size="xs"

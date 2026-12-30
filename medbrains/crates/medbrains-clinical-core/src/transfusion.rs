@@ -126,9 +126,35 @@ pub fn abo_compatible(patient_group: &str, unit_group: &str) -> bool {
     }
 }
 
+/// Normalize a blood group label (`"O+"`) or enum code (`"o_positive"`) into
+/// the canonical PostgreSQL `blood_group` enum spelling.
+#[must_use]
+pub fn normalize_blood_group(raw: &str) -> Option<&'static str> {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    match cleaned.as_str() {
+        "a+" | "a_positive" => Some("a_positive"),
+        "a-" | "a_negative" => Some("a_negative"),
+        "b+" | "b_positive" => Some("b_positive"),
+        "b-" | "b_negative" => Some("b_negative"),
+        "ab+" | "ab_positive" => Some("ab_positive"),
+        "ab-" | "ab_negative" => Some("ab_negative"),
+        "o+" | "o_positive" => Some("o_positive"),
+        "o-" | "o_negative" => Some("o_negative"),
+        "unknown" => Some("unknown"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PhaseState, abo_compatible, can_start_transfusion, is_running, phase_states};
+    use super::{
+        PhaseState, abo_compatible, can_start_transfusion, is_running, normalize_blood_group,
+        phase_states,
+    };
 
     const START: i64 = 1_787_306_400; // 2026-08-21T10:00:00Z
 
@@ -291,5 +317,15 @@ mod tests {
             "no unit group is a reason to stop"
         );
         assert!(!abo_compatible("A+", "banana"));
+    }
+
+    #[test]
+    fn normalize_blood_group_maps_labels_and_enum_codes_and_rejects_typos() {
+        assert_eq!(normalize_blood_group("O+"), Some("o_positive"));
+        assert_eq!(normalize_blood_group(" ab - "), Some("ab_negative"));
+        assert_eq!(normalize_blood_group("a_positive"), Some("a_positive"));
+        assert_eq!(normalize_blood_group("unknown"), Some("unknown"));
+        assert_eq!(normalize_blood_group("Z++"), None);
+        assert_eq!(normalize_blood_group(""), None);
     }
 }

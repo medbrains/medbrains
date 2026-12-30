@@ -14,6 +14,8 @@ use tokio::sync::watch;
 use tokio::time::interval;
 use uuid::Uuid;
 
+pub mod dlq_alert;
+
 use crate::backoff::{MAX_ATTEMPTS, next_retry_at};
 use crate::handler::{HandlerCtx, HandlerError, Registry};
 
@@ -425,47 +427,12 @@ async fn schedule_retry(pool: &PgPool, event_id: Uuid, attempts: i32, error: &st
     .map_err(|e| tracing::error!(error = %e, "schedule_retry failed"));
 }
 
-async fn mark_dlq(pool: &PgPool, event_id: Uuid, attempts: i32, error: &str) {
-    let mut tx = match pool.begin().await {
-        Ok(t) => t,
-        Err(e) => {
-            tracing::error!(error = %e, "mark_dlq begin failed");
-            return;
-        }
-    };
-
-    if let Err(e) = sqlx::query(
-        "INSERT INTO outbox_dlq (original_event_id, tenant_id, event_type, payload, attempts, last_error) \
-         SELECT id, tenant_id, event_type, payload, $2, $3 \
-           FROM outbox_events WHERE id = $1",
-    )
-    .bind(event_id)
-    .bind(attempts)
-    .bind(error)
-    .execute(&mut *tx)
-    .await
-    {
-        tracing::error!(error = %e, %event_id, "mark_dlq insert failed");
-        return;
+/// Archive `event_id` into `outbox_dlq`, mark it `dlq`, and raise on-screen
+/// staff notifications when the dead-lettered event is clinical (#6016 F1).
+pub async fn mark_dlq(pool: &PgPool, event_id: Uuid, attempts: i32, error: &str) {
+    if let Err(e) = dlq_alert::move_to_dlq(pool, event_id, attempts, error).await {
+        tracing::error!(error = %e, %event_id, "mark_dlq failed");
     }
-
-    if let Err(e) = sqlx::query(
-        "UPDATE outbox_events \
-            SET status = 'dlq', dlq_at = now(), last_error = $1, claimed_at = NULL, claimed_by = NULL \
-          WHERE id = $2",
-    )
-    .bind(error)
-    .bind(event_id)
-    .execute(&mut *tx)
-    .await
-    {
-        tracing::error!(error = %e, %event_id, "mark_dlq update failed");
-        return;
-    }
-
-    let _ = tx.commit().await.map_err(|e| {
-        tracing::error!(error = %e, %event_id, "mark_dlq commit failed");
-    });
 }
 
 async fn stale_claim_reaper(

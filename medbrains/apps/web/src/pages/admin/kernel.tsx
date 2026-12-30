@@ -15,9 +15,10 @@ import { PageHeader } from "@/components";
 import { Alert, Button } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { kernelService } from "@/services/kernel.service";
+import { authzStatus } from "./kernel/authz-status";
 import { FacadeTable } from "./kernel/facade-table";
 import { HealthCard } from "./kernel/health-card";
-import { auditChainStatus, authzStatus, configStatus, rlsStatus } from "./kernel/status";
+import { auditChainStatus, configStatus, rlsStatus } from "./kernel/status";
 
 export function KernelPage() {
   useRequirePermission(P.ADMIN.KERNEL.VIEW);
@@ -68,7 +69,7 @@ export function KernelPage() {
             <HealthCard title="Hospital separation" status={rlsStatus(health.data.rls)} />
             <HealthCard
               title="Authorisation engine"
-              status={authzStatus(health.data.authz_backend)}
+              status={authzStatus(health.data.authz_backend, health.data.authz)}
             />
             <HealthCard
               title="Settings resolver"

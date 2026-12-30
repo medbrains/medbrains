@@ -5,22 +5,14 @@ import { useDisclosure } from "@mantine/hooks";
 import { useHasAnyPermission, useHasPermission } from "@medbrains/stores";
 import type { ComplianceSettings, TenantSettingsRow } from "@medbrains/types";
 import { P } from "@medbrains/types";
-import {
-  IconAlertTriangle,
-  IconCashRegister,
-  IconPackage,
-  IconPill,
-  IconPrescription,
-  IconReceipt,
-  IconShieldCheck,
-} from "@tabler/icons-react";
+import { IconAlertTriangle, IconPill, IconShieldCheck } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { PageHeader } from "@/components";
 import { StoreIndentsTab } from "@/components/Pharmacy/StoreIndentsTab";
-import { Button } from "@/components/ui";
+import { Button, OverflowTabBar } from "@/components/ui";
 import { pharmacyService } from "@/services/pharmacy.service";
 import { AnalyticsTab } from "./analytics";
 import { BatchExpiryTab } from "./batch-expiry";
@@ -29,6 +21,8 @@ import { DrugInteractionModal } from "./drug-interaction-modal";
 import { FormularyCheckModal } from "./formulary-check-modal";
 import { NdpsRegisterTab } from "./ndps-register";
 import { PharmacyOrdersTab } from "./orders";
+import { PharmacyWorkflowRail } from "./PharmacyWorkflowRail";
+import { buildPharmacyTabs } from "./pharmacy-tabs";
 import { PosCounterTab } from "./pos-counter";
 import { PharmacyReturnsWorkspace } from "./returns-workspace";
 import { RxQueueTab } from "./rx-queue";
@@ -118,17 +112,18 @@ export function PharmacyPageInner() {
                     : canWorkReturns
                       ? "returns"
                       : "rx-queue";
-  const visiblePharmacyTabs = new Set<string>([
-    ...(canOpenRxQueue ? ["rx-queue"] : []),
-    ...(canCreatePos || canViewPos || canCancelPos || canReturnPos ? ["pos"] : []),
-    ...(canOpenOrders ? ["orders"] : []),
-    ...(canViewDrugCatalog ? ["catalog"] : []),
-    ...(canManageStock ? ["stock", "batches"] : []),
-    ...(canViewNdps || canManageNdps ? ["ndps"] : []),
-    ...(canViewStores || canManageStores ? ["stores", "store-requests"] : []),
-    ...(canViewAnalytics ? ["analytics"] : []),
-    ...(canWorkReturns ? ["returns"] : []),
-  ]);
+  const pharmacyTabs = buildPharmacyTabs(t, {
+    canOpenRxQueue,
+    canPos: canCreatePos || canViewPos || canCancelPos || canReturnPos,
+    canOpenOrders,
+    canViewDrugCatalog,
+    canManageStock,
+    canNdps: canViewNdps || canManageNdps,
+    canStores: canViewStores || canManageStores,
+    canViewAnalytics,
+    canWorkReturns,
+  });
+  const visiblePharmacyTabs = new Set(pharmacyTabs.map((item) => item.value));
   const requestedTab = searchParams.get("tab");
   const selectedTab =
     requestedTab && visiblePharmacyTabs.has(requestedTab) ? requestedTab : defaultTab;
@@ -215,39 +210,20 @@ export function PharmacyPageInner() {
 
       {hasVisibleTab ? (
         <Tabs value={selectedTab} onChange={setSelectedTab}>
-          <Tabs.List mb="md">
-            {canOpenRxQueue && (
-              <Tabs.Tab value="rx-queue" leftSection={<IconPrescription size={14} />}>
-                {t("rxQueue")}
-              </Tabs.Tab>
-            )}
-            {(canCreatePos || canViewPos || canCancelPos || canReturnPos) && (
-              <Tabs.Tab value="pos" leftSection={<IconCashRegister size={14} />}>
-                {t("posCounter")}
-              </Tabs.Tab>
-            )}
-            {canOpenOrders && <Tabs.Tab value="orders">{t("orders")}</Tabs.Tab>}
-            {canViewDrugCatalog && <Tabs.Tab value="catalog">{t("drugCatalog")}</Tabs.Tab>}
-            {canManageStock && <Tabs.Tab value="stock">{t("stock")}</Tabs.Tab>}
-            {(canViewNdps || canManageNdps) && (
-              <Tabs.Tab value="ndps">{t("ndpsRegister")}</Tabs.Tab>
-            )}
-            {canManageStock && <Tabs.Tab value="batches">{t("batch&Expiry")}</Tabs.Tab>}
-            {(canViewStores || canManageStores) && (
-              <Tabs.Tab value="stores">{t("stores&Transfers")}</Tabs.Tab>
-            )}
-            {canViewAnalytics && <Tabs.Tab value="analytics">{t("analytics&Reports")}</Tabs.Tab>}
-            {canWorkReturns && (
-              <Tabs.Tab value="returns" leftSection={<IconReceipt size={14} />}>
-                Returns
-              </Tabs.Tab>
-            )}
-            {(canViewStores || canManageStores) && (
-              <Tabs.Tab value="store-requests" leftSection={<IconPackage size={14} />}>
-                Store Requests
-              </Tabs.Tab>
-            )}
-          </Tabs.List>
+          <OverflowTabBar
+            mb="sm"
+            activeTab={selectedTab ?? ""}
+            onSelectTab={setSelectedTab}
+            items={pharmacyTabs}
+          />
+          <PharmacyWorkflowRail
+            selectedTab={selectedTab}
+            onSelectTab={setSelectedTab}
+            visibleTabs={visiblePharmacyTabs}
+            canViewSafetyChecks={canViewSafetyChecks}
+            onOpenInteractions={openInteractionModal}
+            onOpenFormulary={openFormularyModal}
+          />
 
           {canOpenRxQueue && (
             <Tabs.Panel value="rx-queue">

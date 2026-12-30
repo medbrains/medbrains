@@ -6,6 +6,9 @@
 //! is why they share an approval and audit posture the invoice path does not
 //! need: each one is somebody deciding to take less money than the bill says.
 
+#[path = "discount_totals.rs"]
+mod discount_totals;
+
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -75,6 +78,7 @@ pub async fn list_discounts(
     Ok(Json(rows))
 }
 
+/// Adds a flat or percentage discount to an invoice and updates invoice totals.
 pub async fn add_discount(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -95,6 +99,7 @@ pub async fn add_discount(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    crate::guards::add_discount_guard(&mut tx, claims.tenant_id, invoice_id, &body).await?;
 
     let discount = sqlx::query_as::<_, InvoiceDiscount>(
         "INSERT INTO invoice_discounts \
@@ -104,30 +109,21 @@ pub async fn add_discount(
     )
     .bind(claims.tenant_id)
     .bind(invoice_id)
-    .bind(&body.discount_type)
+    .bind(body.discount_type.trim())
     .bind(body.discount_value)
     .bind(&body.reason)
     .bind(claims.sub)
     .fetch_one(&mut *tx)
     .await?;
 
-    // Recalculate discount_amount on the invoice
-    sqlx::query(
-        "UPDATE invoices SET \
-         discount_amount = COALESCE((SELECT SUM(discount_value) \
-           FROM invoice_discounts WHERE invoice_id = $1 AND tenant_id = $2), 0), \
-         updated_at = now() \
-         WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(invoice_id)
-    .bind(claims.tenant_id)
-    .execute(&mut *tx)
-    .await?;
+    discount_totals::recalculate_invoice_discounts_in_tx(&mut tx, invoice_id, claims.tenant_id)
+        .await?;
 
     tx.commit().await?;
     Ok(Json(discount))
 }
 
+/// Soft-deletes a discount from an invoice and recalculates invoice totals.
 pub async fn remove_discount(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -146,6 +142,7 @@ pub async fn remove_discount(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    crate::guards::lock_draft(&mut tx, claims.tenant_id, invoice_id).await?;
 
     let result = sqlx::query(
         "UPDATE invoice_discounts SET deleted_at = now(), deleted_by = NULLIF(current_setting('app.user_id', true), '')::uuid, delete_reason = 'Deleted from the application' \
@@ -162,17 +159,8 @@ pub async fn remove_discount(
         return Err(AppError::NotFound);
     }
 
-    sqlx::query(
-        "UPDATE invoices SET \
-         discount_amount = COALESCE((SELECT SUM(discount_value) \
-           FROM invoice_discounts WHERE invoice_id = $1 AND tenant_id = $2), 0), \
-         updated_at = now() \
-         WHERE id = $1 AND tenant_id = $2",
-    )
-    .bind(invoice_id)
-    .bind(claims.tenant_id)
-    .execute(&mut *tx)
-    .await?;
+    discount_totals::recalculate_invoice_discounts_in_tx(&mut tx, invoice_id, claims.tenant_id)
+        .await?;
 
     tx.commit().await?;
     Ok(Json(serde_json::json!({ "deleted": true })))
@@ -394,33 +382,19 @@ pub async fn create_credit_note(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    medbrains_db::pool::take_audit_chain_first(&mut tx, &claims.tenant_id).await?;
 
-    let source_invoice = sqlx::query_as::<_, (InvoiceStatus, Decimal)>(
-        "SELECT status, paid_amount \
-         FROM invoices \
-         WHERE id = $1 AND tenant_id = $2",
+    let src = sqlx::query_as::<_, (InvoiceStatus, Decimal, Decimal)>(
+        "SELECT status, paid_amount, written_off_amount FROM invoices \
+         WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(body.invoice_id)
     .bind(claims.tenant_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::BadRequest("Source invoice not found".to_owned()))?;
-
-    if !matches!(
-        source_invoice.0,
-        InvoiceStatus::Paid | InvoiceStatus::PartiallyPaid
-    ) || source_invoice.1 <= Decimal::ZERO
-    {
-        return Err(AppError::BadRequest(
-            "Credit note can only be created from a paid or partially paid invoice".to_owned(),
-        ));
-    }
-    if credit_amount > source_invoice.1 {
-        return Err(AppError::BadRequest(format!(
-            "Credit note amount exceeds refundable paid amount: {}",
-            source_invoice.1
-        )));
-    }
+    let cred = crate::guards::credited_sum(&mut tx, claims.tenant_id, body.invoice_id).await?;
+    crate::guards::credit_note_guard(src.0, src.1, src.2, cred, credit_amount)?;
 
     let cn_number = generate_credit_note_number(&mut tx, &claims.tenant_id).await?;
 
@@ -466,7 +440,7 @@ pub async fn apply_credit_note(
 
     let note = sqlx::query_as::<_, CreditNote>(
         "SELECT * FROM credit_notes \
-         WHERE id = $1 AND tenant_id = $2 AND status = 'active' \
+         WHERE id = $1 AND tenant_id = $2 AND status = 'active' AND deleted_at IS NULL \
          FOR UPDATE",
     )
     .bind(id)
@@ -474,6 +448,7 @@ pub async fn apply_credit_note(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    crate::guards::forbid_self_apply(&note, claims.sub)?;
 
     let note_patient_id = sqlx::query_scalar::<_, Uuid>(
         "SELECT patient_id FROM invoices WHERE id = $1 AND tenant_id = $2",

@@ -13,6 +13,7 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
+import { useHasPermission } from "@medbrains/stores";
 import type {
   AgingBucket,
   BillingSummaryReport,
@@ -21,6 +22,7 @@ import type {
   InsurancePanelRow,
   ReconSummary,
 } from "@medbrains/types";
+import { P } from "@medbrains/types";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Badge, Table } from "@/components/ui";
@@ -184,13 +186,12 @@ function GatewayReconPanel({ recon }: { recon: ReconSummary }) {
 // ── Main Reports Tab ─────────────────────────────────────
 
 export function ReportsTab() {
-  const today = new Date();
-  const thirtyDaysAgo = new Date(today);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-  const [fromStr, setFromStr] = useState(() => thirtyDaysAgo.toISOString().slice(0, 10));
-  const [toStr, setToStr] = useState(() => today.toISOString().slice(0, 10));
-  const [reconDate, setReconDate] = useState(() => today.toISOString().slice(0, 10));
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [fromStr, setFromStr] = useState(() =>
+    new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10),
+  );
+  const [toStr, setToStr] = useState(todayStr);
+  const [reconDate, setReconDate] = useState(todayStr);
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
     queryKey: ["billing-report-summary", fromStr, toStr],
@@ -214,34 +215,29 @@ export function ReportsTab() {
     queryFn: () => billingService.billingReportCollectionEfficiency(fromStr, toStr),
     enabled: !!fromStr && !!toStr,
   });
-
-  const todayStr = today.toISOString().slice(0, 10);
   const { data: daily } = useQuery({
     queryKey: ["billing-report-daily", todayStr],
     queryFn: () => billingService.billingReportDaily(todayStr),
   });
-
   const { data: doctorRevenue = [] } = useQuery({
     queryKey: ["billing-report-doctor-revenue", fromStr, toStr],
     queryFn: () => billingService.billingReportDoctorRevenue(fromStr, toStr),
     enabled: !!fromStr && !!toStr,
   });
-
   const { data: insurancePanel = [] } = useQuery({
     queryKey: ["billing-report-insurance-panel", fromStr, toStr],
     queryFn: () => billingService.billingReportInsurancePanel(fromStr, toStr),
     enabled: !!fromStr && !!toStr,
   });
-
   const { data: reconciliation } = useQuery({
     queryKey: ["billing-report-reconciliation", reconDate],
     queryFn: () => billingService.billingReportReconciliation(reconDate),
     enabled: !!reconDate,
   });
-
   const { data: gatewayRecon } = useQuery({
     queryKey: ["payment-recon-summary"],
     queryFn: () => paymentsService.getReconSummary(),
+    enabled: useHasPermission(P.BILLING.PAYMENTS_RECONCILE),
   });
 
   // ── Chart data ────────────────────────────────────────

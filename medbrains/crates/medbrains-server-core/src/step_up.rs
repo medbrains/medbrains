@@ -187,16 +187,70 @@ pub async fn step_up(
         });
     }
     crate::lockout::clear_failed_passwords(&state, account).await?;
+    issue_step_up_response(&state, &claims, method, proof, jar)
+}
 
+/// Issue a fresh 5-minute step-up proof (`step_up` cookie for browsers,
+/// session-bound `step_up_token` for bearer clients). Shared by password
+/// and WebAuthn passkey step-up handlers.
+///
+/// # Errors
+/// `Internal` if signing the Ed25519 step-up token fails.
+pub fn issue_step_up_response(
+    state: &AppState,
+    claims: &Claims,
+    method: Option<Extension<AuthMethod>>,
+    proof: StepUpProof,
+    jar: CookieJar,
+) -> Result<(CookieJar, Json<serde_json::Value>), AppError> {
     let bearer = matches!(method.map(|Extension(m)| m), Some(AuthMethod::Bearer));
     if let (true, Some(sid)) = (bearer, proof.session) {
-        let token = mint_step_up(&claims, Some(sid), &state.jwt_encoding_key)?;
+        let token = mint_step_up(claims, Some(sid), &state.jwt_encoding_key)?;
         let body = serde_json::json!({ "status": "ok", "step_up_token": token });
         return Ok((jar, Json(body)));
     }
-    let token = mint_step_up(&claims, None, &state.jwt_encoding_key)?;
+    let token = mint_step_up(claims, None, &state.jwt_encoding_key)?;
     let jar = jar.add(build_step_up_cookie(&token, &state.cookie_config));
     Ok((jar, Json(serde_json::json!({ "status": "ok" }))))
+}
+
+/// Single-element response header array returned by single-use step-up handlers to clear the cookie.
+pub type StepUpHeader = [(axum::http::HeaderName, String); 1];
+
+/// Header stamping viewer attribution onto bulk PHI, analytics, and audit exports.
+pub const EXPORTED_BY_HEADER: &str = "x-exported-by";
+
+/// Returns a `Set-Cookie` header that immediately expires the `step_up` cookie,
+/// consuming it after a clinical signature or passkey enrollment so every
+/// subsequent signature requires a fresh passkey or password confirmation.
+#[must_use]
+pub fn clear_step_up_header(cfg: &crate::state::CookieConfig) -> StepUpHeader {
+    let cookie = crate::middleware::cookies::clear_cookie("step_up", "/api", cfg);
+    [(axum::http::header::SET_COOKIE, cookie.to_string())]
+}
+
+/// Build `Content-Type`, `Content-Disposition`, and `X-Exported-By` response headers
+/// for a step-up-gated bulk download.
+#[must_use]
+pub fn export_download_headers(
+    content_type: &str,
+    filename: &str,
+    claims: &Claims,
+) -> [(axum::http::HeaderName, String); 3] {
+    let by = format!(
+        "user={}; tenant={}; at={}",
+        claims.sub,
+        claims.tenant_id,
+        Utc::now().to_rfc3339()
+    );
+    [
+        (axum::http::header::CONTENT_TYPE, content_type.to_owned()),
+        (
+            axum::http::header::CONTENT_DISPOSITION,
+            format!("attachment; filename={filename}"),
+        ),
+        (axum::http::HeaderName::from_static(EXPORTED_BY_HEADER), by),
+    ]
 }
 
 /// The refusal while the account is locked after repeated wrong passwords.

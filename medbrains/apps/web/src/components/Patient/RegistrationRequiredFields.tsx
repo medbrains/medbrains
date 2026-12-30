@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { FormRow, FormSection } from "@/components/ClinicalForm";
 import { CountryPhoneInput, type PhoneCountryOption } from "@/components/inputs";
 import { RegistrationAgeFields } from "./RegistrationAgeFields";
+import { RegistrationAiDraftBar } from "./RegistrationAiDraftBar";
 import { RegistrationDepartmentCol } from "./RegistrationDepartmentCol";
 
 type Option = { value: string; label: string };
@@ -268,6 +269,7 @@ export function RegistrationRequiredFields(props: RegistrationRequiredFieldsProp
   const required = !(useWatch({ control, name: "is_unknown_patient" }) ?? false);
   return (
     <FormSection num="01" name={t("registrationForm.section.requiredDetails")}>
+      <RegistrationAiDraftBar />
       <UnknownPatientRow />
       <NameRow fieldError={props.fieldError} required={required} />
       <SexAgeRow {...props} required={required} />

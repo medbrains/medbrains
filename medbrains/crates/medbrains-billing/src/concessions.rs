@@ -24,7 +24,6 @@ use medbrains_server_core::{
     },
     state::AppState,
 };
-use medbrains_server_services::billing::recalculate_invoice_totals;
 
 // ══════════════════════════════════════════════════════════
 //  Concession request / response types
@@ -285,7 +284,7 @@ pub async fn create_concession(
         let invoice_context = sqlx::query_as::<_, ConcessionInvoiceContext>(
             "SELECT patient_id, status \
              FROM invoices \
-             WHERE id = $1 AND tenant_id = $2",
+             WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
         )
         .bind(invoice_id)
         .bind(claims.tenant_id)
@@ -382,9 +381,11 @@ pub async fn approve_concession(
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    medbrains_db::pool::take_audit_chain_first(&mut tx, &claims.tenant_id).await?;
 
     let current = sqlx::query_as::<_, BillingConcession>(
-        "SELECT * FROM billing_concessions WHERE id = $1 AND tenant_id = $2",
+        "SELECT * FROM billing_concessions \
+         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(id)
     .bind(claims.tenant_id)
@@ -417,19 +418,7 @@ pub async fn approve_concession(
     .ok_or(AppError::NotFound)?;
 
     // Apply to invoice if linked
-    if let (Some(inv_id), Some(item_id)) = (row.invoice_id, row.invoice_item_id) {
-        sqlx::query(
-            "UPDATE invoice_items SET total_price = $2 \
-             WHERE id = $1 AND tenant_id = $3",
-        )
-        .bind(item_id)
-        .bind(row.final_amount)
-        .bind(claims.tenant_id)
-        .execute(&mut *tx)
-        .await?;
-
-        recalculate_invoice_totals(&mut tx, inv_id, claims.tenant_id).await?;
-    }
+    crate::guards::apply_concession(&mut tx, claims.tenant_id, &row).await?;
 
     tx.commit().await?;
     Ok(Json(row))
@@ -457,7 +446,8 @@ pub async fn reject_concession(
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
     let current = sqlx::query_as::<_, BillingConcession>(
-        "SELECT * FROM billing_concessions WHERE id = $1 AND tenant_id = $2",
+        "SELECT * FROM billing_concessions \
+         WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(id)
     .bind(claims.tenant_id)

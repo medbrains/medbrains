@@ -146,21 +146,57 @@ async fn ndps_movement_without_second_witness_raises_one_incident_however_often_
         1
     );
 
-    // The negative: a witnessed movement raises nothing.
-    let witness: Uuid = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND username <> 'admin' LIMIT 1",
+    // The negative: a witnessed movement raises nothing, and the witness MUST
+    // authenticate with their own password rather than trusting a body UUID (#6029).
+    let tag = crate::dispense_world::tag().to_uppercase();
+    let department: Uuid = sqlx::query_scalar(
+        "INSERT INTO departments (tenant_id, code, name, department_type) \
+         VALUES ($1, $2, $3, 'clinical') RETURNING id",
     )
     .bind(tenant_id)
+    .bind(format!("ND{tag}"))
+    .bind(format!("NDPS Pharmacy {tag}"))
     .fetch_one(&app.db)
     .await
-    .expect("a witness");
-    let witnessed = post(
-        &app,
-        &csrf,
-        "/api/pharmacy/ndps-register",
-        json!({ "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1, "witnessed_by": witness }),
-    )
-    .await;
+    .expect("department");
+    let pharmacist =
+        crate::dispense_world::staff(&app, &csrf, ("pharmacist", department), &[]).await;
+    let witness = crate::dispense_world::staff(&app, &csrf, ("pharmacist", department), &[]).await;
+    app.step_up(&pharmacist.client, &pharmacist.csrf, &pharmacist.password)
+        .await;
+
+    let send_ndps = |body: Value| {
+        pharmacist
+            .client
+            .post(app.url("/api/pharmacy/ndps-register"))
+            .header("x-csrf-token", &pharmacist.csrf)
+            .json(&body)
+            .send()
+    };
+    let no_pw = send_ndps(json!({
+        "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1,
+        "witnessed_by": witness.user_id,
+    }))
+    .await
+    .expect("ndps without witness password");
+    assert_eq!(no_pw.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    let wrong_pw = send_ndps(json!({
+        "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1,
+        "witnessed_by": witness.user_id, "witness_password": "wrong-password",
+    }))
+    .await
+    .expect("ndps wrong witness password");
+    assert_eq!(wrong_pw.status(), reqwest::StatusCode::BAD_REQUEST);
+
+    let witnessed_resp = send_ndps(json!({
+        "catalog_item_id": drug_id, "action": "dispensed", "quantity": 1,
+        "witnessed_by": witness.user_id, "witness_password": witness.password,
+    }))
+    .await
+    .expect("ndps witnessed");
+    assert_eq!(witnessed_resp.status(), reqwest::StatusCode::OK);
+    let witnessed: Value = witnessed_resp.json().await.expect("witnessed json");
     let witnessed_id = witnessed["id"].as_str().expect("entry id").to_owned();
     let emitted = app
         .outbox_rows("pharmacy.ndps.movement.created", &witnessed_id)
@@ -373,28 +409,13 @@ async fn react_to_a_transfusion(app: &common::TestApp, csrf: &str) -> ReactedTra
         units.push(id);
     }
 
-    // Two different verifiers: the admin and any other user.
-    let other_user: Uuid = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND id <> $2 LIMIT 1",
-    )
-    .bind(tenant_id)
-    .bind(
-        patient["created_by"]
-            .as_str()
-            .and_then(|s| s.parse::<Uuid>().ok())
-            .unwrap_or(Uuid::nil()),
-    )
-    .fetch_one(&app.db)
-    .await
-    .expect("a second verifier");
-    let me: Uuid = sqlx::query_scalar(
-        "SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND id <> $2 LIMIT 1",
-    )
-    .bind(tenant_id)
-    .bind(other_user)
-    .fetch_one(&app.db)
-    .await
-    .expect("a first verifier");
+    // Two distinct active clinical verifiers in the admin's tenant.
+    let me = common::provision_staff(app, csrf, "doctor", &[])
+        .await
+        .user_id;
+    let other_user = common::provision_staff(app, csrf, "nurse", &[])
+        .await
+        .user_id;
     // A red-cell unit is issued only on a compatible crossmatch for this
     // patient and this unit.
     let crossmatch = post(
@@ -568,4 +589,365 @@ async fn transfusion_reaction_whose_alert_cannot_queue_fails_and_the_retry_compl
             .is_empty(),
         "the retry tells the blood bank"
     );
+}
+
+/// Dispatch `event` while a scoped trigger fails inserts of `blocked_outbox` matching `needle`.
+async fn dispatch_with_outbox_fault(
+    db: &sqlx::PgPool,
+    tenant_id: Uuid,
+    event: &str,
+    payload: &Value,
+    blocked_outbox: &str,
+    needle: &str,
+) -> Result<usize, String> {
+    let f = format!("ofault_{}", Uuid::new_v4().simple());
+    sqlx::raw_sql(&format!(
+        "CREATE FUNCTION {f}() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN \
+           IF NEW.event_type = '{blocked_outbox}' AND COALESCE(NEW.idempotency_key, '') LIKE '%{needle}%' THEN \
+             RAISE EXCEPTION 'injected outbox fault'; END IF; RETURN NEW; END $fn$; \
+         CREATE TRIGGER {f} BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION {f}();"
+    ))
+    .execute(db)
+    .await
+    .expect("install outbox fault");
+    let res = medbrains_workflow::events::dispatch_to_pipelines(
+        db,
+        tenant_id,
+        Uuid::nil(),
+        event,
+        payload,
+    )
+    .await;
+    sqlx::raw_sql(&format!(
+        "DROP TRIGGER {f} ON outbox_events; DROP FUNCTION {f}();"
+    ))
+    .execute(db)
+    .await
+    .expect("drop outbox fault");
+    res.map_err(|e| e.to_string())
+}
+
+/// #6014: every clinical pipeline must surface an outbox enqueue fault and roll back its tx.
+#[tokio::test]
+async fn clinical_pipelines_surface_outbox_faults_and_rollback_until_retry() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let tenant: Uuid = sqlx::query_scalar("SELECT tenant_id FROM users WHERE username = 'admin'")
+        .fetch_one(&app.db)
+        .await
+        .expect("tenant");
+    let tag = &Uuid::new_v4().simple().to_string()[..8];
+    let kit_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO bme_equipment (tenant_id, name, status) VALUES ($1, 'Fault Vent', 'active') RETURNING id",
+    ).bind(tenant).fetch_one(&app.db).await.expect("kit");
+    let dt_id = Uuid::new_v4();
+    let bme_ev = json!({ "equipment_id": kit_id, "downtime_id": dt_id, "priority": "high" });
+    assert!(
+        dispatch_with_outbox_fault(
+            &app.db,
+            tenant,
+            "bme.equipment_downtime.recorded",
+            &bme_ev,
+            "bme.equipment_downtime_recorded",
+            &dt_id.to_string()
+        )
+        .await
+        .is_err()
+    );
+    let st: String = sqlx::query_scalar("SELECT status::text FROM bme_equipment WHERE id = $1")
+        .bind(kit_id)
+        .fetch_one(&app.db)
+        .await
+        .expect("status");
+    assert_eq!(
+        st, "active",
+        "BME status must not silently roll back under Ok"
+    );
+    app.dispatch(tenant, "bme.equipment_downtime.recorded", &bme_ev)
+        .await;
+    let st2: String = sqlx::query_scalar("SELECT status::text FROM bme_equipment WHERE id = $1")
+        .bind(kit_id)
+        .fetch_one(&app.db)
+        .await
+        .expect("status");
+    assert_eq!(st2, "under_maintenance");
+
+    let drug_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO pharmacy_catalog (tenant_id, code, name, drug_schedule, is_controlled, current_stock) \
+         VALUES ($1, $2, 'Fault Morphine', 'NDPS', true, 10) RETURNING id",
+    ).bind(tenant).bind(format!("FLT-{tag}")).fetch_one(&app.db).await.expect("drug");
+    let admin_id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = 'admin'")
+        .fetch_one(&app.db)
+        .await
+        .expect("admin");
+    let entry_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO pharmacy_ndps_register (tenant_id, catalog_item_id, action, quantity, balance_after, dispensed_by, requires_dual_sign) \
+         VALUES ($1, $2, 'receipt', 5, 5, $3, true) RETURNING id",
+    ).bind(tenant).bind(drug_id).bind(admin_id).fetch_one(&app.db).await.expect("ndps");
+    let ndps_ev = json!({ "entry_id": entry_id });
+    assert!(
+        dispatch_with_outbox_fault(
+            &app.db,
+            tenant,
+            "pharmacy.ndps.movement.created",
+            &ndps_ev,
+            "pharmacy.ndps_dual_signature_missing",
+            &entry_id.to_string()
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(
+        incidents(
+            &app,
+            tenant,
+            "ndps_dual_signature_missing",
+            &entry_id.to_string()
+        )
+        .await,
+        0
+    );
+    app.dispatch(tenant, "pharmacy.ndps.movement.created", &ndps_ev)
+        .await;
+    assert_eq!(
+        incidents(
+            &app,
+            tenant,
+            "ndps_dual_signature_missing",
+            &entry_id.to_string()
+        )
+        .await,
+        1
+    );
+
+    let cb_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, entity_type, entity_id) VALUES ($1, $2, 'alert', 'CODE BLUE', 'Arrest', 'emergency', 'code_blue', $3)")
+        .bind(tenant).bind(admin_id).bind(cb_id).execute(&app.db).await.expect("cb notif");
+    let cb_ev = json!({ "code_blue_id": cb_id, "outcome": "rosc" });
+    assert!(
+        dispatch_with_outbox_fault(
+            &app.db,
+            tenant,
+            "emergency.code_blue.completed",
+            &cb_ev,
+            "emergency.code_blue_stand_down",
+            &cb_id.to_string()
+        )
+        .await
+        .is_err()
+    );
+    let sd0: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE entity_id = $1 AND title = 'Code blue stood down'").bind(cb_id).fetch_one(&app.db).await.expect("sd0");
+    assert_eq!(sd0, 0);
+    app.dispatch(tenant, "emergency.code_blue.completed", &cb_ev)
+        .await;
+    let sd1: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE entity_id = $1 AND title = 'Code blue stood down'").bind(cb_id).fetch_one(&app.db).await.expect("sd1");
+    assert_eq!(sd1, 1);
+
+    let doc_id = common::provision_staff(&app, &csrf, "doctor", &[])
+        .await
+        .user_id;
+    sqlx::query("UPDATE users SET phone = '9876543210' WHERE id = $1")
+        .bind(doc_id)
+        .execute(&app.db)
+        .await
+        .expect("phone");
+    let ord_id = Uuid::new_v4();
+    let lab_ev = json!({ "order_id": ord_id, "ordering_provider_id": doc_id, "critical_count": 1 });
+    assert!(
+        dispatch_with_outbox_fault(
+            &app.db,
+            tenant,
+            "lab.result.posted",
+            &lab_ev,
+            "sms.cds_critical_interaction",
+            &ord_id.to_string()
+        )
+        .await
+        .is_err()
+    );
+    app.dispatch(tenant, "lab.result.posted", &lab_ev).await;
+    assert!(
+        !app.outbox_rows("sms.cds_critical_interaction", &ord_id.to_string())
+            .await
+            .is_empty()
+    );
+
+    let adm_id = Uuid::new_v4();
+    let disc_ev = json!({ "admission_id": adm_id });
+    assert!(
+        dispatch_with_outbox_fault(
+            &app.db,
+            tenant,
+            "ipd.discharge.initiated",
+            &disc_ev,
+            "mrd.file_creation_requested",
+            &adm_id.to_string()
+        )
+        .await
+        .is_err()
+    );
+    app.dispatch(tenant, "ipd.discharge.initiated", &disc_ev)
+        .await;
+    assert!(
+        !app.outbox_rows("mrd.file_creation_requested", &adm_id.to_string())
+            .await
+            .is_empty()
+    );
+}
+
+/// #6049: an alert escalated to doctor B appears in B's inbox and launcher count, and neither for C.
+#[tokio::test]
+async fn escalated_critical_alert_shows_in_target_doctors_inbox_and_launcher_count() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let perms = &[
+        "lab.orders.list",
+        "lab.results.update",
+        "doctor.signoffs.view_own",
+    ];
+    let doc_a = common::provision_staff_with(&app, &csrf, "doctor", perms, &[]).await;
+    let doc_b = common::provision_staff_with(&app, &csrf, "doctor", perms, &[]).await;
+    let doc_c = common::provision_staff_with(&app, &csrf, "doctor", perms, &[]).await;
+    let patient = create_patient(&app, &csrf, "Escalated", None).await;
+    let tenant: Uuid = patient["tenant_id"]
+        .as_str()
+        .expect("tenant")
+        .parse()
+        .expect("uuid");
+    let pid: Uuid = patient["id"].as_str().expect("pid").parse().expect("uuid");
+    let enc: Uuid = sqlx::query_scalar("INSERT INTO encounters (tenant_id, patient_id, encounter_type, doctor_id) VALUES ($1, $2, 'opd', $3) RETURNING id")
+        .bind(tenant).bind(pid).bind(doc_a.user_id).fetch_one(&app.db).await.expect("enc");
+    let test: Uuid = sqlx::query_scalar("SELECT id FROM lab_test_catalog LIMIT 1")
+        .fetch_one(&app.db)
+        .await
+        .expect("test");
+    let ord: Uuid = sqlx::query_scalar("INSERT INTO lab_orders (tenant_id, encounter_id, patient_id, test_id, ordered_by) VALUES ($1, $2, $3, $4, $5) RETURNING id")
+        .bind(tenant).bind(enc).bind(pid).bind(test).bind(doc_a.user_id).fetch_one(&app.db).await.expect("ord");
+    let res: Uuid = sqlx::query_scalar("INSERT INTO lab_results (tenant_id, order_id, parameter_name, value) VALUES ($1, $2, 'Potassium', '7.1') RETURNING id")
+        .bind(tenant).bind(ord).fetch_one(&app.db).await.expect("res");
+    let alert: Uuid = sqlx::query_scalar(
+        "INSERT INTO lab_critical_alerts (tenant_id, order_id, result_id, patient_id, parameter_name, value, flag, notified_to, escalated_to) \
+         VALUES ($1, $2, $3, $4, 'Potassium', '7.1', 'critical_high'::lab_result_flag, $5, $6) RETURNING id",
+    ).bind(tenant).bind(ord).bind(res).bind(pid).bind(doc_a.user_id).bind(doc_b.user_id).fetch_one(&app.db).await.expect("alert");
+
+    for (doc, expect_seen) in [(&doc_b, true), (&doc_c, false)] {
+        let inbox: Value = app
+            .get(
+                &doc.client,
+                &format!("/api/lab/critical-alerts/doctor/{}", doc.user_id),
+            )
+            .await
+            .json()
+            .await
+            .expect("inbox");
+        let seen = inbox
+            .as_array()
+            .expect("arr")
+            .iter()
+            .any(|r| r["id"] == alert.to_string());
+        assert_eq!(seen, expect_seen, "inbox visibility mismatch");
+        let work: Value = app
+            .get(&doc.client, "/api/users/me/work")
+            .await
+            .json()
+            .await
+            .expect("work");
+        let count = work["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .find(|i| i["key"] == "lab_critical")
+            .and_then(|i| i["count"].as_i64());
+        assert_eq!(
+            count,
+            Some(i64::from(expect_seen)),
+            "launcher count mismatch"
+        );
+    }
+}
+
+/// #6016 F1/F2/F3: release survives retries & re-records, `source_ref` unique
+/// index + legacy guard prevent duplicates without burning INC seq, and DLQ alerts staff.
+#[tokio::test]
+async fn transfusion_reaction_safety_f1_dlq_alert_f2_dedup_f3_release_preserved() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+    let r = react_to_a_transfusion(&app, &csrf).await;
+    let event = "blood.transfusion_reaction.reported";
+    let inc_seq = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT current_val FROM sequences WHERE tenant_id = $1 AND seq_type = 'INC'",
+        )
+        .bind(r.tenant_id)
+        .fetch_optional(&app.db)
+    };
+
+    app.dispatch(r.tenant_id, event, &r.event).await;
+    assert_eq!(component_status(&app, r.sibling).await, "quarantined");
+    let seq1 = inc_seq().await.expect("seq1");
+
+    // F3: release sibling; retry and re-record with updated severity must not re-quarantine or burn INC seq.
+    for (p, b) in [
+        (
+            format!("/api/blood-bank/components/{}/status", r.sibling),
+            json!({ "status": "available" }),
+        ),
+        (
+            format!("/api/blood-bank/transfusions/{}/reaction", r.reaction_id),
+            json!({ "reaction_type": "allergic", "reaction_severity": "mild" }),
+        ),
+    ] {
+        assert!(
+            app.client
+                .put(app.url(&p))
+                .header("x-csrf-token", &csrf)
+                .json(&b)
+                .send()
+                .await
+                .expect("put")
+                .status()
+                .is_success()
+        );
+        app.dispatch(r.tenant_id, event, &r.event).await;
+    }
+    let mut updated = r.event.clone();
+    updated["payload"]["reaction_type"] = json!("allergic");
+    updated["payload"]["reaction_severity"] = json!("mild");
+    app.dispatch(r.tenant_id, event, &updated).await;
+    assert_eq!(component_status(&app, r.sibling).await, "available");
+    let count = incidents(&app, r.tenant_id, "transfusion_reaction", &r.reaction_id).await;
+    assert_eq!(count, 1);
+    let seq2 = inc_seq().await.expect("seq2");
+    assert_eq!(seq2, seq1);
+
+    // F2: legacy pre-deploy row (source_ref IS NULL) blocks redelivery; unique index rejects duplicate source_ref.
+    let leg = Uuid::new_v4().to_string();
+    let desc = format!("Transfusion reaction reported (febrile, severe). Reaction {leg}.");
+    sqlx::query("INSERT INTO quality_incidents (tenant_id, incident_number, title, description, incident_type, severity) VALUES ($1, $2, 'Legacy', $3, 'transfusion_reaction', 'major')")
+        .bind(r.tenant_id).bind(format!("INC-L-{}", &leg[..8])).bind(&desc).execute(&app.db).await.expect("legacy");
+    app.dispatch(
+        r.tenant_id,
+        event,
+        &json!({ "reaction_id": leg, "reaction_type": "febrile", "reaction_severity": "severe" }),
+    )
+    .await;
+    let leg_count = incidents(&app, r.tenant_id, "transfusion_reaction", &leg).await;
+    assert_eq!(leg_count, 1);
+    let dup = sqlx::query("INSERT INTO quality_incidents (tenant_id, incident_number, title, incident_type, severity, source_ref) VALUES ($1, $2, 'Dup', 'transfusion_reaction', 'major', $3)")
+        .bind(r.tenant_id).bind(format!("INC-D-{}", &Uuid::new_v4().to_string()[..8])).bind(&r.reaction_id).execute(&app.db).await;
+    assert!(dup.is_err());
+
+    let mut alerts = Vec::new();
+    for ev in [event, "sms.appointment_confirmation"] {
+        let oid: Uuid = sqlx::query_scalar("INSERT INTO outbox_events (tenant_id, aggregate_type, event_type, payload) VALUES ($1, 'test', $2, '{}'::jsonb) RETURNING id")
+            .bind(r.tenant_id).bind(ev).fetch_one(&app.db).await.expect("outbox");
+        let did = medbrains_outbox::worker::dlq_alert::move_to_dlq(&app.db, oid, 10, "exhausted")
+            .await
+            .expect("dlq")
+            .expect("id");
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM notifications WHERE tenant_id = $1 AND entity_type = 'outbox_dlq' AND entity_id = $2 AND kind = 'error' AND action_url = '/admin/integration-hub'")
+            .bind(r.tenant_id).bind(did).fetch_one(&app.db).await.expect("alerts");
+        alerts.push(n);
+    }
+    assert!(alerts[0] >= 1 && alerts[1] == 0);
 }

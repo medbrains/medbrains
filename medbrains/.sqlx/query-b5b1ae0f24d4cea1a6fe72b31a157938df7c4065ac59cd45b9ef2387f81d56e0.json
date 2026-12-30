@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH c AS ( SELECT bc.id FROM blood_components bc WHERE bc.tenant_id = $1 AND bc.deleted_at IS NULL AND bc.id <> $2 AND bc.donation_id = (SELECT donation_id FROM blood_components WHERE id = $2 AND tenant_id = $1) AND bc.status IN ('collected','processing','tested','available','reserved') AND ($3::uuid IS NULL OR ( NOT EXISTS (SELECT 1 FROM blood_reaction_quarantines q WHERE q.tenant_id = $1 AND q.reaction_id = $3 AND q.component_id = bc.id) AND NOT (bc.quarantine_released_at IS NOT NULL AND EXISTS ( SELECT 1 FROM transfusion_records tr WHERE tr.id = $3 AND tr.tenant_id = $1 AND tr.deleted_at IS NULL AND tr.reaction_reported_at IS NOT NULL AND bc.quarantine_released_at >= tr.reaction_reported_at)))) ), r AS ( INSERT INTO blood_reaction_quarantines (tenant_id, reaction_id, component_id) SELECT $1, $3, id FROM c WHERE $3 IS NOT NULL ON CONFLICT DO NOTHING RETURNING component_id ), h AS ( UPDATE blood_components SET status = 'quarantined'::blood_bag_status, updated_at = now() WHERE tenant_id = $1 AND id IN (SELECT component_id FROM r UNION ALL SELECT id FROM c WHERE $3 IS NULL) RETURNING 1 ) SELECT count(*) AS \"count!\" FROM h",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b5b1ae0f24d4cea1a6fe72b31a157938df7c4065ac59cd45b9ef2387f81d56e0"
+}

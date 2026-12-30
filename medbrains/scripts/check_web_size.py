@@ -31,6 +31,12 @@ import re
 import subprocess
 import sys
 
+try:
+    import medignore
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import medignore
+
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 WEB = os.path.join(ROOT, "apps", "web")
 CONFIG = os.path.join(ROOT, "scripts", "web-size")
@@ -49,7 +55,13 @@ COMPLEXITY_RE = re.compile(r"complexity of (\d+)")
 def web_files() -> list[str]:
     """Every shipped TS/TSX file under apps/web/src, relative to apps/web; tests excluded."""
     out = subprocess.run(["git", "ls-files", "src"], cwd=WEB, capture_output=True, text=True, check=True)
-    return [f for f in out.stdout.split() if f.endswith((".ts", ".tsx")) and not any(s in f for s in SKIP)]
+    return [
+        f
+        for f in out.stdout.split()
+        if f.endswith((".ts", ".tsx"))
+        and not any(s in f for s in SKIP)
+        and not medignore.is_ignored("web-size", f"medbrains/apps/web/{f}")
+    ]
 
 
 def biome_findings(files: list[str]) -> list[dict]:
@@ -149,7 +161,12 @@ def web_relative(arg: str) -> str | None:
     """`arg` as a path relative to apps/web when it is a measured file under src/, else None."""
     real = os.path.realpath(arg)
     rel = os.path.relpath(real, WEB)
-    if rel.startswith("src" + os.sep) and rel.endswith((".ts", ".tsx")) and not any(s in rel for s in SKIP):
+    if (
+        rel.startswith("src" + os.sep)
+        and rel.endswith((".ts", ".tsx"))
+        and not any(s in rel for s in SKIP)
+        and not medignore.is_ignored("web-size", f"medbrains/apps/web/{rel}")
+    ):
         return rel
     return None
 

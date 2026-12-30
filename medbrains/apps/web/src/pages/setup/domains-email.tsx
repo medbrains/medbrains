@@ -8,7 +8,6 @@ import { IconCheck, IconClock, IconMail, IconUserPlus, IconWorld } from "@tabler
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { z } from "zod";
 import { PageHeader } from "@/components";
 import {
   Alert,
@@ -22,12 +21,7 @@ import {
 } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { DomainOwnershipCard } from "./domain-ownership-card";
-
-const mailboxSchema = z.object({
-  email: z.string().email("Enter a valid email address"),
-  password: z.string().min(8, "At least 8 characters"),
-});
-type MailboxFormInput = z.infer<typeof mailboxSchema>;
+import { type MailboxFormInput, mailboxSchema } from "./mailbox-schema";
 
 /** The server's short-name rule for a hospital's secret names (medbrains-core `tenant_name`). */
 const SECRET_NAME = /^[a-z0-9-]{1,40}$/;
@@ -444,7 +438,7 @@ export function DomainsEmailPage() {
                   <PasswordField
                     {...field}
                     label="Mailbox password"
-                    description="Used to log the mail client in. At least 8 characters."
+                    description="At least 12 characters with upper, lower, digit, and special character."
                     error={fieldState.error?.message}
                   />
                 )}

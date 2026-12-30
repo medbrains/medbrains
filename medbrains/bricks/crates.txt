@@ -64,6 +64,9 @@ medbrains-db                        base
 medbrains-db-migrations             base
 medbrains-db-topology               base
 medbrains-desktop                   native-os
+medbrains-desktop-print             native-os
+medbrains-desktop-vault             native-os
+medbrains-desktop-sync             native-os
 medbrains-device-pairing            base
 medbrains-devices                   base
 medbrains-dictation                 brick:opd
@@ -79,6 +82,7 @@ medbrains-emergency                 brick:emergency
 medbrains-error-tracking            base
 medbrains-facilities                shared-health-service
 medbrains-control-plane             base
+medbrains-control-plane-api         base
 medbrains-fastdb                    base
 medbrains-fhir                      shared-health-service
 medbrains-fhir-api                  shared-health-service
@@ -108,6 +112,7 @@ medbrains-loadtest                  tooling
 medbrains-mail-provisioning         base
 medbrains-marketing                 not-yet-brick:marketing
 medbrains-materials                 brick:inventory
+medbrains-mbz                       base
 medbrains-mfa                       base
 medbrains-microsite                 multi-brick:palliative,pmr,specialty_other
 medbrains-mrd                       brick:ipd

@@ -38,12 +38,14 @@ export function UnsignedNotesCard() {
   });
   if (!canWrite) return null;
   return (
-    <Card padding="md" mb="md" withBorder aria-label="My unsigned notes">
+    <Card padding="sm" withBorder aria-label="My unsigned notes">
       <Group justify="space-between" mb="xs">
         <Text fw={600} size="sm">
           My unsigned notes
         </Text>
-        {notes.data && notes.data.length > 0 && <Badge tone="warning">{notes.data.length}</Badge>}
+        <Badge tone={notes.data && notes.data.length > 0 ? "warning" : "neutral"} size="xs">
+          {notes.data ? notes.data.length : "—"}
+        </Badge>
       </Group>
       {notes.isError && (
         <Alert tone="danger" title="Unsigned notes could not be loaded">

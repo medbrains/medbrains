@@ -72,6 +72,11 @@ const BILLING_PANELS: &[Panel] = &[
         id: "billing.encounter_bill",
         permission: p::billing::invoices::LIST,
     },
+    Panel {
+        slot: "opd.booking",
+        id: "billing.booking_eligibility",
+        permission: p::insurance::nhcx::VIEW,
+    },
 ];
 /// Sending an OPD patient to Emergency.
 const EMERGENCY_PANELS: &[Panel] = &[Panel {
@@ -228,6 +233,7 @@ pub fn jobs_for(id: &str) -> Vec<&'static BrickJob> {
 pub const BASE_PLATE: &[&str] = &[
     "dashboard",
     "admin",
+    "control_plane",
     "audit",
     "security",
     "storage",

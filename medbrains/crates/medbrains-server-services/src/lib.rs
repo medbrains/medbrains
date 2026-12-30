@@ -8,6 +8,7 @@
 pub mod billing;
 pub mod billing_lanes;
 pub mod charge_queue;
+pub mod clinical_safety_snapshot;
 pub mod llm;
 pub mod mrd_lock;
 pub mod opd_number;

@@ -1,6 +1,6 @@
 // OPD AdmitToIpdButton — split from opd.tsx (pure move).
 
-import { Group, Menu, Modal, Select, Stack, Textarea } from "@mantine/core";
+import { Group, Modal, Select, Stack, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useHasAnyPermission } from "@medbrains/stores";
 import type { AdmitFromOpdRequest, DepartmentRow } from "@medbrains/types";
@@ -17,12 +17,13 @@ import { opdService } from "@/services/opd.service";
 export function AdmitToIpdButton({
   encounterId,
   patientName,
-  asMenuItem = false,
+  hideTrigger = false,
   control,
 }: {
   encounterId: string;
   patientName: string;
-  asMenuItem?: boolean;
+  /** Mounts only the controlled modal (trigger lives in a separate Menu). */
+  hideTrigger?: boolean;
   control?: ReturnType<typeof useDisclosure>;
 }) {
   const { t } = useTranslation("opd");
@@ -114,11 +115,7 @@ export function AdmitToIpdButton({
 
   return (
     <>
-      {asMenuItem ? (
-        <Menu.Item leftSection={<IconMedicalCross size={14} />} onClick={open}>
-          {t("admission.admitToIpd")}
-        </Menu.Item>
-      ) : (
+      {!hideTrigger && (
         <Button
           tone="secondary"
           size="xs"

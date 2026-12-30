@@ -3,6 +3,7 @@
 //! ward stock. Powers the inpatient ward-stock workflow (hospital editions).
 
 pub mod consume;
+mod safety_guards;
 
 use axum::Json;
 use axum::extract::{Extension, Query, State};
@@ -113,17 +114,19 @@ pub async fn replenish_ward(
     require_permission(&claims, permissions::pharmacy::stores::MANAGE)?;
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    safety_guards::lock_ward_replenish_in_tx(&mut tx, claims.tenant_id, body.department_id).await?;
 
     let gaps: Vec<(Uuid, i32, i32)> = sqlx::query_as(
         "SELECT p.catalog_item_id, \
                 GREATEST(p.par_qty - COALESCE(s.quantity, 0), 0) AS \"gap!\", \
                 COALESCE(c.current_stock, 0) AS available \
          FROM ward_par_levels p \
-         JOIN pharmacy_catalog c ON c.id = p.catalog_item_id \
+         JOIN pharmacy_catalog c ON c.id = p.catalog_item_id AND c.deleted_at IS NULL \
          LEFT JOIN ward_stock s ON s.tenant_id = p.tenant_id \
               AND s.department_id = p.department_id AND s.catalog_item_id = p.catalog_item_id \
          WHERE p.tenant_id = $1 AND p.department_id = $2 \
-           AND p.par_qty > COALESCE(s.quantity, 0)",
+           AND p.par_qty > COALESCE(s.quantity, 0) \
+         ORDER BY p.catalog_item_id FOR UPDATE OF p, c",
     )
     .bind(claims.tenant_id)
     .bind(body.department_id)
@@ -133,19 +136,21 @@ pub async fn replenish_ward(
     let mut items_replenished = 0;
     let mut total_issued = 0;
     for (catalog_item_id, gap, available) in gaps {
-        let issue = gap.min(available);
+        let issue = safety_guards::replenish_issue_qty(gap, available);
         if issue <= 0 {
             continue;
         }
-        sqlx::query!(
+        let remaining = sqlx::query_scalar!(
             "UPDATE pharmacy_catalog SET current_stock = current_stock - $1, updated_at = now() \
-             WHERE id = $2 AND tenant_id = $3",
+             WHERE id = $2 AND tenant_id = $3 AND current_stock >= $1 \
+             RETURNING current_stock",
             issue,
             catalog_item_id,
             claims.tenant_id,
         )
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
+        safety_guards::ensure_stock_decremented(remaining)?;
         sqlx::query!(
             "INSERT INTO ward_stock (tenant_id, department_id, catalog_item_id, quantity) \
              VALUES ($1, $2, $3, $4) \

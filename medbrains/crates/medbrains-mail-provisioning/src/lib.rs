@@ -12,6 +12,11 @@
 //! `/api/dns/records/{domain}`); a Stalwart error is surfaced verbatim so a
 //! version/path mismatch is obvious rather than silent.
 
+mod hardening;
+#[cfg(test)]
+#[path = "hardening_tests.rs"]
+mod hardening_tests;
+
 use axum::extract::rejection::JsonRejection;
 use axum::routing::post;
 use axum::{Extension, Json, extract::State};
@@ -31,20 +36,23 @@ struct StalwartClient {
 
 impl StalwartClient {
     fn from_env() -> Result<Self, AppError> {
-        let base_url = std::env::var("STALWART_API_URL")
-            .unwrap_or_else(|_| "https://localhost:8086".to_owned());
-        let admin_user =
-            std::env::var("STALWART_ADMIN_USER").unwrap_or_else(|_| "admin".to_owned());
-        let admin_secret =
-            std::env::var("STALWART_ADMIN_SECRET").unwrap_or_else(|_| "medbrains_dev".to_owned());
-        let insecure = std::env::var("STALWART_INSECURE_TLS").is_ok();
+        let env_name = std::env::var("MEDBRAINS_ENV")
+            .or_else(|_| std::env::var("APP_ENV"))
+            .ok();
+        let (base_url, admin_user, admin_secret, insecure) = hardening::resolve_stalwart_config(
+            env_name.as_deref(),
+            std::env::var("STALWART_API_URL").ok(),
+            std::env::var("STALWART_ADMIN_USER").ok(),
+            std::env::var("STALWART_ADMIN_SECRET").ok(),
+            std::env::var("STALWART_INSECURE_TLS").is_ok(),
+        )?;
         let http = reqwest::Client::builder()
             .danger_accept_invalid_certs(insecure)
             .timeout(std::time::Duration::from_secs(15))
             .build()
             .map_err(|e| AppError::Internal(format!("stalwart client init: {e}")))?;
         Ok(Self {
-            base_url: base_url.trim_end_matches('/').to_owned(),
+            base_url,
             admin_user,
             admin_secret,
             http,
@@ -119,10 +127,7 @@ pub async fn provision_domain(
 ) -> Result<Json<ProvisionDomainResponse>, AppError> {
     require_permission(&claims, permissions::admin::settings::general::MANAGE)?;
     let Json(body) = body?;
-    let domain = body.domain.trim().to_lowercase();
-    if domain.is_empty() || !domain.contains('.') {
-        return Err(AppError::BadRequest("Enter a valid domain".to_owned()));
-    }
+    let domain = hardening::validate_mail_domain(&body.domain)?;
 
     let client = StalwartClient::from_env()?;
 
@@ -141,7 +146,7 @@ pub async fn provision_domain(
     }
 
     let records = client.get(&format!("/api/dns/records/{domain}")).await?;
-    let dns_records = parse_dns_records(&records);
+    let dns_records = hardening::augment_hardened_dns_records(&domain, parse_dns_records(&records));
 
     Ok(Json(ProvisionDomainResponse {
         domain,
@@ -163,17 +168,7 @@ pub async fn create_mailbox(
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_permission(&claims, permissions::admin::settings::general::MANAGE)?;
     let Json(body) = body?;
-    let email = body.email.trim().to_lowercase();
-    if !email.contains('@') {
-        return Err(AppError::BadRequest(
-            "Enter a valid email address".to_owned(),
-        ));
-    }
-    if body.password.trim().len() < 8 {
-        return Err(AppError::BadRequest(
-            "Mailbox password must be at least 8 characters".to_owned(),
-        ));
-    }
+    let email = hardening::validate_mailbox_input(&body.email, &body.password)?;
 
     // Stalwart's principal API takes `secrets` (array), not `secret` — a
     // string 400s with "JSON deserialization failed".
@@ -236,7 +231,7 @@ fn parse_dns_records(value: &serde_json::Value) -> Vec<DnsRecord> {
         .collect()
 }
 
-/// mail_provisioning routes.
+/// `mail_provisioning` routes.
 pub fn router() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/api/admin/mail/provision-domain", post(provision_domain))

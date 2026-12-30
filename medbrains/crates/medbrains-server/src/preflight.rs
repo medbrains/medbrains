@@ -13,7 +13,7 @@
 
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use medbrains_core::secrets::SecretResolver;
-use medbrains_infra_settings::preflight::{Finding, Level};
+use medbrains_infra_settings::preflight::{Finding, Level, check_cookie_domain};
 use medbrains_server_core::config::AppConfig;
 use sqlx::PgPool;
 
@@ -37,8 +37,8 @@ const MIN_KEY_LEN: usize = 32;
 const MIN_PG_VERSION: i32 = 160_000;
 const DEFAULT_ADMIN_PASSWORD: &str = "admin123";
 
-/// The databases the checks look at: the request pool (row level security
-/// applies to it) and the owner, which can see every tenant.
+/// Request pool (RLS enforced) and owner pool (sees every tenant) used by preflight.
+#[derive(Debug)]
 pub struct Pools<'a> {
     pub request: &'a PgPool,
     pub owner: &'a PgPool,
@@ -62,13 +62,9 @@ pub async fn run(
     }
     found.push(pg_version(pools.owner, production).await);
     found.push(migrations(pools.owner).await);
-    found.push(
-        request_role(
-            pools.request,
-            medbrains_core::secrets::sealing::is_dev_like(&config.environment),
-        )
-        .await,
-    );
+    let dev_like = medbrains_core::secrets::sealing::is_dev_like(&config.environment);
+    found.push(request_role(pools.request, dev_like).await);
+    found.push(check_cookie_domain(pools.owner, config.cookie_domain.as_deref()).await);
     found.push(note_types(pools.owner).await);
     found.push(default_admin(pools.owner).await);
     found.push(named_break_glass(pools.owner).await);

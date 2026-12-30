@@ -50,7 +50,7 @@ import { PANEL_COMPONENTS } from "@/components/panels/registry";
 import { usePanels } from "@/components/panels/use-panels";
 import { QueryError } from "@/components/QueryError";
 import { ShareDrawer } from "@/components/Sharing/ShareDrawer";
-import { Badge, Button } from "@/components/ui";
+import { Badge, Button, OverflowTabBar } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { usePatientAssistantContext } from "@/hooks/usePatientAssistantContext";
 import { usePatientContext } from "@/hooks/usePatientContext";
@@ -472,15 +472,12 @@ export function PatientDetailPageInner() {
                 </Group>
               </Stack>
             </Group>
-            {/* In the sticky banner, one scrolling row: 16 tabs wrapped to two
-              lines, and the banner slid over the first when the page scrolled. */}
-            <Tabs.List className={classes.tabRow}>
-              {detailTabs.map((tab) => (
-                <Tabs.Tab key={tab.value} value={tab.value} leftSection={tab.icon}>
-                  {tab.label}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
+            {/* Single-line horizontal submenu bar: zero horizontal scroll; overflowing tabs fold under More. */}
+            <OverflowTabBar
+              items={detailTabs}
+              activeTab={activePatientTab}
+              onSelectTab={setActivePatientTab}
+            />
           </Stack>
         </Card>
 

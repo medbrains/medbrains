@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT allergen_name FROM patient_allergies WHERE tenant_id = $1 AND patient_id = $2 AND is_active AND deleted_at IS NULL AND allergy_type = 'drug'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allergen_name",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "73fb8c69a83cef4041ceb6731af7a9a5916260e6f2554fed78ed648068c0f90e"
+}

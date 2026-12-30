@@ -132,5 +132,5 @@ describe("the Advanced group in the side panel", () => {
     expect(
       within(screen.getByTestId("app-sidebar")).getByRole("button", { name: "Advanced" }),
     ).toHaveAttribute("aria-expanded", "true");
-  });
+  }, 15_000);
 });

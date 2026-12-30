@@ -1,6 +1,6 @@
 #![allow(clippy::too_many_lines)]
 
-mod pack_expiry;
+pub mod pack_expiry;
 pub mod release;
 
 use axum::{

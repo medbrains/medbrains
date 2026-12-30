@@ -1,17 +1,14 @@
 //! What happens around a restart: applying a waiting update, proving a new version on its first
 //! starts, going back, and the quiet window. Class A: `OS-UPDATES.md` has its failure table.
 
-use std::fs;
-use std::path::Path;
-use std::thread::sleep;
 use std::time::{Duration, Instant};
+use std::{fs, net::IpAddr, path::Path, thread::sleep};
 
 use crate::child::{self, USUAL_LIMIT};
-use crate::disk;
+use crate::clinical_guard::{RebootVeto, check_host_reboot_guard};
 use crate::install::{self, current_version, now};
-use crate::paths;
-use crate::plan::TRIES;
 use crate::state::{Ending, Stage, State};
+use crate::{disk, paths, plan::TRIES};
 
 /// How long a new version gets to pass its checks, unless the setting says otherwise.
 const HEALTH_SECONDS: u64 = 300;
@@ -38,7 +35,8 @@ const MAIN_UNITS: [&str; 3] = [
 /// Exists only when the loader started this boot from a counted entry.
 const BOOT_COUNT_VARIABLE: &str =
     "/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
-/// Ports a person or another machine reaches the app on. Anything connected here means in use.
+/// Ports a person or another machine reaches the app on. External peers here mean in use;
+/// loopback peers are this machine's own services (`medbrains-front`, local screen, health probes).
 const IN_USE_FILTER: &str = "( sport = :443 or sport = :8443 or sport = :3000 )";
 
 /// Asks a unit's state; the text is the answer, whatever the exit status.
@@ -282,24 +280,41 @@ pub fn window_is_valid(window: &str) -> bool {
 /// True if `now` lies in a window, which may cross midnight. A window that can't be read is never
 /// open: a machine must not restart on a typo.
 fn in_window(window: &str, now: &str) -> bool {
-    let (Some((start, end)), Some(now)) = (parse_window(window), minutes(now)) else {
+    let Some(((s, e), n)) = parse_window(window).zip(minutes(now)) else {
         return false;
     };
-    if start <= end {
-        start <= now && now < end
-    } else {
-        now >= start || now < end
-    }
+    (s <= e && s <= n && n < e) || (s > e && (n >= s || n < e))
 }
 
-/// True if someone is connected to the app. Not being able to tell counts as in use.
+/// True if `ss -Htn state established` output has any non-loopback peer or unparseable line.
+/// Loopback peers are this machine's own services; unparseable lines fail closed as in use.
+fn has_external_connection(ss_output: &str) -> bool {
+    let peer_loopback = |line: &str| -> Option<bool> {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        let ([_, _, _, p] | ["ESTAB", _, _, _, p]) = cols.as_slice() else {
+            return None;
+        };
+        let (raw, _) = p.rsplit_once(':')?;
+        let h = raw
+            .strip_prefix('[')
+            .map_or(raw, |s| s.strip_suffix(']').unwrap_or(""));
+        let ip: IpAddr = h.split_once('%').map_or(h, |(a, _)| a).parse().ok()?;
+        let v4_mapped =
+            matches!(ip, IpAddr::V6(v) if v.to_ipv4_mapped().is_some_and(|a| a.is_loopback()));
+        Some(ip.is_loopback() || v4_mapped)
+    };
+    ss_output
+        .lines()
+        .map(str::trim)
+        .any(|l| !l.is_empty() && peer_loopback(l) != Some(true))
+}
+
+/// True if another machine is connected to the app. Not being able to tell counts as in use.
 fn machine_in_use() -> bool {
-    let done = child::run(
-        "ss",
-        &["-Htn", "state", "established", IN_USE_FILTER],
-        USUAL_LIMIT,
-    );
-    done.is_none_or(|done| !done.success || !done.stdout.iter().all(u8::is_ascii_whitespace))
+    let args = ["-Htn", "state", "established", IN_USE_FILTER];
+    child::run("ss", &args, USUAL_LIMIT).is_none_or(|d| {
+        !d.success || std::str::from_utf8(&d.stdout).map_or(true, has_external_connection)
+    })
 }
 
 /// True if chrony trusts the time. Unknown is not trusted: the window is only meaningful with a true clock.
@@ -308,8 +323,34 @@ fn clock_is_true() -> bool {
         .is_ok_and(|csv| csv.contains("Normal"))
 }
 
+/// Logs any clinical reboot veto to stderr and returns `true` only when `guard` allows reboot.
+fn tick_guard_allows(guard: Result<(), RebootVeto>) -> bool {
+    if let Err(veto) = guard {
+        let msg = format_args!("unattended update deferred: {veto:?}\n");
+        drop(std::io::Write::write_fmt(&mut std::io::stderr(), msg));
+        return false;
+    }
+    true
+}
+
+/// Evaluates all unattended reboot guards (quiet window, true clock, idle, clinical safety)
+/// before invoking `apply_fn`. Factored out of [`tick`] so unit tests verify the wiring directly.
+fn tick_with(
+    window: &str,
+    time: &str,
+    clock_ok: impl FnOnce() -> bool,
+    in_use: impl FnOnce() -> bool,
+    clinical_guard: impl FnOnce() -> Result<(), RebootVeto>,
+    apply_fn: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if in_window(window, time) && clock_ok() && !in_use() && tick_guard_allows(clinical_guard()) {
+        return apply_fn();
+    }
+    Ok(())
+}
+
 /// Run every few minutes by a timer: applies a waiting update only in the quiet window, with a true
-/// clock and nobody connected. A security fix waits like any other, and the screen urges a person.
+/// clock, nobody connected, and clinical reboot guardrails clear.
 pub fn tick() -> Result<(), String> {
     let state = State::load(Path::new(paths::STATE_FILE))?;
     if state.stage != Stage::Waiting {
@@ -319,15 +360,99 @@ pub fn tick() -> Result<(), String> {
         return Ok(());
     };
     let time = disk::run_text("date", &["+%H:%M"], USUAL_LIMIT)?;
-    if in_window(&window, &time) && clock_is_true() && !machine_in_use() {
-        return apply();
-    }
-    Ok(())
+    tick_with(
+        &window,
+        &time,
+        clock_is_true,
+        machine_in_use,
+        check_host_reboot_guard,
+        apply,
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{health_says_ok, in_window};
+    use super::{has_external_connection, health_says_ok, in_window, tick_with};
+    use crate::clinical_guard::RebootVeto;
+
+    /// Own loopback connections (front proxy, local screen, health probes) must not block
+    /// quiet-window updates, while any remote peer or unparseable output keeps the machine in use.
+    #[test]
+    fn loopback_connections_do_not_count_as_in_use_but_remote_and_malformed_do() {
+        assert!(!has_external_connection(""));
+        assert!(!has_external_connection(
+            "0 0 127.0.0.1:3000 127.0.0.1:54321\n\
+             0 0 127.0.0.1:8443 127.0.0.1:48210\n\
+             0 0 [::1]:3000 [::1]:51234\n\
+             0 0 [::ffff:127.0.0.1]:443 [::ffff:127.0.0.1]:49000\n\
+             ESTAB 0 0 127.0.0.1%lo:3000 127.0.0.1%lo:49001\n"
+        ));
+        assert!(has_external_connection(
+            "0 0 127.0.0.1:3000 127.0.0.1:54321\n\
+             0 0 192.168.1.10:443 192.168.1.42:53210\n"
+        ));
+        assert!(has_external_connection(
+            "0 0 [::ffff:10.0.0.5]:443 [::ffff:10.0.0.99]:53210\n"
+        ));
+        assert!(has_external_connection(
+            "0 0 [fe80::1%eth0]:443 [fe80::2%eth0]:53210\n"
+        ));
+        assert!(has_external_connection("unexpected ss output\n"));
+        assert!(has_external_connection("0 0 127.0.0.1:3000 *:443\n"));
+    }
+
+    /// `tick_with` enforces the clinical guard and invokes `apply` only when all guards pass.
+    #[test]
+    fn tick_wiring_enforces_clinical_guard_before_apply() {
+        let mut applied = false;
+        assert!(
+            tick_with(
+                "02:00-04:00",
+                "02:30",
+                || true,
+                || false,
+                || Err(RebootVeto::ActiveOtSurgery(1)),
+                || {
+                    applied = true;
+                    Ok(())
+                },
+            )
+            .is_ok()
+        );
+        assert!(!applied, "active OT surgery must block unattended apply");
+
+        assert!(
+            tick_with(
+                "02:00-04:00",
+                "02:30",
+                || true,
+                || false,
+                || Err(RebootVeto::SafetySnapshotMissingOrStale),
+                || {
+                    applied = true;
+                    Ok(())
+                },
+            )
+            .is_ok()
+        );
+        assert!(!applied, "missing/stale snapshot must fail closed");
+
+        assert!(
+            tick_with(
+                "02:00-04:00",
+                "02:30",
+                || true,
+                || false,
+                || Ok(()),
+                || {
+                    applied = true;
+                    Ok(())
+                },
+            )
+            .is_ok()
+        );
+        assert!(applied, "clear quiet window and clinical guard must apply");
+    }
 
     /// The window is what decides a restart with nobody asking, so a bad setting must mean no.
     #[test]

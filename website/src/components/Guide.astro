@@ -153,7 +153,12 @@ const schema = [
     a { color: #fff; }
   }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; }
-  .hero .btn-ghost { color: #fff; }
+  .hero .btn-ghost {
+    color: #f5f7fa;
+    border-color: rgb(255 255 255 / 34%);
+    background: rgb(255 255 255 / 4%);
+    &:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
+  }
 
   .paper { background: var(--paper); color: var(--ink); }
   .paper .section { padding: 80px 0; }

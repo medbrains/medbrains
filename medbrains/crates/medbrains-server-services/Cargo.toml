@@ -10,8 +10,16 @@ medbrains-core = { path = "../medbrains-core" }
 medbrains-crypto = { path = "../medbrains-crypto", default-features = false }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-server-core = { path = "../medbrains-server-core" }
+aws-config = { version = "1", default-features = false, features = ["rt-tokio", "default-https-client"] }
+aws-credential-types = "1"
+crc32fast = "1"
+futures = { workspace = true }
+hmac = { workspace = true }
 sha2 = { workspace = true }
+base64 = { workspace = true }
 bytes = "1"
+reqwest = { workspace = true }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
@@ -24,6 +32,7 @@ rig-reqwest = { workspace = true }
 schemars = { workspace = true }
 # Jaro-Winkler for the duplicate check's names; already in the lock (clap).
 strsim = "0.11"
+tokio = { workspace = true, features = ["rt", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]

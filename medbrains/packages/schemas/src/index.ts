@@ -2,6 +2,7 @@ import { z } from "zod";
 
 // primitives.ts is re-exported through guards.ts
 export * from "./blood-pressure.js";
+export * from "./control-plane.js";
 export { buildFormSchema, evaluateCondition } from "./dynamic-form.js";
 export * from "./form-primitives.js";
 export * from "./grn-scan.js";

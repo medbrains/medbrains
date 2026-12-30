@@ -8,6 +8,7 @@ pub mod cancer_registry;
 pub mod dialysis_dialyzers;
 pub mod dialysis_machines;
 pub mod dialysis_rules;
+mod psychometric_seal;
 
 use axum::routing::{get, post, put};
 use medbrains_core::permissions;
@@ -586,7 +587,7 @@ pub async fn list_psychometric_tests(
     // the same rule as the psychiatric record, with the psychologist who
     // administered the test keeping sight of it.
     let viewer = medbrains_authz_gate::mental_health::MentalHealthViewer::of(&claims);
-    let rows = sqlx::query_as::<_, PsychometricTest>(
+    let mut rows = sqlx::query_as::<_, PsychometricTest>(
         "SELECT * FROM psychometric_tests \
          WHERE deleted_at IS NULL AND ($1::uuid[] IS NULL OR patient_id = ANY($1)) \
            AND (NOT is_restricted OR administered_by = $2 \
@@ -600,6 +601,8 @@ pub async fn list_psychometric_tests(
     .await?;
 
     tx.commit().await?;
+    psychometric_seal::open_rows(state.secret_resolver.as_ref(), claims.tenant_id, &mut rows)
+        .await?;
     Ok(Json(rows))
 }
 
@@ -619,29 +622,7 @@ pub async fn create_psychometric_test(
         "pmr",
     )
     .await?;
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
-
-    let row = sqlx::query_as::<_, PsychometricTest>(
-        "INSERT INTO psychometric_tests \
-         (tenant_id, patient_id, test_name, raw_data_encrypted, \
-          summary_for_clinician, administered_by, notes) \
-         VALUES ($1, $2, $3, COALESCE($4, '{}'::jsonb), $5, $6, $7) \
-         RETURNING *",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.patient_id)
-    .bind(&body.test_name)
-    .bind(&body.raw_data_encrypted)
-    .bind(&body.summary_for_clinician)
-    .bind(claims.sub)
-    .bind(&body.notes)
-    .fetch_one(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
-    Ok(Json(row))
+    psychometric_seal::insert_sealed(&state, &claims, body).await
 }
 
 // ══════════════════════════════════════════════════════════

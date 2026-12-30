@@ -40,6 +40,7 @@ members = [
     "crates/medbrains-authz-spicedb",
     "crates/medbrains-crypto",
     "crates/medbrains-control-plane",
+    "crates/medbrains-control-plane-api",
     "crates/medbrains-fastdb",
     "crates/medbrains-fhir",
     "crates/medbrains-outbox",
@@ -169,6 +170,10 @@ members = [
     "crates/medbrains-community-health",
     "apps/edge",
     "crates/medbrains-printing",
+    "crates/medbrains-desktop-print",
+    "crates/medbrains-mbz",
+    "crates/medbrains-desktop-vault",
+    "crates/medbrains-desktop-sync",
     "apps/desktop/src-tauri",
 ]
 # The fuzz crate needs nightly and libFuzzer; kept out so normal builds,
@@ -193,7 +198,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "3.35.8"
+version = "3.36.1"
 edition = "2024"
 rust-version = "1.97.1"
 license-file = "../LICENSE"
@@ -209,7 +214,7 @@ tokio = { version = "1.54.1", features = ["full", "test-util"] }
 # Web framework
 axum = { version = "0.8", features = ["macros", "ws"] }
 tower = { version = "0.5" }
-tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "util", "set-header", "fs", "compression-br", "compression-gzip", "compression-zstd", "compression-deflate"] }
+tower-http = { version = "0.6", features = ["cors", "trace", "request-id", "util", "set-header", "fs", "compression-br", "compression-gzip", "compression-zstd", "compression-deflate", "decompression-br", "decompression-gzip", "decompression-zstd"] }
 
 # Database
 sqlx = { version = "0.8.3", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "uuid", "chrono", "json", "migrate", "macros", "rust_decimal"] }
@@ -314,6 +319,49 @@ debug = false
 
 [profile.release]
 lto = "thin"
+codegen-units = 1
+strip = true
+trim-paths = "object"
+
+# Cold-path domain, bootstrap, import, and reporting crates: optimize for size
+# (`opt-level = "s"`) to shrink the server binary and improve instruction-cache
+# locality for hot request, auth, crypto, and clinical paths (inherited by
+# `release-appliance`).
+[profile.release.package.medbrains-seed]
+opt-level = "s"
+
+[profile.release.package.medbrains-setup]
+opt-level = "s"
+
+[profile.release.package.medbrains-print-data]
+opt-level = "s"
+
+[profile.release.package.medbrains-reports]
+opt-level = "s"
+
+[profile.release.package.medbrains-mrd]
+opt-level = "s"
+
+[profile.release.package.medbrains-history-import]
+opt-level = "s"
+
+[profile.release.package.medbrains-catalog-import]
+opt-level = "s"
+
+[profile.release.package.medbrains-onboarding]
+opt-level = "s"
+
+[profile.release.package.medbrains-documents-render]
+opt-level = "s"
+
+# Production hardware-appliance & cloud-fleet profile: full cross-crate Fat LTO
+# + abort-on-panic (+15-25% CPU throughput on JSON/Argon2id/ML-DSA-65).
+# Use with `RUSTFLAGS="-C target-cpu=x86-64-v3"` (MedBrains x86 appliances) or
+# `RUSTFLAGS="-C target-cpu=neoverse-n1"` (AWS Graviton) and `scripts/build_pgo.sh`.
+[profile.release-appliance]
+inherits = "release"
+lto = "fat"
+panic = "abort"
 codegen-units = 1
 strip = true
 

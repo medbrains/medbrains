@@ -13,21 +13,17 @@ medbrains-offline-core = { path = "../medbrains-offline-core" }
 
 # Async runtime + WebSocket sync server
 tokio = { workspace = true }
-tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 async-trait = { workspace = true }
 futures = { workspace = true }
 
 # CRDT engine
 loro = { workspace = true }
 
-# LAN service discovery (mDNS)
-mdns-sd = { workspace = true }
-
 # Serialization + types
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
-chrono = { workspace = true }
+time = { workspace = true, features = ["parsing"] }
 
 # Logging
 tracing = { workspace = true }

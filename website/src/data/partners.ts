@@ -2,14 +2,14 @@
 // Partner programme approved by the founder 2026-11-01: three tracks, two levels.
 
 export const PARTNER_WHY =
-  "Hospitals are asking us to set up MedBrains faster than we can. We are looking for partners who can install, train and support it near those hospitals.";
+  "MedBrains is a pure software product company — we do not run an implementation or hardware-cabling agency. Certified NABH consultants, lab-equipment distributors, and local IT VARs deliver on-site setup, legacy migration, and hardware near the hospital.";
 
 /** What a partner gets. */
 export const PARTNER_GETS = [
-  { title: "Hospitals near you", body: "Requests from your region come to you once you are certified." },
-  { title: "Free software", body: "MedBrains is free and open source. You earn from setup, training and support." },
-  { title: "Training and certificates", body: "Courses, test installs and a certificate your team can show hospitals." },
-  { title: "A direct line to us", body: "Early release notes, help with hard cases, and a say in what we build next." },
+  { title: "Keep 100% of setup & hardware fees", body: "MedBrains never competes with you on services. Keep 100% of implementation, data migration, training, peripheral, and local AMC revenue." },
+  { title: "20% recurring software share", body: "Earn a 20% recurring software revenue share (Years 1–3) on every hospital subscription you close and support at Level 1." },
+  { title: "Regional hospital leads", body: "Inbound hospital setup requests from your city go directly to Certified Partners once you complete training." },
+  { title: "Direct engineering escalation", body: "Early release notes, L2/L3 Rust engineering backup, and reproducible MedBrains OS hardware images." },
 ];
 
 /** The three certification tracks. */

@@ -10,6 +10,7 @@ DELETE /api/admin/simulator/schedules/{id} anon=401 nocsrf=403
 DELETE /api/admin/sso/mappings/{id} anon=401 nocsrf=403
 DELETE /api/admin/sso/providers/{id} anon=401 nocsrf=403
 DELETE /api/admin/users/{id}/sso-link anon=401 nocsrf=403
+DELETE /api/auth/passkeys/{id} anon=401 nocsrf=403
 DELETE /api/billing/charge-master/{id} anon=401 nocsrf=403
 DELETE /api/billing/corporates/{cid}/enrollments/{eid} anon=401 nocsrf=403
 DELETE /api/billing/invoices/{id}/discounts/{did} anon=401 nocsrf=403
@@ -138,6 +139,7 @@ GET /api/admin/api-keys/{id}/usage anon=401 nocsrf=-
 GET /api/admin/connected-apps anon=401 nocsrf=-
 GET /api/admin/connected-apps/{id}/deliveries anon=401 nocsrf=-
 GET /api/admin/coverage anon=401 nocsrf=-
+GET /api/admin/backup-alert-emails anon=401 nocsrf=-
 GET /api/admin/db-topology anon=401 nocsrf=-
 GET /api/admin/device-binding-codes anon=401 nocsrf=-
 GET /api/admin/device-pairing/requests anon=401 nocsrf=-
@@ -166,6 +168,8 @@ GET /api/admin/simulator/schedules anon=401 nocsrf=-
 GET /api/admin/simulator/schedules/{id} anon=401 nocsrf=-
 GET /api/admin/sso/providers anon=401 nocsrf=-
 GET /api/admin/sso/providers/{id}/mappings anon=401 nocsrf=-
+GET /api/admin/standalone-snapshot anon=401 nocsrf=-
+POST /api/admin/standalone-snapshot anon=401 nocsrf=403
 GET /api/admin/storage/policies anon=401 nocsrf=-
 GET /api/admin/storage/transitions anon=401 nocsrf=-
 GET /api/admin/storage/usage anon=401 nocsrf=-
@@ -178,6 +182,7 @@ GET /api/ai/aggregate/{metric}/patients anon=401 nocsrf=-
 GET /api/ai/conversations anon=401 nocsrf=-
 GET /api/ai/conversations/{id}/messages anon=401 nocsrf=-
 GET /api/ai/messages/{id}/widgets/{index} anon=401 nocsrf=-
+GET /api/ai/status anon=401 nocsrf=-
 GET /api/ai/whispers anon=401 nocsrf=-
 GET /api/ambulance/drivers anon=401 nocsrf=-
 GET /api/ambulance/fleet anon=401 nocsrf=-
@@ -222,6 +227,8 @@ GET /api/audit/stats anon=401 nocsrf=-
 GET /api/audit/timeline/{entity_type}/{entity_id} anon=401 nocsrf=-
 GET /api/audit/user/{id}/activity anon=401 nocsrf=-
 GET /api/auth/me anon=401 nocsrf=-
+GET /api/auth/mfa/policy anon=401 nocsrf=-
+GET /api/auth/passkeys anon=401 nocsrf=-
 GET /api/auth/revocations anon=401 nocsrf=-
 GET /api/auth/sign-in-options anon=200 nocsrf=-
 GET /api/auth/sso/callback anon=401 nocsrf=-
@@ -485,6 +492,7 @@ GET /api/consent/signatures/{id} anon=401 nocsrf=-
 GET /api/consent/templates anon=401 nocsrf=-
 GET /api/consent/templates/{id} anon=401 nocsrf=-
 GET /api/consent/verify/patient/{patient_id} anon=401 nocsrf=-
+GET /api/control-plane/capabilities anon=401 nocsrf=-
 GET /api/counter-display/{station_id}/status anon=401 nocsrf=-
 GET /api/cssd/instruments anon=401 nocsrf=-
 GET /api/cssd/issuances anon=401 nocsrf=-
@@ -1032,6 +1040,8 @@ GET /api/occ-health/vaccinations anon=401 nocsrf=-
 GET /api/occ-health/vaccinations/compliance anon=401 nocsrf=-
 GET /api/onboarding/progress anon=401 nocsrf=-
 GET /api/onboarding/status anon=200 nocsrf=-
+GET /api/opd/agentic/observability anon=401 nocsrf=-
+GET /api/opd/agentic/policy anon=401 nocsrf=-
 GET /api/opd/analytics/followup anon=401 nocsrf=-
 GET /api/opd/appointment-groups/{group_id} anon=401 nocsrf=-
 GET /api/opd/appointments anon=401 nocsrf=-
@@ -1048,6 +1058,7 @@ GET /api/opd/encounters anon=401 nocsrf=-
 GET /api/opd/encounters/{id} anon=401 nocsrf=-
 GET /api/opd/encounters/{id}/consultation anon=401 nocsrf=-
 GET /api/opd/encounters/{id}/diagnoses anon=401 nocsrf=-
+GET /api/opd/encounters/{id}/dictations/latest anon=401 nocsrf=-
 GET /api/opd/encounters/{id}/prescriptions anon=401 nocsrf=-
 GET /api/opd/encounters/{id}/procedure-orders anon=401 nocsrf=-
 GET /api/opd/encounters/{id}/vitals anon=401 nocsrf=-
@@ -1438,6 +1449,8 @@ GET /api/public/cms/posts anon=200 nocsrf=-
 GET /api/public/cms/posts/featured anon=200 nocsrf=-
 GET /api/public/cms/posts/{slug} anon=404 nocsrf=-
 GET /api/public/cms/unsubscribe/{token} anon=200 nocsrf=-
+GET /api/public/doctalk/rtc/{room_id} anon=400 nocsrf=-
+GET /api/public/doctors anon=200 nocsrf=-
 GET /api/public/error-tracking/config anon=200 nocsrf=-
 GET /api/public/invitations/{token} anon=400 nocsrf=-
 GET /api/public/prescriptions/verify/{token} anon=404 nocsrf=-
@@ -1448,6 +1461,7 @@ GET /api/public/radiology/share/{token}/ohif/{*rest} anon=404 nocsrf=-
 GET /api/public/radiology/viewer/{token} anon=404 nocsrf=-
 GET /api/public/signatures/verify/{token} anon=404 nocsrf=-
 GET /api/public/tenant-by-host anon=200 nocsrf=-
+GET /api/public/turnstile-config anon=200 nocsrf=-
 GET /api/qa/cycle anon=401 nocsrf=-
 GET /api/qa/cycles anon=401 nocsrf=-
 GET /api/qa/results anon=401 nocsrf=-
@@ -1830,6 +1844,13 @@ POST /api/admin/webhooks/{id}/rotate-secret anon=401 nocsrf=403
 POST /api/advance-directives/{id}/revoke anon=401 nocsrf=403
 POST /api/aebas/period-summary anon=401 nocsrf=403
 POST /api/ai/chat anon=401 nocsrf=403
+POST /api/ai/intake-draft anon=401 nocsrf=403
+POST /api/ai/ipd-leakage-audit anon=401 nocsrf=403
+POST /api/ai/ipd/admissions/{id}/discharge-summary-draft anon=401 nocsrf=403
+POST /api/ai/opd/patients/{id}/visit-brief anon=401 nocsrf=403
+POST /api/ai/radiology-draft anon=401 nocsrf=403
+POST /api/ai/tpa-preauth-scrub anon=401 nocsrf=403
+POST /api/ai/utilization-review/reviews/{id}/extract anon=401 nocsrf=403
 POST /api/ambulance/drivers anon=401 nocsrf=403
 POST /api/ambulance/fleet anon=401 nocsrf=403
 POST /api/ambulance/maintenance anon=401 nocsrf=403
@@ -1851,6 +1872,10 @@ POST /api/auth/logout-all anon=401 nocsrf=403
 POST /api/auth/mfa/activate anon=401 nocsrf=403
 POST /api/auth/mfa/disable anon=401 nocsrf=403
 POST /api/auth/mfa/enroll anon=401 nocsrf=403
+POST /api/auth/passkeys/register/options anon=401 nocsrf=403
+POST /api/auth/passkeys/register/verify anon=401 nocsrf=403
+POST /api/auth/passkeys/step-up/options anon=401 nocsrf=403
+POST /api/auth/passkeys/step-up/verify anon=401 nocsrf=403
 POST /api/auth/password-reset/confirm anon=415 nocsrf=415
 POST /api/auth/password-reset/request anon=415 nocsrf=415
 POST /api/auth/refresh anon=401 nocsrf=200
@@ -1917,8 +1942,12 @@ POST /api/billing/journal-entries anon=401 nocsrf=403
 POST /api/billing/journal-entries/{id}/post anon=401 nocsrf=403
 POST /api/billing/journal-entries/{id}/reverse anon=401 nocsrf=403
 POST /api/billing/packages anon=401 nocsrf=403
+POST /api/billing/packages/variance anon=401 nocsrf=403
 POST /api/billing/rate-plans anon=401 nocsrf=403
 POST /api/billing/refunds anon=401 nocsrf=403
+POST /api/billing/room-tier-quote anon=401 nocsrf=403
+POST /api/billing/schemes/multi-procedure anon=401 nocsrf=403
+POST /api/billing/schemes/parse-csv anon=401 nocsrf=403
 POST /api/billing/tds anon=401 nocsrf=403
 POST /api/billing/tds/{id}/certificate anon=401 nocsrf=403
 POST /api/billing/tds/{id}/deposit anon=401 nocsrf=403
@@ -2064,6 +2093,11 @@ POST /api/consent/revoke anon=401 nocsrf=403
 POST /api/consent/signatures anon=401 nocsrf=403
 POST /api/consent/templates anon=401 nocsrf=403
 POST /api/consent/verify anon=401 nocsrf=403
+POST /api/control-plane/intake/evaluate anon=401 nocsrf=403
+POST /api/control-plane/lease/verify anon=401 nocsrf=403
+POST /api/control-plane/pricing/infrastructure anon=401 nocsrf=403
+POST /api/control-plane/pricing/quote anon=401 nocsrf=403
+POST /api/control-plane/sop/transition anon=401 nocsrf=403
 POST /api/counter-display/{station_id}/events anon=401 nocsrf=403
 POST /api/cssd/instruments anon=401 nocsrf=403
 POST /api/cssd/issuances anon=401 nocsrf=403
@@ -2424,6 +2458,7 @@ POST /api/marketing/outreach/{id}/start anon=401 nocsrf=403
 POST /api/marketing/outreach/{id}/submit anon=401 nocsrf=403
 POST /api/marketing/suppressions anon=401 nocsrf=403
 POST /api/marketing/telephony/calls anon=401 nocsrf=403
+POST /api/marketing/whatsapp/evaluate anon=401 nocsrf=403
 POST /api/microsite/domains anon=401 nocsrf=403
 POST /api/microsite/domains/{id}/verify anon=401 nocsrf=403
 POST /api/microsite/packages anon=401 nocsrf=403
@@ -2491,6 +2526,8 @@ POST /api/onboarding/complete anon=401 nocsrf=403
 POST /api/onboarding/init anon=415 nocsrf=415
 POST /api/onboarding/setup anon=401 nocsrf=403
 POST /api/onboarding/sizing anon=415 nocsrf=415
+POST /api/opd/agentic/lifecycle/evaluate anon=401 nocsrf=403
+POST /api/opd/agentic/triage/classify anon=401 nocsrf=403
 POST /api/opd/appointment-groups anon=401 nocsrf=403
 POST /api/opd/appointments anon=401 nocsrf=403
 POST /api/opd/certificates anon=401 nocsrf=403
@@ -2875,6 +2912,7 @@ POST /api/tat/records/{id}/complete anon=401 nocsrf=403
 POST /api/telemedicine/consultations anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/chat anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/follow-up anon=401 nocsrf=403
+POST /api/telemedicine/consultations/{id}/sync-transcript anon=401 nocsrf=403
 POST /api/telemedicine/consultations/{id}/triage anon=401 nocsrf=403
 POST /api/terminology/icd10/releases anon=401 nocsrf=403
 POST /api/terminology/snomed/releases/import-path anon=401 nocsrf=403
@@ -2938,6 +2976,7 @@ PUT /api/abdm/settings anon=401 nocsrf=403
 PUT /api/abdm/settings/mental-health-sharing anon=401 nocsrf=403
 PUT /api/access-groups/{id} anon=401 nocsrf=403
 PUT /api/admin/ai-settings anon=401 nocsrf=403
+PUT /api/admin/backup-alert-emails anon=401 nocsrf=403
 PUT /api/admin/dictation/settings anon=401 nocsrf=403
 PUT /api/admin/doctor-packages/{id} anon=401 nocsrf=403
 PUT /api/admin/doctors/{id} anon=401 nocsrf=403
@@ -2958,6 +2997,7 @@ PUT /api/assets/categories/{id} anon=401 nocsrf=403
 PUT /api/assets/movements/{id}/complete anon=401 nocsrf=403
 PUT /api/assets/movements/{id}/reject anon=401 nocsrf=403
 PUT /api/assets/store-categories/{id} anon=401 nocsrf=403
+PUT /api/auth/mfa/policy anon=401 nocsrf=403
 PUT /api/bedside/nurse-requests/{id}/status anon=401 nocsrf=403
 PUT /api/bedside/sessions/{id}/end anon=401 nocsrf=403
 PUT /api/bedside/videos/{id} anon=401 nocsrf=403
@@ -3248,6 +3288,7 @@ PUT /api/occ-health/injuries/{id} anon=401 nocsrf=403
 PUT /api/occ-health/screenings/{id} anon=401 nocsrf=403
 PUT /api/occ-health/vaccinations/{id} anon=401 nocsrf=403
 PUT /api/onboarding/progress anon=401 nocsrf=403
+PUT /api/opd/agentic/policy anon=401 nocsrf=403
 PUT /api/opd/appointments/reminder-config anon=401 nocsrf=403
 PUT /api/opd/appointments/{id}/cancel anon=401 nocsrf=403
 PUT /api/opd/appointments/{id}/check-in anon=401 nocsrf=403

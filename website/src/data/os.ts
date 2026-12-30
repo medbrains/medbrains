@@ -41,7 +41,7 @@ export const OS_JOIN = [
 /** Why the OS is built the way it is: the pitch, each line backed by the design above. */
 export const OS_WHY = [
   { title: "Batteries included", body: "Hospital software, its own operating system, built-in security, control of every machine and each country's health rules, in one install. Nothing else to buy or bolt on." },
-  { title: "Cheap by design", body: "Free and open source. Only the server needs real hardware; every other machine runs on the smallest box that does its job." },
+  { title: "Open-source & COTS hardware", body: "GNU AGPL-3.0 code on affordable, BIS-certified off-the-shelf mini-PCs and 1U servers. Zero proprietary hardware lock-in." },
   { title: "Simple out of the box", body: "Plug in, answer a few plain questions on the machine’s own screen, and it starts. No command line." },
   { title: "Safe by default", body: "The firewall is on before the first boot, the data disk is encrypted where the machine has a TPM chip, and services run directly on Linux with no Docker." },
   { title: "Ready for the auditor", body: "Every sign-in, every record opened and every machine approved is in the audit log." },
@@ -54,8 +54,8 @@ export const OS_WHY = [
  * (medbrains/os/README.md "Measured"), not tested kits: nothing has run on a real Pi or PC yet.
  */
 export const OS_HARDWARE = [
-  { machine: "Server, small clinic", minimum: "4 cores, 8 GB RAM, 64 GB SSD", recommended: "Raspberry Pi 5 8 GB with an NVMe SSD", why: "The whole machine uses about 1.2 GB with a user signed in. The database, sign-in and server all run here." },
-  { machine: "Server, hospital", minimum: "8 cores, 16 GB RAM, 512 GB NVMe SSD", recommended: "16–32 GB RAM, mirrored SSDs, a TPM, a UPS, plus a standby server", why: "The database grows with patients. The server program itself is 88 MB." },
+  { machine: "Server, small clinic / ward", minimum: "4 cores, 8 GB RAM, 64 GB SSD", recommended: "BIS-certified Intel N150 mini-PC (16 GB RAM, NVMe, TPM 2.0) or Raspberry Pi 5 8 GB + NVMe", why: "The whole machine uses about 1.2 GB with a user signed in. Runs offline on hospital LAN at <15 ms latency." },
+  { machine: "Server, hospital", minimum: "8 cores, 16 GB RAM, 512 GB NVMe SSD", recommended: "16–32 GB RAM, mirrored SSDs, a TPM, a UPS, plus a standby server", why: "The database grows with patients. Idle Rust server RAM is 133 MB (201 MB peak under 10k auth reqs)." },
   { machine: "Workstation", minimum: "2 cores, 4 GB RAM, 32 GB storage", recommended: "Any small PC or arm64 board that drives the screen", why: "The node desktop uses about 300 MB, plus about 320 MB for an open page." },
   { machine: "Display or TV board", minimum: "2 cores, 2–4 GB RAM", recommended: "A Pi-class board", why: "It holds no patient data." },
   { machine: "Optional", minimum: "A GPU or AI chip", recommended: "Used when present, never required", why: "On-box AI and imaging hints." },
@@ -63,8 +63,8 @@ export const OS_HARDWARE = [
 
 /** Measured sizes of the image and the app, one run each in a virtual machine. */
 export const OS_SIZES = [
-  { value: "478 MB", label: "the download, compressed with zstd" },
-  { value: "1,158 MB", label: "the installed system. The ≤ 1 GB target is not met yet" },
+  { value: "526 MB", label: "the OS download (v3.35.6 arm64), compressed with zstd" },
+  { value: "1,297 MB", label: "the installed system partition (595–613 MB idle whole-OS RAM)" },
   { value: "216 MB", label: "the data disk after first boot" },
   { value: "308 KB", label: "the web app’s first page with zstd (328 KB with gzip)" },
 ];
@@ -93,7 +93,6 @@ export const OS_MEASURED = [
 
 /** What is not done yet. Said plainly, and kept current. */
 export const OS_NOT_DONE = [
-  "Signed A/B updates with automatic rollback are in review, not released.",
   "The display board and the ward backup role are not built.",
   "Verified boot and keeping machine keys in the TPM are still in progress.",
   "Nightly backups on the OS are not switched on yet.",

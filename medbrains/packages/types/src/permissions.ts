@@ -1006,6 +1006,24 @@ export const P = {
     TEMPLATES_UPDATE: "consent.templates.update",
     VERIFY: "consent.verify",
   },
+  CONTROL_PLANE: {
+    INTAKE: {
+      EVALUATE: "control_plane.intake.evaluate",
+    },
+    INTAKE_EVALUATE: "control_plane.intake.evaluate",
+    LEASE: {
+      VERIFY: "control_plane.lease.verify",
+    },
+    LEASE_VERIFY: "control_plane.lease.verify",
+    PRICING: {
+      QUOTE: "control_plane.pricing.quote",
+    },
+    PRICING_QUOTE: "control_plane.pricing.quote",
+    STUDIO: {
+      VIEW: "control_plane.studio.view",
+    },
+    STUDIO_VIEW: "control_plane.studio.view",
+  },
   CSSD: {
     EQUIPMENT: {
       LIST: "cssd.equipment.list",
@@ -3160,6 +3178,10 @@ export const P = {
     },
     PCPNDT_CREATE: "regulatory.pcpndt.create",
     PCPNDT_LIST: "regulatory.pcpndt.list",
+    SUBMISSIONS: {
+      LIST: "regulatory.submissions.list",
+    },
+    SUBMISSIONS_LIST: "regulatory.submissions.list",
   },
   RESEARCH: {
     DATASET: {

@@ -1,9 +1,4 @@
-//! A birth or death not registered with CRS within 21 days is escalated.
-//!
-//! The RBD (Amendment) Act 2023 makes the hospital's in-charge the informant,
-//! and the Registrar General has told hospitals that leaving it to families
-//! is not compliance. Past the due date the MRD officers and hospital
-//! administrators are told, once, and the event is marked escalated.
+//! Birth/death CRS 21-day overdue escalation (RBD Amendment Act 2023).
 
 use std::time::Duration;
 
@@ -12,14 +7,10 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::error::AppError;
-use crate::routes::notifications::{NewNotification, create_notification};
 
-const PASS_INTERVAL_SECS: u64 = 3600; // hourly: the clock is in days
-/// Events escalated per pass; the rest wait for the next one.
+const PASS_INTERVAL_SECS: u64 = 3600;
 const PASS_LIMIT: i64 = 500;
-/// People told per hospital.
 const RECIPIENT_LIMIT: i64 = 50;
-/// The roles that keep the hospital's statutory registers.
 const REGISTER_ROLES: [&str; 2] = ["hospital_admin", "mrd_officer"];
 
 pub fn spawn(pool: PgPool) {
@@ -78,47 +69,49 @@ pub async fn escalate_overdue(pool: &PgPool) -> Result<u64, AppError> {
 
     let mut escalated = 0u64;
     for event in overdue {
-        let mut tx = pool.begin().await?;
-        medbrains_db::pool::set_tenant_context(&mut tx, &event.tenant_id).await?;
-        let recipients: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM users \
-              WHERE tenant_id = $1 AND is_active AND deleted_at IS NULL \
-                AND role::text = ANY($2) \
-              ORDER BY id LIMIT $3",
-        )
-        .bind(event.tenant_id)
-        .bind(&REGISTER_ROLES[..])
-        .bind(RECIPIENT_LIMIT)
-        .fetch_all(&mut *tx)
-        .await?;
-        let body = overdue_message(&event);
-        for user_id in recipients {
-            create_notification(
-                &mut tx,
-                event.tenant_id,
-                NewNotification {
-                    user_id,
-                    kind: "warning",
-                    title: "Civil registration overdue",
-                    body: Some(&body),
-                    category: Some("Civil Registration"),
-                    entity_type: Some("crs_events"),
-                    entity_id: Some(event.id),
-                    action_url: Some("/mrd#crs"),
-                },
-            )
-            .await?;
+        let id = event.id;
+        match escalate_one(pool, event).await {
+            Ok(()) => escalated += 1,
+            Err(error) => {
+                tracing::error!(%error, event = %id, "CRS registration escalation failed");
+            }
         }
-        sqlx::query(
-            "UPDATE crs_events SET escalated_at = now() \
-              WHERE id = $1 AND tenant_id = $2 AND escalated_at IS NULL",
-        )
-        .bind(event.id)
-        .bind(event.tenant_id)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        escalated += 1;
     }
     Ok(escalated)
+}
+
+/// Escalate one overdue CRS birth/death registration in its own transaction with batched alerts.
+async fn escalate_one(pool: &PgPool, event: OverdueEvent) -> Result<(), AppError> {
+    let mut tx = pool.begin().await?;
+    medbrains_db::pool::set_tenant_context(&mut tx, &event.tenant_id).await?;
+    let body = overdue_message(&event);
+    sqlx::query(
+        "INSERT INTO notifications (tenant_id, user_id, kind, title, body, category, \
+         entity_type, entity_id, action_url) \
+         SELECT $1, u.id, 'warning', 'Civil registration overdue', $4, \
+                'Civil Registration', 'crs_events', $5, '/mrd#crs' \
+           FROM ( \
+             SELECT id FROM users \
+              WHERE tenant_id = $1 AND is_active AND deleted_at IS NULL \
+                AND role::text = ANY($2) \
+              ORDER BY id LIMIT $3 \
+           ) u",
+    )
+    .bind(event.tenant_id)
+    .bind(&REGISTER_ROLES[..])
+    .bind(RECIPIENT_LIMIT)
+    .bind(&body)
+    .bind(event.id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE crs_events SET escalated_at = now() \
+          WHERE id = $1 AND tenant_id = $2 AND escalated_at IS NULL",
+    )
+    .bind(event.id)
+    .bind(event.tenant_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }

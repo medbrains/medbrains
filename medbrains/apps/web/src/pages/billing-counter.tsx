@@ -67,7 +67,7 @@ export function BillingCounterPage() {
   const advancesQuery = useQuery({
     queryKey: ["counter-advances", patientId],
     queryFn: () => billingService.listAdvances({ patient_id: patientId }),
-    enabled: patientId.length > 0,
+    enabled: useHasPermission(P.BILLING.ADVANCES_LIST) && patientId.length > 0,
   });
   const bills = dues.data?.bills ?? [];
   const collectable = bills.filter((b) => b.can_collect);

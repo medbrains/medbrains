@@ -103,4 +103,37 @@ describe("the printed prescription", () => {
     expect(screen.getByText(/Lines still on the pad print after Sign & save/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Print" })).toBeDisabled();
   });
+
+  it("strips HTML tags from advice and formats structured timing instructions", async () => {
+    getOpdPrescriptionPrintData.mockResolvedValue(
+      saved({
+        advice: "<p>take 2 paracetamols</p>",
+        follow_up_instructions: "<p>Review after 3 days</p>",
+        medications: [
+          {
+            drug_name: "Adrenaline 1mg/mL",
+            generic_name: "Epinephrine",
+            dose: "1 amp",
+            route: "Oral",
+            frequency: "OD",
+            duration: "5 days",
+            quantity: 5,
+            instructions: JSON.stringify({
+              _v: 1,
+              food_timing: "after_food",
+              time_slots: ["morning"],
+            }),
+            is_controlled: false,
+            schedule: null,
+          },
+        ],
+      }),
+    );
+    openPreview();
+    expect(await screen.findByText("Advice: take 2 paracetamols")).toBeVisible();
+    expect(screen.getByText("Follow-up: Review after 3 days")).toBeVisible();
+    expect(screen.getByText(/After food/i)).toBeVisible();
+    expect(screen.queryByText(/"_v"/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/<p>/)).not.toBeInTheDocument();
+  });
 });

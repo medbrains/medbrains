@@ -5,6 +5,9 @@
 use chrono::NaiveDate;
 use medbrains_server_core::error::AppError;
 
+#[path = "tray_recall.rs"]
+pub mod tray_recall;
+
 /// Refuse a pack whose labelled `expiry` is before the hospital's `today`.
 ///
 /// # Errors

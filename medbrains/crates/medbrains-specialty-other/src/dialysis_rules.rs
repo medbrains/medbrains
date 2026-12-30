@@ -14,6 +14,7 @@ pub const SEROLOGIES: &[&str] = &["none", "hbsag", "hcv", "hiv"];
 pub const SHIFTS: &[&str] = &["morning", "afternoon", "evening", "night"];
 
 /// What the database knows about a dialyzer when it is about to be used.
+#[derive(Debug)]
 pub struct DialyzerState<'a> {
     pub patient_matches: bool,
     pub status: &'a str,

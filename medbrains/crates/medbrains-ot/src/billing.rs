@@ -13,6 +13,9 @@ use medbrains_server_services::billing::{
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
+#[path = "implant_udi.rs"]
+pub mod implant_udi;
+
 /// Charge (or queue) every line of a completed booking under one read of
 /// the `auto_charge_ot` setting, read before any lookup.
 pub(crate) async fn charge_completion(

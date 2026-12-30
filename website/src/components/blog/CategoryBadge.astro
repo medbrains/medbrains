@@ -6,23 +6,76 @@ interface Props {
   slug: CategorySlug;
   /** Render as a link to the topic page. */
   link?: boolean;
+  /** Compact monospace tag style used inside article cards. */
+  compact?: boolean;
 }
-const { slug, link = true } = Astro.props;
+const { slug, link = true, compact = false } = Astro.props;
 const c = getCategory(slug);
 const Tag = link ? "a" : "span";
+const accent = c.ink === "#851b7f" ? "purple" : "blue";
 ---
 
-<Tag class="badge" href={link ? `/blog/category/${c.slug}` : undefined} style={`--tint:${c.tint};--tone:${c.ink}`}>
-  <Icon name={c.icon} size={16} />
-  {c.name}
+<Tag
+  class:list={["badge", { compact }]}
+  href={link ? `/blog/category/${c.slug}` : undefined}
+  data-accent={accent}
+>
+  <Icon name={c.icon} size={compact ? 13 : 14} />
+  <span>{c.name}</span>
 </Tag>
 
-<style>
+<style lang="scss">
   .badge {
-    display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 12px;
-    border-radius: 999px; background: var(--tint); color: var(--ink);
-    font-size: .8rem; font-weight: 600; text-decoration: none; line-height: 1.3;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    color: var(--text-2);
+    font-family: var(--mono);
+    font-size: .7rem;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    text-decoration: none;
+    line-height: 1.2;
+    transition: border-color .15s ease, color .15s ease;
   }
-  .badge :global(svg) { color: var(--tone); flex: none; }
-  a.badge:hover { text-decoration: underline; }
+
+  .compact {
+    min-height: 24px;
+    padding: 2px 8px;
+    font-size: .68rem;
+  }
+
+  .badge :global(svg) {
+    flex: none;
+    color: var(--blue);
+  }
+
+  .badge[data-accent="purple"] :global(svg) {
+    color: var(--purple);
+  }
+
+  :global(html[data-theme="dark"]) .badge[data-accent="blue"] :global(svg) {
+    color: var(--sky);
+  }
+
+  :global(html[data-theme="dark"]) .badge[data-accent="purple"] {
+    border-color: var(--purple);
+    background: rgb(133 27 127 / 22%);
+    color: var(--night-ink);
+
+    :global(svg) {
+      color: var(--night-ink);
+    }
+  }
+
+  a.badge:hover {
+    border-color: var(--blue);
+    color: var(--text);
+  }
 </style>

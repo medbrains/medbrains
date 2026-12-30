@@ -8,6 +8,7 @@ import { PageHeader } from "@/components";
 import { Badge, Button, toast } from "@/components/ui";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
 import { micrositeService } from "@/services/microsite.service";
+import { LocalSeoPageGenerator } from "./microsite/LocalSeoPageGenerator";
 
 function SeoTab({ canManage }: { canManage: boolean }) {
   const qc = useQueryClient();
@@ -40,6 +41,14 @@ function SeoTab({ canManage }: { canManage: boolean }) {
     <Stack gap="sm" pt="md">
       {canManage && (
         <>
+          <LocalSeoPageGenerator
+            onApplyDraft={(d) => {
+              setSlug(d.slug);
+              setTitle(d.title);
+              setDesc(d.description);
+              setKeywords(d.keywords);
+            }}
+          />
           <Group grow>
             <TextInput
               label="Page slug"

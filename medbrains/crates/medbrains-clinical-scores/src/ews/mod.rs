@@ -28,6 +28,8 @@ pub mod meows_table;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod news2_bands_ts;
+#[cfg(test)]
+mod news2_props_tests;
 pub mod news2_table;
 pub mod pews_table;
 mod policy;

@@ -99,14 +99,26 @@ log_destination = 'syslog'
 PGEOF
     # Sized from this machine's memory: the same image runs on 4 GB and on 64 GB. A sixteenth keeps
     # 256 MB on 4 GB, the size measured so far, and the floor and ceiling hold the extremes.
-    local mem_mb buffers_mb
+    local mem_mb buffers_mb work_mb maint_mb parallel_workers
     mem_mb=$(awk '/MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
     buffers_mb=$((mem_mb / 16))
     ((buffers_mb < 128)) && buffers_mb=128
     ((buffers_mb > 8192)) && buffers_mb=8192
+    if ((mem_mb <= 4608)); then
+        work_mb=4
+        maint_mb=64
+        parallel_workers=1
+    else
+        work_mb=16
+        maint_mb=256
+        parallel_workers=2
+    fi
     cat >> "/etc/postgresql/$PG_VERSION/main/conf.d/10-medbrains.conf" <<PGEOF
 shared_buffers = ${buffers_mb}MB
 effective_cache_size = $((mem_mb / 2))MB
+work_mem = ${work_mb}MB
+maintenance_work_mem = ${maint_mb}MB
+max_parallel_workers_per_gather = ${parallel_workers}
 PGEOF
     # This script runs under UMask=0077; PostgreSQL must be able to read it.
     chown postgres:postgres "/etc/postgresql/$PG_VERSION/main/conf.d/10-medbrains.conf"

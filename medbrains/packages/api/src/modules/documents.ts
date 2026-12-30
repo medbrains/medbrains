@@ -170,11 +170,20 @@ export const documentsApi = {
       body: JSON.stringify(data),
     }),
   // ── Server-side document rendering (epic #267) ──
-  renderDocument: (data: { template_code: string; source_id: string; watermark?: string }) =>
-    request<{ document_output_id: string; file_key: string; download_url: string }>(
-      "/documents/render",
-      { method: "POST", body: JSON.stringify(data) },
-    ),
+  renderDocument: (data: {
+    template_code: string;
+    source_id: string;
+    watermark?: string;
+    allow_html_fallback?: boolean;
+  }) =>
+    request<{
+      mode?: "pdf" | "html_fallback";
+      document_output_id: string | null;
+      file_key: string | null;
+      download_url: string | null;
+      html?: string;
+      title?: string;
+    }>("/documents/render", { method: "POST", body: JSON.stringify(data) }),
   /** Send a rendered document to a printer — the one named, else the best match. */
   queueDocumentPrint: (id: string, data: { printer_id?: string; copies?: number }) =>
     request<{ print_job_id: string; status: string; printer_name: string }>(

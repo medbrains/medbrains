@@ -284,6 +284,7 @@ pub async fn review_record(
     let spec = signable::find(&body.record_type)?;
     let signer_role = validate_signer_role(body.signer_role.as_deref())?;
     signable::require_sign_permission(&claims, spec, signer_role)?;
+    signable::require_role_allowed(spec, signer_role)?;
     let legal_class = validate_legal_class(body.legal_class.as_deref().or(Some(spec.legal_class)))?;
 
     let mut tx = state.db.begin().await?;
@@ -331,23 +332,19 @@ pub async fn sign_record(
     Extension(claims): Extension<Claims>,
     proof: medbrains_server_core::step_up::StepUpProof,
     Json(body): Json<SignRequest>,
-) -> Result<Json<SignResponse>, AppError> {
+) -> Result<([(axum::http::HeaderName, String); 1], Json<SignResponse>), AppError> {
     let spec = signable::find(&body.record_type)?;
     let signer_role = validate_signer_role(body.signer_role.as_deref())?;
     signable::require_sign_permission(&claims, spec, signer_role)?;
+    signable::require_role_allowed(spec, signer_role)?;
     medbrains_server_core::step_up::require_step_up(&state, &proof, &claims)?;
-
     let legal_class = validate_legal_class(body.legal_class.as_deref().or(Some(spec.legal_class)))?;
-
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
         .await?;
     let opened =
         signable::open_for_signing(&state, &mut tx, &claims, spec, signer_role, body.record_id)
             .await?;
-    if signer_role == "primary" && opened.already_signed {
-        return Err(signable::already_signed(spec));
-    }
     // The signer must have opened this exact content on the review screen.
     signable::require_reviewed(&mut tx, &claims, spec, body.record_id, &opened.hash).await?;
     let with = SignWith {
@@ -367,15 +364,14 @@ pub async fn sign_record(
     )
     .await?;
     tx.commit().await?;
-
-    let payload_hash_hex = to_hex(&signed.hash);
-    let signature_hex = to_hex(&signed.signature);
-
-    Ok(Json(SignResponse {
-        signed_record: row,
-        payload_hash_hex,
-        signature_hex,
-    }))
+    Ok((
+        medbrains_server_core::step_up::clear_step_up_header(&state.cookie_config),
+        Json(SignResponse {
+            signed_record: row,
+            payload_hash_hex: to_hex(&signed.hash),
+            signature_hex: to_hex(&signed.signature),
+        }),
+    ))
 }
 
 /// What the PDF stamps on top of the signature image.
@@ -507,10 +503,11 @@ async fn write_signature(
 
     crate::signature_verify::issue_link_in_tx(&mut *tx, claims, row.id).await?;
 
-    // Every signable table carries `is_signed` and `signed_record_id`. A
-    // failure here aborts the transaction, so it is returned, never swallowed:
-    // swallowed, the commit below would roll the signature back in silence.
-    signable::mark_source_signed(&mut *tx, &claims.tenant_id, spec, record_id, row.id).await?;
+    // Every signable table carries `is_signed` and `signed_record_id` for its
+    // primary author signature. Co-signatures and witness signatures stay in
+    // `signed_records` without overwriting the primary pointer (#5272). A
+    // failure here aborts the transaction, so it is returned, never swallowed.
+    signable::mark_source_signed(tx, spec, &row).await?;
 
     Ok((row, signed))
 }

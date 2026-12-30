@@ -13,7 +13,9 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Badge, Button, Card } from "@/components/ui";
 import { opdService } from "@/services/opd.service";
+import { OpdVisitAiBriefBar } from "./OpdVisitAiBriefBar";
 import { VitalChips } from "./vital-chip";
+import { computeNews2Summary } from "./vitals-thresholds";
 
 /** How many names a part lists before "+N more": the strip stays one or two lines. */
 const SHOWN = 3;
@@ -82,6 +84,7 @@ export function VisitSummaryStrip(props: { encounterId: string; patientId: strin
           </Part>
         )}
         {canReadSummary && <SummaryParts query={summary} />}
+        {canViewPatient && <OpdVisitAiBriefBar patientId={patientId} />}
       </Group>
     </Card>
   );
@@ -134,16 +137,22 @@ function AllergyBadges({ allergies }: { allergies: PatientAllergy[] }) {
   ));
 }
 
-/** The visit's latest reading, out-of-range values only, with the time it was taken. */
+/** The visit's latest reading, NEWS2 escalation badge, and out-of-range values with time. */
 function FlaggedVitals({ vitals }: { vitals: Vital[] }) {
   if (vitals.length === 0) return <Muted>No vitals yet</Muted>;
   const latest = vitals.reduce((a, b) => (b.recorded_at > a.recorded_at ? b : a));
+  const news2 = computeNews2Summary(latest);
   const time = new Date(latest.recorded_at).toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
   });
   return (
     <>
+      {news2 && (news2.score > 0 || news2.singleRed) && (
+        <Badge tone={news2.tone} variant={news2.risk === "high" ? "filled" : "light"}>
+          {news2.label}
+        </Badge>
+      )}
       <VitalChips vitals={latest} abnormalOnly empty={<Muted>All in range</Muted>} />
       <Muted>at {time}</Muted>
     </>

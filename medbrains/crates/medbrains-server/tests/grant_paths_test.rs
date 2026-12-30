@@ -8,7 +8,7 @@
 
 use crate::common::{self, Staff};
 use crate::no_self_grant_test::{
-    HELD, LACKED, MANAGER, admin, assert_refused_naming, send, sign_in_again,
+    HELD, LACKED, MANAGER, admin, assert_refused_naming, send, send_step_up, sign_in_again,
 };
 
 use reqwest::StatusCode;
@@ -67,7 +67,8 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     .expect("an unheld built-in role");
     let rename = |code: &str| json!({ "code": code, "name": "Front desk renamed" });
     let url = |id: &str| app.url(&format!("/api/setup/roles/{id}"));
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &admin,
         admin.client.put(url(&system)),
         rename(&format!("x{t}")),
@@ -75,7 +76,8 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "a built-in role: {body}");
 
-    let (status, role) = send(
+    let (status, role) = send_step_up(
+        &app,
         &admin,
         admin.client.post(app.url("/api/setup/roles")),
         json!({ "code": format!("c{t}"), "name": format!("Custom {t}"), "permissions": [HELD] }),
@@ -94,9 +96,16 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = send(&admin, admin.client.put(url(&custom)), rename(&pending)).await;
+    let (status, body) = send_step_up(
+        &app,
+        &admin,
+        admin.client.put(url(&custom)),
+        rename(&pending),
+    )
+    .await;
     assert_eq!(status, StatusCode::CONFLICT, "to a code given out: {body}");
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &admin,
         admin.client.put(url(&custom)),
         rename(&format!("d{t}")),
@@ -105,14 +114,16 @@ async fn a_role_code_rename_is_refused_when_it_would_move_codes() {
     assert_eq!(status, StatusCode::OK, "an unused custom role: {body}");
 
     let with = |codes: &[&str]| json!({ "code": format!("d{t}"), "name": "Custom renamed", "permissions": codes });
-    let (status, body) = send(
+    let (status, body) = send_step_up(
+        &app,
         &manager,
         manager.client.put(url(&custom)),
         with(&[HELD, LACKED]),
     )
     .await;
     assert_refused_naming(status, &body, "update_role with codes");
-    let (status, body) = send(&manager, manager.client.put(url(&custom)), with(&[])).await;
+    let (status, body) =
+        send_step_up(&app, &manager, manager.client.put(url(&custom)), with(&[])).await;
     assert_eq!(status, StatusCode::OK, "dropping codes: {body}");
 }
 
@@ -289,4 +300,27 @@ async fn field_access_opens_no_wider_than_the_caller_sees() {
     assert_eq!(status, StatusCode::OK, "as the manager sees it: {body}");
     let (status, body) = send(&manager, manager.client.put(&matrix), level("hidden")).await;
     assert_eq!(status, StatusCode::OK, "stricter: {body}");
+}
+
+/// Given a non-bypass manager with `admin.users.update`, When they try to edit
+/// a `hospital_admin` account's access matrix (even adding only denials or
+/// hiding fields), Then the request is refused with 403 and the admin's matrix
+/// is untouched (#5303).
+#[tokio::test]
+async fn non_bypass_manager_cannot_edit_admin_access_matrix() {
+    let app = common::spawn_app().await;
+    let admin = admin(&app).await;
+    let manager = manager_with(&app, &admin, &[]).await;
+    let target_url = app.url(&format!("/api/setup/users/{}/access-matrix", admin.user_id));
+    let payload = json!({
+        "extra_permissions": [],
+        "denied_permissions": ["patients.view"],
+        "field_access": { "patients.preferred_language": "hidden" }
+    });
+    let (status, body) = send(&manager, manager.client.put(&target_url), payload).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "bypass target must be refused: {body}"
+    );
 }

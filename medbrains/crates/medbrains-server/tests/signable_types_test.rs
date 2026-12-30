@@ -307,12 +307,14 @@ async fn editing_a_signed_certificate_takes_the_signature_off_and_a_void_one_ref
         audits(&app, "medical_certificate.signature_cleared", cert).await,
         1
     );
+    app.step_up(&app.client, &csrf, "admin123").await;
     let (status, _) = review_and_sign(&app.client, &app, &csrf, "medical_certificate", cert).await;
     assert_eq!(
         status,
         StatusCode::OK,
         "the corrected certificate signs again"
     );
+    app.step_up(&app.client, &csrf, "admin123").await;
     let (status, _) = review_and_sign(&app.client, &app, &csrf, "medical_certificate", cert).await;
     assert_eq!(
         status,

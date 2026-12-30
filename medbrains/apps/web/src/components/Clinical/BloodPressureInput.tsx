@@ -23,6 +23,10 @@ interface BloodPressureInputProps {
   label?: string;
   disabled?: boolean;
   size?: "xs" | "sm" | "md";
+  /** Hides the visible heading when the enclosing card already renders the BP title. */
+  hideHeading?: boolean;
+  /** Optional className applied to both numeric inputs. */
+  inputClassName?: string;
 }
 
 function toValue(v: string | number): number | undefined {
@@ -41,6 +45,8 @@ export function BloodPressureInput({
   label = "Blood pressure",
   disabled,
   size = "sm",
+  hideHeading = false,
+  inputClassName,
 }: BloodPressureInputProps) {
   const [left, setLeft] = useState({ systolic: false, diastolic: false });
   const own = validateBloodPressure(value.systolic, value.diastolic);
@@ -72,15 +78,18 @@ export function BloodPressureInput({
       error={shown(key)}
       disabled={disabled}
       size={size}
+      classNames={inputClassName ? { input: inputClassName } : undefined}
       data-testid={`bp-${key}`}
     />
   );
 
   return (
     <Stack gap={4} role="group" aria-label={label}>
-      <Text size="sm" fw={500}>
-        {label}
-      </Text>
+      {!hideHeading && (
+        <Text size="sm" fw={500}>
+          {label}
+        </Text>
+      )}
       <Group grow gap="xs" align="flex-start" wrap="nowrap">
         {field("systolic", "Systolic (high)", SYSTOLIC_RANGE)}
         {field("diastolic", "Diastolic (low)", DIASTOLIC_RANGE)}

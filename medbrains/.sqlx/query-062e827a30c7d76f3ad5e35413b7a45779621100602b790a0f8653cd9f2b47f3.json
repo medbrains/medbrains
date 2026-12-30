@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.patient_id, a.discharge_type::text AS \"discharge_type\", EXISTS(SELECT 1 FROM ipd_death_summaries d WHERE d.admission_id = a.id AND d.tenant_id = a.tenant_id AND d.deleted_at IS NULL) AS \"has_summary!\" FROM admissions a WHERE a.id = $1 AND a.tenant_id = $2 AND a.deleted_at IS NULL FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "patient_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "discharge_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "has_summary!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "062e827a30c7d76f3ad5e35413b7a45779621100602b790a0f8653cd9f2b47f3"
+}

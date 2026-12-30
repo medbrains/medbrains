@@ -1,7 +1,7 @@
-import { Group, Text, UnstyledButton } from "@mantine/core";
+import { Box, Group, Text, UnstyledButton } from "@mantine/core";
 import { IconStarFilled } from "@tabler/icons-react";
 import { Link } from "react-router";
-import { Card, IconButton } from "@/components/ui";
+import { IconButton } from "@/components/ui";
 import styles from "./launcher.module.scss";
 
 interface FavouriteChipProps {
@@ -17,15 +17,14 @@ interface FavouriteChipProps {
 }
 
 /**
- * One favourite as an inline chip: the purple star (which unstars), then the screen's name and
- * its app as a link. Star and link are separate focus stops, each at least 44px high.
+ * Stitch Carbon favourite chip: purple star button (44px touch target) paired
+ * with the screen's name and muted app label as a compact inline card.
  */
 export function FavouriteChip(props: FavouriteChipProps) {
   const { label, path, app, unstarLabel, isUnstarPending, onUnstar } = props;
-  // "Pharmacy · Pharmacy" says nothing twice: name the app only when it adds something.
   const appLine = app && !app.toLowerCase().startsWith(label.toLowerCase()) ? app : undefined;
   return (
-    <Card p={0} pattern={false}>
+    <Box className={styles.chipCard}>
       <Group gap={0} wrap="nowrap">
         <IconButton
           tone="accent"
@@ -37,16 +36,16 @@ export function FavouriteChip(props: FavouriteChipProps) {
           <IconStarFilled size={16} />
         </IconButton>
         <UnstyledButton component={Link} to={path} className={styles.chipLink}>
-          <Text fw={600} span>
+          <Text size="sm" fw={600} span>
             {label}
           </Text>
           {appLine && (
-            <Text c="dimmed" span>
-              {appLine}
+            <Text size="xs" c="dimmed" span>
+              · {appLine}
             </Text>
           )}
         </UnstyledButton>
       </Group>
-    </Card>
+    </Box>
   );
 }

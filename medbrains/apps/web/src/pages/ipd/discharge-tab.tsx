@@ -1,6 +1,6 @@
 // Ipd DischargeTab — split from ipd.tsx (pure move).
 
-import { Checkbox, Group, Select, Stack, Text, Textarea } from "@mantine/core";
+import { Group, Select, Stack, Text, Textarea } from "@mantine/core";
 import { useHasPermission } from "@medbrains/stores";
 import type { DischargeType, IpdDischargeChecklist } from "@medbrains/types";
 import { P } from "@medbrains/types";
@@ -10,8 +10,9 @@ import { useState } from "react";
 import { useClinicalEmit } from "@/components";
 import { confirmDischargePatient } from "@/components/Clinical/confirm-clinical";
 import { PatientTicket } from "@/components/Flows/PatientTicket";
-import { Badge, Button, toast } from "@/components/ui";
+import { Button, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
+import { DischargeChecklistRows, IpdDischargeReadinessStrip } from "./IpdDischargeReadinessStrip";
 
 const DISCHARGE_TYPE_OPTIONS = [
   { value: "normal", label: "Normal" },
@@ -104,6 +105,12 @@ export function DischargeTab({
   return (
     <Stack>
       <PatientTicket admissionId={admissionId} patientId={patientId} />
+      <IpdDischargeReadinessStrip
+        items={items}
+        canViewChecklist={canViewChecklist}
+        dischargeType={dischargeType}
+        summaryText={summary}
+      />
       {canViewChecklist && items.length === 0 && (
         <Group gap="xs">
           <Text size="sm" c="dimmed">
@@ -121,47 +128,18 @@ export function DischargeTab({
           )}
         </Group>
       )}
-      {items.length > 0 && (
-        <>
-          <Text fw={600} size="sm">
-            Discharge Checklist
-          </Text>
-          {items.map((it) => (
-            <Group key={it.id} gap="xs">
-              <Checkbox
-                checked={it.status === "completed"}
-                disabled={!canUpdateChecklist || tickItem.isPending}
-                size="xs"
-                aria-label={it.item_label}
-                onChange={(event) =>
-                  tickItem.mutate({
-                    itemId: it.id,
-                    status: event.currentTarget.checked ? "completed" : "pending",
-                  })
-                }
-              />
-              <Text size="sm">{it.item_label}</Text>
-              <Badge
-                size="xs"
-                tone={
-                  it.status === "completed"
-                    ? "success"
-                    : it.status === "not_applicable"
-                      ? "neutral"
-                      : "warning"
-                }
-              >
-                {it.status}
-              </Badge>
-            </Group>
-          ))}
-        </>
-      )}
+      <DischargeChecklistRows
+        items={items}
+        canUpdate={canUpdateChecklist}
+        isPending={tickItem.isPending}
+        onToggle={(itemId, nextStatus) => tickItem.mutate({ itemId, status: nextStatus })}
+      />
 
       {canDischarge ? (
         <>
           <Select
             label="Discharge Type"
+            aria-label="Discharge Type"
             data={DISCHARGE_TYPE_OPTIONS}
             value={dischargeType}
             onChange={(v) => setDischargeType(normalizeDischargeType(v))}

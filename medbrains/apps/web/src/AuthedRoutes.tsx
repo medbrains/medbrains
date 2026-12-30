@@ -4,6 +4,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { SpotlightProvider } from "./components/SpotlightProvider";
 import { AppLayout } from "./layouts/AppLayout";
 import { TenantConfigProvider } from "./providers/TenantConfigProvider";
+import { ControlPlanePage, HealthIntelPage, HealthPulsePage } from "./routes/platform-pages";
 
 const DemoDicomFixturesPage = lazy(() =>
   import("./pages/demo-dicom-fixtures").then((m) => ({ default: m.DemoDicomFixturesPage })),
@@ -231,12 +232,6 @@ const PaperlessPage = lazy(() =>
 const TokenConsolePage = lazy(() =>
   import("./pages/token-console").then((m) => ({ default: m.TokenConsolePage })),
 );
-const HealthIntelPage = lazy(() =>
-  import("./pages/health-intel").then((m) => ({ default: m.HealthIntelPage })),
-);
-const HealthPulsePage = lazy(() =>
-  import("./pages/health-pulse").then((m) => ({ default: m.HealthPulsePage })),
-);
 const HousekeepingPage = lazy(() =>
   import("./pages/housekeeping").then((m) => ({ default: m.HousekeepingPage })),
 );
@@ -460,6 +455,9 @@ const AnalyticsPage = lazy(() =>
 );
 const ReportsPage = lazy(() => import("./pages/reports").then((m) => ({ default: m.ReportsPage })));
 const AuditPage = lazy(() => import("./pages/audit").then((m) => ({ default: m.AuditPage })));
+const BackupsPage = lazy(() =>
+  import("./pages/admin/backups").then((m) => ({ default: m.BackupsPage })),
+);
 const AbdmDashboardPage = lazy(() =>
   import("./pages/abdm/dashboard").then((m) => ({ default: m.AbdmDashboardPage })),
 );
@@ -601,6 +599,7 @@ function routeTable() {
         <Route path="front-office" element={<FrontOfficePage />} />
         <Route path="health-pulse" element={<HealthPulsePage />} />
         <Route path="health-intel" element={<HealthIntelPage />} />
+        <Route path="control-plane" element={<ControlPlanePage />} />
         <Route path="token-board" element={<TokenBoardPage />} />
         <Route path="token-console" element={<TokenConsolePage />} />
         <Route path="housekeeping" element={<HousekeepingPage />} />
@@ -650,6 +649,7 @@ function routeTable() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="reports/nabh" element={<NabhIndicatorsPage />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="backups" element={<BackupsPage />} />
         <Route path="terminology/snomed" element={<SnomedPage />} />
         <Route path="abdm/dashboard" element={<AbdmDashboardPage />} />
         <Route path="regulatory" element={<RegulatoryPage />} />

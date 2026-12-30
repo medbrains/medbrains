@@ -83,6 +83,11 @@ candidate_disks() {
 # What pins a disk: major:minor, serial, WWN and size, from a list_disks line.
 disk_identity() { cut -d'|' -f2-5 <<<"$1"; }
 
+# Formats a byte count in decimal GB (matching disk labels) so the list and erase prompt agree.
+format_gb() {
+    printf '%s GB' "$(($1 / 1000000000))"
+}
+
 # Shows the disks and prints the chosen one's list_disks line, or nothing.
 choose_disk() {
     local size="$1" disks answer line name bytes serial tran model
@@ -98,7 +103,7 @@ choose_disk() {
     fi
     say "Disks on this machine:"
     while IFS='|' read -r name bytes _ serial _ tran _ model; do
-        printf '  %-12s %6s GB  %-5s %s  serial %s  (%s partitions)\n' "${name#/dev/}" "$((bytes / 1000000000))" \
+        printf '  %-12s %9s  %-5s %s  serial %s  (%s partitions)\n' "${name#/dev/}" "$(format_gb "$bytes")" \
             "${tran:-?}" "${model:-unknown}" "${serial:-none}" "$(lsblk -lnpo TYPE "$name" | grep -c part)" >&2
     done <<<"$disks"
     say ""
@@ -122,9 +127,10 @@ choose_disk() {
 
 # Asks for the typed confirmation. Returns 0 only for exactly "ERASE <name>".
 confirm_erase() {
-    local disk="$1" answer
+    local line="$1" disk bytes model answer
+    IFS='|' read -r disk bytes _ _ _ _ _ model <<<"$line"
     say ""
-    say "EVERYTHING on $disk ($(lsblk -dno SIZE,MODEL "$disk" | xargs)) will be erased."
+    say "EVERYTHING on $disk ($(format_gb "$bytes")${model:+ $model}) will be erased."
     say "To go ahead, type ERASE ${disk#/dev/} and press Enter. Anything else goes back."
     read -r answer || exit 0
     if [[ "$answer" != "ERASE ${disk#/dev/}" ]]; then
@@ -214,7 +220,7 @@ install_once() {
     local size="$1" sha="$2" line
     line="$(choose_disk "$size")"
     [[ -n "$line" ]] || return 0
-    confirm_erase "${line%%|*}" || return 0
+    confirm_erase "$line" || return 0
     exec 9>"$LOCK"
     if ! flock -n 9; then
         say "An install is already running on another console. Nothing was written here."

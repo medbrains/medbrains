@@ -8,19 +8,96 @@ const items = Astro.props.headings.filter((h) => h.depth === 2 || h.depth === 3)
 ---
 
 {items.length > 1 && (
-  <ol class="toc">
+  <ol class="toc" data-toc>
     {items.map((h) => (
-      <li class:list={[`d${h.depth}`]}><a href={`#${h.slug}`}>{h.text}</a></li>
+      <li class:list={[`d${h.depth}`]}>
+        <a href={`#${h.slug}`} data-toc-link={h.slug}>{h.text}</a>
+      </li>
     ))}
   </ol>
 )}
 
-<style>
-  .toc { margin: 0; padding: 0; list-style: none; border-left: 2px solid var(--line); }
-  li a {
-    display: block; padding: 6px 0 6px 16px; margin-left: -2px; border-left: 2px solid transparent;
-    color: var(--ink-2); text-decoration: none; font-size: .92rem; line-height: 1.4;
+<script>
+  const tocs = document.querySelectorAll<HTMLElement>("[data-toc]");
+  if (tocs.length > 0 && "IntersectionObserver" in window) {
+    const linksBySlug = new Map<string, HTMLAnchorElement[]>();
+    for (const toc of tocs) {
+      for (const a of toc.querySelectorAll<HTMLAnchorElement>("[data-toc-link]")) {
+        const slug = a.dataset.tocLink;
+        if (!slug) continue;
+        const arr = linksBySlug.get(slug) ?? [];
+        arr.push(a);
+        linksBySlug.set(slug, arr);
+      }
+    }
+
+    const targets = [...linksBySlug.keys()]
+      .map((slug) => document.getElementById(slug))
+      .filter((el): el is HTMLElement => el !== null);
+
+    const setActive = (slug: string) => {
+      for (const [k, links] of linksBySlug) {
+        const on = k === slug;
+        for (const a of links) {
+          a.classList.toggle("active", on);
+          if (on) a.setAttribute("aria-current", "location");
+          else a.removeAttribute("aria-current");
+        }
+      }
+    };
+
+    if (targets.length > 0) {
+      setActive(targets[0].id);
+      const observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries
+            .filter((e) => e.isIntersecting)
+            .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+          if (visible[0]?.target.id) {
+            setActive(visible[0].target.id);
+          }
+        },
+        { rootMargin: "-80px 0px -65% 0px", threshold: 0 },
+      );
+      for (const el of targets) observer.observe(el);
+    }
   }
-  li a:hover { color: var(--blue-deep); border-left-color: var(--blue); }
-  .d3 a { padding-left: 32px; font-size: .88rem; }
+</script>
+
+<style lang="scss">
+  .toc {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-left: 1px solid var(--border);
+  }
+
+  li a {
+    display: block;
+    padding: 6px 0 6px 14px;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: .86rem;
+    line-height: 1.4;
+    transition: color .15s ease, border-color .15s ease;
+
+    &:hover {
+      color: var(--text);
+      border-left-color: var(--border);
+    }
+
+    &.active {
+      color: var(--link);
+      font-weight: 600;
+      border-left-color: var(--blue);
+    }
+  }
+
+  .d3 a {
+    padding-left: 26px;
+    font-size: .82rem;
+    color: var(--text-muted);
+  }
 </style>
