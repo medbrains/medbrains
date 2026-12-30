@@ -244,6 +244,17 @@ export function App() {
     );
   }
 
+  const quickActions = [
+    ...navItems.map((item) => ({
+      id: `nav-${item.key}`,
+      label: item.label,
+      hint: "Open workspace",
+      onRun: () => setActiveTab(item.key),
+    })),
+    { id: "profile", label: "Edit Doctor Profile", hint: "Clinic & bio", onRun: openProfile },
+    { id: "tv", label: "Open Token TV Display", hint: "Waiting room", onRun: openTv },
+  ];
+
   return (
     <>
       <Box className="no-print">
@@ -311,6 +322,7 @@ export function App() {
             sessionState={sessionState}
             hasLiveServer={Boolean(clinic.liveConnectedServer)}
             signedInUser={signedInUser}
+            bills={bills}
             screenFallback={screenFallback}
             onOpenSignIn={() => openSignInModal("login")}
             onManualSync={() => void handleManualSync()}
@@ -339,14 +351,16 @@ export function App() {
             <QuickCommandModal
               opened={cmdOpened}
               onClose={closeCmd}
-              onSelectTab={(tab) => setActiveTab(tab as TabKey)}
-              onOpenProfile={openProfile}
-              onOpenTv={openTv}
+              actions={quickActions}
+              onOpenPatientEmr={(visitId) => {
+                setSelectedVisitId(visitId);
+                setActiveTab("emr");
+              }}
             />
           )}
         </Suspense>
       </Box>
-      <PrintableSheet payload={printPayload} clinic={clinic} bills={bills} />
+      <PrintableSheet payload={printPayload} clinic={clinic} />
     </>
   );
 }

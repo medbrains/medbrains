@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CaseSheetRecord, ClinicProfile } from "../store/clinicStore";
+import type { CaseSheetRecord, ClinicProfile } from "../store/clinicTypes";
 import { convertCaseSheetFormat } from "./formatters";
 
 const clinic: ClinicProfile = {

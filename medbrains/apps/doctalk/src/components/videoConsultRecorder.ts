@@ -30,7 +30,7 @@ export interface ProcessRecordedClipArgs {
   visit: VisitItem;
   blob: Blob;
   durationMs: number;
-  source: "meet_and_mic" | "doctor_mic";
+  source: "meet_and_mic" | "mic_only";
   captionLang: string;
   speechLang: string;
   fallbackTranscript: string;
@@ -42,7 +42,7 @@ export interface ProcessRecordedClipArgs {
     visitId: string,
     rec: {
       durationSec: number;
-      source: "meet_and_mic" | "doctor_mic";
+      source: "meet_and_mic" | "mic_only";
       audioUrl: string;
       transcript?: string;
     },
