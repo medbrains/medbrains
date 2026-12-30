@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(quantity_returned), 0)::integer AS \"sum!\" FROM pharmacy_returns WHERE order_item_id = $1 AND tenant_id = $2 AND status <> 'rejected' AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sum!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3269c5c7db780b7bd28d7b4ccff4efa58339f17a41ab5776b038756e180887d3"
+}

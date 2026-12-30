@@ -84,7 +84,7 @@ pub(crate) fn build(cfg: &BridgeConfig) -> Result<Box<dyn Transport>> {
                 .bridge_ingress_url
                 .clone()
                 .context("tunnel.bridge_ingress_url is required when provider=wss")?;
-            Ok(Box::new(WssTransport::new(bridge_ingress_url)))
+            Ok(Box::new(WssTransport::new(bridge_ingress_url)?))
         }
     }
 }

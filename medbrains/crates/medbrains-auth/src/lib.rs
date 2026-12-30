@@ -20,12 +20,13 @@ use medbrains_server_core::{
         field_access,
     },
     os_identity::{KANIDM_CODE, SETUP_ADMIN_SQL},
-    state::AppState,
+    state::{AppState, CookieConfig},
 };
 
 mod hospital;
 mod me_flags;
 mod refresh_origin;
+mod reset_guard;
 mod sign_in_options;
 
 // ── Login ───────────────────────────────────────────────────
@@ -381,7 +382,7 @@ pub async fn login(
                 return Ok(Json(serde_json::json!({ "mfa_required": true })).into_response());
             }
             Some(code) => {
-                if !medbrains_mfa::verify_mfa_code(&state.db, row.tenant_id, row.id, code).await? {
+                if !reset_guard::verify_login_mfa(&state, row.tenant_id, row.id, code).await? {
                     record_failed_login(&state, (row.id, row.tenant_id), ip.as_deref()).await?;
                     return Err(AppError::Unauthorized);
                 }
@@ -883,14 +884,20 @@ pub async fn logout(
 
     tx.commit().await?;
 
-    // Clear all cookies
-    let cfg = &state.cookie_config;
-    let response_jar = CookieJar::new()
-        .add(clear_cookie("access_token", "/api", cfg))
-        .add(clear_cookie("refresh_token", "/api/auth", cfg))
-        .add(clear_cookie("csrf_token", "/", cfg));
+    Ok(logout_response(&state.cookie_config, true))
+}
 
-    Ok((response_jar, Json(serde_json::json!({ "status": "ok" }))))
+/// Clears auth cookies (including `step_up`) and emits `Clear-Site-Data` on self-logout.
+fn logout_response(cfg: &CookieConfig, is_self: bool) -> impl IntoResponse + use<> {
+    let hdr = is_self.then_some([("clear-site-data", "\"cache\", \"cookies\", \"storage\"")]);
+    let jar = is_self.then(|| {
+        CookieJar::new()
+            .add(clear_cookie("access_token", "/api", cfg))
+            .add(clear_cookie("refresh_token", "/api/auth", cfg))
+            .add(clear_cookie("csrf_token", "/", cfg))
+            .add(clear_cookie("step_up", "/api", cfg))
+    });
+    (jar, hdr, Json(serde_json::json!({ "status": "ok" })))
 }
 
 // ── Logout-all (every device) ───────────────────────────────
@@ -985,17 +992,8 @@ pub async fn logout_all(
     }
 
     // Clear cookies on the calling response only when self-logout.
-    let cfg = &state.cookie_config;
-    let response_jar = if target_user == claims.sub {
-        CookieJar::new()
-            .add(clear_cookie("access_token", "/api", cfg))
-            .add(clear_cookie("refresh_token", "/api/auth", cfg))
-            .add(clear_cookie("csrf_token", "/", cfg))
-    } else {
-        CookieJar::new()
-    };
-
-    Ok((response_jar, Json(serde_json::json!({ "status": "ok" }))))
+    let is_self = target_user == claims.sub;
+    Ok(logout_response(&state.cookie_config, is_self))
 }
 
 // ── Me ──────────────────────────────────────────────────────
@@ -1416,6 +1414,8 @@ pub struct PasswordResetConfirmBody {
     pub new_password: String,
     #[serde(default)]
     pub hospital_code: Option<String>,
+    #[serde(default)]
+    pub mfa_code: Option<String>,
 }
 
 pub async fn confirm_password_reset(
@@ -1474,27 +1474,17 @@ pub async fn confirm_password_reset(
         tx.commit().await?;
         return Err(AppError::Unauthorized);
     }
-
+    let mfa = body.mfa_code.as_deref();
+    reset_guard::enforce_reset_second_factor(&state, &mut tx, tenant_id, user_id, mfa).await?;
     let new_hash = Argon2::default()
         .hash_password(body.new_password.as_bytes())
         .map_err(|e| AppError::Internal(format!("password hash error: {e}")))?
         .to_string();
-
     sqlx::query("UPDATE password_reset_otps SET used_at = now() WHERE id = $1")
         .bind(otp_id)
         .execute(&mut *tx)
         .await?;
-
-    sqlx::query(
-        "UPDATE users SET password_hash = $1, must_change_password = false, \
-         failed_login_attempts = 0, locked_until = NULL, \
-         perm_version = perm_version + 1 WHERE id = $2",
-    )
-    .bind(&new_hash)
-    .bind(user_id)
-    .execute(&mut *tx)
-    .await?;
-
+    sqlx::query("UPDATE users SET password_hash = $1, must_change_password = false, failed_login_attempts = 0, locked_until = NULL, perm_version = perm_version + 1 WHERE id = $2").bind(&new_hash).bind(user_id).execute(&mut *tx).await?;
     sqlx::query("UPDATE refresh_tokens SET revoked = true WHERE user_id = $1 AND revoked = false")
         .bind(user_id)
         .execute(&mut *tx)
@@ -1775,3 +1765,6 @@ mod password_hash_compat_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod logout_tests;

@@ -16,6 +16,7 @@ import { useHasPermission } from "@medbrains/stores";
 import type {
   CreateDeathSummaryRequest,
   DeathCertFormType,
+  DischargeType,
   IpdDeathSummary,
 } from "@medbrains/types";
 import { P } from "@medbrains/types";
@@ -26,16 +27,17 @@ import { SignRecordButton } from "@/components/Signatures/SignRecordButton";
 import { Badge, Button, toast } from "@/components/ui";
 import { ipdService } from "@/services/ipd.service";
 
+/** IPD Death Summary tab — gated on deceased discharge disposition and death-record permission. */
 export function DeathSummaryTab({
   admissionId,
   patientId,
-  status,
+  dischargeType,
 }: {
   admissionId: string;
   patientId: string;
-  status: string;
+  dischargeType: DischargeType | null;
 }) {
-  const canCreate = useHasPermission(P.IPD.CLINICAL_DOCS_CREATE);
+  const canCreate = useHasPermission(P.IPD.DEATH_RECORDS_MANAGE);
   const queryClient = useQueryClient();
   const [formOpened, formHandlers] = useDisclosure(false);
   const [dateOfDeath, setDateOfDeath] = useState("");
@@ -163,7 +165,7 @@ export function DeathSummaryTab({
     <Stack>
       <Group justify="space-between">
         <Text fw={600}>Death Summary</Text>
-        {canCreate && status === "deceased" && !formOpened && (
+        {canCreate && dischargeType === "deceased" && !formOpened && (
           <Button
             tone="primary"
             size="sm"
@@ -175,7 +177,7 @@ export function DeathSummaryTab({
         )}
       </Group>
 
-      {status !== "deceased" && (
+      {dischargeType !== "deceased" && (
         <Text size="sm" c="dimmed">
           Death summary is only applicable for deceased patients.
         </Text>

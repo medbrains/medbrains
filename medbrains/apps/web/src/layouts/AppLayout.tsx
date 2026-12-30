@@ -468,7 +468,7 @@ export function AppLayout() {
             >
               <Group gap={6} justify="space-between" wrap="nowrap" w="100%">
                 <Group gap={6} wrap="nowrap" miw={0}>
-                  <AnimatedIcon icon={IconSearch} size={14} motion="float" />
+                  <AnimatedIcon icon={IconSearch} size={16} motion="float" />
                   <Text size="xs" c="dimmed" truncate>
                     Search...
                   </Text>

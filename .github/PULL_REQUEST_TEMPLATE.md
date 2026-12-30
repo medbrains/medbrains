@@ -52,6 +52,7 @@ POST /api/hr/leave-requests                  routes/mod.rs:812
 - [ ] New/changed UI is accessible (keyboard, focus, labels, `prefers-reduced-motion`)
 - [ ] Checked applicable regulatory norms for clinical changes (see ENGINEERING.md)
 - [ ] Follows `medbrains/docs/OS-PRINCIPLES.md`: least privilege, fail-safe defaults (faults are Unknown, never Allow), complete mediation through the kernel, crash-only/idempotent, everything bounded
+- [ ] Settings, validation, or workflow change? Keeps legacy records editable/readable and snapshots state transitions (`medbrains/docs/decisions/2026-12-11-backward-compatibility-contract.md`)
 - [ ] Docs/RFCs updated if behaviour or architecture changed
 - [ ] Decision made, or a failure that could recur? Row added to `medbrains/docs/DECISIONS.md`
 - [ ] Written by AI: the `ai-authored` label is set

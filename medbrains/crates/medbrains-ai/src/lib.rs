@@ -37,6 +37,9 @@ pub mod forecasting;
 mod intake;
 mod kept;
 pub mod lab_explainer;
+pub mod mcp;
+#[cfg(test)]
+mod mcp_tests;
 mod query;
 mod query_check;
 mod redaction;

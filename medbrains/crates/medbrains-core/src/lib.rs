@@ -17,6 +17,24 @@
 //! - [`audit`] — Audit log entry types with SHA-256 chain
 
 pub mod access;
+pub mod agentic;
+pub mod agentic_billing;
+#[cfg(test)]
+mod agentic_billing_tests;
+pub mod agentic_lab;
+#[cfg(test)]
+mod agentic_lab_tests;
+pub mod agentic_pharmacy;
+#[cfg(test)]
+mod agentic_pharmacy_tests;
+pub mod agentic_radiology;
+#[cfg(test)]
+mod agentic_radiology_tests;
+pub mod agentic_telemetry;
+#[cfg(test)]
+mod agentic_telemetry_tests;
+#[cfg(test)]
+mod agentic_tests;
 pub mod ai_drug_check;
 pub mod ai_guard;
 pub mod ai_history;
@@ -41,6 +59,8 @@ pub mod camp;
 pub mod case_mgmt;
 pub mod cds;
 pub mod clinical_events;
+#[cfg(test)]
+mod clinical_safety_tests;
 pub mod cms;
 pub mod command_center;
 pub mod communications;
@@ -100,6 +120,8 @@ pub mod orchestration;
 pub mod order_set;
 pub mod ot;
 pub mod patient;
+#[cfg(test)]
+mod patient_compat_tests;
 pub mod payment;
 pub mod peer_sync;
 pub mod permissions;

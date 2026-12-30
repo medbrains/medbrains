@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE iv_fluid_orders SET status = 'discontinued', actual_end_time = COALESCE(actual_end_time, NOW()), discontinued_reason = COALESCE(discontinued_reason, 'Discontinued on patient discharge'), discontinued_by = COALESCE(discontinued_by, $3), discontinued_at = COALESCE(discontinued_at, NOW()), updated_at = NOW() WHERE admission_id = $1 AND tenant_id = $2 AND status IN ('ordered', 'running', 'paused') AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19a9c0d364eb89df4146fdd0436823c2957573468f7db1193db6969f5417410f"
+}

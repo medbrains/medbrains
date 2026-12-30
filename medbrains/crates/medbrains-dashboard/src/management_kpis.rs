@@ -55,7 +55,7 @@ pub fn rolling_rates(
             let (num, den) = counts
                 .range(day - Duration::days(WEEK_DAYS - 1)..=day)
                 .fold((0.0, 0.0), |(n, d), (_, (a, b))| (n + a, d + b));
-            (den > 0.0).then(|| (day, per * num / den))
+            (den > 0.0).then_some((day, per * num / den))
         })
         .collect()
 }

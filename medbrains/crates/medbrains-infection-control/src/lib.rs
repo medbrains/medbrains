@@ -8,6 +8,7 @@ use medbrains_server_core::state::AppState;
 
 pub mod infection_control;
 
+/// Infection control (surveillance, stewardship, outbreaks, analytics) routes.
 pub fn router() -> Router<AppState> {
     Router::new()
         .route(
@@ -55,9 +56,16 @@ pub fn router() -> Router<AppState> {
             "/api/infection-control/needle-stick",
             get(infection_control::list_needle_stick).post(infection_control::create_needle_stick),
         )
+        .merge(outbreaks_and_analytics_router())
+}
+
+/// Outbreak response, hygiene audit, and infection-control analytics routes.
+fn outbreaks_and_analytics_router() -> Router<AppState> {
+    Router::new()
         .route(
             "/api/infection-control/hygiene-audits",
-            get(infection_control::list_hygiene_audits).post(infection_control::create_hygiene_audit),
+            get(infection_control::list_hygiene_audits)
+                .post(infection_control::create_hygiene_audit),
         )
         .route(
             "/api/infection-control/cultures",
@@ -73,7 +81,8 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/infection-control/outbreaks/{id}/contacts",
-            get(infection_control::list_outbreak_contacts).post(infection_control::add_outbreak_contact),
+            get(infection_control::list_outbreak_contacts)
+                .post(infection_control::add_outbreak_contact),
         )
         // ── Infection Control Analytics & Reporting ──────
         .route(

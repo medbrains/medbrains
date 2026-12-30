@@ -46,6 +46,14 @@ pub struct Encounter {
     #[sqlx(default)]
     #[serde(default)]
     pub encounter_number: Option<String>,
+    /// Facility where this visit occurred (`NULL` = "Facility not recorded").
+    #[sqlx(default)]
+    #[serde(default)]
+    pub facility_id: Option<Uuid>,
+    /// How `facility_id` was recorded (`recorded` or `backfill_single`).
+    #[sqlx(default)]
+    #[serde(default)]
+    pub facility_source: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

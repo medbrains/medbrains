@@ -34,4 +34,26 @@ describe("NursingShiftBrainPanel & IvInfusionCalculatorModal (MB-282)", () => {
     expect(await screen.findByText(/ISMP High-Alert/i)).toBeTruthy();
     expect(await screen.findByText(/Pump: 26.25 mL\/hr/i)).toBeTruthy();
   });
+
+  it("switches shift windows via focusable pressed buttons and exposes a keyboard-scrollable timeline", () => {
+    render(
+      <MantineProvider>
+        <NursingShiftBrainPanel defaultShift="morning" />
+      </MantineProvider>,
+    );
+
+    const morningBtn = screen.getByRole("button", { name: "07–15" });
+    const eveningBtn = screen.getByRole("button", { name: "15–23" });
+    expect(morningBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(eveningBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("07:00")).toBeTruthy();
+
+    fireEvent.click(eveningBtn);
+    expect(morningBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(eveningBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("15:00")).toBeTruthy();
+
+    const timeline = screen.getByLabelText("Nursing shift hourly timeline");
+    expect(timeline.getAttribute("tabindex")).toBe("0");
+  });
 });

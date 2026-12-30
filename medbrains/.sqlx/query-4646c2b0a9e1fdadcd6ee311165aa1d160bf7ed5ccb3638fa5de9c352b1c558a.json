@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.value, lr.entered_by AS \"entered_by?\" FROM lab_critical_alerts a LEFT JOIN lab_results lr ON lr.id = a.result_id AND lr.tenant_id = a.tenant_id WHERE a.id = $1 AND a.tenant_id = $2 AND a.acknowledged_at IS NULL AND a.deleted_at IS NULL FOR UPDATE OF a",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "value",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "entered_by?",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "4646c2b0a9e1fdadcd6ee311165aa1d160bf7ed5ccb3638fa5de9c352b1c558a"
+}

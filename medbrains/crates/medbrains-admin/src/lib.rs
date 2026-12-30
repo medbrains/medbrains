@@ -10,17 +10,27 @@ use medbrains_server_core::state::AppState;
 pub mod admin_db_topology;
 pub mod admin_kernel;
 pub mod admin_system_state;
+pub mod backup_alert_emails;
+#[cfg(test)]
+mod backup_alert_emails_tests;
 pub mod blog;
 pub mod multi_hospital;
 pub mod news_feed;
 pub mod qa_tests;
+pub mod standalone_snapshot;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/qa/cycle", get(qa_tests::open_cycle))
-        .route("/api/qa/cycles", get(qa_tests::list_cycles).post(qa_tests::create_cycle))
+        .route(
+            "/api/qa/cycles",
+            get(qa_tests::list_cycles).post(qa_tests::create_cycle),
+        )
         .route("/api/qa/cycles/{id}/close", put(qa_tests::close_cycle))
-        .route("/api/qa/results", get(qa_tests::list_results).put(qa_tests::record_result))
+        .route(
+            "/api/qa/results",
+            get(qa_tests::list_results).put(qa_tests::record_result),
+        )
         .route(
             "/api/multi-hospital/groups",
             get(multi_hospital::list_groups).post(multi_hospital::create_group),
@@ -86,8 +96,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/multi-hospital/transfers/patients/{id}",
-            get(multi_hospital::get_patient_transfer)
-                .put(multi_hospital::update_patient_transfer),
+            get(multi_hospital::get_patient_transfer).put(multi_hospital::update_patient_transfer),
         )
         // Stock Transfers
         .route(
@@ -104,8 +113,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/multi-hospital/transfers/stock/{id}",
-            get(multi_hospital::get_stock_transfer)
-                .put(multi_hospital::update_stock_transfer),
+            get(multi_hospital::get_stock_transfer).put(multi_hospital::update_stock_transfer),
         )
         .route(
             "/api/multi-hospital/transfers/stock/{transfer_id}/items",
@@ -127,8 +135,7 @@ pub fn router() -> Router<AppState> {
         // Doctor Rotation
         .route(
             "/api/multi-hospital/groups/{group_id}/rotations",
-            get(multi_hospital::list_doctor_rotations)
-                .post(multi_hospital::create_doctor_rotation),
+            get(multi_hospital::list_doctor_rotations).post(multi_hospital::create_doctor_rotation),
         )
         .route(
             "/api/multi-hospital/doctors/{doctor_id}/rotations",
@@ -158,33 +165,47 @@ pub fn router() -> Router<AppState> {
         // Group Templates
         .route(
             "/api/multi-hospital/groups/{group_id}/templates",
-            get(multi_hospital::list_group_templates)
-                .post(multi_hospital::create_group_template),
+            get(multi_hospital::list_group_templates).post(multi_hospital::create_group_template),
         )
         .route(
             "/api/multi-hospital/templates/{id}",
-            get(multi_hospital::get_group_template)
-                .delete(multi_hospital::delete_group_template),
-        )
-        .route("/api/admin/kernel", get(admin_kernel::get_kernel_health))
-        .route(
-            "/api/admin/system_state",
-            get(admin_system_state::get_system_state)
-                .post(admin_system_state::update_system_state),
+            get(multi_hospital::get_group_template).delete(multi_hospital::delete_group_template),
         )
         .route("/api/blog", get(blog::list_blog).post(blog::create_blog))
         .route(
             "/api/blog/{id}",
-            get(blog::get_blog).put(blog::update_blog).delete(blog::delete_blog),
+            get(blog::get_blog)
+                .put(blog::update_blog)
+                .delete(blog::delete_blog),
         )
         .route("/api/news-feed", get(news_feed::list_news_feed))
+        .route("/api/news-feed/{id}", get(news_feed::get_news_feed_article))
+        .merge(admin_ops_router())
+}
+
+/// Mounts core admin operations, topology, and standalone snapshot routes.
+fn admin_ops_router() -> Router<AppState> {
+    Router::new()
+        .route("/api/admin/kernel", get(admin_kernel::get_kernel_health))
         .route(
-            "/api/news-feed/{id}",
-            get(news_feed::get_news_feed_article),
+            "/api/admin/system_state",
+            get(admin_system_state::get_system_state).post(admin_system_state::update_system_state),
         )
         .route(
             "/api/admin/db-topology",
-            get(admin_db_topology::get_db_topology)
-                .post(admin_db_topology::update_db_topology),
+            get(admin_db_topology::get_db_topology).post(admin_db_topology::update_db_topology),
+        )
+        .route(
+            "/api/admin/standalone-snapshot",
+            get(standalone_snapshot::download_standalone_snapshot)
+                .post(standalone_snapshot::upload_standalone_snapshot)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    standalone_snapshot::MAX_UPLOAD_BYTES,
+                )),
+        )
+        .route(
+            "/api/admin/backup-alert-emails",
+            get(backup_alert_emails::get_backup_alert_emails)
+                .put(backup_alert_emails::update_backup_alert_emails),
         )
 }

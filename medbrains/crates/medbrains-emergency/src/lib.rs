@@ -2756,13 +2756,9 @@ pub async fn admit_from_er(
     .with_encounter(encounter_id);
     medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &bed_event).await?;
 
-    tx.commit().await?;
-
-    medbrains_authz_gate::grant_encounter_owner(&state, &claims, encounter_id).await?;
-    // The same care-team links a direct IPD admission writes — without them
-    // the doctor the ER named cannot open the admission it just created.
-    medbrains_authz_gate::grant_admission_care_team(
-        &state,
+    // Write encounter ownership and care-team grants inside the admission tx (#5539).
+    medbrains_authz_gate::handoff::grant_er_admission_in_tx(
+        &mut tx,
         &claims,
         medbrains_authz_gate::AdmissionCareTeam {
             encounter_id,
@@ -2773,6 +2769,8 @@ pub async fn admit_from_er(
         },
     )
     .await?;
+
+    tx.commit().await?;
     Ok(Json(serde_json::json!({
         "er_visit_id": id,
         "admission_id": admission_id,

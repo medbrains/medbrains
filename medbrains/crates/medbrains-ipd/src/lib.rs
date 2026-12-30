@@ -95,6 +95,9 @@ mod birth_rules;
 mod discharge_medicines;
 mod nursing_safety;
 pub mod room_eligibility;
+mod safety_guards;
+#[cfg(test)]
+mod safety_guards_tests;
 
 // ══════════════════════════════════════════════════════════
 //  Query / Request / Response types
@@ -1713,10 +1716,44 @@ pub async fn create_admission(
         medbrains_workflow::events::queue_clinical_event_in_tx(&mut tx, &event).await?;
     }
 
-    tx.commit().await?;
+    // Read event enrichment inside the tx so enrichment queries run atomically
+    // with the admission write instead of opening a second post-commit session.
+    let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+        .bind(admission.admitting_doctor)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or_else(|| "Unknown".to_owned());
 
-    gate::grant_admission_care_team(
-        &state,
+    let department_name =
+        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
+            .bind(body.department_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned());
+
+    let (ward_name, bed_number) = if let Some(bid) = admission.bed_id {
+        sqlx::query_as::<_, (Option<String>, Option<String>)>(
+            // `locations` has no ward_id — a bed location reaches its ward
+            // through `ward_bed_mappings`, which is what the bed board reads.
+            "SELECT w.name, l.name \
+             FROM locations l \
+             LEFT JOIN ward_bed_mappings wbm ON wbm.bed_location_id = l.id \
+               AND wbm.is_active = true \
+             LEFT JOIN wards w ON w.id = wbm.ward_id \
+             WHERE l.id = $1",
+        )
+        .bind(bid)
+        .fetch_optional(&mut *tx)
+        .await?
+        .unwrap_or((None, None))
+    } else {
+        (None, None)
+    };
+
+    // Write ReBAC care-team grants inside the admission transaction so a grant
+    // failure rolls back the admission, bed, and events atomically (#5539).
+    gate::handoff::grant_admission_care_team_in_tx(
+        &mut tx,
         &claims,
         gate::AdmissionCareTeam {
             encounter_id: encounter.id,
@@ -1728,46 +1765,7 @@ pub async fn create_admission(
     )
     .await?;
 
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
-    let doctor_name = sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-        .bind(admission.admitting_doctor)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| "Unknown".to_owned());
-
-    let department_name =
-        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
-            .bind(body.department_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned());
-
-    let (ward_name, bed_number) = if let Some(bid) = admission.bed_id {
-        sqlx::query_as::<_, (Option<String>, Option<String>)>(
-            // `locations` has no ward_id — a bed location reaches its ward
-            // through `ward_bed_mappings`, which is what the bed board reads.
-            // The result feeds the admission event's ward and bed name, and
-            // the error was swallowed, so both have always been blank.
-            "SELECT w.name, l.name \
-             FROM locations l \
-             LEFT JOIN ward_bed_mappings wbm ON wbm.bed_location_id = l.id \
-               AND wbm.is_active = true \
-             LEFT JOIN wards w ON w.id = wbm.ward_id \
-             WHERE l.id = $1",
-        )
-        .bind(bid)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or((None, None))
-    } else {
-        (None, None)
-    };
+    tx.commit().await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,
@@ -2250,6 +2248,7 @@ pub async fn discharge_patient(
         )
         .await?;
     }
+    safety_guards::cancel_on_discharge(&mut tx, claims.tenant_id, admission.id, claims.sub).await?;
 
     // The hourly room-rent accrual job (services::room_rent) posts one
     // ROOM_RENT line per occupied day. When it has billed this stay,
@@ -2827,6 +2826,7 @@ pub async fn create_mar(
     gate::require_admission_access(&state, &claims, id).await?;
 
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
+    safety_guards::require_active_adm(&mut tx, claims.tenant_id, id).await?;
 
     let row = sqlx::query_as::<_, IpdMedicationAdministration>(
         "INSERT INTO ipd_medication_administration \
@@ -2907,6 +2907,7 @@ async fn administer_mar_dose_in_tx(
 ) -> Result<IpdMedicationAdministration, AppError> {
     let status: MarStatus = serde_json::from_value(serde_json::Value::String(body.status.clone()))
         .map_err(|_| AppError::BadRequest(format!("Invalid MAR status '{}'", body.status)))?;
+    safety_guards::require_mar_adm(tx, tenant_id, mar_id, admission_id).await?;
 
     let existing = sqlx::query_as::<_, IpdMedicationAdministration>(
         "SELECT * FROM ipd_medication_administration \
@@ -2920,16 +2921,7 @@ async fn administer_mar_dose_in_tx(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    // A dose already recorded as administered is immutable: re-marking it either double-documents
-    // the administration (reads as a double dose) or silently overwrites who/when it was given.
-    if matches!(
-        existing.status,
-        MarStatus::Given | MarStatus::SelfAdministered
-    ) {
-        return Err(AppError::Conflict(
-            "This dose is already recorded as administered and cannot be changed.".to_owned(),
-        ));
-    }
+    safety_guards::check_mar_update(&existing, status)?;
     nursing_safety::require_prn_reason(&existing, body)?;
 
     match status {
@@ -2983,26 +2975,12 @@ async fn administer_mar_dose_in_tx(
                 "A reason is required to hold a dose.".to_owned(),
             ));
         }
-        MarStatus::Refused
-            if body
-                .refused_reason
-                .as_deref()
-                .unwrap_or("")
-                .trim()
-                .is_empty() =>
-        {
+        MarStatus::Refused if safety_guards::is_blank(&body.refused_reason) => {
             return Err(AppError::BadRequest(
                 "A reason is required to record a refusal.".to_owned(),
             ));
         }
-        MarStatus::Missed
-            if body
-                .missed_reason
-                .as_deref()
-                .unwrap_or("")
-                .trim()
-                .is_empty() =>
-        {
+        MarStatus::Missed if safety_guards::is_blank(&body.missed_reason) => {
             return Err(AppError::BadRequest(
                 "A reason is required to record a missed dose.".to_owned(),
             ));
@@ -3157,7 +3135,7 @@ pub async fn list_mar_due_now(
                 m.patients_own \
          FROM ipd_medication_administration m \
          JOIN admissions a ON a.id = m.admission_id AND a.tenant_id = m.tenant_id \
-              AND a.deleted_at IS NULL \
+              AND a.status = 'admitted'::admission_status AND a.deleted_at IS NULL \
          JOIN patients p ON p.id = a.patient_id AND p.tenant_id = m.tenant_id \
               AND p.deleted_at IS NULL \
          WHERE m.tenant_id = $1 AND m.status = 'scheduled'::mar_status AND m.deleted_at IS NULL \
@@ -3660,6 +3638,7 @@ pub async fn create_infusion(
         .map(|h| Utc::now() + chrono::Duration::milliseconds((h * 3_600_000.0) as i64));
 
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
+    safety_guards::require_active_adm(&mut tx, claims.tenant_id, id).await?;
 
     // Y-site admixture guard: this infusion's own additives, plus anything
     // running on the same site, must be chemically compatible. Reuses the CDS
@@ -3798,6 +3777,7 @@ pub async fn update_infusion(
         matches!(body.status.as_deref(), Some("discontinued")).then_some(claims.sub);
 
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
+    safety_guards::require_active_adm(&mut tx, claims.tenant_id, id).await?;
 
     let current = sqlx::query_scalar::<_, String>(
         "SELECT status FROM iv_fluid_orders \
@@ -4932,7 +4912,10 @@ pub async fn bed_dashboard_beds(
         idx += 1;
     }
     if params.status.is_some() {
-        conditions.push(format!("bs.status = ${idx}"));
+        // The column is the `bed_status` enum and the filter arrives as text:
+        // comparing them uncast is a 500, and an unknown status should match no
+        // bed rather than fail the enum cast.
+        conditions.push(format!("bs.status::text = ${idx}"));
     }
 
     let where_clause = conditions.join(" AND ");
@@ -5008,6 +4991,8 @@ pub async fn update_bed_status(
             "A reason is required when taking a bed out of service.".to_owned(),
         ));
     }
+
+    safety_guards::lock_unoccupied_bed(&mut tx, claims.tenant_id, bed_id, &body.status).await?;
 
     let updated = sqlx::query_scalar::<_, bool>(
         "UPDATE bed_states SET \
@@ -5478,6 +5463,13 @@ pub async fn finalize_discharge_summary(
     gate::require_admission_access(&state, &claims, admission_id).await?;
 
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
+    safety_guards::check_cred(
+        &mut tx,
+        claims.tenant_id,
+        claims.sub,
+        "finalize discharge summary",
+    )
+    .await?;
 
     // Completeness gate: a discharge summary can only be finalized once its NABH-required narrative
     // elements are documented. Finalization is the clinical sign-off, so an incomplete summary must
@@ -7212,14 +7204,13 @@ pub async fn create_death_summary(
 
     let mut tx = kernel::scoped_tx(&state.db, &permit, &claims.department_ids).await?;
 
-    let patient_id = sqlx::query_scalar::<_, Uuid>(
-        "SELECT patient_id FROM admissions WHERE id = $1 AND tenant_id = $2",
+    let patient_id = safety_guards::prep_death(
+        &mut tx,
+        claims.tenant_id,
+        admission_id,
+        (claims.sub, body.certifying_doctor_id),
     )
-    .bind(admission_id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::NotFound)?;
+    .await?;
 
     let row = sqlx::query_as::<_, IpdDeathSummary>(
         "INSERT INTO ipd_death_summaries \

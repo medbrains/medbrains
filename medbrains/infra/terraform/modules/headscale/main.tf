@@ -209,6 +209,7 @@ resource "aws_security_group" "ec2" {
   }
   # Litestream to S3, SSM, release downloads and the Tailscale DERP map
   # are all HTTPS; STUN probes are UDP 3478. Nothing else leaves the box.
+  #trivy:ignore:AWS-0104 Port-scoped HTTPS egress via NAT GW for Litestream S3, SSM, GitHub releases, and Tailscale DERP map (overridable via var.allowed_egress_cidrs).
   egress {
     description = "HTTPS - S3 (Litestream), SSM, GitHub releases, DERP map"
     from_port   = 443
@@ -216,6 +217,7 @@ resource "aws_security_group" "ec2" {
     protocol    = "tcp"
     cidr_blocks = var.allowed_egress_cidrs
   }
+  #trivy:ignore:AWS-0104 Port-scoped UDP 3478 egress required for DERP STUN NAT-traversal probes to peer relay servers (overridable via var.allowed_egress_cidrs).
   egress {
     description = "STUN to peer DERP servers"
     from_port   = local.derp_port
@@ -286,6 +288,7 @@ resource "aws_instance" "headscale" { # NOSONAR(S6329): runs in a private subnet
 
 # ── ALB on 443 → headscale API ────────────────────────────────────────
 
+#trivy:ignore:AWS-0053 Intentionally internet-facing TLS 1.3 ALB so hospital clusters on external WANs can reach the Headscale mesh control plane.
 resource "aws_lb" "headscale" { # NOSONAR(S6258): control-plane requests are logged by headscale itself; ALB logs would be a second copy
   #checkov:skip=CKV_AWS_91: headscale logs every registration and API call itself; ALB logs would be a second copy behind a regional ELB-account bucket policy
   #checkov:skip=CKV2_AWS_28: the only route is the authenticated headscale API; WAF is a paid add-on with no rule that fits the Tailscale protocol

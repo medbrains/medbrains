@@ -29,11 +29,20 @@ PREFIX="${LOG_ARCHIVE_PREFIX:-host-logs}"
 PREFIX="${PREFIX%/}"
 FILES="${LOG_ARCHIVE_FILES:-/var/log/medbrains-proxy/*.log* /var/log/medbrains/*.log* /var/log/postgresql/*.log* /var/log/auth.log*}"
 RECIPIENTS="${AGE_RECIPIENTS_FILE:-${MEDBRAINS_LOG_AGE_RECIPIENTS:-}}"
+HMAC_KEY_FILE="${LOG_ARCHIVE_HMAC_KEY_FILE:-}"
 STATE_DIR="${LOG_ARCHIVE_STATE_DIR:-/var/lib/medbrains/log-archive}"
 CHAIN_FILE="${STATE_DIR}/last-chain.sha256"
 LAST_DATE_FILE="${STATE_DIR}/last-date"
 
-DAY="${1:-$(date -d yesterday +%F)}"
+DAY=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --hmac-key-file) [[ $# -ge 2 ]] || { echo "ERROR: --hmac-key-file needs a path" >&2; exit 1; }; HMAC_KEY_FILE="$2"; shift 2 ;;
+        --hmac-key-file=*) HMAC_KEY_FILE="${1#*=}"; shift ;;
+        *) [[ -z "$DAY" ]] || { echo "ERROR: unexpected argument '$1'" >&2; exit 1; }; DAY="$1"; shift ;;
+    esac
+done
+DAY="${DAY:-$(date -d yesterday +%F)}"
 NEXT="$(date -d "$DAY + 1 day" +%F)" || { echo "ERROR: bad date '$DAY'" >&2; exit 1; }
 if [[ -f "$LAST_DATE_FILE" ]] && [[ ! "$DAY" > "$(cat "$LAST_DATE_FILE")" ]]; then
     echo "ERROR: $DAY is not strictly after last archived day; refusing to fork chain" >&2; exit 1
@@ -48,6 +57,11 @@ if [[ -n "$RECIPIENTS" ]]; then
         echo "ERROR: age or '$RECIPIENTS' unavailable" >&2; exit 1
     fi
     SEALED=true
+fi
+CHAIN_ALG="sha256"
+if [[ -n "$HMAC_KEY_FILE" ]]; then
+    if [[ ! -r "$HMAC_KEY_FILE" || ! -s "$HMAC_KEY_FILE" ]] || ! command -v python3 >/dev/null; then echo "ERROR: python3 or HMAC key '$HMAC_KEY_FILE' unavailable" >&2; exit 1; fi
+    CHAIN_ALG="hmac-sha256"
 fi
 PREV_SHA="0000000000000000000000000000000000000000000000000000000000000000"
 if [[ -f "$CHAIN_FILE" ]]; then
@@ -88,9 +102,14 @@ if (( ${#files[@]} )); then
 else
     echo "==> no plain-file logs touched since ${DAY}"
 fi
-CHAIN_SHA="$(printf '%s:%s:%s:%s' "$PREV_SHA" "$DAY" "$ARCHIVE_SHA" "$FILES_SHA" | sha256sum | awk '{print $1}')"
-printf '{"date":"%s","archive_sha256":"%s","files_sha256":"%s","prev_day_sha256":"%s","chain_sha256":"%s","sealed":%s}\n' \
-    "$DAY" "$ARCHIVE_SHA" "$FILES_SHA" "$PREV_SHA" "$CHAIN_SHA" "$SEALED" > "${WORK}/manifest.json"
+CHAIN_PAYLOAD="${PREV_SHA}:${DAY}:${ARCHIVE_SHA}:${FILES_SHA}"
+if [[ "$CHAIN_ALG" == "hmac-sha256" ]]; then
+    CHAIN_SHA="$(printf '%s' "$CHAIN_PAYLOAD" | python3 -c 'import hashlib,hmac,pathlib,sys; k=pathlib.Path(sys.argv[1]).read_bytes().strip(); assert k; print(hmac.new(k,sys.stdin.buffer.read(),hashlib.sha256).hexdigest())' "$HMAC_KEY_FILE")"
+else
+    CHAIN_SHA="$(printf '%s' "$CHAIN_PAYLOAD" | sha256sum | awk '{print $1}')"
+fi
+printf '{"date":"%s","archive_sha256":"%s","files_sha256":"%s","prev_day_sha256":"%s","chain_sha256":"%s","chain_alg":"%s","sealed":%s}\n' \
+    "$DAY" "$ARCHIVE_SHA" "$FILES_SHA" "$PREV_SHA" "$CHAIN_SHA" "$CHAIN_ALG" "$SEALED" > "${WORK}/manifest.json"
 aws s3 cp "${WORK}/manifest.json" "${DEST}/manifest.json" --only-show-errors --content-type application/json
 mkdir -p "$STATE_DIR"
 printf '%s\n' "$CHAIN_SHA" > "${STATE_DIR}/.last-chain.tmp" && mv -f "${STATE_DIR}/.last-chain.tmp" "$CHAIN_FILE"

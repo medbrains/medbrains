@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { safeMountTurnstile, turnstileSubmitAction } from "../src/lib/turnstile.js";
 
 const dist = new URL("../dist/", import.meta.url).pathname;
 const read = (path) => readFileSync(join(dist, path, "index.html"), "utf8");
@@ -77,6 +78,9 @@ assert.ok(pricing.types.includes("FAQPage"), "/pricing: FAQPage");
 const terms = checkPage("terms");
 const aiSafety = checkPage("ai-and-data-safety");
 assert.ok(aiSafety.types.includes("FAQPage"), "/ai-and-data-safety: FAQPage");
+const trust = checkPage("trust");
+assert.ok(trust.types.includes("WebPage"), "/trust: WebPage");
+assert.ok(trust.types.includes("FAQPage"), "/trust: FAQPage");
 const os = checkPage("os");
 assert.ok(os.types.includes("FAQPage"), "/os: FAQPage");
 const readiness = checkPage("readiness");
@@ -94,7 +98,7 @@ const seoCluster = [
   "patient-app-and-devices",
 ].map(checkPage);
 for (const p of seoCluster) assert.ok(p.types.includes("FAQPage"), `${p.path}: FAQPage`);
-results.push(pricing, terms, aiSafety, os, readiness, download, benchmarks, compareHub, ...seoCluster, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
+results.push(pricing, terms, aiSafety, trust, os, readiness, download, benchmarks, compareHub, ...seoCluster, ...guides, ...resources, ...tools, ...camps, ...tokens, ...compare);
 for (const f of ["llms.txt", "robots.txt"]) assert.ok(existsSync(join(dist, f)), `/${f} built`);
 assert.ok(existsSync(join(dist, "pagefind", "pagefind.js")), "Pagefind index built");
 assert.ok(existsSync(join(dist, "blog", "rss.xml")), "RSS feed built");
@@ -121,3 +125,14 @@ for (const file of htmlFiles(dist)) {
 for (const r of results) console.log(`ok ${r.path} — ${r.types.join(", ")}`);
 console.log(`Snippet lengths ok on ${snippets} indexable pages.`);
 console.log(`SEO check passed: ${results.length} pages.`);
+
+// Turnstile script-load & render failure fallback checks (PR #6752 regression guard).
+const tSlot = /** @type {any} */ ({});
+assert.equal(turnstileSubmitAction({ sitekey: "", token: "", unavailable: false }), "submit");
+assert.equal(turnstileSubmitAction({ sitekey: "k", token: "", unavailable: false }), "block");
+assert.equal(turnstileSubmitAction({ sitekey: "k", token: "tok", unavailable: false }), "submit");
+assert.equal(turnstileSubmitAction({ sitekey: "k", token: "", unavailable: true }), "fallback");
+assert.deepEqual(safeMountTurnstile(undefined, tSlot, {}), { ok: false });
+assert.deepEqual(safeMountTurnstile({ render: () => { throw new Error("blocked"); } }, tSlot, {}), { ok: false });
+assert.deepEqual(safeMountTurnstile({ render: () => "w-1" }, tSlot, { sitekey: "k" }), { ok: true, widgetId: "w-1" });
+console.log("Turnstile fallback checks passed.");

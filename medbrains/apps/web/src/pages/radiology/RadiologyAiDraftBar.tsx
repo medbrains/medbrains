@@ -14,6 +14,7 @@ import {
   toast,
 } from "@/components/ui";
 import { useAiEnabled } from "@/hooks/useAiEnabled";
+import { RadiologyDicomRadsPanel } from "./RadiologyDicomRadsPanel";
 
 interface DraftBarProps {
   patientId?: string;
@@ -144,7 +145,13 @@ interface ReportFormProps {
   onSubmit: () => void;
 }
 
-/** Radiologist report authoring form with integrated AI drafting bar. */
+/** Appends a standardized clinical tag line once without duplicating existing text. */
+function appendTagLine(current: string, tag: string): string {
+  if (current.includes(tag)) return current;
+  return current.trim() ? `${current.trim()}\n${tag}` : tag;
+}
+
+/** Radiologist report authoring form with integrated AI drafting bar, DICOM W/L, and RADS guard. */
 export function RadiologyReportForm({
   patientId,
   bodyPart,
@@ -160,6 +167,23 @@ export function RadiologyReportForm({
   onCriticalChange,
   onSubmit,
 }: ReportFormProps) {
+  const [notifiedClinician, setNotifiedClinician] = useState("");
+  const [readbackConfirmed, setReadbackConfirmed] = useState(false);
+  const criticalBlocked = isCritical && (!notifiedClinician.trim() || !readbackConfirmed);
+
+  /** Stamps confirmed critical read-back into recommendations before calling submit. */
+  const handleGuardedSubmit = () => {
+    if (isCritical && notifiedClinician.trim() && readbackConfirmed) {
+      onRecommendationsChange(
+        appendTagLine(
+          recommendations,
+          `[CRITICAL READ-BACK CONFIRMED: ${notifiedClinician.trim()}]`,
+        ),
+      );
+    }
+    onSubmit();
+  };
+
   return (
     <Stack>
       <RadiologyAiDraftBar
@@ -171,6 +195,15 @@ export function RadiologyReportForm({
           onImpressionChange(d.impression);
           onRecommendationsChange(d.recommendations);
         }}
+      />
+      <RadiologyDicomRadsPanel
+        isCritical={isCritical}
+        notifiedClinician={notifiedClinician}
+        readbackConfirmed={readbackConfirmed}
+        onNotifiedClinicianChange={setNotifiedClinician}
+        onReadbackConfirmedChange={setReadbackConfirmed}
+        onInsertWindowTag={(tag) => onFindingsChange(appendTagLine(findings, tag))}
+        onInsertRadsTag={(tag) => onImpressionChange(appendTagLine(impression, tag))}
       />
       <TextArea
         label="Findings"
@@ -194,7 +227,12 @@ export function RadiologyReportForm({
         checked={isCritical}
         onChange={(e) => onCriticalChange(e.currentTarget.checked)}
       />
-      <Button tone="primary" onClick={onSubmit} loading={submitting} disabled={!findings}>
+      <Button
+        tone="primary"
+        onClick={handleGuardedSubmit}
+        loading={submitting}
+        disabled={!findings || criticalBlocked}
+      >
         Submit Report
       </Button>
     </Stack>

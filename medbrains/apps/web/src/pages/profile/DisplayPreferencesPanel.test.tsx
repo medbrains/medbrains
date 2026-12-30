@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { ReviewOfSystems as ROSType } from "@medbrains/types";
 import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -45,5 +47,38 @@ describe("DisplayPreferencesPanel & ReviewOfSystems", () => {
     await userEvent.click(screen.getByRole("button", { name: "Undo fill" }));
     expect(screen.queryByText(rosMod.NORMAL_ROS_NOTE)).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("Redness")).toBeInTheDocument();
+  });
+
+  it("preserves clinician edits made after Mark all normal when Undo fill is clicked", async () => {
+    const init: ROSType = {
+      eyes: { abnormal: true, details: "Redness" },
+      constitutional: { abnormal: false, details: "" },
+    };
+    const keys = ["eyes", "constitutional", "ent"].map((key) => ({ key }));
+    const edited: ROSType = {
+      ...rosMod.markUntouchedRosNormal(init, keys),
+      ent: { abnormal: true, details: "Sore throat" },
+    };
+    expect(rosMod.undoRosNormalFill(edited, init, keys)).toEqual({
+      ...init,
+      ent: { abnormal: true, details: "Sore throat" },
+    });
+    render(<RosHarness initial={init} />);
+    await userEvent.click(screen.getByRole("button", { name: "Mark all normal" }));
+    await userEvent.click(screen.getByLabelText("ENT (Ears/Nose/Throat)"));
+    await userEvent.type(
+      screen.getByPlaceholderText("Details for ENT (Ears/Nose/Throat)..."),
+      "Sore throat",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Undo fill" }));
+    expect(screen.queryByText(rosMod.NORMAL_ROS_NOTE)).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Sore throat")).toBeInTheDocument();
+  });
+
+  it("disables animations and transitions on pseudo-elements under reduced motion", () => {
+    const scss = readFileSync(resolve(__dirname, "../../styles/display-preferences.scss"), "utf8");
+    const block = scss.match(/:root\[data-reduced-motion="true"\]\s*\{[\s\S]*?\n\}/)?.[0];
+    expect(block).toContain("*::before");
+    expect(block).toContain("*::after");
   });
 });

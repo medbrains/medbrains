@@ -1,4 +1,5 @@
 import { Box, Group, Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import {
   SpotlightAction,
   SpotlightActionsGroup,
@@ -23,8 +24,10 @@ import { useNavigate } from "react-router";
 import { useAiAssistantStore } from "@/components/ai/assistant-store";
 import { useAddProductStore } from "@/components/Materials/add-product-store";
 import { AiOrb } from "@/components/ui";
+import { ShortcutLegendModal } from "@/components/ui/ShortcutLegendModal";
 import { NAV_GROUPS, type NavItemConfig, resolveIcon } from "@/config/navigation";
 import { useAiEnabled } from "@/hooks/useAiEnabled";
+import { useNavChords } from "@/hooks/useNavChords";
 import styles from "./SpotlightProvider.module.scss";
 
 export interface SpotlightEntry {
@@ -191,17 +194,19 @@ export function SpotlightProvider() {
   const hasPermission = usePermissionStore((s) => s.hasPermission);
   const disabledModules = useModuleStore((s) => s.disabledModules);
   const [query, setQuery] = useState("");
+  const [legendOpen, legend] = useDisclosure(false);
   const { t } = useTranslation("nav");
-
+  useNavChords({
+    onNavigate: (p) => void navigate(p),
+    onOpenLegend: legend.open,
+    enabled: !legendOpen,
+  });
   const allEntries = useMemo(() => [...buildNavEntries(t), ...QUICK_ACTIONS], [t]);
-
   const permittedEntries = useMemo(
     () => visibleEntries(allEntries, hasPermission, disabledModules, aiEnabled),
     [allEntries, hasPermission, disabledModules, aiEnabled],
   );
-
   const filtered = useMemo(() => filterActions(query, permittedEntries), [query, permittedEntries]);
-
   // Group filtered entries
   const grouped = useMemo(() => {
     const map = new Map<string, SpotlightEntry[]>();
@@ -219,8 +224,9 @@ export function SpotlightProvider() {
     void navigate(path);
   };
 
-  return (
+  return [
     <SpotlightRoot
+      key="spotlight"
       shortcut={["mod+K", "mod+k"]}
       query={query}
       onQueryChange={setQuery}
@@ -228,11 +234,7 @@ export function SpotlightProvider() {
       scrollable
       maxHeight={420}
       size={560}
-      classNames={{
-        content: styles.content,
-        overlay: styles.overlay,
-        inner: styles.inner,
-      }}
+      classNames={{ content: styles.content, overlay: styles.overlay, inner: styles.inner }}
     >
       <SpotlightSearch
         placeholder="Search pages, actions..."
@@ -269,8 +271,9 @@ export function SpotlightProvider() {
       </SpotlightActionsList>
 
       <SpotlightKeyHints />
-    </SpotlightRoot>
-  );
+    </SpotlightRoot>,
+    <ShortcutLegendModal key="shortcuts" opened={legendOpen} onClose={legend.close} />,
+  ];
 }
 
 /** Keyboard shortcut legend rendered at the bottom of the command spotlight. */

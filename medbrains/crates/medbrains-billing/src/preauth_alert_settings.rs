@@ -44,7 +44,7 @@ pub struct UpdatePreauthAlertSettings {
 
 /// The stored value as the SQL check reads it: unset, a number from 1 to
 /// 100 (a number or a numeric string), or invalid.
-fn read_threshold(stored: Option<&Value>) -> PreauthAlertSettings {
+pub(crate) fn read_threshold(stored: Option<&Value>) -> PreauthAlertSettings {
     let mut out = PreauthAlertSettings {
         threshold_percent: None,
         default_percent: DEFAULT_PERCENT,

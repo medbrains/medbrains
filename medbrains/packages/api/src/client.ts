@@ -448,15 +448,22 @@ export function portalAuth(token: string): RequestInit {
   return { headers: { Authorization: `Bearer ${token}` } };
 }
 
+/** Options for API requests, extending `RequestInit` with an optional idempotency key. */
+export interface RequestOptions extends RequestInit {
+  idempotencyKey?: string;
+}
+
 /** Every API call goes through here: base URL, CSRF and native auth headers, one refresh on 401, typed errors. */
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestOptions): Promise<T> {
+  const { idempotencyKey, ...fetchInit } = init ?? {};
   const url = `${getApiBase()}${path}`;
-  const method = (init?.method ?? "GET").toUpperCase();
+  const method = (fetchInit.method ?? "GET").toUpperCase();
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(init?.headers as Record<string, string>),
+    ...(fetchInit.headers as Record<string, string>),
   };
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
   if (nativeClientName) {
     headers["X-MedBrains-Client"] = nativeClientName;
@@ -487,7 +494,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const response = await fetch(url, {
-    ...init,
+    ...fetchInit,
     headers,
     credentials: "include",
   });
@@ -508,7 +515,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
           retryHeaders.Authorization = `Bearer ${nativeAccessToken}`;
         }
         const retry = await fetch(url, {
-          ...init,
+          ...fetchInit,
           headers: retryHeaders,
           credentials: "include",
         });
@@ -546,7 +553,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       if (peek.error === "step_up_required") {
         const proven = await stepUpHandler();
         if (proven) {
-          const retry = await fetch(url, { ...init, headers, credentials: "include" });
+          const retry = await fetch(url, { ...fetchInit, headers, credentials: "include" });
           if (retry.ok) {
             return retry.json() as Promise<T>;
           }

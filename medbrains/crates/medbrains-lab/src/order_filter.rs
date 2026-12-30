@@ -14,6 +14,10 @@
 //! Building each condition together with its value, in one list, makes that
 //! class of mismatch unrepresentable rather than merely fixed.
 
+use axum::http::HeaderMap;
+use medbrains_core::lab::LabOrder;
+use medbrains_server_core::error::AppError;
+use medbrains_server_core::pagination::{KeysetWindow, keyset_select_sql};
 use uuid::Uuid;
 
 use crate::ListOrdersQuery;
@@ -97,6 +101,50 @@ pub(crate) fn build_order_filter(
     (conditions.join(" AND "), binds, idx)
 }
 
+/// Fetch the total count and one keyset-or-offset page of `lab_orders` plus `X-Next-Cursor`.
+pub(crate) async fn fetch_orders_page(
+    conn: &mut sqlx::PgConnection,
+    tenant_id: Uuid,
+    params: &ListOrdersQuery,
+    visible_ids: Option<&[Uuid]>,
+    win: &KeysetWindow,
+) -> Result<(i64, Vec<LabOrder>, HeaderMap), AppError> {
+    let (where_clause, binds, next_idx) = build_order_filter(params, visible_ids);
+    let where_live = format!("{where_clause} AND deleted_at IS NULL");
+    let count_sql = format!("SELECT COUNT(*) FROM lab_orders WHERE {where_live}");
+    let mut cq = sqlx::query_scalar::<_, i64>(&count_sql).bind(tenant_id);
+    for bind in &binds {
+        cq = match bind {
+            Bind::Uuid(v) => cq.bind(*v),
+            Bind::Text(v) => cq.bind(v.clone()),
+            Bind::UuidList(v) => cq.bind(v.clone()),
+        };
+    }
+    let total = cq.fetch_one(&mut *conn).await?;
+    let data_sql = keyset_select_sql(
+        "lab_orders",
+        &where_live,
+        "created_at DESC, id DESC",
+        next_idx,
+        win.after.is_some(),
+    );
+    let mut dq = sqlx::query_as::<_, LabOrder>(&data_sql).bind(tenant_id);
+    for bind in &binds {
+        dq = match bind {
+            Bind::Uuid(v) => dq.bind(*v),
+            Bind::Text(v) => dq.bind(v.clone()),
+            Bind::UuidList(v) => dq.bind(v.clone()),
+        };
+    }
+    dq = match win.after {
+        Some(c) => dq.bind(c.created_at).bind(c.id).bind(win.fetch_limit),
+        None => dq.bind(win.fetch_limit).bind(win.offset),
+    };
+    let mut orders = dq.fetch_all(&mut *conn).await?;
+    let headers = win.finish_headers(&mut orders, |o| (o.created_at, o.id));
+    Ok((total, orders, headers))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Bind, build_order_filter};
@@ -108,6 +156,7 @@ mod tests {
             q: None,
             page: None,
             per_page: None,
+            after: None,
             status: None,
             priority: None,
             patient_id: None,
@@ -159,6 +208,7 @@ mod tests {
             q: None,
             page: None,
             per_page: None,
+            after: None,
             status: Some("verified".to_owned()),
             priority: Some("stat".to_owned()),
             patient_id: Some(Uuid::from_u128(7)),

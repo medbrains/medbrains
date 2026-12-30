@@ -16,6 +16,14 @@ export const opdService = {
   getOpdAutoClose: () => opdApi.getOpdAutoClose(),
   updateOpdAutoClose: (data: Parameters<typeof opdApi.updateOpdAutoClose>[0]) =>
     opdApi.updateOpdAutoClose(data),
+  getAgenticPolicy: () => opdApi.getAgenticPolicy(),
+  updateAgenticPolicy: (data: Parameters<typeof opdApi.updateAgenticPolicy>[0]) =>
+    opdApi.updateAgenticPolicy(data),
+  classifyOpdTriage: (data: Parameters<typeof opdApi.classifyOpdTriage>[0]) =>
+    opdApi.classifyOpdTriage(data),
+  evaluateOpdLifecycle: (data: Parameters<typeof opdApi.evaluateOpdLifecycle>[0]) =>
+    opdApi.evaluateOpdLifecycle(data),
+  getAgenticObservability: () => opdApi.getAgenticObservability(),
   opdReportSummary: (from: string, to: string) => opdApi.opdReportSummary(from, to),
   getRegistrationPolicy: () => opdApi.getRegistrationPolicy(),
   updateRegistrationPolicy: (data: Parameters<typeof opdApi.updateRegistrationPolicy>[0]) =>
@@ -24,6 +32,7 @@ export const opdService = {
     patientsApi.getPatient(...args),
   listDepartments: (...args: Parameters<typeof setupApi.listDepartments>) =>
     setupApi.listDepartments(...args),
+  listFacilities: () => setupApi.listFacilities(),
   listQueue: (...args: Parameters<typeof opdApi.listQueue>) => opdApi.listQueue(...args),
   listAppointments: (...args: Parameters<typeof opdApi.listAppointments>) =>
     opdApi.listAppointments(...args),

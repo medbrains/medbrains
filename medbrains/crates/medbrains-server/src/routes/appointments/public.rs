@@ -90,18 +90,16 @@ pub async fn public_book_appointment(
     )
     .await?;
 
-    tx.commit().await?;
-
-    Ok(Json(PublicBookingResponse {
-        appointment_id: appointment.id,
-        appointment_date: appointment.appointment_date,
-        slot_start: appointment.slot_start,
-        doctor_name: doctor_name.unwrap_or_else(|| "Doctor".to_owned()),
-        department_name: department_name.unwrap_or_else(|| "Dept".to_owned()),
+    let response = medbrains_telehealth::public_booking::finalize_public_booking(
+        tx,
+        tenant_id,
+        appointment,
+        (body.is_telehealth, body.video_provider.as_deref()),
+        (doctor_name, department_name),
         qr_code_data,
-        status: "confirmed".to_owned(),
-        message: "Appointment booked. Show QR code at kiosk on arrival.".to_owned(),
-    }))
+    )
+    .await?;
+    Ok(Json(response))
 }
 
 /// GET /api/public/appointments/directory

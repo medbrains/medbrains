@@ -55,26 +55,6 @@ export function rlsStatus(rls: RlsMode): CheckStatus {
       };
 }
 
-const ENGINES: Record<string, string> = {
-  postgres: "PostgreSQL relation tuples",
-  spicedb: "SpiceDB",
-};
-
-export function authzStatus(backend: string): CheckStatus {
-  const engine = ENGINES[backend];
-  return engine
-    ? {
-        label: engine,
-        tone: "info",
-        detail: "Answers allow, deny or unknown — an outage is never a refusal.",
-      }
-    : {
-        label: "Unrecognised",
-        tone: "warning",
-        detail: `The engine reports itself as "${backend}".`,
-      };
-}
-
 export function configStatus(scopes: string[]): CheckStatus {
   return {
     label: `${scopes.join(" › ")} scope`,

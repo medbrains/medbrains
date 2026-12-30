@@ -1,7 +1,7 @@
 # MedBrains OS — architecture
 
 **What it is:** a world-class, AI-native hospital operating system that costs almost nothing to run.
-Free and open (Apache-2.0), very small, fast and secure, from a Raspberry Pi in a clinic to a
+Open-source (GNU AGPL-3.0), very small, fast and secure, from a Raspberry Pi or mini-PC in a clinic to a
 multi-specialty hospital.
 
 **Decisions this document reflects:** `RFCs/RFC-HOSPITAL-OS.md` (the plan), `docs/OS-PRINCIPLES.md`

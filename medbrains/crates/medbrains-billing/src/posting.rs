@@ -52,6 +52,7 @@ struct Balance {
     status: InvoiceStatus,
     total_amount: Decimal,
     paid_amount: Decimal,
+    written_off_amount: Decimal,
 }
 
 /// Lock the bill and read its balance, audit chain first (migration 1403).
@@ -62,7 +63,7 @@ async fn lock_balance(
 ) -> Result<Balance, AppError> {
     medbrains_db::pool::take_audit_chain_first(tx, &tenant_id).await?;
     sqlx::query_as::<_, Balance>(
-        "SELECT status, total_amount, paid_amount FROM invoices \
+        "SELECT status, total_amount, paid_amount, written_off_amount FROM invoices \
          WHERE id = $1 AND tenant_id = $2 FOR UPDATE",
     )
     .bind(invoice_id)
@@ -160,7 +161,8 @@ pub struct PostRefund<'a> {
     pub refunded_by: Option<Uuid>,
 }
 
-fn refund_refusal(bill: &Balance, amount: Decimal) -> Option<String> {
+/// Return why a refund of `amount` is refused after subtracting write-offs and credit notes.
+fn refund_refusal(bill: &Balance, credited: Decimal, amount: Decimal) -> Option<String> {
     if amount <= Decimal::ZERO {
         return Some("Refund amount must be greater than zero".to_owned());
     }
@@ -172,12 +174,9 @@ fn refund_refusal(bill: &Balance, amount: Decimal) -> Option<String> {
             "Refunds can be processed only against paid or partially paid invoices".to_owned(),
         );
     }
-    (amount > bill.paid_amount).then(|| {
-        format!(
-            "Refund exceeds refundable paid amount of {}",
-            bill.paid_amount
-        )
-    })
+    let refundable = (bill.paid_amount - bill.written_off_amount - credited).max(Decimal::ZERO);
+    (refundable <= Decimal::ZERO || amount > refundable)
+        .then(|| format!("Refund exceeds refundable paid amount of {refundable}"))
 }
 
 async fn next_refund_number(tx: &mut Tx<'_>, tenant_id: Uuid) -> Result<String, AppError> {
@@ -207,7 +206,8 @@ async fn next_refund_number(tx: &mut Tx<'_>, tenant_id: Uuid) -> Result<String, 
 pub async fn post_refund(tx: &mut Tx<'_>, r: &PostRefund<'_>) -> Result<Posted<Refund>, AppError> {
     let amount = r.amount.round_dp(2);
     let bill = lock_balance(tx, r.tenant_id, r.invoice_id).await?;
-    if let Some(why) = refund_refusal(&bill, amount) {
+    let credited = crate::guards::credited_sum(tx, r.tenant_id, r.invoice_id).await?;
+    if let Some(why) = refund_refusal(&bill, credited, amount) {
         return Ok(Posted::Refused(why));
     }
     if let Some(payment_id) = r.payment_id {
@@ -249,7 +249,7 @@ pub async fn post_refund(tx: &mut Tx<'_>, r: &PostRefund<'_>) -> Result<Posted<R
         "UPDATE invoices SET \
          paid_amount = paid_amount - $1, \
          status = CASE \
-           WHEN paid_amount - $1 <= 0 THEN 'refunded'::invoice_status \
+           WHEN paid_amount - $1 - written_off_amount <= 0 THEN 'refunded'::invoice_status \
            ELSE 'partially_paid'::invoice_status \
          END, \
          updated_at = now() \
@@ -274,6 +274,7 @@ mod tests {
             status,
             total_amount: Decimal::from(total),
             paid_amount: Decimal::from(paid),
+            written_off_amount: Decimal::ZERO,
         }
     }
 
@@ -290,9 +291,11 @@ mod tests {
 
     #[test]
     fn a_refund_never_returns_more_than_was_paid() {
-        let paid = bill(InvoiceStatus::Paid, 1000, 1000);
-        assert!(refund_refusal(&paid, Decimal::from(300)).is_none());
-        assert!(refund_refusal(&paid, Decimal::from(1001)).is_some());
-        assert!(refund_refusal(&bill(InvoiceStatus::Draft, 1000, 0), Decimal::ONE).is_some());
+        let mut paid = bill(InvoiceStatus::Paid, 1000, 1000);
+        assert!(refund_refusal(&paid, Decimal::ZERO, Decimal::from(300)).is_none());
+        assert!(refund_refusal(&paid, Decimal::ZERO, Decimal::from(1001)).is_some());
+        assert!(refund_refusal(&paid, Decimal::from(600), Decimal::from(401)).is_some());
+        paid.written_off_amount = Decimal::from(1000);
+        assert!(refund_refusal(&paid, Decimal::ZERO, Decimal::ONE).is_some());
     }
 }

@@ -24,7 +24,7 @@ use url::Host;
 use super::binding::{self, BindingInfo};
 
 /// The store file the choice is kept in, under the app's data directory.
-const STORE_FILE: &str = "desktop.json";
+pub(crate) const STORE_FILE: &str = "desktop.json";
 /// The store key holding the server's origin.
 const SERVER_KEY: &str = "server";
 /// Debug builds only: open this server instead of the stored one.
@@ -43,10 +43,34 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 pub(crate) const SETUP_PAGE: &str = "index.html?desktopSetup=1";
 
 /// What the chosen server's pages may call: forget the server (the sign-in
-/// page's "Change server") and show notifications. Nothing that prints, reads
-/// or writes files, holds secrets or opens other programs; a command is added
-/// here only with the web app code that calls it.
-const REMOTE_PERMISSIONS: &[&str] = &["allow-desktop-server-forget", "notification:default"];
+/// page's "Change server"), trigger the native OS print sheet (needed on macOS
+/// `WKWebView` where subframe/JS `print()` is ignored), and show notifications.
+/// Nothing that reads or writes files, holds secrets, or opens other programs.
+const REMOTE_PERMISSIONS: &[&str] = &[
+    "allow-desktop-server-forget",
+    "allow-desktop-print-window",
+    "allow-desktop-standalone-status",
+    "allow-desktop-sync-now",
+    "allow-desktop-morning-sync-status",
+    "allow-desktop-seed-from-live-db",
+    "allow-desktop-live-sync-progress",
+    "allow-desktop-reconnect-sync-status",
+    "allow-desktop-set-backup-interval",
+    "allow-desktop-list-local-backups",
+    "allow-desktop-run-local-backup",
+    "allow-desktop-enqueue-offline-write",
+    "allow-desktop-sync-push-now",
+    "notification:default",
+];
+
+/// Opens the native OS print sheet for the current main webview window.
+/// macOS `WKWebView` ignores `iframe.contentWindow.print()`, so the web app
+/// renders the printable card inside `@media print` and calls this command.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn desktop_print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|error| error.to_string())
+}
 
 /// The server this window may open, once one is chosen.
 #[derive(Debug, Default)]
@@ -189,6 +213,11 @@ fn is_bundled_origin(url: &Url) -> bool {
     )
 }
 
+/// Public wrapper for standalone startup health checks against `127.0.0.1`.
+pub(crate) async fn check_health_url(origin: &Url) -> Result<(), ServerError> {
+    check_health(origin).await
+}
+
 /// Ask the server's health endpoint, so a typo is caught on the setup screen
 /// rather than leaving a blank window.
 async fn check_health(origin: &Url) -> Result<(), ServerError> {
@@ -255,6 +284,7 @@ pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         .store(STORE_FILE)
         .map_err(|e| ServerError::Storage(e.to_string()).to_string())?;
     store.delete(SERVER_KEY);
+    store.delete(super::standalone::MODE_KEY);
     store
         .save()
         .map_err(|e| ServerError::Storage(e.to_string()).to_string())?;
@@ -365,5 +395,17 @@ mod tests {
         ] {
             assert!(!bundled(other), "{other}");
         }
+    }
+
+    /// Ensures release builds keep commands granted only via runtime `REMOTE_PERMISSIONS`.
+    #[test]
+    fn tauri_conf_keeps_runtime_granted_commands() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap_or_default();
+        assert_eq!(
+            conf["build"]["removeUnusedCommands"].as_bool(),
+            Some(false),
+            "removeUnusedCommands must stay false so runtime hospital-server IPC commands survive release builds"
+        );
     }
 }

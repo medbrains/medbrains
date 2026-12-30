@@ -10,8 +10,10 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod config;
+mod cookies;
 mod listeners;
 mod robots;
+mod security_headers;
 use config::{EdgePolicyConfig, ProxyConfig, RouteConfig, default_edge_policy_configs};
 
 #[derive(Clone)]
@@ -538,6 +540,7 @@ impl ProxyHttp for MedBrainsProxy {
         Ok(Box::new(peer))
     }
 
+    /// Normalizes forwarding and HTTP/2 cookie headers before sending the request upstream.
     async fn upstream_request_filter(
         &self,
         session: &mut Session,
@@ -553,16 +556,19 @@ impl ProxyHttp for MedBrainsProxy {
         // column -- it 400s the login it is meant to be annotating.
         let ip = session
             .client_addr()
-            .and_then(|addr| addr.as_inet())
-            .map(|addr| addr.ip().to_string())
-            .unwrap_or_default();
+            .and_then(|a| a.as_inet())
+            .map_or_else(String::new, |a| a.ip().to_string());
 
+        cookies::coalesce_cookie_headers(req)?;
         strip_untrusted_proxy_headers(req);
         req.insert_header("X-Real-IP", &ip)?;
         req.insert_header("X-Forwarded-For", &ip)?;
         req.insert_header("X-Forwarded-Proto", "https")?;
         if let Some(host) = host_header(session) {
             req.insert_header("X-Forwarded-Host", host)?;
+            if req.headers.get("host").is_none() {
+                req.insert_header("Host", host)?;
+            }
         }
         req.insert_header("X-Request-Id", ctx.request_id.as_str())?;
         req.insert_header("X-MedBrains-Edge-Class", ctx.edge_policy.class.as_str())?;
@@ -600,14 +606,8 @@ impl ProxyHttp for MedBrainsProxy {
         // A passthrough application keeps its own policy: ours would block
         // the scripts its dashboard needs.
         if !passthrough {
-            let ct = resp
-                .headers
-                .get("content-type")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
-            let policy = config::csp_for_response(ct.as_deref(), &self.content_security_policy);
-            resp.remove_header("content-security-policy");
-            resp.insert_header("Content-Security-Policy", policy)?;
+            let path = session.req_header().uri.path();
+            security_headers::apply_isolation_and_csp(resp, path, &self.content_security_policy)?;
         }
         resp.insert_header(
             "Strict-Transport-Security",
@@ -850,11 +850,7 @@ fn https_redirect(allowed_domains: &[String], host: Option<&str>, uri: &str) -> 
 }
 
 fn host_header(session: &Session) -> Option<&str> {
-    session
-        .req_header()
-        .headers
-        .get("host")
-        .and_then(|value| value.to_str().ok())
+    listeners::request_host(session.req_header())
 }
 
 fn host_without_port(session: &Session) -> Option<&str> {
@@ -981,14 +977,15 @@ fn apply_cors_headers(
     )?;
     resp.insert_header(
         "Access-Control-Allow-Headers",
-        "Authorization, Content-Type, X-CSRF-Token, X-MedBrains-Client, X-Requested-With, API-Version, Accept-Language",
+        "Authorization, Content-Type, Content-Encoding, If-None-Match, X-CSRF-Token, X-MedBrains-Client, X-Requested-With, API-Version, Accept-Language",
     )?;
+    resp.insert_header("Access-Control-Expose-Headers", "ETag, X-Next-Cursor")?;
     resp.insert_header("Access-Control-Max-Age", "600")?;
     Ok(())
 }
 
 async fn cors_preflight_response(session: &mut Session, route: &RuntimeRoute) -> Result<()> {
-    let mut resp = ResponseHeader::build(204, Some(8))?;
+    let mut resp = ResponseHeader::build(204, Some(9))?;
     apply_cors_headers(session, &mut resp, route)?;
     resp.insert_header("Content-Length", "0")?;
     session.write_response_header(Box::new(resp), true).await?;

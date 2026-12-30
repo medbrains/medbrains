@@ -92,6 +92,9 @@ pub struct PharmacyReturn {
     pub quantity_returned: i32,
     pub reason: Option<String>,
     pub status: PharmacyReturnStatus,
+    #[sqlx(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by: Option<Uuid>,
     pub approved_by: Option<Uuid>,
     pub return_batch_id: Option<Uuid>,
     pub restocked: bool,

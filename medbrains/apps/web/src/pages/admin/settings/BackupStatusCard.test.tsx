@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@/test/test-utils";
 import { BackupStatusCard } from "./BackupStatusCard";
 
-const service = vi.hoisted(() => ({ listBackups: vi.fn() }));
+const service = vi.hoisted(() => ({
+  listBackups: vi.fn(),
+  getBackupAlertEmails: vi.fn(() => Promise.resolve({ emails: [] })),
+  updateBackupAlertEmails: vi.fn(() => Promise.resolve({ emails: [] })),
+}));
 vi.mock("@/services/settingsSetup.service", () => ({ settingsSetupService: service }));
 
 const held = vi.hoisted(() => ({ backup: true }));
@@ -45,7 +49,7 @@ describe("BackupStatusCard", () => {
     render(<BackupStatusCard />);
     expect(await screen.findByText("Up to date")).toBeInTheDocument();
     expect(screen.getByText(/Last good backup 3 h ago/)).toBeInTheDocument();
-    expect(screen.getByText(/60\.0 MB/)).toBeInTheDocument();
+    expect(screen.getAllByText(/60\.0 MB/).length).toBeGreaterThanOrEqual(1);
   });
 
   it("is overdue past 26 hours, even with older successes", async () => {

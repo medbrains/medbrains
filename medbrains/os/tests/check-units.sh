@@ -86,4 +86,14 @@ if grep -q '^MemoryMax=' "$UNITS/postgresql@.service.d/10-medbrains.conf"; then
 fi
 # Setup starts this for a new hospital only, so a node never holds its secrets or database.
 if grep -qw medbrains-firstboot <<<"$enabled"; then echo "FAIL: postinst enables first boot on a node"; exit 1; fi
+# Ansible rescue must snapshot atomically and roll back only after a succeeded swap (PR #6775 regression guard).
+SITE_YML="$OS/../infra/ansible/site.yml"
+for pat in \
+    'mv -Tf {{ medbrains_prev }}\.tmp {{ medbrains_prev }}' \
+    'register: prev_snapshot' \
+    'register: binary_swap' \
+    'binary_swap is defined and binary_swap is succeeded and binary_swap is not skipped' \
+    'prev_snapshot is succeeded'; do
+    grep -q "$pat" "$SITE_YML" || { echo "FAIL: infra/ansible/site.yml missing rollback guard: $pat"; exit 1; }
+done
 echo PASS

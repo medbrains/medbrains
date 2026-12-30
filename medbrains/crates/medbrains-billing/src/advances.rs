@@ -19,6 +19,7 @@ use rust_decimal::Decimal;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use medbrains_authz_gate::{links, require_access_via};
 use medbrains_server_core::{
     error::AppError,
     middleware::{
@@ -26,6 +27,7 @@ use medbrains_server_core::{
         authorization::{require_any_permission, require_permission},
     },
     state::AppState,
+    step_up::{StepUpHeader, StepUpProof, clear_step_up_header, require_step_up},
 };
 use medbrains_server_services::billing::{
     SeqResult, admission_id_for_encounter_in_tx, generate_invoice_number,
@@ -256,13 +258,7 @@ pub async fn adjust_advance(
     Json(body): Json<AdjustAdvanceRequest>,
 ) -> Result<Json<AdvanceAdjustment>, AppError> {
     require_permission(&claims, permissions::billing::advances::ADJUST)?;
-    medbrains_authz_gate::require_access_via(
-        &state,
-        &claims,
-        medbrains_authz_gate::links::PATIENT_ADVANCE,
-        id,
-    )
-    .await?;
+    require_access_via(&state, &claims, links::PATIENT_ADVANCE, id).await?;
     let restricted_fields = resolve_billing_restricted_fields(&state, &claims).await?;
     validate_billing_amount_write_access(&restricted_fields)?;
 
@@ -423,34 +419,30 @@ pub async fn adjust_advance(
     Ok(Json(adj))
 }
 
+/// `POST /api/billing/advances/{id}/refund` — refund a patient advance balance (requires fresh step-up, single-use).
 pub async fn refund_advance(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
+    proof: StepUpProof,
     Path(id): Path<Uuid>,
     Json(body): Json<RefundAdvanceRequest>,
-) -> Result<Json<PatientAdvance>, AppError> {
+) -> Result<(StepUpHeader, Json<PatientAdvance>), AppError> {
     require_permission(&claims, permissions::billing::advances::REFUND)?;
-    medbrains_authz_gate::require_access_via(
-        &state,
-        &claims,
-        medbrains_authz_gate::links::PATIENT_ADVANCE,
-        id,
-    )
-    .await?;
+    require_step_up(&state, &proof, &claims)?;
+    require_access_via(&state, &claims, links::PATIENT_ADVANCE, id).await?;
     let restricted_fields = resolve_billing_restricted_fields(&state, &claims).await?;
     validate_billing_amount_write_access(&restricted_fields)?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
 
+    let bad = |msg: &str| AppError::BadRequest(msg.to_owned());
     let refund_amount = body.amount.round_dp(2);
     if refund_amount <= Decimal::ZERO {
-        return Err(AppError::BadRequest(
-            "Refund amount must be greater than zero".to_owned(),
-        ));
+        return Err(bad("Refund amount must be greater than zero"));
     }
     if body.reason.trim().is_empty() {
-        return Err(AppError::BadRequest("Refund reason is required".to_owned()));
+        return Err(bad("Refund reason is required"));
     }
 
     let advance = sqlx::query_as::<_, PatientAdvance>(
@@ -462,29 +454,22 @@ pub async fn refund_advance(
     .await?
     .ok_or(AppError::NotFound)?;
 
-    if !matches!(
+    let ok = matches!(
         advance.status,
         AdvanceStatus::Active | AdvanceStatus::PartiallyUsed
-    ) || advance.balance <= Decimal::ZERO
-    {
-        return Err(AppError::BadRequest(
-            "Advance has no refundable balance".to_owned(),
-        ));
+    );
+    if !ok || advance.balance <= Decimal::ZERO {
+        return Err(bad("Advance has no refundable balance"));
     }
-
     if advance.balance < refund_amount {
-        return Err(AppError::BadRequest(
-            "Refund amount exceeds advance balance".to_owned(),
-        ));
+        return Err(bad("Refund amount exceeds advance balance"));
     }
 
     let new_balance = (advance.balance - refund_amount).round_dp(2);
-    let new_status = if new_balance == Decimal::ZERO {
-        "refunded"
-    } else if matches!(advance.status, AdvanceStatus::Active) {
-        "active"
-    } else {
-        "partially_used"
+    let new_status = match (new_balance == Decimal::ZERO, &advance.status) {
+        (true, _) => "refunded",
+        (_, AdvanceStatus::Active) => "active",
+        _ => "partially_used",
     };
 
     let updated = sqlx::query_as::<_, PatientAdvance>(
@@ -521,7 +506,8 @@ pub async fn refund_advance(
     .await;
 
     tx.commit().await?;
-    Ok(Json(filter_advance_amounts(updated, &restricted_fields)))
+    let body = Json(filter_advance_amounts(updated, &restricted_fields));
+    Ok((clear_step_up_header(&state.cookie_config), body))
 }
 
 // ══════════════════════════════════════════════════════════

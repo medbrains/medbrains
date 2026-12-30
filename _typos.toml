@@ -1,0 +1,57 @@
+# Repository spelling configuration for `typos` (MB-177).
+# Allows British/Indian clinical spelling, Indian health-stack terms, and MedBrains tools.
+
+[files]
+extend-exclude = [
+  "*.lock", "pnpm-lock.yaml", "gradle.lockfile", "Package.resolved", "*.cdx.json",
+  "*.snap", "*.svg", "*.min.js", "medbrains/.sqlx/", "medbrains/vendor/",
+  "medbrains/docs/openapi.json", "medbrains/crates/medbrains-db-migrations/src/migrations-archive/",
+  "**/node_modules/", "**/target/",
+]
+
+[default.extend-words]
+# British / Indian clinical and hospital spelling
+anaesthesia = "anaesthesia"
+anaesthetist = "anaesthetist"
+diarrhoea = "diarrhoea"
+foetal = "foetal"
+gynaecology = "gynaecology"
+haematology = "haematology"
+haemoglobin = "haemoglobin"
+leukaemia = "leukaemia"
+oedema = "oedema"
+oesophagus = "oesophagus"
+organisation = "organisation"
+organisations = "organisations"
+orthopaedics = "orthopaedics"
+paediatric = "paediatric"
+paediatrics = "paediatrics"
+paracetamol = "paracetamol"
+tumour = "tumour"
+
+# Indian healthcare, regulatory, and MedBrains stack terms
+abha = "abha"
+abdm = "abdm"
+aadhaar = "aadhaar"
+cdsco = "cdsco"
+cghs = "cghs"
+cgst = "cgst"
+gstin = "gstin"
+igst = "igst"
+ihip = "ihip"
+iroh = "iroh"
+kanidm = "kanidm"
+loinc = "loinc"
+loro = "loro"
+medbrains = "medbrains"
+nabh = "nabh"
+ndps = "ndps"
+nhcx = "nhcx"
+nikshay = "nikshay"
+nrces = "nrces"
+pcpndt = "pcpndt"
+pmjay = "pmjay"
+sgst = "sgst"
+snomed = "snomed"
+uhid = "uhid"
+utgst = "utgst"

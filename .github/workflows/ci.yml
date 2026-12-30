@@ -66,6 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.diff.outputs.rust }}
+      kernel: ${{ steps.diff.outputs.kernel }}
       web: ${{ steps.diff.outputs.web }}
       docker: ${{ steps.diff.outputs.docker }}
       os: ${{ steps.diff.outputs.os }}
@@ -85,11 +86,12 @@ jobs:
           set -u
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
              || ! files=$(git diff --name-only "$BASE" "$HEAD"); then
-            printf 'rust=true\nweb=true\ndocker=true\nos=true\nai=true\nandroid=true\nios=true\n' >> "$GITHUB_OUTPUT"; exit 0
+            printf 'rust=true\nkernel=true\nweb=true\ndocker=true\nos=true\nai=true\nandroid=true\nios=true\n' >> "$GITHUB_OUTPUT"; exit 0
           fi
           printf '%s\n' "$files"
           ci='^\.github/workflows/ci\.yml$'
           rust='^medbrains/(crates/|Cargo\.(toml|lock)|\.sqlx/|rust-toolchain|rustfmt|deny\.toml|clippy\.toml|\.cargo/)'
+          kernel='^medbrains/(crates/(medbrains-kernel|medbrains-core|medbrains-authz|medbrains-db)/|Cargo\.(toml|lock)$)'
           web='^medbrains/(apps/web/|packages/|package\.json|pnpm-(lock|workspace)\.yaml|turbo\.json|biome\.json|\.nvmrc|tsconfig)'
           docker='^medbrains/(Dockerfile|\.dockerignore|rust-toolchain\.toml|Cargo\.lock)$'
           os='^medbrains/(os|deploy)/'
@@ -101,6 +103,7 @@ jobs:
           ios='^medbrains/(apps/ios/|scripts/app_version\.sh$)'
           {
             echo "rust=$(grep -qE "$rust|$ci" <<<"$files" && echo true || echo false)"
+            echo "kernel=$(grep -qE "$kernel|$ci" <<<"$files" && echo true || echo false)"
             echo "web=$(grep -qE "$web|$ci" <<<"$files" && echo true || echo false)"
             echo "docker=$(grep -qE "$docker|$ci" <<<"$files" && echo true || echo false)"
             echo "os=$(grep -qE "$os|$ci" <<<"$files" && echo true || echo false)"
@@ -138,18 +141,19 @@ jobs:
       - run: python3 medbrains/scripts/check_release_bins.py --self-test && python3 medbrains/scripts/check_release_bins.py
       # TLS stays post-quantum (PQC plan slice 1.1, docs/security/PQ-TLS.md): no rustls `ring`
       # provider outside the dated allowlist, and the proxy offers X25519MLKEM768 first. Reads
-      # `cargo metadata`, compiles nothing; the runner's stable cargo resolves the locked graph.
+      # `cargo metadata`, compiles nothing; installs the pinned minimal toolchain so Cargo
+      # understands every stabilized manifest feature (e.g. Cargo 1.101 `trim-paths`).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry
           key: ${{ runner.os }}-cargo-metadata-${{ hashFiles('medbrains/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-metadata-
       - name: TLS stays post-quantum
-        env:
-          RUSTUP_TOOLCHAIN: stable
         run: |
-          python3 medbrains/scripts/check_pq_tls.py --self-test
-          python3 medbrains/scripts/check_pq_tls.py
+          channel=$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' medbrains/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          RUSTUP_TOOLCHAIN="$channel" python3 medbrains/scripts/check_pq_tls.py --self-test
+          RUSTUP_TOOLCHAIN="$channel" python3 medbrains/scripts/check_pq_tls.py
       # Country literals (₹, +91, en-IN, Asia/Kolkata, ...) move into country packs; existing
       # sites are baselined per file and pattern and only fall (RFC-WORLD-READY §5.3).
       - name: No new India literal outside an India adapter
@@ -243,6 +247,34 @@ jobs:
       - run: python3 medbrains/scripts/check_decisions.py ${BASE_REF:+--base "origin/$BASE_REF"}
         env:
           BASE_REF: ${{ github.base_ref }}
+
+  workflow-and-shell:
+    # No new actionlint or shellcheck (warning+) findings; existing ones are baselined (MB-176).
+    name: Workflows and shell scripts (actionlint + shellcheck)
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install actionlint (checksum-verified)
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          tgz="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tgz}"
+          echo "$ACTIONLINT_SHA256  $tgz" | sha256sum -c -
+          tar -xzf "$tgz" actionlint && install -m 755 actionlint "$HOME/.local/bin/actionlint"
+          rm -f "$tgz" actionlint
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: |
+          python3 medbrains/scripts/check_workflows_and_shell.py --self-test
+          python3 medbrains/scripts/check_workflows_and_shell.py
 
   support-dates:
     # A published end-of-support date may be extended, never cut, and a supported line never
@@ -354,6 +386,11 @@ jobs:
         run: |
           python3 medbrains/scripts/check_ai_gateway.py --self-test
           python3 medbrains/scripts/check_ai_gateway.py
+      # Every new foreign key (migration >= 1546) must have a supporting index (#5971).
+      - name: No new unindexed foreign keys
+        run: |
+          python3 medbrains/scripts/check_unindexed_fks.py --self-test
+          python3 medbrains/scripts/check_unindexed_fks.py
       # The after-merge baseline lowerer (lower-baselines.yml) keeps drops and refuses rises.
       - name: Baseline lowerer never raises
         run: python3 medbrains/scripts/lower_baselines.py --self-test
@@ -416,9 +453,10 @@ jobs:
         working-directory: medbrains/sdks/python
         run: python3 -m unittest discover -s tests
 
-  # The image is built only when a release is published, so a stale base image
-  # surfaced there first (v3.33.0: rust:1.85 against a 1.95 MSRV). This keeps the
-  # two in step on every PR, at the cost of one grep.
+  # The source Dockerfile compiles with the toolchain pinned in rust-toolchain.toml
+  # via rustup on a digest-pinned Debian 12 Rust base image, so toolchain upgrades
+  # never wait on Docker Hub's official rust tag lag while still keeping
+  # rust-toolchain.toml as the single source of truth.
   docker-toolchain:
     name: Dockerfile matches the toolchain
     runs-on: ubuntu-latest
@@ -429,12 +467,19 @@ jobs:
       - working-directory: medbrains
         run: |
           want=$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' rust-toolchain.toml)
-          have=$(sed -nE 's/^FROM rust:([0-9.]+)-.*/\1/p' Dockerfile)
-          echo "rust-toolchain.toml: $want  Dockerfile: $have"
-          if [ -z "$want" ] || [ "$want" != "$have" ]; then
-            echo "::error file=medbrains/Dockerfile::FROM rust:$have must match rust-toolchain.toml ($want)"
+          if [ -z "$want" ]; then
+            echo "::error file=medbrains/rust-toolchain.toml::missing channel pin"
             exit 1
           fi
+          if ! grep -qE '^FROM rust:[0-9.]+-bookworm@sha256:[0-9a-f]{64} AS chef$' Dockerfile; then
+            echo "::error file=medbrains/Dockerfile::chef stage must pin a rust:*-bookworm@sha256:... base image"
+            exit 1
+          fi
+          if ! grep -qE '^COPY rust-toolchain\.toml \./$' Dockerfile || ! grep -q 'rustup toolchain install' Dockerfile; then
+            echo "::error file=medbrains/Dockerfile::must COPY rust-toolchain.toml and install its pinned channel via rustup"
+            exit 1
+          fi
+          echo "rust-toolchain.toml: $want (Dockerfile installs pinned channel via rustup on digest-pinned bookworm base)"
 
   # The OS image's unit rules (os/tests/check-units.sh): nothing answers on the network before setup,
   # a node opens no main-machine port, and the rest. A grep over the tree, no image and no boot, so
@@ -688,6 +733,69 @@ jobs:
           { cargo clippy --locked --workspace --exclude medbrains-desktop --all-targets \
               --keep-going --message-format=json || true; } |
             python3 scripts/check_clippy_tests.py
+
+  # Public API compatibility check for medbrains-kernel (MB-174). Catches accidental
+  # breaking changes to the kernel facade against the PR base branch (or the latest
+  # v* release tag on push). Report-only until observed across kernel PRs; remove
+  # continue-on-error to make it blocking.
+  kernel-semver:
+    needs: changes
+    if: needs.changes.outputs.kernel == 'true'
+    name: "Kernel semver API check (report-only)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: medbrains
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            medbrains/target
+          key: ${{ runner.os }}-cargo-semver-${{ hashFiles('medbrains/rust-toolchain.toml') }}-${{ hashFiles('medbrains/Cargo.lock', 'medbrains/crates/medbrains-kernel/Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-semver-${{ hashFiles('medbrains/rust-toolchain.toml') }}-
+      # Pinned binary + sha256, as the squawk and nextest steps pin theirs.
+      - name: Install cargo-semver-checks
+        env:
+          SEMVER_CHECKS_VERSION: 0.52.0
+          # sha256 of cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz, from the v0.52.0 release.
+          SEMVER_CHECKS_SHA256: 3240d156a489369b42e17dddced9cb4bb3e976dc4a84ab1d93e46e47115e0e4b
+        run: |
+          tgz="cargo-semver-checks-x86_64-unknown-linux-gnu.tar.gz"
+          tmp=$(mktemp -d)
+          curl -fsSLo "$tmp/$tgz" \
+            "https://github.com/obi1kenobi/cargo-semver-checks/releases/download/v$SEMVER_CHECKS_VERSION/$tgz"
+          (cd "$tmp" && echo "$SEMVER_CHECKS_SHA256  $tgz" | sha256sum -c -)
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$tmp/$tgz" -C "$HOME/.local/bin" cargo-semver-checks
+          chmod 755 "$HOME/.local/bin/cargo-semver-checks"
+          rm -rf "$tmp"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check medbrains-kernel public API
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          MERGE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            baseline="origin/$BASE_REF"
+          elif [ -n "$MERGE_BASE" ]; then
+            baseline="$MERGE_BASE"
+          else
+            baseline=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || git rev-parse HEAD^)
+          fi
+          echo "Checking medbrains-kernel against baseline: $baseline"
+          cargo-semver-checks semver-checks -p medbrains-kernel --baseline-rev "$baseline" --release-type minor
 
   schema-and-tenancy:
     # A draft PR spends no build; marking it ready for review runs everything.
@@ -957,6 +1065,14 @@ jobs:
       - name: Build every module and run the unit tests
         working-directory: medbrains/apps/android
         run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+      # For the test report e2e.yml builds (tests.medbrains.in).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: android-junit
+          path: medbrains/apps/android/**/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn
+          retention-days: 30
 
   ios-build:
     needs: changes
@@ -1010,4 +1126,14 @@ jobs:
               -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" \
               ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
           done
-          cd Packages/MedBrainsKit && swift test
+          mkdir -p test-results
+          junit="$PWD/test-results/ios-junit.xml"
+          (cd Packages/MedBrainsKit && swift test --parallel --xunit-output "$junit")
+      # For the test report e2e.yml builds (tests.medbrains.in).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ios-junit
+          path: medbrains/apps/ios/test-results/ios-junit.xml
+          if-no-files-found: warn
+          retention-days: 30

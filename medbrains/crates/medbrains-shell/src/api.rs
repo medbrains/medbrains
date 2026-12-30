@@ -161,6 +161,9 @@ pub(crate) struct State {
     /// How the data disk is protected: "encrypted-tpm2", "encrypted-tpm2-pin",
     /// "unencrypted-chosen" or "unknown".
     pub(crate) disk: String,
+    /// Runtime TPM 2.0 health when the disk is sealed to a TPM; `None` otherwise.
+    #[serde(default)]
+    pub(crate) tpm_ok: Option<bool>,
     pub(crate) machine: Machine,
     pub(crate) network: Network,
 }
@@ -410,8 +413,16 @@ mod tests {
             "network": { "links": [{ "name": "en0", "kind": "ethernet", "cable": true, "addresses": ["10.0.2.15"], "speed_mbps": 1000 }],
                          "gateway": null, "default_link": null, "preferred": null, "fixed": false },
         }));
-        assert!(
-            state.is_ok_and(|s| s.set_up && s.network.links[0].cable && s.network.local.is_none())
-        );
+        assert!(state.is_ok_and(|s| s.set_up
+            && s.network.links[0].cable
+            && s.network.local.is_none()
+            && s.tpm_ok.is_none()));
+        let degraded: Result<State, _> = serde_json::from_value(json!({
+            "set_up": true, "role": "main", "hospital": "City", "main_ready": true, "clock": "verified",
+            "timezone": "Asia/Kolkata", "firewall": true, "disk": "encrypted-tpm2", "tpm_ok": false,
+            "machine": { "system": "running", "failed": [], "memory_total_kb": 10, "memory_available_kb": 5, "disk_total": 8, "disk_used": 2 },
+            "network": { "links": [], "gateway": null, "default_link": null, "preferred": null, "fixed": false },
+        }));
+        assert!(degraded.is_ok_and(|s| s.tpm_ok == Some(false)));
     }
 }

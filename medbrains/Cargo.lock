@@ -5530,7 +5530,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-abdm"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "reqwest",
  "serde",
@@ -5542,7 +5542,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-abdm-fake-gateway"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5554,7 +5554,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-adapter-sdk"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5576,12 +5576,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
 [[package]]
 name = "medbrains-agent"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5699,7 +5701,6 @@ dependencies = [
  "medbrains-seed",
  "medbrains-server-core",
  "rust_decimal",
- "schemars 1.2.3",
  "serde",
  "serde_json",
  "sqlx",
@@ -5724,12 +5725,9 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "hex",
- "medbrains-core",
- "serde",
  "sha2 0.11.1",
  "subtle",
  "thiserror 2.0.21",
- "uuid",
 ]
 
 [[package]]
@@ -5992,21 +5990,18 @@ dependencies = [
 
 [[package]]
 name = "medbrains-bridge"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.22.1",
  "clap",
- "hex",
  "hostname",
  "medbrains-adapter-sdk",
  "reqwest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.11.1",
- "thiserror 2.0.21",
  "time",
  "tokio",
  "toml 0.8.2",
@@ -6113,7 +6108,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-clinical-core"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6281,7 +6276,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-control-plane"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
  "medbrains-core",
@@ -6292,7 +6287,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-control-plane-api"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -6312,7 +6307,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-core"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "async-trait",
  "aws-lc-rs",
@@ -6411,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-db"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "chrono",
  "hex",
@@ -6455,9 +6450,10 @@ dependencies = [
 
 [[package]]
 name = "medbrains-desktop"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
+ "medbrains-desktop-sync",
  "reqwest",
  "serde",
  "serde_json",
@@ -6475,6 +6471,48 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "medbrains-desktop-print"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "medbrains-desktop-sync"
+version = "3.36.1"
+dependencies = [
+ "async-trait",
+ "reqwest",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "medbrains-desktop-vault"
+version = "3.36.1"
+dependencies = [
+ "argon2",
+ "hkdf 0.13.0",
+ "hmac 0.13.0",
+ "medbrains-crypto",
+ "rand 0.10.3",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -6644,7 +6682,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-edge"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6652,7 +6690,6 @@ dependencies = [
  "iroh",
  "iroh-mdns-address-lookup",
  "loro",
- "mdns-sd",
  "medbrains-core",
  "medbrains-offline-core",
  "serde",
@@ -6662,14 +6699,13 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
- "tokio-tungstenite 0.24.0",
  "tracing",
  "uuid",
 ]
 
 [[package]]
 name = "medbrains-edge-app"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -6693,7 +6729,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-edge-rn"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "getrandom 0.4.3",
  "hex",
@@ -6738,7 +6774,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-error-tracking"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "hex",
@@ -6786,7 +6822,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-fastdb"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -6808,7 +6844,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-fhir-api"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "chrono",
@@ -6878,7 +6914,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-health-services"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "chrono",
  "medbrains-authz-gate",
@@ -6950,7 +6986,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-hrms-gateway"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "axum",
  "chrono",
@@ -7067,10 +7103,9 @@ dependencies = [
 
 [[package]]
 name = "medbrains-integration-hub"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde",
- "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -7162,7 +7197,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-kernel"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "chrono",
  "medbrains-authz",
@@ -7189,10 +7224,10 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-db-topology",
+ "medbrains-health-services",
  "medbrains-lab",
  "medbrains-server-core",
  "medbrains-sop-flows",
- "medbrains-telehealth",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -7246,7 +7281,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-loadtest"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "goose",
  "reqwest",
@@ -7314,6 +7349,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "medbrains-mbz"
+version = "3.36.1"
+dependencies = [
+ "aws-lc-rs",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "medbrains-mfa"
 version = "0.1.0"
 dependencies = [
@@ -7321,10 +7366,10 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "chrono",
- "ed25519-dalek",
  "getrandom 0.4.3",
  "hex",
  "medbrains-core",
+ "medbrains-crypto",
  "medbrains-db",
  "medbrains-kernel",
  "medbrains-server-core",
@@ -7349,6 +7394,7 @@ dependencies = [
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-kernel",
  "medbrains-server-core",
  "medbrains-server-services",
  "rust_decimal",
@@ -7517,7 +7563,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-offline-core"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "ed25519-dalek",
  "lru",
@@ -7620,7 +7666,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-os-setup"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "argon2",
  "data-encoding",
@@ -7635,14 +7681,14 @@ dependencies = [
 
 [[package]]
 name = "medbrains-os-test"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "medbrains-os-update"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -7669,7 +7715,6 @@ dependencies = [
  "medbrains-db-migrations",
  "medbrains-server-core",
  "medbrains-server-services",
- "medbrains-workflow",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -7947,6 +7992,7 @@ dependencies = [
  "chrono",
  "medbrains-core",
  "medbrains-db",
+ "medbrains-health-services",
  "medbrains-server-core",
  "rust_decimal",
  "serde",
@@ -8066,7 +8112,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-printing"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "printers",
  "serde",
@@ -8076,7 +8122,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-proxy"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8129,6 +8175,7 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-kernel",
+ "medbrains-mbz",
  "medbrains-notifications",
  "medbrains-outbox",
  "medbrains-server-core",
@@ -8139,6 +8186,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
 ]
@@ -8153,7 +8201,6 @@ dependencies = [
  "medbrains-core",
  "medbrains-db",
  "medbrains-server-core",
- "medbrains-workflow",
  "rust_decimal",
  "serde",
  "serde_json",
@@ -8255,7 +8302,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-security-intel"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "argon2",
  "async-trait",
@@ -8294,7 +8341,7 @@ dependencies = [
 
 [[package]]
 name = "medbrains-server"
-version = "3.36.0"
+version = "3.36.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -8696,8 +8743,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "hex",
  "medbrains-authz-gate",
  "medbrains-core",
+ "medbrains-crypto",
  "medbrains-db",
  "medbrains-server-core",
  "medbrains-server-services",
@@ -8752,20 +8801,25 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "futures",
  "medbrains-authz",
  "medbrains-authz-gate",
  "medbrains-core",
  "medbrains-db",
  "medbrains-health-services",
+ "medbrains-kernel",
  "medbrains-outbox",
  "medbrains-server-core",
  "medbrains-server-services",
+ "reqwest",
  "rust_decimal",
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
+ "wiremock",
 ]
 
 [[package]]

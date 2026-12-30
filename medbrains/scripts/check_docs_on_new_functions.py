@@ -14,6 +14,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+try:
+    import medignore
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import medignore
+
 RUST = re.compile(r"^\s*(pub(\([^)]*\))?\s+)?(const\s+)?(async\s+)?(unsafe\s+)?fn\s+\w+")
 TS = re.compile(
     r"^\s*(export\s+)?(default\s+)?(async\s+)?function\s+\w+"
@@ -127,7 +133,12 @@ def main() -> int:
     failures = []
     for path, added in added_lines(base).items():
         suffix = Path(path).suffix
-        if suffix not in LANGUAGES or EXEMPT_PATH.search(path) or not Path(path).exists():
+        if (
+            suffix not in LANGUAGES
+            or EXEMPT_PATH.search(path)
+            or medignore.is_ignored("docs-new-fn", path)
+            or not Path(path).exists()
+        ):
             continue
         lines = Path(path).read_text(encoding="utf-8").splitlines()
         failures += [f"{path}:{number}" for number in undocumented(lines, added, suffix)]

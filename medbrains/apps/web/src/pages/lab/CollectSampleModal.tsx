@@ -13,6 +13,7 @@ import { PatientNameCell } from "@/components/PatientNameCell";
 import { Badge, Button, Input, Modal } from "@/components/ui";
 import { statusColor } from "@/lib/status-colors";
 import styles from "./lab-workbench.module.scss";
+import { SpecimenTubeBadge } from "./SpecimenTubeBadge";
 import { toBadgeTone } from "./shared";
 
 interface CollectSampleModalProps {
@@ -102,11 +103,7 @@ function CollectOrderSummary({
               {displayCode}
             </Text>
           )}
-          {test?.sample_type && (
-            <Badge tone="neutral" size="xs">
-              {test.sample_type}
-            </Badge>
-          )}
+          {test?.sample_type && <SpecimenTubeBadge sampleType={test.sample_type} />}
           <Text size="xs" c="dimmed" ff="monospace">
             {`#${order.id.slice(0, 8)}`}
           </Text>

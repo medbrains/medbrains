@@ -130,7 +130,7 @@ async fn a_sealed_in_date_pack_goes_back_on_its_batch() {
 async fn opened_cold_chain_and_expired_packs_are_quarantined_then_destroyed_on_record() {
     let _serial = SERIAL.lock().await;
     let app = common::spawn_app().await;
-    let setup = setup(&app).await;
+    let mut setup = setup(&app).await;
     open_store(&app, &setup).await;
     stores_off(&app, &setup).await;
     let opened = item(&app, &setup, &otc("Aopenamol", false)).await;
@@ -242,6 +242,21 @@ async fn opened_cold_chain_and_expired_packs_are_quarantined_then_destroyed_on_r
     .fetch_one(&app.db)
     .await
     .expect("controlled pack");
+    let dept = Uuid::new_v4();
+    let a = crate::dispense_world::staff(&app, &setup.csrf, ("pharmacist", dept), &[]).await;
+    let witness = crate::dispense_world::staff(&app, &setup.csrf, ("pharmacist", dept), &[]).await;
+    let lg: Value = app
+        .post_json(
+            &app.client,
+            "/api/auth/login",
+            &json!({"username": a.username, "password": a.password}),
+        )
+        .await
+        .json()
+        .await
+        .expect("login");
+    setup.csrf = lg["csrf_token"].as_str().unwrap_or_default().to_owned();
+    app.step_up(&app.client, &setup.csrf, &a.password).await;
     let body = json!({ "ids": [controlled], "witness_name": "S. Witness" });
     let (status, _) = staff(
         &app,
@@ -256,9 +271,8 @@ async fn opened_cold_chain_and_expired_packs_are_quarantined_then_destroyed_on_r
         StatusCode::BAD_REQUEST,
         "no witness, no destruction"
     );
-    let witness = common::provision_staff(&app, &setup.csrf, "pharmacist", &[]).await;
     let body = json!({ "ids": [controlled], "witness_name": "Test pharmacist",
-                       "witness_user_id": witness.user_id });
+                       "witness_user_id": witness.user_id, "witness_password": witness.password });
     let (status, done) = staff(
         &app,
         &setup,

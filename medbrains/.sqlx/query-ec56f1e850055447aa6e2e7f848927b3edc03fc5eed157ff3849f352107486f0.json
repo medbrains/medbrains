@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pharmacy_catalog SET current_stock = current_stock - $1, updated_at = now() WHERE id = $2 AND tenant_id = $3 AND current_stock >= $1 RETURNING current_stock",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "current_stock",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ec56f1e850055447aa6e2e7f848927b3edc03fc5eed157ff3849f352107486f0"
+}

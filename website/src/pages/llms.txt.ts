@@ -6,6 +6,7 @@ import { MODULE_PAGES } from "../data/modules";
 import { COMMITMENTS as AI_COMMITMENTS, DATA_LIVE, DATA_NEXT, HOW_WE_CHECK, LIVE, PROTECTION, SCOPE } from "../data/ai-safety";
 import { OS_HARDWARE, OS_HARDWARE_CAVEAT, OS_JOIN, OS_NOT_DONE, OS_ROLES } from "../data/os";
 import { CHARGES, PASS_THROUGH, PILOT, PLAN_TIERS, SEVA, STEPS, SUPPORT_US } from "../data/pricing";
+import { COMPLIANCE_MATRIX, RESEARCH_GUARANTEES, SEVA_PROGRAM, TRUST_PROOFS } from "../data/trust";
 import { DEMO_SANDBOX } from "../consts";
 import { getPosts } from "../lib/blog";
 
@@ -64,6 +65,14 @@ export const GET: APIRoute = async ({ site }) => {
     ...DATA_LIVE.map((d) => `- ${d.title}: ${d.body}`),
     ...DATA_NEXT.map((d) => `- Being completed now: ${d}`),
     link("AI and data safety", "/ai-and-data-safety", "how MedBrains uses AI and protects hospital and patient data"),
+    "",
+    "## Public Enterprise Trust Center (/trust)",
+    "- Model: Red Hat for Hospitals — 100% inspectable GNU AGPL-3.0 source code backed by enterprise SLAs, live public telemetry, signed releases, and zero vendor lock-in.",
+    ...TRUST_PROOFS.map((p) => `- ${p.title}: ${p.href} — ${p.body}`),
+    ...COMPLIANCE_MATRIX.map((c) => `- ${c.framework}: Shipped: ${c.shippedControls} Status: ${c.auditStatus}`),
+    ...RESEARCH_GUARANTEES.map((g) => `- Research privacy, ${g.title.toLowerCase()}: ${g.body}`),
+    `- ${SEVA_PROGRAM.eyebrow}: ${SEVA_PROGRAM.body}`,
+    link("Trust Center", "/trust", "public security telemetry, cosign/SBOM verification, honest compliance status, consented federated research rules, and MedBrains Seva"),
     "",
     "## MedBrains OS",
     "- One open operating system (Debian-based, x86-64 and arm64) for every machine in the hospital; the role is chosen on the first-boot screen. One server holds the records; other machines are small, replaceable nodes.",

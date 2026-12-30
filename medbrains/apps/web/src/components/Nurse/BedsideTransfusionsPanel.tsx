@@ -2,7 +2,7 @@ import { Group, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { useHasPermission } from "@medbrains/stores";
 import type { BedsideTransfusion } from "@medbrains/types";
-import { P } from "@medbrains/types";
+import { bloodGroupLabel, P } from "@medbrains/types";
 import { IconActivity, IconDroplet, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -75,7 +75,7 @@ export function BedsideTransfusionsPanel({ admissionId }: Props) {
       key: "product_type",
       label: "Product",
       render: (t: BedsideTransfusion) =>
-        `${(t.product_type ?? "—").toUpperCase()} · ${t.blood_group ?? "?"}${t.rh_factor ?? ""}`,
+        `${(t.product_type ?? "—").toUpperCase()} · ${bloodGroupLabel(t.blood_group)}`,
     },
     {
       key: "transfusion_start_time",

@@ -43,6 +43,7 @@ test.describe("clinical lists during an outage", () => {
     await expect(page.getByText("Bed counts didn't load")).toBeVisible();
     await expect(page.getByText("Beds didn't load")).toBeVisible();
     await expect(page.getByText("No beds found.")).toHaveCount(0);
+    await expect(page.getByText("0 / 0")).toHaveCount(0);
   });
 
   test("the vitals counter says the queue did not load, not that nobody waits", async ({

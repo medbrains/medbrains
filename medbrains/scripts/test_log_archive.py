@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Unit tests for the OS appliance CERT-In 180-day tamper-evident log archiver."""
 from __future__ import annotations
-import datetime, hashlib, json, os, shutil, stat, subprocess, sys, tarfile, tempfile, unittest
+import datetime, hashlib, hmac, json, os, shutil, stat, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "os/mkosi.extra/usr/lib/medbrains/log-archive"
+STANDALONE_SCRIPT = Path(__file__).resolve().parent.parent / "deploy/standalone/medbrains-log-archive"
 
 def run_cli(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     """Execute the log-archive CLI script and return the completed process."""
@@ -19,11 +20,11 @@ class LogArchiveTests(unittest.TestCase):
         self.root = self.tmp / "archive"
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def _archive_day(self, day: str, content: str, env: dict[str, str] | None = None) -> None:
+    def _archive_day(self, day: str, content: str, env: dict[str, str] | None = None, extra: tuple[str, ...] = ()) -> None:
         """Archive a synthetic log payload for a given ISO date and assert success."""
         src = self.tmp / f"{day}.log"
         src.write_text(content, encoding="utf-8")
-        self.assertEqual(run_cli("archive", "--date", day, "--root", str(self.root), "--input-file", str(src), env=env).returncode, 0)
+        self.assertEqual(run_cli("archive", "--date", day, "--root", str(self.root), "--input-file", str(src), *extra, env=env).returncode, 0)
 
     def test_three_day_chain_builds_and_verifies(self) -> None:
         """A 3-day hash chain links prev_day_sha256 sequentially and passes verify."""
@@ -87,6 +88,36 @@ class LogArchiveTests(unittest.TestCase):
         m = json.loads((self.root / "2026-10-05" / "manifest.json").read_text())
         self.assertTrue(m["sealed"] and m["archive_file"] == "logs.gz.age" and (self.root / "2026-10-05" / "logs.gz.age").exists() and not (self.root / "2026-10-05" / "logs.gz").exists())
         self.assertEqual(run_cli("verify", "--root", str(self.root)).returncode, 0)
+
+    def test_hmac_chain_verify_and_downgrade_refusal(self) -> None:
+        """Keyed HMAC-SHA256 archives require the key to verify/prune/export and refuse downgrade."""
+        kf, bad_k = self.tmp / "hmac.key", self.tmp / "wrong.key"
+        kf.write_text("cert-in-hmac-secret\n"); bad_k.write_text("wrong\n")
+        self._archive_day("2026-10-01", "d1\n", extra=("--hmac-key-file", str(kf)))
+        self._archive_day("2026-10-02", "d2\n", env={**os.environ, "LOG_ARCHIVE_HMAC_KEY_FILE": str(kf)})
+        m1 = json.loads((self.root / "2026-10-01/manifest.json").read_text())
+        self.assertEqual((m1["chain_alg"], m1["chain_sha256"]), ("hmac-sha256", hmac.new(b"cert-in-hmac-secret", f"{'0'*64}:2026-10-01:{m1['archive_sha256']}".encode(), hashlib.sha256).hexdigest()))
+        self.assertEqual(run_cli("verify", "--root", str(self.root), "--hmac-key-file", str(kf)).returncode, 0)
+        for bad in ((), ("--hmac-key-file", str(bad_k))):
+            self.assertNotEqual(run_cli("verify", "--root", str(self.root), *bad).returncode, 0)
+        (self.tmp / "d3.log").write_text("u\n")
+        self.assertNotEqual(run_cli("archive", "--date", "2026-10-03", "--root", str(self.root), "--input-file", str(self.tmp / "d3.log")).returncode, 0)
+        self.assertEqual(run_cli("export", "--root", str(self.root), "--hmac-key-file", str(kf), "--from", "2026-10-01", "--to", "2026-10-02", "--out", str(self.tmp / "h.tgz")).returncode, 0)
+        self.assertEqual(run_cli("prune", "--root", str(self.root), "--hmac-key-file", str(kf), "--retention-days", "1", "--today", "2026-10-03").returncode, 0)
+        m2p = self.root / "2026-10-02/manifest.json"; m2 = json.loads(m2p.read_text()); m2["chain_alg"] = "sha256"
+        m2["chain_sha256"] = hashlib.sha256(f"{m2['prev_day_sha256']}:2026-10-02:{m2['archive_sha256']}".encode()).hexdigest(); m2p.write_text(json.dumps(m2))
+        self.assertNotEqual(run_cli("verify", "--root", str(self.root), "--hmac-key-file", str(kf)).returncode, 0)
+
+    def test_standalone_shell_hmac_manifest(self) -> None:
+        """Standalone medbrains-log-archive writes HMAC-SHA256 chain_sha256 and chain_alg when keyed."""
+        bd, s3, st = self.tmp / "shbin", self.tmp / "s3", self.tmp / "state"; bd.mkdir(); s3.mkdir()
+        for n, b in (("date", "#!/bin/sh\necho 2026-10-02\n"), ("journalctl", "#!/bin/sh\necho '{\"M\":1}'\n"), ("sha256sum", f'#!{sys.executable}\nimport hashlib,sys\nprint(hashlib.sha256(open(sys.argv[1],"rb").read() if len(sys.argv)>1 else sys.stdin.buffer.read()).hexdigest()+"  -")\n'), ("aws", f'#!{sys.executable}\nimport pathlib,shutil,sys\nshutil.copyfile(sys.argv[3],pathlib.Path("{s3}")/pathlib.Path(sys.argv[4]).name)\n')):
+            p = bd / n; p.write_text(b); p.chmod(p.stat().st_mode | stat.S_IXUSR)
+        kf = self.tmp / "sh.key"; kf.write_text("sh-secret\n")
+        res = subprocess.run(["bash", str(STANDALONE_SCRIPT), "--hmac-key-file", str(kf), "2026-10-01"], capture_output=True, text=True, check=False, env={**os.environ, "PATH": f"{bd}:{os.environ.get('PATH', '')}", "LOG_ARCHIVE_BUCKET": "b", "LOG_ARCHIVE_FILES": str(self.tmp / "none*"), "LOG_ARCHIVE_STATE_DIR": str(st)})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        m = json.loads((s3 / "manifest.json").read_text())
+        self.assertEqual((m["chain_alg"], m["chain_sha256"]), ("hmac-sha256", hmac.new(b"sh-secret", f"{'0'*64}:2026-10-01:{m['archive_sha256']}:".encode(), hashlib.sha256).hexdigest()))
 
 if __name__ == "__main__":
     unittest.main()
