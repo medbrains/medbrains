@@ -24,6 +24,9 @@ use medbrains_server_core::{
 };
 
 pub mod delivery;
+mod html_fallback;
+#[cfg(test)]
+mod html_fallback_tests;
 mod renderer;
 pub mod sources;
 mod templates;
@@ -36,6 +39,9 @@ pub struct RenderRequest {
     pub template_code: String,
     pub source_id: Uuid,
     pub watermark: Option<String>,
+    /// When true and no Gotenberg renderer is configured, return rendered HTML for native print.
+    #[serde(default)]
+    pub allow_html_fallback: bool,
 }
 
 /// Resolve template HTML + geometry: tenant override from
@@ -190,6 +196,17 @@ pub struct StoredPdf {
     pub filed_to_mrd: bool,
 }
 
+/// Opens a tenant- and department-scoped transaction for rendering a document.
+pub(crate) async fn begin_render_tx(
+    state: &AppState,
+    claims: &Claims,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, AppError> {
+    let mut tx = state.db.begin().await?;
+    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
+        .await?;
+    Ok(tx)
+}
+
 /// Render `template_code` for `source_id` as `claims` — the template's
 /// print-data handler checks their permission and access — through
 /// Gotenberg, store the PDF and record it in `document_outputs`.
@@ -205,49 +222,18 @@ pub async fn render_stored(
     watermark: Option<&str>,
 ) -> Result<StoredPdf, AppError> {
     let gotenberg = renderer(state)?;
-
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
-
-    let template = SYSTEM_TEMPLATES
-        .iter()
-        .find(|t| t.code == template_code)
-        .ok_or_else(|| AppError::BadRequest(format!("unknown template_code '{template_code}'")))?;
-    let (html_template, paper, margins) =
-        resolve_template(&mut tx, claims.tenant_id, template_code).await?;
-
-    // Bind live data — context builders reuse the print_data fetchers.
-    let (mut context, patient_id) =
-        templates::build_context(state, claims, template.code, source_id).await?;
-
-    let watermark = watermark
-        .filter(|w| {
-            matches!(
-                *w,
-                "none" | "draft" | "confidential" | "copy" | "duplicate" | "cancelled"
-            )
-        })
-        .unwrap_or("none");
-    let watermark = sign_or_mark_draft(&mut context, watermark);
-    stamp_signature_qr(&mut context)?;
-    // The hospital's local time on the signatures and the footer, never UTC.
-    let generated_at =
-        medbrains_print_data::stamp_print_times(&mut tx, &claims.tenant_id, &mut context).await?;
-
-    if let Some(obj) = context.as_object_mut() {
-        obj.insert(
-            "branding".to_owned(),
-            branding_context(&mut tx, claims.tenant_id).await?,
-        );
-        obj.insert("watermark".to_owned(), serde_json::json!(watermark));
-        obj.insert("generated_at".to_owned(), serde_json::json!(generated_at));
-    }
-
-    let html = medbrains_print::engine::render_html(&html_template, &context)
-        .map_err(|e| AppError::Internal(format!("template render: {}", error_chain(&e))))?;
+    let mut tx = begin_render_tx(state, claims).await?;
+    let rendered = html_fallback::render_html_for_source(
+        state,
+        &mut tx,
+        claims,
+        template_code,
+        source_id,
+        watermark,
+    )
+    .await?;
     let pdf = gotenberg
-        .html_to_pdf(&html, paper, margins)
+        .html_to_pdf(&rendered.html, rendered.paper, rendered.margins)
         .await
         .map_err(|e| render_failure(&e))?;
 
@@ -256,7 +242,7 @@ pub async fn render_stored(
         "{}/documents/{month}/{}/{}.pdf",
         claims.tenant_id,
         Uuid::new_v4(),
-        template.code
+        rendered.template.code
     );
     state
         .documents_store
@@ -265,11 +251,18 @@ pub async fn render_stored(
         .map_err(|e| AppError::Internal(format!("document store: {e}")))?;
 
     let document_output_id = record_output(
-        &mut tx, claims, template, source_id, patient_id, &file_key, &pdf, &context, watermark,
+        &mut tx,
+        claims,
+        rendered.template,
+        source_id,
+        rendered.patient_id,
+        &file_key,
+        &pdf,
+        &rendered.context,
+        rendered.watermark,
     )
     .await?;
-    // A brick may file its print as it is made (the case sheet goes to MRD).
-    let filed_to_mrd = match sources::find(template.code).and_then(|s| s.on_stored) {
+    let filed_to_mrd = match sources::find(rendered.template.code).and_then(|s| s.on_stored) {
         Some(file) => file(&mut tx, claims.tenant_id, source_id, document_output_id).await?,
         None => false,
     };
@@ -278,7 +271,7 @@ pub async fn render_stored(
     Ok(StoredPdf {
         document_output_id,
         file_key,
-        title: template.title,
+        title: rendered.template.title,
         pdf,
         filed_to_mrd,
     })
@@ -291,20 +284,9 @@ pub async fn render_document(
     Json(body): Json<RenderRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_permission(&claims, permissions::patients::VIEW)?;
-    let out = render_stored(
-        &state,
-        &claims,
-        &body.template_code,
-        body.source_id,
-        body.watermark.as_deref(),
-    )
-    .await?;
-    Ok(Json(serde_json::json!({
-        "filed_to_mrd": out.filed_to_mrd,
-        "document_output_id": out.document_output_id,
-        "file_key": out.file_key,
-        "download_url": format!("/api/documents/{}/download", out.document_output_id),
-    })))
+    Ok(Json(
+        html_fallback::render_document_json(&state, &claims, &body).await?,
+    ))
 }
 
 /// GET /api/documents/{id}/download — stream the stored PDF through

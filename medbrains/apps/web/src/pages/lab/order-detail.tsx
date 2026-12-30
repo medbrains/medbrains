@@ -1,6 +1,6 @@
 // Lab LabOrderDetail — split from lab.tsx (pure move).
 
-import { Box, Group, Select, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import { Box, Group, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useHasPermission } from "@medbrains/stores";
@@ -14,7 +14,6 @@ import type {
   LabResult,
   LabResultAmendment,
   LabTestDefaults,
-  ResultInput,
 } from "@medbrains/types";
 import { P, patientFlowJourneyContext } from "@medbrains/types";
 import { IconAlertTriangle, IconPlus, IconRefresh, IconRobot, IconSend } from "@tabler/icons-react";
@@ -33,8 +32,9 @@ import { CriticalCall } from "./critical-call";
 import { CumulativeTrendDrawer } from "./cumulative-drawer";
 import { LabOrderHeader } from "./LabOrderHeader";
 import { LabOrderStepBar } from "./LabOrderStepBar";
+import { type LabResultDraftRow, LabResultEntryGrid } from "./LabResultEntryGrid";
 import styles from "./lab-workbench.module.scss";
-import { flagColors, toLabResultFlag } from "./shared";
+import { flagColors } from "./shared";
 
 /**
  * A catalogue value worth pre-filling.
@@ -60,20 +60,22 @@ function usableDefault(value: string | null | undefined): string | undefined {
  * previously derived from the values themselves, which changed on every
  * keystroke and cost the field its focus each time.
  */
-type ResultRow = ResultInput & { rowId: string };
+type ResultRow = LabResultDraftRow;
 
 let nextResultRowId = 0;
 
+/** Builds one editable result row pre-filled with single-analyte catalog defaults. */
 function newResultRow(test?: LabTestDefaults | null): ResultRow {
   nextResultRowId += 1;
+  const unit = usableDefault(test?.unit);
+  const range = usableDefault(test?.normal_range);
+  const singleAnalyteName = unit || range ? (test?.name ?? "") : "";
   return {
     rowId: `result-${nextResultRowId}`,
-    // A single-analyte test names itself; a panel does not, so the parameter
-    // stays empty and the bench says which analyte this line is.
-    parameter_name: "",
+    parameter_name: singleAnalyteName,
     value: "",
-    unit: usableDefault(test?.unit),
-    normal_range: usableDefault(test?.normal_range),
+    unit,
+    normal_range: range,
   };
 }
 
@@ -750,84 +752,14 @@ export function LabOrderDetail({
           {canCreateResult &&
             (order.status === "processing" || order.status === "sample_collected") &&
             resultFormOpen && (
-              <Box className={styles.subPanel}>
-                <Stack gap="xs">
-                  {resultInputs.map((ri, idx) => {
-                    /** Updates one editable result row in the manual entry form. */
-                    const patch = (change: Partial<ResultRow>) =>
-                      setResultInputs((rows) =>
-                        rows.map((row, i) => (i === idx ? { ...row, ...change } : row)),
-                      );
-                    return (
-                      <Group key={ri.rowId} align="flex-end" grow>
-                        <TextInput
-                          label={idx === 0 ? t("parameter") : undefined}
-                          aria-label={t("parameter")}
-                          placeholder="Haemoglobin"
-                          value={ri.parameter_name}
-                          onChange={(e) => patch({ parameter_name: e.currentTarget.value })}
-                        />
-                        <TextInput
-                          label={idx === 0 ? t("value") : undefined}
-                          aria-label={t("value")}
-                          placeholder="13.4"
-                          value={ri.value}
-                          onChange={(e) => patch({ value: e.currentTarget.value })}
-                        />
-                        <TextInput
-                          label={idx === 0 ? t("unit") : undefined}
-                          aria-label={t("unit")}
-                          placeholder="g/dL"
-                          value={ri.unit ?? ""}
-                          onChange={(e) => patch({ unit: e.currentTarget.value || undefined })}
-                        />
-                        <TextInput
-                          label={idx === 0 ? "Reference range" : undefined}
-                          aria-label="Reference range"
-                          placeholder="13.0-17.0"
-                          value={ri.normal_range ?? ""}
-                          onChange={(e) =>
-                            patch({ normal_range: e.currentTarget.value || undefined })
-                          }
-                        />
-                        <Select
-                          label={idx === 0 ? t("flag") : undefined}
-                          aria-label={t("flag")}
-                          placeholder="—"
-                          data={[
-                            "normal",
-                            "low",
-                            "high",
-                            "critical_low",
-                            "critical_high",
-                            "abnormal",
-                          ]}
-                          clearable
-                          value={ri.flag ?? null}
-                          onChange={(v) => patch({ flag: toLabResultFlag(v) })}
-                        />
-                      </Group>
-                    );
-                  })}
-                  <Group>
-                    <Button
-                      tone="secondary"
-                      size="xs"
-                      onClick={() => setResultInputs([...resultInputs, newResultRow(data?.test)])}
-                    >
-                      Add Row
-                    </Button>
-                    <Button
-                      tone="primary"
-                      size="xs"
-                      onClick={() => addResultsMutation.mutate()}
-                      loading={addResultsMutation.isPending}
-                    >
-                      Save Results
-                    </Button>
-                  </Group>
-                </Stack>
-              </Box>
+              <LabResultEntryGrid
+                rows={resultInputs}
+                test={data?.test}
+                pending={addResultsMutation.isPending}
+                onChangeRows={setResultInputs}
+                onAddRow={() => setResultInputs((prev) => [...prev, newResultRow(data?.test)])}
+                onSubmit={() => addResultsMutation.mutate()}
+              />
             )}
         </Stack>
       </Box>

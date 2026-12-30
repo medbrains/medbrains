@@ -13,7 +13,12 @@ use super::Transport;
 use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use std::time::Duration;
-use tracing::{debug, info};
+use tracing::{debug, error, info};
+
+/// Hard ceiling for bridge-ingress health requests (OS-PRINCIPLES §7).
+const WSS_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Hard ceiling for establishing a TCP/TLS connection to bridge-ingress.
+const WSS_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone)]
 pub(crate) struct WssTransport {
@@ -23,15 +28,32 @@ pub(crate) struct WssTransport {
 
 impl WssTransport {
     /// A transport that proxies through the bridge ingress at `bridge_ingress_url`.
-    pub(crate) fn new(bridge_ingress_url: String) -> Self {
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
-        Self {
+    ///
+    /// # Errors
+    /// Returns an error if the bounded `reqwest::Client` cannot be constructed; never
+    /// falls back to a timeout-less client (#5981).
+    pub(crate) fn new(bridge_ingress_url: String) -> Result<Self> {
+        let builder = reqwest::Client::builder()
+            .connect_timeout(WSS_CONNECT_TIMEOUT)
+            .timeout(WSS_REQUEST_TIMEOUT);
+        Self::from_builder(bridge_ingress_url, builder)
+    }
+
+    /// Build a `WssTransport` from an explicit `reqwest::ClientBuilder`, logging and
+    /// surfacing client build errors rather than falling back to an unbounded client.
+    fn from_builder(bridge_ingress_url: String, builder: reqwest::ClientBuilder) -> Result<Self> {
+        let client = builder.build().map_err(|err| {
+            error!(
+                error = %err,
+                ingress = %bridge_ingress_url,
+                "failed to build bounded HTTP client for wss transport"
+            );
+            anyhow!("failed to build bounded HTTP client for wss transport: {err}")
+        })?;
+        Ok(Self {
             bridge_ingress_url,
             client,
-        }
+        })
     }
 }
 
@@ -92,7 +114,7 @@ mod tests {
 
     #[test]
     fn cloud_url_proxies_through_ingress() {
-        let t = WssTransport::new("https://bridge-prod.medbrains.cloud".into());
+        let t = WssTransport::new("https://bridge-prod.medbrains.cloud".into()).unwrap();
         assert_eq!(
             t.cloud_url("https://api.medbrains.cloud/v1/events?tenant=A"),
             "https://bridge-prod.medbrains.cloud/v1/events?tenant=A"
@@ -101,10 +123,25 @@ mod tests {
 
     #[test]
     fn cloud_url_handles_trailing_slash_in_ingress() {
-        let t = WssTransport::new("https://bridge-prod.medbrains.cloud/".into());
+        let t = WssTransport::new("https://bridge-prod.medbrains.cloud/".into()).unwrap();
         assert_eq!(
             t.cloud_url("https://api.medbrains.cloud/v1/events"),
             "https://bridge-prod.medbrains.cloud/v1/events"
+        );
+    }
+
+    #[test]
+    fn client_builder_failure_returns_error_instead_of_unbounded_fallback() {
+        // Trigger a guaranteed reqwest::ClientBuilder::build() error via an invalid
+        // default header value (control byte) — verify no silent fallback occurs.
+        let bad_builder = reqwest::Client::builder().user_agent("\n\rbad-ua");
+        let err =
+            WssTransport::from_builder("https://bridge-prod.medbrains.cloud".into(), bad_builder)
+                .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("failed to build bounded HTTP client"),
+            "unexpected error: {err}"
         );
     }
 
@@ -112,7 +149,7 @@ mod tests {
     async fn unreachable_ingress_returns_err() {
         // Use a non-routable IP so the connection fails fast (timeout
         // is 10s but DNS/connect failure is quick on most systems).
-        let t = WssTransport::new("https://127.0.0.1:1".into());
+        let t = WssTransport::new("https://127.0.0.1:1".into()).unwrap();
         let err = t.verify_health().await.unwrap_err();
         let msg = format!("{err:?}");
         assert!(msg.contains("bridge-ingress") || msg.contains("could not reach"));

@@ -4,12 +4,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Group, Loader, Modal, Select, Stack, Text, Textarea } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import { notifications } from "@mantine/notifications";
-import type {
-  AppointmentRecurrenceFormValue,
-  AppointmentTypeFormValue,
-  BookAppointmentFormInput,
-} from "@medbrains/schemas";
 import {
+  type AppointmentRecurrenceFormValue,
+  type AppointmentTypeFormValue,
+  type BookAppointmentFormInput,
   bookAppointmentFormSchema,
   toAppointmentRecurrenceFormValue,
   toAppointmentTypeFormValue,
@@ -19,8 +17,10 @@ import type { AvailableSlot, DepartmentRow, SetupUser } from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { IconCheck } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { PANEL_COMPONENTS } from "@/components/panels/registry";
+import { usePanels } from "@/components/panels/use-panels";
 import { Button, toast } from "@/components/ui";
 import { parseDate } from "@/lib/date-utils";
 import { appointmentsService } from "@/services/appointments.service";
@@ -50,6 +50,20 @@ const DEFAULT_BOOK_APPOINTMENT_VALUES: BookAppointmentFormInput = {
   recurrence_pattern: null,
   recurrence_count: "4",
 };
+
+/** Non-blocking brick panels registered for `opd.booking` once a patient is picked. */
+function BookingCoverageStrip({ patientId }: { patientId: string | null }) {
+  const panels = usePanels("opd.booking");
+  if (!patientId || panels.length === 0) return null;
+  return (
+    <Suspense fallback={null}>
+      {panels.map(({ id }) => {
+        const Panel = PANEL_COMPONENTS["opd.booking"][id];
+        return Panel ? <Panel key={id} patientId={patientId} /> : null;
+      })}
+    </Suspense>
+  );
+}
 
 export function BookAppointmentModal({
   opened,
@@ -88,38 +102,30 @@ export function BookAppointmentModal({
     queryFn: () => appointmentsService.listSetupUsers(),
     enabled: canListUsers,
   });
-
   const { data: patients } = useQuery({
     queryKey: ["patients-list"],
     queryFn: () => appointmentsService.listPatients({ per_page: 200 }),
   });
-
-  const doctorOptions = useMemo(() => {
-    if (!users) return [];
-    return users
-      .filter((u: SetupUser) => u.role === "doctor" || u.role === "super_admin")
-      .map((u: SetupUser) => ({ value: u.id, label: u.full_name }));
-  }, [users]);
-
-  const deptOptions = useMemo(
+  const doctorOptions = useMemo(
     () =>
-      (departments ?? []).map((d: DepartmentRow) => ({
-        value: d.id,
-        label: d.name,
-      })),
+      (users ?? [])
+        .filter((u: SetupUser) => u.role === "doctor" || u.role === "super_admin")
+        .map((u: SetupUser) => ({ value: u.id, label: u.full_name })),
+    [users],
+  );
+  const deptOptions = useMemo(
+    () => (departments ?? []).map((d: DepartmentRow) => ({ value: d.id, label: d.name })),
     [departments],
   );
-
-  const patientOptions = useMemo(() => {
-    if (!patients?.patients) return [];
-    return patients.patients.map((p) => ({
-      value: p.id,
-      label: `${p.first_name} ${p.last_name} (${p.uhid})`,
-    }));
-  }, [patients]);
-
+  const patientOptions = useMemo(
+    () =>
+      (patients?.patients ?? []).map((p) => ({
+        value: p.id,
+        label: `${p.first_name} ${p.last_name} (${p.uhid})`,
+      })),
+    [patients],
+  );
   const dateStr = values.appointment_date ?? "";
-
   const { data: slots, isLoading: slotsLoading } = useQuery({
     queryKey: ["available-slots", values.doctor_id, dateStr],
     queryFn: () => appointmentsService.getAvailableSlots(values.doctor_id ?? "", dateStr),
@@ -154,9 +160,7 @@ export function BookAppointmentModal({
       void queryClient.invalidateQueries({ queryKey: ["appointments"] });
       handleClose();
     },
-    onError: (err: Error) => {
-      toast.error(err.message, { title: "Booking failed" });
-    },
+    onError: (err: Error) => toast.error(err.message, { title: "Booking failed" }),
   });
 
   const handleClose = () => {
@@ -198,6 +202,7 @@ export function BookAppointmentModal({
               />
             )}
           />
+          <BookingCoverageStrip patientId={values.patient_id} />
           <Controller
             control={control}
             name="department_id"
@@ -318,7 +323,6 @@ export function BookAppointmentModal({
       ) : (
         <Stack gap="sm">
           <Text fw={600}>Available Slots for {dateStr}</Text>
-
           {slotsLoading && (
             <Group gap="xs">
               <Loader size="xs" />
@@ -327,13 +331,11 @@ export function BookAppointmentModal({
               </Text>
             </Group>
           )}
-
           {slots && slots.length === 0 && !slotsLoading && (
             <Text size="sm" c="dimmed">
               No available slots for this doctor on the selected date.
             </Text>
           )}
-
           {slots && slots.length > 0 && (
             <Group gap="xs" wrap="wrap">
               {slots.map((slot) => (
@@ -350,7 +352,6 @@ export function BookAppointmentModal({
               ))}
             </Group>
           )}
-
           <Group justify="flex-end" mt="md">
             <Button tone="secondary" onClick={() => setStep("form")}>
               Back
@@ -369,5 +370,3 @@ export function BookAppointmentModal({
     </Modal>
   );
 }
-
-// ── Appointments Page ──────────────────────────────────────

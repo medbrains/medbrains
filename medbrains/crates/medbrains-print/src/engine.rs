@@ -6,6 +6,7 @@
 //! `branding` / `watermark` — populated by the server from
 //! `tenant_settings` `print_templates` config.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use base64::Engine as _;
@@ -13,6 +14,7 @@ use base64::engine::general_purpose::STANDARD;
 use tera::Tera;
 
 use crate::PrintError;
+use crate::clinical_palette::{parse_numeric_range, render_lab_range_bar_svg};
 
 /// `MedBrains Sans` for printed documents: the Latin static files built by
 /// `tools/fonts/build_medbrains_sans.py` (normal is the easy-read Regular, cut at weight 440).
@@ -160,10 +162,38 @@ const BASE_TEMPLATE: &str = r##"<!doctype html>
 </body>
 </html>"##;
 
+/// Tera helper returning a B&W-safe reference-range SVG bar when value and range are numeric.
+#[allow(clippy::unnecessary_wraps)]
+fn lab_range_bar_fn(args: &HashMap<String, tera::Value>) -> tera::Result<tera::Value> {
+    let raw_val = args
+        .get("value")
+        .and_then(tera::Value::as_str)
+        .unwrap_or("");
+    let raw_range = args
+        .get("range")
+        .and_then(tera::Value::as_str)
+        .unwrap_or("");
+    let flag = args
+        .get("flag")
+        .and_then(tera::Value::as_str)
+        .unwrap_or("normal");
+    let svg = raw_val
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .and_then(|v| {
+            let (low, high) = parse_numeric_range(raw_range)?;
+            render_lab_range_bar_svg(v, low, high, flag)
+        })
+        .unwrap_or_default();
+    Ok(tera::Value::String(svg))
+}
+
 /// Build a Tera instance holding the base layout plus the document
 /// template (registered as `doc.html`, expected to `{% extends "base.html" %}`).
 pub fn build_engine(document_template_html: &str) -> Result<Tera, PrintError> {
     let mut tera = Tera::default();
+    tera.register_function("lab_range_bar", lab_range_bar_fn);
     tera.add_raw_template("base.html", BASE_TEMPLATE)?;
     tera.add_raw_template("doc.html", document_template_html)?;
     Ok(tera)

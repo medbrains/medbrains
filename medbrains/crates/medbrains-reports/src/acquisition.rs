@@ -247,7 +247,7 @@ pub async fn campaign_attribution(
         .await?;
     for row in &mut rows {
         row.cost_per_patient = per(row.spend, row.new_patients);
-        row.return_on_spend = (row.spend > 0.0).then(|| row.collected / row.spend);
+        row.return_on_spend = (row.spend > 0.0).then_some(row.collected / row.spend);
     }
     Ok(rows)
 }

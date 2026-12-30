@@ -56,6 +56,15 @@ variable "dr_snapshot_target_region" {
   default     = ""
   description = "Region for cross-region snapshot copy (empty = disabled)"
 }
+variable "secrets_manager_egress_cidrs" {
+  type        = list(string)
+  default     = []
+  description = "CIDRs RDS Proxy may dial on 443 for Secrets Manager. Empty = VPC CIDR (Secrets Manager VPC interface endpoint)."
+}
+
+data "aws_vpc" "this" {
+  id = var.vpc_id
+}
 
 locals {
   cluster_id = "medbrains-${var.environment}-${var.region}"
@@ -119,11 +128,11 @@ resource "aws_security_group" "aurora" {
     self        = true
   }
   egress {
-    description = "RDS Proxy to Secrets Manager (endpoint or regional API)"
+    description = "RDS Proxy to Secrets Manager (VPC interface endpoint by default)"
     from_port   = 443
     to_port     = 443
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = length(var.secrets_manager_egress_cidrs) > 0 ? var.secrets_manager_egress_cidrs : [data.aws_vpc.this.cidr_block]
   }
 }
 

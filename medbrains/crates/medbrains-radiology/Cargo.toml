@@ -14,6 +14,7 @@ medbrains-workflow = { path = "../medbrains-workflow" }
 medbrains-outbox = { path = "../medbrains-outbox" }
 medbrains-authz-gate = { path = "../medbrains-authz-gate" }
 medbrains-core = { path = "../medbrains-core" }
+medbrains-mbz = { path = "../medbrains-mbz" }
 medbrains-db = { path = "../medbrains-db" }
 medbrains-authz = { path = "../medbrains-authz" }
 axum = { workspace = true }
@@ -27,6 +28,9 @@ tracing = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
 getrandom = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
 
 [lints]
 workspace = true

@@ -42,6 +42,7 @@ struct Row {
     terminal_label: String,
     invoice_id: Option<Uuid>,
     amount: Decimal,
+    approved_amount: Option<Decimal>,
     status: String,
     error_code: Option<String>,
     error_description: Option<String>,
@@ -134,9 +135,10 @@ pub async fn view(db: &PgPool, tenant_id: Uuid, id: Uuid) -> Result<PosSaleView,
     let mut tx = db.begin().await?;
     medbrains_db::pool::set_tenant_context(&mut tx, &tenant_id).await?;
     let row = sqlx::query_as::<_, Row>(
-        "SELECT g.id, g.terminal_id, t.label AS terminal_label, g.invoice_id, g.amount, g.status, \
-                g.error_code, g.error_description, g.notes, g.gateway_payment_id, g.card_last4, \
-                g.card_auth_code, g.payment_method, g.created_at \
+        "SELECT g.id, g.terminal_id, t.label AS terminal_label, g.invoice_id, g.amount, \
+                g.approved_amount, g.status, g.error_code, g.error_description, g.notes, \
+                g.gateway_payment_id, g.card_last4, g.card_auth_code, g.payment_method, \
+                g.created_at \
            FROM payment_gateway_transactions g JOIN payment_terminals t ON t.id = g.terminal_id \
           WHERE g.id = $1 AND g.tenant_id = $2",
     )
@@ -147,9 +149,13 @@ pub async fn view(db: &PgPool, tenant_id: Uuid, id: Uuid) -> Result<PosSaleView,
     .ok_or(AppError::NotFound)?;
     tx.commit().await?;
     let (stage, base) = stage_of(&row.status, row.error_code.as_deref(), &row.notes);
-    let approved = row.notes["approved_amount"]
-        .as_str()
-        .and_then(|a| a.parse().ok())
+    let approved = row
+        .approved_amount
+        .or_else(|| {
+            row.notes["approved_amount"]
+                .as_str()
+                .and_then(|a| a.parse().ok())
+        })
         .or((stage == "approved").then_some(row.amount));
     let held = row.notes["held_for_finance"] == Value::Bool(true);
     Ok(PosSaleView {

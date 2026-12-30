@@ -1,3 +1,4 @@
+import { authApi } from "@medbrains/api/modules/auth";
 import { geoApi } from "@medbrains/api/modules/geo";
 import { setupApi } from "@medbrains/api/modules/setup";
 
@@ -20,4 +21,7 @@ export const tenantSettingsService = {
   updateTenantSetting: (data: UpdateTenantSettingInput) => setupApi.updateTenantSetting(data),
   getPrintTemplates: () => setupApi.getPrintTemplates(),
   upsertPrintTemplate: (data: UpsertPrintTemplateInput) => setupApi.upsertPrintTemplate(data),
+  getMfaPolicy: () => authApi.getMfaPolicy(),
+  updateMfaPolicy: (data: { required_roles: string[]; reason?: string }) =>
+    authApi.updateMfaPolicy(data),
 };

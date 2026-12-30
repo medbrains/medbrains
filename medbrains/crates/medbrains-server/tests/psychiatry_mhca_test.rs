@@ -170,9 +170,12 @@ async fn restraint_follows_section_97() {
     let psychiatrist = doctor(&app, &csrf).await;
     let record = enrol(&app, &csrf, patient, psychiatrist.id).await;
     let path = format!("/api/specialty/psychiatry/patients/{record}/restraints");
+    // Passing another clinician's UUID in `authorised_by` must be ignored:
+    // both `ordered_by` and `authorised_by` come strictly from `claims.sub` (#6029).
     let ok = json!({
         "restraint_type": "physical", "reason": "Assaulting staff", "method": "Four-point soft",
         "last_resort_confirmed": true, "review_due_hours": 2,
+        "authorised_by": psychiatrist.id,
     });
     let mut seclusion = ok.clone();
     seclusion["restraint_type"] = json!("seclusion");
@@ -188,6 +191,15 @@ async fn restraint_follows_section_97() {
 
     let (status, row) = post(&app, &csrf, &path, ok).await;
     assert_eq!(status, StatusCode::OK, "{row}");
+    assert_eq!(
+        row["authorised_by"], row["ordered_by"],
+        "authorised_by must come from authenticated session, not body (#6029)"
+    );
+    assert_ne!(
+        row["authorised_by"],
+        json!(psychiatrist.id),
+        "body-supplied authorised_by must be ignored"
+    );
     let informed = format!(
         "/api/specialty/psychiatry/restraints/{}/nominated-rep-informed",
         row["id"].as_str().expect("id")

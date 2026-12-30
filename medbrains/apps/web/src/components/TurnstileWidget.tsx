@@ -1,5 +1,6 @@
 /** Explicit-render Cloudflare Turnstile widget + server config query for public HIS forms. */
 import { Box, Text, useMantineColorScheme } from "@mantine/core";
+import { ApiError } from "@medbrains/api";
 import { publicApi } from "@medbrains/api/modules/public";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -52,13 +53,26 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
   return scriptPromise;
 }
 
+/** Fetches Turnstile config, treating 404 (endpoint absent on server) as disabled (`sitekey: null`). */
+async function fetchTurnstileConfig(): Promise<{ sitekey: string | null }> {
+  try {
+    return await publicApi.getTurnstileConfig();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return { sitekey: null };
+    }
+    throw error;
+  }
+}
+
 /** Queries the server's Turnstile configuration (`sitekey: null` on air-gapped on-prem installs). */
 function useTurnstileConfigQuery() {
   return useQuery({
     queryKey: ["public-turnstile-config"],
-    queryFn: () => publicApi.getTurnstileConfig(),
+    queryFn: fetchTurnstileConfig,
     staleTime: Number.POSITIVE_INFINITY,
-    retry: 1,
+    retry: (failureCount, error) =>
+      !(error instanceof ApiError && error.status === 404) && failureCount < 1,
   });
 }
 

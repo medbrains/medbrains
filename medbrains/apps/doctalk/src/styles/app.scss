@@ -1,0 +1,64 @@
+.print-sheet {
+  display: none;
+}
+
+.hms-banner {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  padding: 6px 16px;
+}
+
+.clinic-nav-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+}
+
+.hero-visual {
+  overflow: hidden;
+  border-radius: var(--mantine-radius-lg);
+  border: 1px solid var(--mantine-color-default-border);
+  aspect-ratio: 16 / 9;
+}
+
+.hero-visual-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: doctalk-hero-drift 14s ease-in-out infinite alternate;
+  transform-origin: center center;
+}
+
+@keyframes doctalk-hero-drift {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.045) translate3d(-0.8%, -0.6%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-visual-media {
+    animation: none;
+    transform: none;
+  }
+}
+
+@media print {
+  body .no-print {
+    display: none;
+  }
+
+  body .print-sheet {
+    display: block;
+    padding: 16px;
+  }
+
+  .print-box {
+    border: 1px solid currentColor;
+    padding: 12px 14px;
+    margin-top: 10px;
+  }
+}

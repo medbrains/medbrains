@@ -35,12 +35,6 @@
   "crates/medbrains-offline-core/src/jwt_verify.rs": {
     "raw-key-constructor": 1
   },
-  "crates/medbrains-os-update/src/bin/medbrains-os-bundle.rs": {
-    "raw-key-constructor": 2
-  },
-  "crates/medbrains-os-update/src/manifest.rs": {
-    "raw-key-constructor": 1
-  },
   "crates/medbrains-outbox/src/handlers/nhcx/config.rs": {
     "dev-key-const": 1
   },

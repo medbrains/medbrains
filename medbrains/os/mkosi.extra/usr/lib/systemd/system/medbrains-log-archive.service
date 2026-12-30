@@ -1,0 +1,31 @@
+# Daily CERT-In 180-day tamper-evident log archive and retention prune.
+[Unit]
+Description=MedBrains daily CERT-In log archive and 180-day prune
+OnFailure=medbrains-alert@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/medbrains/log-archive.env
+ExecStart=/usr/lib/medbrains/log-archive archive --root /var/lib/medbrains/log-archive
+ExecStartPost=/usr/lib/medbrains/log-archive prune --root /var/lib/medbrains/log-archive --retention-days 180
+TimeoutStartSec=120s
+CPUQuota=25%
+MemoryMax=128M
+TasksMax=32
+SupplementaryGroups=systemd-journal
+StateDirectory=medbrains/log-archive
+ProtectSystem=strict
+ReadWritePaths=/var/lib/medbrains/log-archive
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+UMask=0077

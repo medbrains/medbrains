@@ -57,7 +57,6 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
             </ul>
             <div class="card-actions">
               <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Open Control Plane &amp; start trial <span aria-hidden="true">→</span></a>
-              <a class="card-more" href={CONTROL_PLANE_URL} rel="noopener">Explore Control Plane details</a>
             </div>
           </article>
 
@@ -129,6 +128,8 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 </section>
 
 <script>
+  import { safeMountTurnstile, turnstileSubmitAction } from "../lib/turnstile.js";
+
   // 1-click Copy buttons for the public live demo credentials.
   const copyStatus = document.querySelector<HTMLElement>("[data-copy-status]");
   for (const btn of document.querySelectorAll<HTMLButtonElement>(".demo [data-copy]")) {
@@ -174,14 +175,25 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
   const sitekey = turnstileSlot?.dataset.turnstileSitekey ?? "";
   let turnstileWidgetId: string | undefined;
   let turnstileToken = "";
+  let turnstileUnavailable = false;
 
+  const failTurnstile = () => {
+    turnstileUnavailable = true;
+    turnstileToken = "";
+    turnstileWidgetId = undefined;
+    turnstileSlot?.remove();
+    if (status) {
+      status.textContent =
+        "Verification check could not load — submitting will open WhatsApp instead.";
+    }
+  };
   const mountTurnstile = () => {
-    if (!turnstileSlot || !sitekey || !cfWin.turnstile) return;
-    turnstileWidgetId = cfWin.turnstile.render(turnstileSlot, {
+    if (!turnstileSlot || !sitekey) return;
+    const mounted = safeMountTurnstile(cfWin.turnstile, turnstileSlot, {
       sitekey,
       action: "enquiry",
       theme: "light",
-      callback: (tok) => {
+      callback: (tok: string) => {
         turnstileToken = tok;
       },
       "expired-callback": () => {
@@ -191,6 +203,8 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
         turnstileToken = "";
       },
     });
+    if (mounted.ok) turnstileWidgetId = mounted.widgetId;
+    else failTurnstile();
   };
   if (turnstileSlot && sitekey) {
     if (cfWin.turnstile) {
@@ -201,16 +215,7 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
       script.async = true;
       script.defer = true;
       script.addEventListener("load", mountTurnstile, { once: true });
-      script.addEventListener(
-        "error",
-        () => {
-          if (status) {
-            status.textContent =
-              "Verification check could not load (try disabling ad-blockers or use WhatsApp below).";
-          }
-        },
-        { once: true },
-      );
+      script.addEventListener("error", failTurnstile, { once: true });
       document.head.appendChild(script);
     }
   }
@@ -235,11 +240,16 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 
   form?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (sitekey && !turnstileToken) {
+    const action = turnstileSubmitAction({ sitekey, token: turnstileToken, unavailable: turnstileUnavailable });
+    if (action === "block") {
       if (status) status.textContent = "Please complete the human verification check first.";
       return;
     }
     const data = new FormData(form);
+    if (action === "fallback") {
+      if (status) status.textContent = "Verification check could not load, so we've opened WhatsApp instead.";
+      return toWhatsApp(data);
+    }
     const { enquiry, tenant } = form.dataset;
     const token = turnstileToken;
     const resetTurnstile = () => {
@@ -288,8 +298,10 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
 
   .mascot { width: 76px; height: 76px; margin-bottom: 18px; --crab-hole: var(--night); }
   .demo {
+    color: #fff;
     background: radial-gradient(800px 500px at 90% 20%, var(--glow-blue), transparent 65%),
       radial-gradient(600px 420px at 0% 90%, var(--glow-green), transparent 65%), var(--night-2);
+    .eyebrow { color: var(--pulse); }
   }
   .fast-block { margin-bottom: 64px; padding-bottom: 56px; border-bottom: 1px solid var(--night-line); }
   .fast-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 32px; }
@@ -347,12 +359,12 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
   .points li::before { content: "✓"; position: absolute; left: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; background: var(--blue); color: #fff; }
   .alt { color: var(--night-text); }
   .alt a { color: var(--sky); font-weight: 600; }
-  .form { color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 32px; display: grid; gap: 16px; box-shadow: var(--shadow); }
+  .form { color: var(--text); background: var(--bg-card); border: 1px solid var(--border); border-radius: 20px; padding: 32px; display: grid; gap: 16px; box-shadow: var(--shadow); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   label { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; }
   input, select, textarea {
-    font: 400 1rem var(--sans); color: var(--ink); min-height: 48px; padding: 10px 14px;
-    border: 1.5px solid var(--line); border-radius: 10px; background: #fff;
+    font: 400 1rem var(--sans); color: var(--text); min-height: 48px; padding: 10px 14px;
+    border: 1.5px solid var(--border); border-radius: 10px; background: var(--bg-raised);
   }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--blue-tint); border-color: var(--blue); outline-offset: 0; }
   .form .btn { justify-content: center; margin-top: 4px; }

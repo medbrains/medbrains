@@ -10,9 +10,21 @@ which platform failed and why.
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+
+_UNSAFE_XML_DECL = re.compile(rb"<!(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+
+def _safe_parse_xml(path: str) -> ET.Element:
+    """Parse a JUnit XML file safely, rejecting DOCTYPE/ENTITY declarations (XXE guard)."""
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    if _UNSAFE_XML_DECL.search(raw):
+        raise ValueError(f"refusing XML with DOCTYPE/ENTITY declaration: {path}")
+    return ET.fromstring(raw)  # nosemgrep: python.lang.security.use-defused-xml-parse,python.lang.security.use-defused-xml-parse.use-defused-xml-parse
 
 
 def ios(bundle: str) -> int:
@@ -34,9 +46,10 @@ def ios(bundle: str) -> int:
 
 
 def android(results_dir: str) -> int:
+    """Read Android JUnit XML test results and print the platform summary table."""
     rows = []
     for f in glob.glob(os.path.join(results_dir, "**", "*.xml"), recursive=True):
-        for tc in ET.parse(f).getroot().iter("testcase"):
+        for tc in _safe_parse_xml(f).iter("testcase"):
             fails = [(x.text or "").strip().split("\n")[0] for x in tc.findall("failure")]
             rows.append((tc.get("classname", "").split(".")[-1], tc.get("name"), "Failed" if fails else "Passed", f"{float(tc.get('time', 0)):.1f}s", fails))
     return table("Android", rows)

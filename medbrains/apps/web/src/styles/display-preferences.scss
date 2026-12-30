@@ -21,7 +21,9 @@
 }
 :root[data-reduced-motion="true"] {
   scroll-behavior: auto;
-  * {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms;
     transition-duration: 0.01ms;
   }

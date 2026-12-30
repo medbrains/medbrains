@@ -17,6 +17,7 @@ import { PrintDocumentMenu } from "@/components/Print/PrintDocumentMenu";
 import { Badge, Button } from "@/components/ui";
 import { statusColor } from "@/lib/status-colors";
 import styles from "./lab-workbench.module.scss";
+import { SpecimenTubeBadge } from "./SpecimenTubeBadge";
 import { statusColors, toBadgeTone } from "./shared";
 
 interface LabOrderHeaderProps {
@@ -57,11 +58,7 @@ function LabOrderBadges({
       <Text size="xs" c="dimmed" ff="monospace">
         {`#${order.id.slice(0, 8)}`}
       </Text>
-      {sampleType && (
-        <Badge tone="neutral" size="xs">
-          {sampleType}
-        </Badge>
-      )}
+      {sampleType && <SpecimenTubeBadge sampleType={sampleType} />}
       {order.report_status && (
         <Badge tone={order.is_report_locked ? "danger" : "primary"} size="xs">
           {order.report_status}

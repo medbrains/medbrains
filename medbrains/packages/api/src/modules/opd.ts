@@ -4,6 +4,8 @@ import { opdReportResponseSchema } from "@medbrains/schemas";
 import type {
   AdmitFromOpdRequest,
   AdmitFromOpdResponse,
+  AgenticObservabilitySummary,
+  AgenticPolicyResponse,
   Appointment,
   AppointmentWithPatient,
   AvailableSlot,
@@ -41,6 +43,8 @@ import type {
   DuplicateOrderInfo,
   Encounter,
   EncounterListResponse,
+  EvaluateOpdLifecycleRequest,
+  EvaluateOpdLifecycleResponse,
   FollowupComplianceRow,
   LastOpdVisit,
   LiveStewardshipRequest,
@@ -71,6 +75,9 @@ import type {
   SnomedCode,
   TransferVisitRequest,
   TransferVisitResponse,
+  TriageAssessment,
+  TriageVitalsInput,
+  UpdateAgenticPolicyRequest,
   UpdateClinicalCorpusEntryRequest,
   UpdateDiagnosisRequest,
   UpdateEncounterRequest,
@@ -544,4 +551,28 @@ export const opdApi = {
       method: "PUT",
       body: JSON.stringify(data),
     }),
+
+  // ── Agentic Autonomy Policy & Triage ─────────────────────
+  /** Read the tenant's per-module AI autonomy switchboard and statutory hard locks. */
+  getAgenticPolicy: () => request<AgenticPolicyResponse>("/opd/agentic/policy"),
+  /** Save updated per-module AI autonomy settings (audit-logged by the kernel). */
+  updateAgenticPolicy: (data: UpdateAgenticPolicyRequest) =>
+    request<AgenticPolicyResponse>("/opd/agentic/policy", {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  /** Classify patient triage acuity deterministically from validated vitals. */
+  classifyOpdTriage: (data: TriageVitalsInput) =>
+    request<TriageAssessment>("/opd/agentic/triage/classify", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  /** Evaluate order-aware OPD visit lifecycle under the hospital's authoritative policy. */
+  evaluateOpdLifecycle: (data: EvaluateOpdLifecycleRequest) =>
+    request<EvaluateOpdLifecycleResponse>("/opd/agentic/lifecycle/evaluate", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  /** Read bounded tenant-scoped agentic telemetry metrics and hash-chained recent traces. */
+  getAgenticObservability: () => request<AgenticObservabilitySummary>("/opd/agentic/observability"),
 };

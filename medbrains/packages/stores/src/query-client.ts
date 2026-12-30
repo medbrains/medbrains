@@ -23,6 +23,9 @@ export function createQueryClient(callbacks: QueryClientCallbacks = {}): QueryCl
     defaultOptions: {
       queries: {
         staleTime: 30_000,
+        // Avoid Alt+Tab / Cmd+Tab refetch storms in Desktop and multi-window clinical use;
+        // live queues opt into focus/interval refresh explicitly where needed.
+        refetchOnWindowFocus: false,
         retry: (failureCount, error) => {
           // Don't retry on session expiry
           if (error instanceof Error && error.message === "session_expired") {

@@ -21,7 +21,6 @@ tower-http = { workspace = true }
 jsonwebtoken = { workspace = true }
 time = "0.3"
 tokio = { workspace = true }
-futures = { workspace = true }
 sqlx = { workspace = true }
 url = { workspace = true }
 getrandom = { workspace = true }
@@ -38,6 +37,9 @@ regex = { workspace = true }
 reqwest = { workspace = true }
 ed25519-dalek = { workspace = true }
 async-trait = { workspace = true }
+
+[dev-dependencies]
+futures = { workspace = true }
 
 [lints]
 workspace = true

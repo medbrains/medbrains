@@ -306,6 +306,8 @@ function LabPageInner() {
           activeTab={activeLabTab}
           onSelectTab={setActiveLabTab}
           items={tabs.items}
+          minVisible={5}
+          slotWidthPx={160}
         />
 
         <Tabs.Panel value="orders">

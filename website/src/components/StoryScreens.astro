@@ -33,7 +33,7 @@
   <p class="line">Lipid profile · Serum potassium · ECG</p>
   <p class="l">Prescription</p>
   <p class="line">Telmisartan 40 mg · 1-0-0 · 30 days <span class="chip info">Refill ×2</span></p>
-  <div class="cta">Sign &amp; send →</div>
+  <div class="cta" aria-hidden="true">Sample step: Sign &amp; send</div>
 </div>
 
 <div class="screen" data-i="3">
@@ -119,7 +119,7 @@
   .l { margin: 14px 0 4px; font: 600 .66rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .line { margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .line code { font: 600 .74rem var(--mono); background: var(--ink); color: #fff; padding: 3px 7px; border-radius: 4px; }
-  .cta { margin-top: 18px; background: var(--blue); color: #fff; border-radius: 10px; padding: 11px; text-align: center; font-weight: 600; }
+  .cta { margin-top: 18px; background: var(--blue-tint); color: var(--blue-deep); border: 1px solid var(--line); border-radius: 10px; padding: 11px; text-align: center; font-weight: 600; pointer-events: none; user-select: none; }
   .row { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid #eef1f6; }
   .row span { color: var(--muted); }
   [data-i="5"] .row { grid-template-columns: 1fr auto; }

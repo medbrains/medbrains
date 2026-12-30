@@ -134,11 +134,11 @@ export const FAQ = [
 /** Why we build MedBrains — the mission line and the values behind it (landing + pricing). */
 export const MISSION = {
   line: "Every patient deserves safe care. Every hospital, big or small, deserves the tools to give it.",
-  sub: "So the software is free, forever. Built with love for patients, for hospitals, and for well-made software.",
+  sub: "Open-source GNU AGPL-3.0 code you can inspect and own, with simple per-bed product pricing and zero per-user seat taxes.",
   values: [
-    { title: "Free, forever", body: "The software and every update cost ₹0. No subscription, no charge per user." },
-    { title: "Safety for everyone", body: "Every patient-safety check is free. Never an upgrade." },
-    { title: "Your data is yours", body: "A full export whenever you ask. We never sell clinical data." },
-    { title: "Every hospital", body: "Rural or city, charitable or private, a clinic or a group." },
+    { title: "Open-source, zero lock-in", body: "Inspect every clinical rule on GitHub under AGPL-3.0. Simple per-bed pricing with zero per-user seat fees." },
+    { title: "Safety for everyone", body: "Every patient-safety check is included in every plan. Never gated behind an upgrade." },
+    { title: "Your data is yours", body: "Full PostgreSQL and FHIR R4 export whenever you ask. We never sell clinical data." },
+    { title: "Pure product focus", body: "We build fast, reliable hospital software — no custom consulting or AMC lock-in." },
   ],
 };

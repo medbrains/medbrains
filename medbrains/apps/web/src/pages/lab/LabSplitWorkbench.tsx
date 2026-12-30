@@ -1,5 +1,6 @@
 import { Box, Group, Text, UnstyledButton } from "@mantine/core";
 import type { LabOrder, LabTestCatalog } from "@medbrains/types";
+import { IconUrgent } from "@tabler/icons-react";
 import type { ComponentProps } from "react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -10,6 +11,11 @@ import { PatientNameCell } from "@/components/PatientNameCell";
 import { QueryError } from "@/components/QueryError";
 import { Badge, Button } from "@/components/ui";
 import styles from "./lab-workbench.module.scss";
+import {
+  filterWorkbenchOrders,
+  handleLabQueueKeyDown,
+  isUrgentLabOrder,
+} from "./lab-workbench-helpers";
 import { labPriorityTone, SelectedLabOrderPane } from "./SelectedLabOrderPane";
 import { statusColors } from "./shared";
 
@@ -32,37 +38,51 @@ interface LabSplitWorkbenchProps {
 
 /**
  * Stitch-designed Laboratory Split Workbench (`stitch_lab_workbench.png`):
- * prioritized order queue on the left + selected order action desk on the right,
- * with 1-click toggle to classic Table view and permission-gated New Order CTA.
+ * prioritized order queue with 1-click STAT/Urgent focus and Arrow/Enter keyboard
+ * navigation on the left + selected order action desk on the right.
  */
 export function LabSplitWorkbench(props: LabSplitWorkbenchProps) {
   const { orders, columns, patientsById, testsById, loading, error, onRetry } = props;
   const { canPrintReports, canCreateOrder, page, totalPages, onPageChange } = props;
   const navigate = useNavigate();
   const [viewMode, setViewMode] = useState<"split" | "table">("split");
+  const [urgentOnly, setUrgentOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const urgentCount = orders.filter(isUrgentLabOrder).length;
+  const visibleOrders = filterWorkbenchOrders(orders, urgentOnly);
+
   const toolbar = (
-    <Group justify="flex-end" gap="xs" mb="sm">
+    <Group justify="space-between" gap="xs" mb="sm" wrap="wrap">
       <Button
         size="xs"
-        tone={viewMode === "split" ? "primary" : "secondary"}
-        onClick={() => setViewMode("split")}
+        tone={urgentOnly ? "danger" : "secondary"}
+        leftSection={<IconUrgent size={16} />}
+        onClick={() => setUrgentOnly((v) => !v)}
       >
-        Workbench
+        {`STAT / Urgent (${urgentCount})`}
       </Button>
-      <Button
-        size="xs"
-        tone={viewMode === "table" ? "primary" : "secondary"}
-        onClick={() => setViewMode("table")}
-      >
-        Table
-      </Button>
-      {canCreateOrder && (
-        <Button size="xs" tone="primary" onClick={() => navigate("/lab/orders/new")}>
-          + New Order
+      <Group gap="xs">
+        <Button
+          size="xs"
+          tone={viewMode === "split" ? "primary" : "secondary"}
+          onClick={() => setViewMode("split")}
+        >
+          Workbench
         </Button>
-      )}
+        <Button
+          size="xs"
+          tone={viewMode === "table" ? "primary" : "secondary"}
+          onClick={() => setViewMode("table")}
+        >
+          Table
+        </Button>
+        {canCreateOrder && (
+          <Button size="xs" tone="primary" onClick={() => navigate("/lab/orders/new")}>
+            + New Order
+          </Button>
+        )}
+      </Group>
     </Group>
   );
 
@@ -72,7 +92,7 @@ export function LabSplitWorkbench(props: LabSplitWorkbenchProps) {
         {toolbar}
         <DataTable
           columns={columns}
-          data={orders}
+          data={visibleOrders}
           loading={loading}
           error={error}
           onRetry={onRetry}
@@ -89,7 +109,9 @@ export function LabSplitWorkbench(props: LabSplitWorkbenchProps) {
     <Box>
       {toolbar}
       <LabSplitBody
-        orders={orders}
+        orders={visibleOrders}
+        urgentOnly={urgentOnly}
+        onClearUrgent={() => setUrgentOnly(false)}
         patientsById={patientsById}
         testsById={testsById}
         loading={loading}
@@ -110,6 +132,8 @@ export function LabSplitWorkbench(props: LabSplitWorkbenchProps) {
 /** Renders the split queue + selected order panel (or honest loading/error/empty states). */
 function LabSplitBody({
   orders,
+  urgentOnly,
+  onClearUrgent,
   patientsById,
   testsById,
   loading,
@@ -124,6 +148,8 @@ function LabSplitBody({
   onOpenEntry,
 }: {
   orders: LabOrder[];
+  urgentOnly: boolean;
+  onClearUrgent: () => void;
   patientsById: ReadonlyMap<string, LabPatientIdentity>;
   testsById: ReadonlyMap<string, LabTestCatalog>;
   loading: boolean;
@@ -146,9 +172,18 @@ function LabSplitBody({
     );
   if (orders.length === 0)
     return (
-      <Text size="sm" c="dimmed" ta="center" py="xl">
-        No lab orders match the current filter.
-      </Text>
+      <Group justify="center" gap="sm" py="xl">
+        <Text size="sm" c="dimmed">
+          {urgentOnly
+            ? "No STAT or urgent orders on this page."
+            : "No lab orders match the current filter."}
+        </Text>
+        {urgentOnly && (
+          <Button size="xs" tone="secondary" onClick={onClearUrgent}>
+            Show all orders
+          </Button>
+        )}
+      </Group>
     );
 
   const selected = orders.find((o) => o.id === selectedId) ?? orders[0];
@@ -158,7 +193,7 @@ function LabSplitBody({
       <Box className={styles.queuePanel}>
         <Group justify="space-between" className={styles.queueHeader}>
           <Text size="xs" fw={700} c="dimmed" ff="monospace">
-            {`Prioritized queue (${orders.length})`}
+            {`Queue (${orders.length}) · ↑/↓ step · Enter open`}
           </Text>
           {totalPages > 1 && (
             <Group gap={4}>
@@ -190,6 +225,9 @@ function LabSplitBody({
             test={testsById.get(order.test_id)}
             selected={selected?.id === order.id}
             onSelect={() => onSelect(order.id)}
+            onKeyDown={(e) =>
+              handleLabQueueKeyDown(e, orders, selected?.id ?? null, onSelect, onOpenEntry)
+            }
           />
         ))}
       </Box>
@@ -206,22 +244,29 @@ function LabSplitBody({
   );
 }
 
-/** One clickable row card in the left prioritized lab worklist queue. */
+/** One clickable and keyboard-navigable row card in the left prioritized lab worklist queue. */
 function LabQueueItem({
   order,
   patient,
   test,
   selected,
   onSelect,
+  onKeyDown,
 }: {
   order: LabOrder;
   patient?: LabPatientIdentity;
   test?: LabTestCatalog;
   selected: boolean;
   onSelect: () => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
 }) {
   return (
-    <UnstyledButton className={styles.queueItem} data-selected={selected} onClick={onSelect}>
+    <UnstyledButton
+      className={styles.queueItem}
+      data-selected={selected}
+      onClick={onSelect}
+      onKeyDown={onKeyDown}
+    >
       <Group justify="space-between" gap="xs" wrap="nowrap">
         <Badge size="xs" tone={labPriorityTone(order.priority)}>
           {order.priority.toUpperCase()}

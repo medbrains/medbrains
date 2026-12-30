@@ -10,7 +10,7 @@ import {
   IconPill,
 } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
-import { Badge, type BadgeTone, Button, Card, SegmentedControl } from "@/components/ui";
+import { Badge, type BadgeTone, Button, Card } from "@/components/ui";
 import { IvInfusionCalculatorModal } from "./IvInfusionCalculatorModal";
 
 export type ShiftWindow = "morning" | "evening" | "night";
@@ -93,6 +93,37 @@ function KindIcon({ kind }: { kind: ShiftBrainTask["kind"] }) {
   return <IconClock size={16} />;
 }
 
+const SHIFT_OPTIONS: ReadonlyArray<{ value: ShiftWindow; label: string }> = [
+  { value: "morning", label: "07–15" },
+  { value: "evening", label: "15–23" },
+  { value: "night", label: "23–07" },
+];
+
+/** Keyboard-focusable shift window selector with explicit pressed state. */
+function ShiftWindowButtons({
+  shift,
+  onChange,
+}: {
+  shift: ShiftWindow;
+  onChange: (next: ShiftWindow) => void;
+}) {
+  return (
+    <Group gap={4} role="group" aria-label="Shift window">
+      {SHIFT_OPTIONS.map((opt) => (
+        <Button
+          key={opt.value}
+          size="xs"
+          tone={shift === opt.value ? "primary" : "secondary"}
+          aria-pressed={shift === opt.value}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.label}
+        </Button>
+      ))}
+    </Group>
+  );
+}
+
 /** Renders one hourly lane card in the horizontal nursing shift timeline. */
 function ShiftHourColumn({ hour, items }: { hour: number; items: ShiftBrainTask[] }) {
   const hasOverdue = items.some((i) => i.status === "overdue");
@@ -101,7 +132,7 @@ function ShiftHourColumn({ hour, items }: { hour: number; items: ShiftBrainTask[
       withBorder
       padding="xs"
       style={{
-        minWidth: 168,
+        minWidth: 220,
         borderColor: hasOverdue ? "var(--mb-danger)" : undefined,
       }}
     >
@@ -128,19 +159,19 @@ function ShiftHourColumn({ hour, items }: { hour: number; items: ShiftBrainTask[
                 borderRadius: "var(--mantine-radius-xs)",
               }}
             >
-              <Group gap={4} justify="space-between" wrap="nowrap">
-                <Group gap={4} wrap="nowrap">
+              <Group gap={4} justify="space-between" wrap="wrap">
+                <Group gap={4} wrap="nowrap" miw={0}>
                   <KindIcon kind={item.kind} />
-                  <Text size="xs" fw={600} lineClamp={1}>
+                  <Text size="xs" fw={600}>
                     {item.label}
                   </Text>
                 </Group>
-                <Badge size="xs" tone={STATUS_TONE[item.status]}>
+                <Badge size="xs" tone={STATUS_TONE[item.status]} style={{ flexShrink: 0 }}>
                   {item.status === "done" ? <IconCheck size={16} /> : item.status}
                 </Badge>
               </Group>
               {item.detail && (
-                <Text size="xs" c="dimmed" lineClamp={1}>
+                <Text size="xs" c="dimmed">
                   {item.detail}
                 </Text>
               )}
@@ -201,16 +232,7 @@ export function NursingShiftBrainPanel({
             {highAlertCount > 0 && <Badge tone="danger">High-Alert: {highAlertCount}</Badge>}
           </Group>
           <Group gap="xs">
-            <SegmentedControl
-              size="xs"
-              value={shift}
-              onChange={(v) => setShift(v as ShiftWindow)}
-              data={[
-                { value: "morning", label: "07–15" },
-                { value: "evening", label: "15–23" },
-                { value: "night", label: "23–07" },
-              ]}
-            />
+            <ShiftWindowButtons shift={shift} onChange={setShift} />
             <Button
               size="xs"
               tone="secondary"
@@ -222,7 +244,11 @@ export function NursingShiftBrainPanel({
           </Group>
         </Group>
 
-        <ScrollArea type="auto" offsetScrollbars>
+        <ScrollArea
+          type="auto"
+          offsetScrollbars
+          viewportProps={{ tabIndex: 0, "aria-label": "Nursing shift hourly timeline" }}
+        >
           <Group gap="xs" wrap="nowrap" align="stretch">
             {hours.map((hour) => (
               <ShiftHourColumn

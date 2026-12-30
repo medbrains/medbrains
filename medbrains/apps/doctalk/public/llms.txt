@@ -1,0 +1,38 @@
+# DocTalk (docta.lk)
+
+> DocTalk by MedBrains is a lightweight telehealth, online booking, and mini-HIMS web app built for solo doctors, one-person clinics, and small neighborhood practices — with zero booking commission and a distance-sorted verified doctor directory.
+
+## Who DocTalk is built for
+
+- **Solo doctors and one-person clinics** who want appointment booking, patient queue management, encrypted video consultations, clinical notes, e-prescriptions, lab orders, and daily billing in one simple browser tab without hiring an IT team.
+- **Small clinics and independent practices** (typically 1–5 clinicians) replacing paper registers, disconnected WhatsApp chats, and expensive marketplace commissions.
+- **Multi-system clinicians** across Allopathy, Ayurveda, Siddha, Homeopathy, Unani, Dentistry, Pediatrics, and OB-GYN.
+- **Patients looking for nearby clinics** sorted strictly by distance and availability — zero paid ranking boosts and zero sponsored top slots.
+
+## Core features for small & solo clinics
+
+- **Quick clinic setup:** Browser-based onboarding with a public clinic micro-website and direct booking link (`https://docta.lk/dr/<clinic-slug>`).
+- **Zero-commission online booking:** Patients book OPD or video slots directly with the clinic; no marketplace commission or lead-resale fees.
+- **Encrypted P2P video consultations:** Browser-to-browser WebRTC video calls (`/call/<room>`) requiring no app install or third-party login wall for patients, plus optional Google Meet integration.
+- **Queue, EMR & allergy guard:** Walk-in/telehealth token queue, structured SOAP notes, and drug-allergy cross-reactivity checks.
+- **AI-assisted clinical notes:** Optional voice dictation and draft SOAP structuring via MedBrains telehealth/dictation services (doctor reviews and signs every note).
+- **E-prescriptions, lab orders & billing:** Printable prescriptions with clinic branding, pharmacy/lab order lists, follow-up callbacks, basic observation bed tracking, and daily cash/UPI/card billing.
+- **Multi-country defaults:** Country packs covering India (IN), Sri Lanka (LK), UAE (AE), Saudi Arabia (SA), Singapore (SG), and United Kingdom (GB).
+
+## Key public pages
+
+- [Home — DocTalk for Solo & Small Clinics](https://docta.lk/): Overview, clinic onboarding, and product details.
+- [Find Verified Doctors Near You](https://docta.lk/find): Hyperlocal directory sorted strictly by distance and availability with zero paid rankings.
+- [MedBrains](https://medbrains.in/): Parent open-source hospital management platform powering DocTalk.
+
+## Regulatory & privacy posture
+
+- **No paid rankings:** Directory ordering follows real distance (GPS/Haversine) and availability, aligned with NMC/DCI/SLMC professional-ethics expectations.
+- **Doctor in the loop:** AI tools produce drafts only; the licensed clinician reviews, edits, and signs all prescriptions and clinical records.
+- **Private routes excluded from indexing:** Patient call rooms (`/call/`), clinic dashboards (`/dashboard`, `/app`), and Meet add-on panels (`/meet-addon`) are disallowed in `robots.txt` and marked `noindex, nofollow`.
+
+## Crawler guidance
+
+- Allowed: `/`, `/find`, `/dr/`
+- Disallowed: `/call/`, `/dashboard`, `/app`, `/meet-addon`
+- Sitemap: `https://docta.lk/sitemap.xml`

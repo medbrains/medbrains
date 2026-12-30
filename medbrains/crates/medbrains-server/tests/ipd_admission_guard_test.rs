@@ -158,3 +158,126 @@ async fn an_admission_records_a_real_admitting_doctor() {
         doctor.user_id.to_string()
     );
 }
+
+/// Given an injected failure during `relation_tuples` grant insertion, When an IPD
+/// admission is submitted, Then the entire admission transaction rolls back (zero
+/// admission rows committed, no half-made admission), and once the failure clears a
+/// retry succeeds cleanly with all care-team tuples written atomically (#5539).
+#[tokio::test]
+async fn failed_care_team_grant_rolls_back_admission_atomically() {
+    let app = common::spawn_app().await;
+    let csrf = app.login_admin().await;
+
+    let depts: serde_json::Value = app
+        .get(&app.client, "/api/setup/departments")
+        .await
+        .json()
+        .await
+        .expect("departments json");
+    let department_id = depts[0]["id"].as_str().expect("department id").to_owned();
+
+    let patient: serde_json::Value = app
+        .client
+        .post(app.url("/api/patients"))
+        .header("x-csrf-token", &csrf)
+        .json(&serde_json::json!({
+            "first_name": "Atomic",
+            "last_name": "GrantTest",
+            "gender": "female",
+            "date_of_birth": "1991-02-20",
+            "phone": "9990005539",
+        }))
+        .send()
+        .await
+        .expect("create patient")
+        .json()
+        .await
+        .expect("patient json");
+    let patient_id =
+        uuid::Uuid::parse_str(patient["id"].as_str().expect("patient id")).expect("patient uuid");
+    let doctor = common::provision_staff(&app, &csrf, "doctor", &[]).await;
+
+    // Inject a failure when writing the admission attending tuple inside the tx.
+    sqlx::raw_sql(
+        "CREATE OR REPLACE FUNCTION zz_fail_admission_grant() RETURNS trigger \
+         LANGUAGE plpgsql AS $$ BEGIN \
+             IF NEW.object_type = 'admission' AND NEW.relation = 'attending_physician' THEN \
+                 RAISE EXCEPTION 'injected admission grant failure'; \
+             END IF; \
+             RETURN NEW; \
+         END; $$; \
+         CREATE TRIGGER zz_fail_admission_grant_trg \
+         BEFORE INSERT ON relation_tuples \
+         FOR EACH ROW EXECUTE FUNCTION zz_fail_admission_grant();",
+    )
+    .execute(&app.db)
+    .await
+    .expect("install failure trigger");
+
+    let admit_body = serde_json::json!({
+        "patient_id": patient_id,
+        "department_id": department_id,
+        "doctor_id": doctor.user_id,
+    });
+    let failed = app
+        .client
+        .post(app.url("/api/ipd/admissions"))
+        .header("x-csrf-token", &csrf)
+        .json(&admit_body)
+        .send()
+        .await
+        .expect("failed admit request");
+    assert_eq!(failed.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    let committed_admissions: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM admissions WHERE patient_id = $1")
+            .bind(patient_id)
+            .fetch_one(&app.db)
+            .await
+            .expect("count admissions");
+    assert_eq!(
+        committed_admissions, 0,
+        "failed grant must roll back the admission row atomically"
+    );
+
+    // Clear the injected failure and verify a retry succeeds with care-team tuples.
+    sqlx::raw_sql(
+        "DROP TRIGGER zz_fail_admission_grant_trg ON relation_tuples; \
+         DROP FUNCTION zz_fail_admission_grant();",
+    )
+    .execute(&app.db)
+    .await
+    .expect("remove failure trigger");
+
+    let retry = app
+        .client
+        .post(app.url("/api/ipd/admissions"))
+        .header("x-csrf-token", &csrf)
+        .json(&admit_body)
+        .send()
+        .await
+        .expect("retry admit request");
+    assert!(
+        retry.status().is_success(),
+        "retry should succeed after fault clears, got {}",
+        retry.status()
+    );
+    let created: serde_json::Value = retry.json().await.expect("admission json");
+    let admission_id =
+        uuid::Uuid::parse_str(created["admission"]["id"].as_str().expect("admission id"))
+            .expect("admission uuid");
+    let tuples: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM relation_tuples \
+          WHERE object_type = 'admission' AND object_id = $1 \
+            AND relation = 'attending_physician' AND subject_id = $2",
+    )
+    .bind(admission_id)
+    .bind(doctor.user_id.to_string())
+    .fetch_one(&app.db)
+    .await
+    .expect("count admission tuples");
+    assert_eq!(
+        tuples, 1,
+        "attending_physician tuple committed with admission"
+    );
+}

@@ -142,10 +142,11 @@ async fn settle(tx: &mut Tx<'_>, txn_id: Uuid, a: &Approval) -> Result<(), AppEr
     };
     if let crate::settle::Settled::Now(_) = settle_capture(tx, txn_id, &capture).await? {
         sqlx::query(
-            "UPDATE payment_gateway_transactions SET card_last4 = $2, card_auth_code = $3, \
-             notes = notes || jsonb_strip_nulls(jsonb_build_object('stage', 'approved', \
-                     'approved_amount', $4::text, 'rrn', $5::text)) \
-             WHERE id = $1",
+            "UPDATE payment_gateway_transactions \
+                SET card_last4 = $2, card_auth_code = $3, approved_amount = $4, \
+                    notes = notes || jsonb_strip_nulls(jsonb_build_object('stage', 'approved', \
+                            'rrn', $5::text)) \
+              WHERE id = $1",
         )
         .bind(txn_id)
         .bind(&a.card_last4)

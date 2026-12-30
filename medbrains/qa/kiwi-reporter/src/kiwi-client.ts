@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import xmlrpc from "xmlrpc";
 import type {
   KiwiConfig,
@@ -21,7 +22,7 @@ interface XmlRpcClientOptions {
   headers?: Record<string, string>;
   basic_auth?: { user: string; pass: string };
   method?: string;
-  rejectUnauthorized?: boolean;
+  ca?: Buffer;
 }
 
 /**
@@ -55,13 +56,11 @@ export class KiwiClient {
     };
 
     if (isSecure) {
-      // rejectUnauthorized is not in the xmlrpc ClientOptions type definition
-      // but is passed through to Node's TLS layer by the library at runtime.
-      // We use Object.assign to satisfy the type checker while keeping the
-      // self-signed cert support needed for local Kiwi TCMS.
-      const secureOptions = Object.assign({}, clientOptions, {
-        rejectUnauthorized: false,
-      });
+      // Always verify TLS certificates; trust a local Kiwi self-signed CA via KIWI_CA_CERT or NODE_EXTRA_CA_CERTS.
+      const caPath = process.env["KIWI_CA_CERT"];
+      const secureOptions = caPath
+        ? Object.assign({}, clientOptions, { ca: fs.readFileSync(caPath) })
+        : clientOptions;
       this.client = xmlrpc.createSecureClient(secureOptions);
     } else {
       this.client = xmlrpc.createClient(clientOptions);

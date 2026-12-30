@@ -52,6 +52,25 @@ export function markUntouchedRosNormal(
   return next;
 }
 
+/** Revert only systems still holding the auto-filled normal note, preserving post-fill edits. */
+export function undoRosNormalFill(
+  current: ROSType,
+  snapshot: ROSType,
+  systems: readonly { key: string }[],
+): ROSType {
+  const next: ROSType = { ...current };
+  for (const { key } of systems) {
+    if (current[key]?.details === NORMAL_ROS_NOTE && !current[key]?.abnormal) {
+      if (snapshot[key]) {
+        next[key] = snapshot[key];
+      } else {
+        delete next[key];
+      }
+    }
+  }
+  return next;
+}
+
 /** Review of Systems checklist with a one-click "Mark all normal" shortcut and undo. */
 export function ReviewOfSystems({ data, canUpdate, onUpdate }: ReviewOfSystemsProps) {
   const ROS_SYSTEMS = useRosSystems();
@@ -81,10 +100,10 @@ export function ReviewOfSystems({ data, canUpdate, onUpdate }: ReviewOfSystemsPr
     setUndoSnapshot((prev) => prev ?? data);
     onUpdate(markUntouchedRosNormal(data, ROS_SYSTEMS));
   };
-  /** Restore the pre-fill snapshot without ever wiping clinician-entered findings. */
+  /** Restore only auto-filled normal systems, preserving any clinician edits made after the fill. */
   const undoFill = () => {
     if (!undoSnapshot) return;
-    onUpdate(undoSnapshot);
+    onUpdate(undoRosNormalFill(data, undoSnapshot, ROS_SYSTEMS));
     setUndoSnapshot(null);
   };
 

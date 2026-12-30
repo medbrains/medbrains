@@ -1,3 +1,4 @@
+import { adminApi } from "@medbrains/api/modules/admin";
 import { backupsApi } from "@medbrains/api/modules/backups";
 import { opdApi } from "@medbrains/api/modules/opd";
 import { setupApi } from "@medbrains/api/modules/setup";
@@ -31,6 +32,8 @@ export const settingsSetupService = {
   completenessCheck: () => setupApi.completenessCheck(),
   systemHealth: () => setupApi.systemHealth(),
   listBackups: () => backupsApi.listBackups(),
+  getBackupAlertEmails: () => adminApi.getBackupAlertEmails(),
+  updateBackupAlertEmails: (emails: string[]) => adminApi.updateBackupAlertEmails(emails),
   exportConfig: () => setupApi.exportConfig(),
   importConfig: (data: ImportConfigInput) => setupApi.importConfig(data),
   listModules: () => setupApi.listModules(),

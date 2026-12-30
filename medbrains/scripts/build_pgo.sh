@@ -20,7 +20,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-bash "${SCRIPT_DIR}/build_guard.sh" --wait
+[[ "${PGO_SKIP_BUILD_GUARD:-0}" == "1" ]] || bash "${SCRIPT_DIR}/build_guard.sh" --wait
 
 LLVM_PROFDATA="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | awk '/host:/ {print $2}')/bin/llvm-profdata"
 if [[ ! -x "${LLVM_PROFDATA}" ]]; then
@@ -42,9 +42,25 @@ echo "[2/3] Run your instrumented binary at ${LOADTEST_URL} and train with medbr
 echo "  ${ROOT_DIR}/target/release-appliance/medbrains-server &"
 echo "  cargo run --locked --release -p medbrains-loadtest -- --url ${LOADTEST_URL}"
 if [[ "${PGO_RUN_LOADTEST:-0}" == "1" ]]; then
+  SERVER_BIN="${PGO_SERVER_BIN:-${ROOT_DIR}/target/release-appliance/medbrains-server}"
+  HEALTH_URL="${PGO_HEALTH_URL:-${LOADTEST_URL%/}/api/health}"
+  READY_TIMEOUT="${PGO_READY_TIMEOUT_SECS:-30}"
+  SERVER_PID=""
+  cleanup_server() { [[ -n "${SERVER_PID}" ]] && kill -TERM "${SERVER_PID}" 2>/dev/null || true; [[ -n "${SERVER_PID}" ]] && wait "${SERVER_PID}" 2>/dev/null || true; }
+  trap cleanup_server EXIT
+  LLVM_PROFILE_FILE="${PGO_DIR}/medbrains-%p-%m.profraw" "${SERVER_BIN}" &
+  SERVER_PID=$!
+  ready=0
+  for ((i = 0; i < READY_TIMEOUT; i++)); do
+    kill -0 "${SERVER_PID}" 2>/dev/null || { echo "Instrumented medbrains-server exited early." >&2; exit 1; }
+    if curl -fsS --max-time 2 "${HEALTH_URL}" >/dev/null 2>&1; then ready=1; break; fi
+    sleep 1
+  done
+  [[ "${ready}" == "1" ]] || { echo "Timed out waiting for ${HEALTH_URL}." >&2; exit 1; }
   cargo run --locked --release \
     --manifest-path "${ROOT_DIR}/Cargo.toml" \
     -p medbrains-loadtest -- --url "${LOADTEST_URL}"
+  kill -TERM "${SERVER_PID}"; wait "${SERVER_PID}" || true; SERVER_PID=""
 fi
 
 if ls "${PGO_DIR}"/*.profraw >/dev/null 2>&1; then
@@ -57,5 +73,8 @@ if ls "${PGO_DIR}"/*.profraw >/dev/null 2>&1; then
       -p medbrains-server --bin medbrains-server
   echo "PGO binary ready: ${ROOT_DIR}/target/release-appliance/medbrains-server"
 else
-  echo "No .profraw files in ${PGO_DIR} yet. Run training workload, then re-run merge + Stage 3."
+  echo "No .profraw files in ${PGO_DIR} yet. Run training workload, then re-run merge + Stage 3." >&2
+  if [[ "${PGO_RUN_LOADTEST:-0}" == "1" ]]; then
+    exit 1
+  fi
 fi

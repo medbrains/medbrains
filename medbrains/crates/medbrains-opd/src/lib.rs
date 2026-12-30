@@ -4,9 +4,11 @@ use medbrains_health_services::patient as gate;
 use medbrains_kernel as kernel;
 use std::collections::HashMap;
 
+pub mod agentic_api;
 pub mod auto_close;
 pub mod consult_pricing;
 mod corpus_cache;
+pub mod facility;
 pub mod last_visit;
 mod my_patients;
 mod open_visits;
@@ -16,6 +18,7 @@ pub mod referral_lifecycle;
 pub mod reports;
 mod routes;
 pub mod rx_policy;
+mod rx_safety_guards;
 pub mod rx_terms;
 pub mod transfer;
 mod visit_number;
@@ -145,6 +148,9 @@ pub struct CreateEncounterRequest {
     pub opd_number: Option<String>,
     /// Its register date, for a patient numbered at this visit (old records).
     pub opd_date: Option<NaiveDate>,
+    /// Facility where this visit is taking place (optional; auto-defaults when unambiguous).
+    #[serde(default)]
+    pub facility_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize)]
@@ -357,6 +363,12 @@ pub struct UpdatePrescriptionRequest {
     pub stewardship_indication: Option<String>,
     /// As on create: the reason for a non-formulary medicine.
     pub non_formulary_reason: Option<String>,
+    /// Override reasons for dose, allergy, DDI, duplication, and expired credential.
+    pub dose_override_reason: Option<String>,
+    pub allergy_override_reason: Option<String>,
+    pub interaction_override_reason: Option<String>,
+    pub duplicate_override_reason: Option<String>,
+    pub credential_override_reason: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -748,38 +760,18 @@ pub async fn create_encounter(
     // otherwise be accepted (tenant-isolation break + existence oracle). Mirrors
     // create_certificate / create_referral / create_consent.
     ensure_opd_patient_context_in_tx(&mut tx, &claims.tenant_id, body.patient_id, None).await?;
-
-    // A patient recorded as deceased must not start a new OPD visit (data-integrity /
-    // medico-legal). Correct the death record if this was recorded in error.
-    if sqlx::query_scalar::<_, bool>(
-        "SELECT is_deceased FROM patients WHERE id = $1 AND tenant_id = $2",
+    let (is_deceased, has_admission): (bool, bool) = sqlx::query_as(
+        "SELECT COALESCE((SELECT is_deceased FROM patients WHERE id = $1 AND tenant_id = $2), false), \
+         EXISTS(SELECT 1 FROM admissions WHERE tenant_id = $2 AND patient_id = $1 AND status = 'admitted')",
     )
-    .bind(body.patient_id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .unwrap_or(false)
-    {
+    .bind(body.patient_id).bind(claims.tenant_id).fetch_one(&mut *tx).await?;
+    if is_deceased {
         return Err(AppError::Conflict(
             "Patient is recorded as deceased and cannot start a new OPD visit.".to_owned(),
         ));
     }
-
-    // An admitted (active IPD) patient cannot start a fresh OPD visit. Admitting
-    // FROM an OPD encounter is a different endpoint (`admit_from_opd`) and stays allowed.
-    let active_admission: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM admissions \
-         WHERE tenant_id = $1 AND patient_id = $2 AND status = 'admitted' LIMIT 1",
-    )
-    .bind(claims.tenant_id)
-    .bind(body.patient_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if active_admission.is_some() {
-        return Err(AppError::Conflict(
-            "Patient has an active IPD admission — a new OPD visit cannot be created while admitted."
-                .to_owned(),
-        ));
+    if has_admission {
+        return Err(AppError::Conflict("Patient has an active IPD admission — a new OPD visit cannot be created while admitted.".to_owned()));
     }
 
     let today = tenant_local_today(&mut *tx, claims.tenant_id).await?;
@@ -938,21 +930,21 @@ pub async fn create_encounter(
     }
 
     let is_dummy = body.is_dummy.unwrap_or(false) && kernel::authz::is_bypass_role(&claims);
-
-    // A whitespace-only complaint is no complaint — store NULL so the doctor's
-    // screen shows "not recorded" rather than an empty line that looks answered.
     let chief_complaint = body
         .chief_complaint
         .as_deref()
         .map(str::trim)
-        .filter(|value| !value.is_empty())
+        .filter(|v| !v.is_empty())
         .map(ToOwned::to_owned);
+    let (facility_id, facility_source) =
+        facility::resolve_for_encounter(&mut tx, &claims, body.facility_id).await?;
 
     let mut encounter = sqlx::query_as::<_, Encounter>(
         "INSERT INTO encounters \
          (tenant_id, patient_id, encounter_type, status, department_id, doctor_id, \
-          encounter_date, notes, attributes, visit_type, is_dummy, chief_complaints, created_by) \
-         VALUES ($1, $2, 'opd'::encounter_type, 'open'::encounter_status, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+          encounter_date, notes, attributes, visit_type, is_dummy, chief_complaints, \
+          created_by, facility_id, facility_source) \
+         VALUES ($1, $2, 'opd'::encounter_type, 'open'::encounter_status, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          RETURNING *",
     )
     .bind(claims.tenant_id)
@@ -966,6 +958,8 @@ pub async fn create_encounter(
     .bind(is_dummy)
     .bind(chief_complaint.as_deref())
     .bind(claims.sub)
+    .bind(facility_id)
+    .bind(facility_source)
     .fetch_one(&mut *tx)
     .await?;
     visit_number::apply(&mut tx, &claims, &mut encounter, &body).await?;
@@ -1070,6 +1064,26 @@ pub async fn create_encounter(
         Err(reason) => (None, Some(reason)),
     };
 
+    let doctor_name = if let Some(did) = encounter.doctor_id {
+        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+            .bind(did)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned())
+    } else {
+        "N/A".to_owned()
+    };
+
+    let department_name = if let Some(did) = encounter.department_id {
+        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
+            .bind(did)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned())
+    } else {
+        "N/A".to_owned()
+    };
+
     tx.commit().await?;
 
     // Link the encounter's care team so per-encounter reads resolve (ReBAC).
@@ -1113,31 +1127,6 @@ pub async fn create_encounter(
                 AppError::Internal(format!("encounter attending authz grant failed: {e}"))
             })?;
     }
-
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
-    let doctor_name = if let Some(did) = encounter.doctor_id {
-        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-            .bind(did)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned())
-    } else {
-        "N/A".to_owned()
-    };
-
-    let department_name = if let Some(did) = encounter.department_id {
-        sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
-            .bind(did)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned())
-    } else {
-        "N/A".to_owned()
-    };
 
     // Emit integration event
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
@@ -1805,8 +1794,8 @@ pub(crate) async fn close_visit_in_tx(
 
 /// After a close commits: tell the board, queue the `opd.consultation.completed`
 /// event (pipelines, follow-ups) as `actor`, and nudge the department's screens.
-/// Errs only when it cannot open a connection for the event's names; the close
-/// itself has already committed by then.
+/// Errs when it cannot load the event's names; the close itself has already
+/// committed by then.
 pub(crate) async fn announce_visit_closed(
     state: &AppState,
     permit: &kernel::Permit,
@@ -1825,18 +1814,14 @@ pub(crate) async fn announce_visit_closed(
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(q.department_id)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let doctor_name = if let Some(did) = q.doctor_id {
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(did)
             .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned())
     } else {
         "N/A".to_owned()
@@ -2776,6 +2761,7 @@ pub async fn create_prescription(
     };
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
+    rx_safety_guards::verify_prescriber(&mut tx, &claims, order_mode, doctor_id).await?;
 
     // Credential gate — a prescriber whose medical registration is REVOKED can't prescribe
     // (hard block); an EXPIRED one is a soft gate (override reason, logged). Shared with OT.
@@ -2877,13 +2863,13 @@ pub async fn create_prescription(
     // acknowledged reason (logged) — minor/moderate pairs stay advisory and the
     // pharmacist re-checks at review.
     let rx_drug_names: Vec<String> = body.items.iter().map(|i| i.drug_name.clone()).collect();
-    let interaction_alerts = medbrains_telehealth::cds::interaction_alerts_for_drugs(
+    let interaction_alerts = medbrains_health_services::interactions::alerts_for_drugs(
         &mut tx,
         claims.tenant_id,
         &rx_drug_names,
     )
     .await?;
-    let serious_interactions: Vec<&medbrains_telehealth::cds::DrugInteractionAlert> =
+    let serious_interactions: Vec<&medbrains_health_services::interactions::InteractionAlert> =
         interaction_alerts
             .iter()
             .filter(|i| matches!(i.severity.as_str(), "major" | "contraindicated"))
@@ -3201,6 +3187,13 @@ pub async fn create_prescription(
         .await?;
     }
 
+    let rx_doctor_name =
+        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
+            .bind(rx.doctor_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or_else(|| "Unknown".to_owned());
+
     tx.commit().await?;
 
     // The prescription reached the pharmacy's queue. The queue is scoped by
@@ -3208,15 +3201,6 @@ pub async fn create_prescription(
     // goes through `require_patient_pharmacy_access`. The visit is NOT handed
     // to the Pharmacy department: that tuple opened the patient's whole
     // record to the department, with no end (migration 1413 revokes them).
-
-    let rx_doctor_name =
-        sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
-            .bind(rx.doctor_id)
-            .fetch_optional(&mut *kernel::tenant_session(&state.db, &permit).await?)
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| "Unknown".to_owned());
 
     // Emit integration event (non-blocking — failures logged, not propagated)
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
@@ -3275,12 +3259,7 @@ pub async fn update_prescription(
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    sqlx::query("SELECT id FROM prescriptions WHERE id = $1 AND tenant_id = $2 FOR UPDATE")
-        .bind(id)
-        .bind(claims.tenant_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(AppError::NotFound)?;
+    rx_safety_guards::guard_rx_update(&mut tx, &claims, id, &body).await?;
 
     let pharmacy_state = sqlx::query_as::<_, (Uuid, String, Option<Uuid>)>(
         "SELECT id, status::text, pharmacy_order_id \
@@ -6077,14 +6056,9 @@ pub async fn admit_from_opd(
 
     let mut tx = kernel::tenant_tx(&state.db, &permit).await?;
 
-    // 1. Validate OPD encounter exists
+    // 1. Validate OPD encounter exists (lock encounter + patient admission lock)
     let opd_encounter =
-        sqlx::query_as::<_, Encounter>("SELECT * FROM encounters WHERE id = $1 AND tenant_id = $2")
-            .bind(encounter_id)
-            .bind(claims.tenant_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| AppError::NotFound)?;
+        rx_safety_guards::lock_opd_admission(&mut tx, claims.tenant_id, encounter_id).await?;
 
     if opd_encounter.encounter_type != EncounterType::Opd {
         return Err(AppError::BadRequest(
@@ -6182,18 +6156,9 @@ pub async fn admit_from_opd(
     .fetch_one(&mut *tx)
     .await?;
 
-    // 4. Update bed_states if bed assigned
+    // 4. Atomically claim and occupy bed_states if bed assigned
     if let Some(bid) = body.bed_id {
-        sqlx::query(
-            "UPDATE bed_states SET ward_id = $3, admission_id = $4 \
-             WHERE location_id = $1 AND tenant_id = $2",
-        )
-        .bind(bid)
-        .bind(claims.tenant_id)
-        .bind(body.ward_id)
-        .bind(admission.id)
-        .execute(&mut *tx)
-        .await?;
+        rx_safety_guards::occupy_bed(&mut tx, &claims, (bid, body.ward_id), &admission).await?;
     }
 
     // 5. Copy vitals from OPD encounter to IPD encounter
@@ -6316,31 +6281,28 @@ pub async fn admit_from_opd(
     .bind(claims.tenant_id)
     .execute(&mut *tx)
     .await?;
+    rx_safety_guards::close_opd_queues(&mut tx, claims.tenant_id, encounter_id).await?;
 
-    tx.commit().await?;
-
-    // The ward clerk or doctor who admitted them owns the IPD encounter they
-    // created, the same as the desk owns a walk-in's.
-    gate::grant_encounter_owner(&state, &claims, ipd_encounter.id).await?;
-
-    let mut conn = kernel::tenant_session(&state.db, &permit).await?;
     let admit_doctor_name =
         sqlx::query_scalar::<_, String>("SELECT full_name FROM users WHERE id = $1")
             .bind(doctor_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .fetch_optional(&mut *tx)
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
 
     let admit_dept_name =
         sqlx::query_scalar::<_, String>("SELECT name FROM departments WHERE id = $1")
             .bind(body.department_id)
-            .fetch_optional(&mut *conn)
-            .await
-            .ok()
-            .flatten()
+            .fetch_optional(&mut *tx)
+            .await?
             .unwrap_or_else(|| "Unknown".to_owned());
+
+    tx.commit().await?;
+
+    // The ward clerk or doctor who admitted them owns the IPD encounter they
+    // created, the same as the desk owns a walk-in's. Must stay post-commit
+    // and fail loud (see `medbrains-authz-gate::grant_encounter_owner`).
+    gate::grant_encounter_owner(&state, &claims, ipd_encounter.id).await?;
 
     let _ = medbrains_workflow::orchestration::lifecycle::emit_after_event(
         &state.db,

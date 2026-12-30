@@ -498,3 +498,84 @@ async fn a_dispense_naming_a_prescription_not_this_patients_fails_alone() {
         "only the visit-linked and the later events dispensed"
     );
 }
+
+/// Given a camp prescription naming a non-doctor, an inactive doctor, or an unknown
+/// UUID, When synced, Then each is refused AND leaves a durable `status = 'failed'`
+/// row with its payload and error in `camp_sync_events` after rollback (#5300).
+#[tokio::test]
+async fn refused_camp_events_validate_prescriber_and_leave_a_failed_record() {
+    let d = dispense_world::desk().await;
+    let camp = camp(&d).await;
+    let h = d.drug(Some("H"), false).await;
+
+    let doctor = staff(
+        &d.app,
+        &d.admin_csrf,
+        ("doctor", d.department),
+        &["camp.list"],
+    )
+    .await;
+    let inactive_doc = staff(
+        &d.app,
+        &d.admin_csrf,
+        ("doctor", d.department),
+        &["camp.list"],
+    )
+    .await;
+    let pharmacist = staff(
+        &d.app,
+        &d.admin_csrf,
+        ("pharmacist", d.department),
+        &["camp.list"],
+    )
+    .await;
+    sqlx::query("UPDATE users SET is_active = false WHERE id = $1")
+        .bind(inactive_doc.user_id)
+        .execute(&d.app.db)
+        .await
+        .expect("deactivate doctor");
+
+    let visit = camp_visit(&d, camp, doctor.user_id).await;
+    let ev_non_doc = prescription_event(&d, visit, Some(pharmacist.user_id), h);
+    let ev_inactive = prescription_event(&d, visit, Some(inactive_doc.user_id), h);
+    let ev_unknown = prescription_event(&d, visit, Some(Uuid::new_v4()), h);
+    let keys: Vec<String> = [&ev_non_doc, &ev_inactive, &ev_unknown]
+        .iter()
+        .map(|e| e["idempotency_key"].as_str().expect("key").to_owned())
+        .collect();
+
+    let results = sync(&d, &doctor, camp, vec![ev_non_doc, ev_inactive, ev_unknown]).await;
+    assert_eq!(results.len(), 3);
+    for (idx, res) in results.iter().enumerate() {
+        assert_eq!(res.status, "failed", "event {idx}: {res:?}");
+        assert!(
+            res.message.contains("active doctor"),
+            "event {idx}: {res:?}"
+        );
+    }
+
+    let persisted: Vec<(String, String, Option<String>, Value)> = sqlx::query_as(
+        "SELECT idempotency_key, status, error, payload FROM camp_sync_events \
+          WHERE tenant_id = $1 AND idempotency_key = ANY($2)",
+    )
+    .bind(d.tenant)
+    .bind(&keys)
+    .fetch_all(&d.app.db)
+    .await
+    .expect("query failed sync events");
+    assert_eq!(
+        persisted.len(),
+        3,
+        "every refused event must persist in camp_sync_events after rollback"
+    );
+    for (key, status, error, payload) in persisted {
+        assert_eq!(status, "failed", "key {key}");
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|m| m.contains("active doctor")),
+            "key {key}: {error:?}"
+        );
+        assert!(payload.get("items").is_some(), "payload kept for {key}");
+    }
+}

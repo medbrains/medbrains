@@ -1,0 +1,12 @@
+# Runs daily after midnight so yesterday's journal is complete.
+[Unit]
+Description=Daily MedBrains CERT-In 180-day log archive
+
+[Timer]
+OnCalendar=*-*-* 00:20:00
+RandomizedDelaySec=300
+Persistent=true
+Unit=medbrains-log-archive.service
+
+[Install]
+WantedBy=timers.target

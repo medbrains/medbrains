@@ -35,6 +35,7 @@
   /* Brand purple: the secondary accent beside MedBrains blue, always the exact
      #851B7F. On navy it is a fill under white text (8.5:1), never purple text. */
   --purple: #851b7f;
+  --purple-text: #851b7f;
   --glow-purple: rgb(133 27 127 / 30%);
   --glow-blue: rgb(15 98 254 / 38%);
   --glow-green: rgb(66 190 101 / 22%);
@@ -70,6 +71,7 @@ html[data-theme="dark"] {
   --text-2: #c6cbd2;
   --text-muted: #a9afb7;
   --link: #78a9ff;
+  --purple-text: #e29be0;
 }
 * { box-sizing: border-box; }
 // Selects Archivo's expanded width wherever --display is used; MedBrains Sans has no
@@ -90,7 +92,7 @@ img { max-width: 100%; display: block; }
   letter-spacing: .14em; text-transform: uppercase; color: var(--link); margin: 0 0 14px;
 }
 .eyebrow.accent { display: inline-block; color: #fff; background: var(--purple); padding: .35em .75em; border-radius: 999px; }
-body.light .eyebrow.accent { color: var(--purple); background: none; padding: 0; }
+body.light .eyebrow.accent { color: var(--purple-text); background: none; padding: 0; }
 /* Mascot art reads its colours from these, so one SVG works on any surface. */
 .crab {
   display: inline-block; line-height: 0;
@@ -129,14 +131,45 @@ body.light .eyebrow.accent { color: var(--purple); background: none; padding: 0;
 }
 .btn-primary { background: var(--blue); color: #fff; box-shadow: 0 8px 24px rgb(15 98 254 / 24%); }
 .btn-primary:hover { background: #0043ce; transform: translateY(-1px); }
-.btn-ghost { border-color: var(--border); color: var(--text); background: transparent; }
-.btn-ghost:hover { background: var(--bg-raised); border-color: var(--text-muted); }
-.glow .btn-ghost {
+.btn-ghost,
+.btn-ghost:visited { border-color: var(--border); color: var(--text); background: transparent; }
+.btn-ghost:hover { background: var(--bg-raised); border-color: var(--text-muted); color: var(--text); }
+/* Dark-surface ghost buttons: lock light text across :link/:visited/:hover regardless of theme or stylesheet order. */
+:is(.glow, .hw, .os, .readiness, .ip-hero, .hero:has(.crumbs-dark), .flatline) :is(.btn-ghost, a.btn-ghost:link, a.btn-ghost:visited) {
   color: #f5f7fa;
   border-color: rgb(255 255 255 / 34%);
   background: rgb(255 255 255 / 4%);
 }
-.glow .btn-ghost:hover { background: rgb(255 255 255 / 12%); border-color: rgb(255 255 255 / 60%); color: #fff; }
+:is(.glow, .hw, .os, .readiness, .ip-hero, .hero:has(.crumbs-dark), .flatline) .btn-ghost:hover {
+  background: rgb(255 255 255 / 12%);
+  border-color: rgb(255 255 255 / 60%);
+  color: #fff;
+}
+/* Solid fallback behind dark gradient sections and accessible light-mode top breadcrumbs. */
+#journey.story { background-color: var(--night); }
+#modules.rail .eyebrow { color: var(--pulse); }
+#modules.rail .card.c0 { background: var(--bg-card); color: var(--text); border-color: var(--border); }
+#main > nav.crumbs-dark { color: var(--text-muted); }
+#main > nav.crumbs-dark a { color: var(--text); }
+.story .device .row .chip.bad { color: #a2191f; }
+.story .device .row .chip.info { color: #0043ce; }
+.story .device .row .chip.ok { color: #0e6027; }
+.story .device .row .chip.sch { color: #8a5a00; }
+/* Dark-theme token guards: readable purple labels and pinned light-UI product mockups. */
+html[data-theme="dark"] #main :is(.eyebrow.tag, .ip-tag, .mission .eyebrow, .seva a, .plan-badge) {
+  color: var(--purple-text);
+}
+html[data-theme="dark"] #main .paper .feature p.status { color: var(--purple-text) !important; }
+html[data-theme="dark"] :is(.composite .window, .composite .phone, .story .device) {
+  --ink: #0b1220;
+  --ink-2: #3c4657;
+  --muted: #5d677a;
+  --paper: #ffffff;
+  --paper-2: #f3f5f9;
+  --line: #dde2ea;
+  --blue-deep: #0043ce;
+  --blue-tint: #e5edff;
+}
 .live-dot {
   width: 8px; height: 8px; border-radius: 50%; background: var(--pulse);
   box-shadow: 0 0 0 0 rgb(66 190 101 / 60%); animation: ping 1.8s infinite; display: inline-block;
@@ -144,7 +177,7 @@ body.light .eyebrow.accent { color: var(--purple); background: none; padding: 0;
 @keyframes ping { 70% { box-shadow: 0 0 0 10px rgb(66 190 101 / 0%); } 100% { box-shadow: 0 0 0 0 rgb(66 190 101 / 0%); } }
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
 .reveal.in { opacity: 1; transform: none; }
-.sr-only:focus { position: fixed; top: 12px; left: 12px; z-index: 100; width: auto; height: auto; clip: auto; padding: 10px 16px; background: #fff; color: var(--ink); border-radius: 8px; }
+.sr-only:focus { position: fixed; top: 12px; left: 12px; z-index: 100; width: auto; height: auto; clip: auto; padding: 10px 16px; background: var(--bg-card); color: var(--text); border-radius: 8px; }
 .sr-only:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

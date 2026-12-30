@@ -4,6 +4,9 @@ pub mod bedside_transfusion;
 pub mod deferral;
 pub mod donor_eligibility;
 pub mod issue_gates;
+pub mod safety_gates;
+#[cfg(test)]
+mod safety_gates_tests;
 pub mod tti;
 
 use axum::{
@@ -650,27 +653,25 @@ pub async fn update_component_status(
         )));
     }
 
-    let discard_clause = if body.status == "discarded" {
-        ", discarded_at = now(), discard_reason = $4"
-    } else {
-        ""
-    };
-
-    let sql = format!(
-        "UPDATE blood_components SET \
-         status = $1::blood_bag_status{discard_clause}, updated_at = now() \
-         WHERE id = $2 AND tenant_id = $3 \
-         RETURNING *"
-    );
-
-    let mut q = sqlx::query_as::<_, BloodComponent>(&sql)
-        .bind(&body.status)
-        .bind(id)
-        .bind(claims.tenant_id);
-
-    if body.status == "discarded" {
-        q = q.bind(&body.discard_reason);
-    }
+    let releasing = current == "quarantined" && RELEASED_STATUSES.contains(&new_status);
+    let q = sqlx::query_as::<_, BloodComponent>(
+        "WITH updated AS ( \
+           UPDATE blood_components SET status = $1::blood_bag_status, \
+             discarded_at = CASE WHEN $1 = 'discarded' THEN now() ELSE discarded_at END, \
+             discard_reason = CASE WHEN $1 = 'discarded' THEN $4 ELSE discard_reason END, \
+             quarantine_released_at = CASE WHEN $5 THEN now() ELSE quarantine_released_at END, \
+             updated_at = now() WHERE id = $2 AND tenant_id = $3 RETURNING * \
+         ), cleared AS ( \
+           UPDATE blood_reaction_quarantines SET released_at = now(), released_by = $6 \
+            WHERE $5 AND tenant_id = $3 AND component_id = $2 AND released_at IS NULL \
+         ) SELECT * FROM updated",
+    )
+    .bind(&body.status)
+    .bind(id)
+    .bind(claims.tenant_id)
+    .bind(&body.discard_reason)
+    .bind(releasing)
+    .bind(claims.sub);
 
     let component = q
         .fetch_optional(&mut *tx)
@@ -768,13 +769,16 @@ pub async fn create_crossmatch_request(
     Ok(Json(request))
 }
 
+/// Update a crossmatch request status, result, or linked blood unit.
 pub async fn update_crossmatch(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateCrossmatchRequest>,
 ) -> Result<Json<CrossmatchRequest>, AppError> {
+    use medbrains_authz_gate::{links::CROSSMATCH_REQUEST, require_access_via};
     require_permission(&claims, permissions::blood_bank::crossmatch::CREATE)?;
+    require_access_via(&state, &claims, CROSSMATCH_REQUEST, id).await?;
     medbrains_server_core::middleware::entitlement::require_module_enabled(
         &state.db,
         claims.tenant_id,
@@ -782,27 +786,10 @@ pub async fn update_crossmatch(
     )
     .await?;
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
-
-    let request = sqlx::query_as::<_, CrossmatchRequest>(
-        "UPDATE crossmatch_requests SET \
-         status = COALESCE($1::crossmatch_status, status), \
-         result = COALESCE($2, result), \
-         component_id = COALESCE($3, component_id), \
-         tested_by = $4, tested_at = now(), updated_at = now() \
-         WHERE id = $5 AND tenant_id = $6 \
-         RETURNING *",
-    )
-    .bind(&body.status)
-    .bind(&body.result)
-    .bind(body.component_id)
-    .bind(claims.sub)
-    .bind(id)
-    .bind(claims.tenant_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
+    let mut tx = safety_gates::begin_tx(&state, &claims.tenant_id, &[]).await?;
+    let request =
+        issue_gates::apply_crossmatch_update(&mut tx, claims.tenant_id, claims.sub, id, &body)
+            .await?;
 
     tx.commit().await?;
     Ok(Json(request))
@@ -812,6 +799,7 @@ pub async fn update_crossmatch(
 //  Transfusion Records
 // ══════════════════════════════════════════════════════════
 
+/// Issue a blood component after two-person clinical, ABO, TTI, and crossmatch checks.
 pub async fn create_transfusion(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -845,8 +833,8 @@ pub async fn create_transfusion(
         ));
     }
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let v = [body.patient_verified_by, body.product_verified_by];
+    let mut tx = safety_gates::begin_tx(&state, &claims.tenant_id, &v).await?;
 
     // ABO/Rh compatibility check
     let patient_blood_group = sqlx::query_scalar::<_, Option<String>>(
@@ -911,18 +899,14 @@ pub async fn create_transfusion(
 
     // Cross-match (AABB/NABH): a red-cell unit is issued on a compatible
     // crossmatch for THIS patient and THIS unit, tested within 72 hours.
-    let crossmatch_id = match body.crossmatch_id {
-        Some(id) => Some(id),
-        None => {
-            issue_gates::find_valid_crossmatch(
-                &mut tx,
-                claims.tenant_id,
-                body.patient_id,
-                body.component_id,
-            )
-            .await?
-        }
-    };
+    let crossmatch_id = issue_gates::resolve_valid_crossmatch(
+        &mut tx,
+        claims.tenant_id,
+        body.crossmatch_id,
+        body.patient_id,
+        body.component_id,
+    )
+    .await?;
     let emergency = crossmatch_id.is_none()
         && issue_gates::requires_crossmatch(&unit.component_type)
         && body.emergency_release;
@@ -931,7 +915,9 @@ pub async fn create_transfusion(
             unit.blood_group.as_deref().unwrap_or_default(),
             body.emergency_reason.as_deref(),
         )
-    } else if crossmatch_id.is_none() && issue_gates::requires_crossmatch(&unit.component_type) {
+    } else if crossmatch_id.is_none()
+        && (issue_gates::requires_crossmatch(&unit.component_type) || body.crossmatch_id.is_some())
+    {
         Some(
             "No compatible crossmatch tested in the last 72 hours for this patient and this \
              unit. Send a fresh sample for crossmatch; in a life-threatening bleed, release \
@@ -1774,6 +1760,7 @@ pub async fn create_return(
     Ok(Json(row))
 }
 
+/// Inspect a blood return and restock only when maker-checker, cold-chain, and TTI pass.
 pub async fn inspect_return(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
@@ -1788,8 +1775,12 @@ pub async fn inspect_return(
     )
     .await?;
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_tenant_context(&mut tx, &claims.tenant_id).await?;
+    let mut tx = safety_gates::begin_tx(&state, &claims.tenant_id, &[]).await?;
+    if let Err(e) = safety_gates::guard_return(&mut tx, &claims, id, &body).await {
+        drop(tx);
+        let a = "blood_bank.release_refused";
+        return Err(issue_gates::audited(&state, &claims, a, Some(id), e).await);
+    }
 
     let row = sqlx::query_as::<_, BbBloodReturn>(
         "UPDATE bb_blood_returns SET \
@@ -1809,38 +1800,6 @@ pub async fn inspect_return(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
-
-    // If accepted, mark the component available again — only if its donation
-    // is still TTI-cleared (a lookback may have found it reactive since).
-    if body.status == "accepted" {
-        let donation_id = sqlx::query_scalar::<_, Uuid>(
-            "SELECT donation_id FROM blood_components WHERE id = $1 AND tenant_id = $2",
-        )
-        .bind(row.component_id)
-        .bind(claims.tenant_id)
-        .fetch_one(&mut *tx)
-        .await?;
-        let tti_gate = tti::require_tti_cleared(&mut tx, claims.tenant_id, donation_id).await;
-        if let Err(e) = tti_gate {
-            drop(tx);
-            return Err(issue_gates::audited(
-                &state,
-                &claims,
-                "blood_bank.release_refused",
-                Some(row.component_id),
-                e,
-            )
-            .await);
-        }
-        sqlx::query(
-            "UPDATE blood_components SET status = 'available'::blood_bag_status, \
-             updated_at = now() WHERE id = $1 AND tenant_id = $2",
-        )
-        .bind(row.component_id)
-        .bind(claims.tenant_id)
-        .execute(&mut *tx)
-        .await?;
-    }
 
     tx.commit().await?;
     Ok(Json(row))
@@ -2394,10 +2353,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/donors",
             get(list_donors).post(create_donor),
         )
-        .route(
-            "/api/blood-bank/donors/{id}",
-            get(get_donor),
-        )
+        .route("/api/blood-bank/donors/{id}", get(get_donor))
         .route(
             "/api/blood-bank/donors/{donor_id}/donations",
             get(list_donations).post(create_donation),
@@ -2426,10 +2382,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/crossmatch",
             get(list_crossmatch_requests).post(create_crossmatch_request),
         )
-        .route(
-            "/api/blood-bank/crossmatch/{id}",
-            put(update_crossmatch),
-        )
+        .route("/api/blood-bank/crossmatch/{id}", put(update_crossmatch))
         .route(
             "/api/blood-bank/transfusions",
             get(list_transfusions).post(create_transfusion),
@@ -2440,8 +2393,7 @@ pub fn router() -> axum::Router<AppState> {
         )
         .route(
             "/api/blood-bank/transfusions/{id}/observations",
-            get(list_transfusion_observations)
-                .post(record_transfusion_observation),
+            get(list_transfusion_observations).post(record_transfusion_observation),
         )
         // The bedside chart the observations above actually key to. Nothing
         // could create one before this, so nothing could be observed.
@@ -2454,10 +2406,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/ipd/transfusions/{id}/complete",
             put(bedside_transfusion::complete_bedside_transfusion),
         )
-        .route(
-            "/api/blood-bank/tti-report",
-            get(get_tti_report),
-        )
+        .route("/api/blood-bank/tti-report", get(get_tti_report))
         .route(
             "/api/blood-bank/hemovigilance",
             get(get_hemovigilance_report),
@@ -2467,10 +2416,7 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/recruitment",
             get(list_campaigns).post(create_campaign),
         )
-        .route(
-            "/api/blood-bank/recruitment/{id}",
-            put(update_campaign),
-        )
+        .route("/api/blood-bank/recruitment/{id}", put(update_campaign))
         .route(
             "/api/blood-bank/cold-chain/devices",
             get(list_devices).post(create_device),
@@ -2479,32 +2425,17 @@ pub fn router() -> axum::Router<AppState> {
             "/api/blood-bank/cold-chain/readings",
             get(list_readings).post(add_reading),
         )
-        .route(
-            "/api/blood-bank/returns",
-            post(create_return),
-        )
-        .route(
-            "/api/blood-bank/returns/{id}",
-            put(inspect_return),
-        )
-        .route(
-            "/api/blood-bank/msbos",
-            get(list_msbos).post(create_msbos),
-        )
+        .route("/api/blood-bank/returns", post(create_return))
+        .route("/api/blood-bank/returns/{id}", put(inspect_return))
+        .route("/api/blood-bank/msbos", get(list_msbos).post(create_msbos))
         .route(
             "/api/blood-bank/lookback",
             get(list_lookback).post(create_lookback),
         )
-        .route(
-            "/api/blood-bank/lookback/{id}",
-            put(update_lookback),
-        )
+        .route("/api/blood-bank/lookback/{id}", put(update_lookback))
         .route(
             "/api/blood-bank/billing",
             get(list_billing).post(create_billing),
         )
-        .route(
-            "/api/blood-bank/sbtc-report",
-            get(get_sbtc_report),
-        )
+        .route("/api/blood-bank/sbtc-report", get(get_sbtc_report))
 }

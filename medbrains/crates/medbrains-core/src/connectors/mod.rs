@@ -1,5 +1,6 @@
 //! External connector framework (MB-128): versioned metadata, capabilities,
 //! sandbox/live mode, signed outbox envelopes, and tri-state delivery outcomes.
+pub mod exchange_guard;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

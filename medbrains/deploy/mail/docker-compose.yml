@@ -14,7 +14,7 @@
 
 services:
   stalwart:
-    image: stalwartlabs/stalwart:v0.15.5
+    image: stalwartlabs/stalwart:v0.15.5@sha256:dcf575db2d53d9ef86d6ced8abe4ba491984659a0f8862cc6079ee7b41c3c568
     container_name: medbrains-mail
     restart: unless-stopped
     read_only: true

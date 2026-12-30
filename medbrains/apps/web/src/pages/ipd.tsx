@@ -9,7 +9,7 @@ import {
   IconChartBar,
   IconLayoutGrid,
 } from "@tabler/icons-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ClinicalEventProvider, PageHeader } from "@/components";
@@ -17,6 +17,7 @@ import { PatientContextBanner } from "@/components/Patient/PatientContextBanner"
 import { Alert, Button, OverflowTabBar } from "@/components/ui";
 import { useHashTabs } from "@/hooks/useHashTabs";
 import { useRequirePermission } from "@/hooks/useRequirePermission";
+import { AdmissionPacketModal, type AdmissionPacketTarget } from "./ipd/AdmissionPacketModal";
 import { AdmissionDetail } from "./ipd/admission-detail";
 import { AdmissionForm } from "./ipd/admission-form";
 import { AdmissionsTab } from "./ipd/admissions";
@@ -130,19 +131,31 @@ function IpdPageInner() {
 // ── Admissions Tab ───────────────────────────────────────
 // ═══════════════════════════════════════════════════════════
 
+/** Dedicated IPD New Admission page honoring pre-selected patient, department, ward, and bed query params. */
 export function IpdNewAdmissionPage() {
   useRequirePermission(P.IPD.ADMISSIONS_CREATE);
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [createdPacket, setCreatedPacket] = useState<AdmissionPacketTarget | null>(null);
   const initialPatientId = searchParams.get("patient_id") ?? "";
+  const initialDepartmentId = searchParams.get("department_id") ?? "";
+  const initialWardId = searchParams.get("ward_id") ?? "";
+  const initialBedId = searchParams.get("bed_id") ?? "";
+
+  /** Closes the post-admit packet modal and opens the newly created inpatient chart. */
+  const handlePacketClose = () => {
+    const admissionId = createdPacket?.admissionId;
+    setCreatedPacket(null);
+    if (admissionId) void navigate(`/ipd/admissions/${admissionId}`);
+  };
 
   return (
     <ClinicalEventProvider moduleCode="ipd" contextCode="ipd-new-admission">
       <Stack>
         <PageHeader
           title="New IPD admission"
-          subtitle="Admit a registered patient into an inpatient bed and care team."
+          subtitle="Admit a registered patient into an interconnected department, ward, bed, and care team."
           icon={<IconBed size={20} stroke={1.5} />}
           color="primary"
           actions={
@@ -156,12 +169,22 @@ export function IpdNewAdmissionPage() {
         )}
         <Card withBorder p="md">
           <AdmissionForm
-            key={initialPatientId}
+            key={`${initialPatientId}-${initialDepartmentId}-${initialWardId}-${initialBedId}`}
             initialPatientId={initialPatientId}
+            initialDepartmentId={initialDepartmentId}
+            initialWardId={initialWardId}
+            initialBedId={initialBedId}
             onCancel={() => navigate("/ipd")}
-            onCreated={(result) => navigate(`/ipd/admissions/${result.admission.id}`)}
+            onCreated={(result) =>
+              setCreatedPacket({
+                admissionId: result.admission.id,
+                admissionNumber: result.admission.admission_number,
+                patientId: result.admission.patient_id,
+              })
+            }
           />
         </Card>
+        <AdmissionPacketModal target={createdPacket} onClose={handlePacketClose} />
       </Stack>
     </ClinicalEventProvider>
   );

@@ -3,17 +3,25 @@
 # Final image is distroless — no shell, no package manager, minimal attack surface.
 
 # ── Stage 1: Cargo Chef plan ─────────────────────────────────────────────
-# The Rust version MUST match `channel` in rust-toolchain.toml; CI's
-# "Dockerfile matches the toolchain" job fails when they differ. Bump the tag
-# and the digest together (`docker buildx imagetools inspect rust:<v>-bookworm`).
-FROM rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS chef
+# Digest-pinned Debian 12 builder base (matching the distroless Debian 12
+# runtime's glibc). The exact Rust toolchain comes from `rust-toolchain.toml`
+# via rustup so toolchain upgrades never wait on Docker Hub's official rust
+# tag lag; CI's "Dockerfile matches the toolchain" job verifies this pin and
+# rust-toolchain.toml wiring.
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS chef
 WORKDIR /app
-RUN cargo install cargo-chef --locked --version 0.1.78
+COPY rust-toolchain.toml ./
+RUN set -eu; \
+    channel="$(sed -nE 's/^channel *= *"([^"]+)".*/\1/p' rust-toolchain.toml)"; \
+    test -n "$channel"; \
+    rustup toolchain install "$channel" --profile minimal --no-self-update; \
+    rustup default "$channel"; \
+    rm rust-toolchain.toml; \
+    cargo install cargo-chef --locked --version 0.1.78
 
 # What cargo needs to resolve the workspace: every member's manifest (two live
-# under apps/) and the [patch] crates in vendor/. rust-toolchain.toml is left
-# out on purpose: copied in, rustup would quietly fetch the pinned toolchain
-# and hide a stale base image instead of failing the version check above.
+# under apps/) and the [patch] crates in vendor/. The pinned Rust channel is
+# already installed as the rustup default in the `chef` stage above.
 FROM chef AS planner
 COPY Cargo.toml Cargo.lock ./
 COPY .cargo/ .cargo/

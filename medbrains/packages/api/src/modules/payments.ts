@@ -199,9 +199,10 @@ export const paymentsApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  initiateRefund: (data: InitiateRefundRequest) =>
+  initiateRefund: (data: InitiateRefundRequest, idempotencyKey?: string) =>
     request<RefundGatewayResponse>("/payments/refund", {
       method: "POST",
       body: JSON.stringify(data),
+      idempotencyKey,
     }),
 };

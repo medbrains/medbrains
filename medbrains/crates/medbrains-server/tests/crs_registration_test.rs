@@ -37,6 +37,13 @@ async fn a_death_in_two_books_is_one_report_due_in_21_days() {
     let admission_id = admission["admission"]["id"].as_str().expect("admission");
     h.call(
         &app,
+        Method::PUT,
+        &format!("/api/ipd/admissions/{admission_id}/discharge"),
+        json!({ "discharge_type": "deceased", "discharge_summary": "Expired in ICU" }),
+    )
+    .await;
+    h.call(
+        &app,
         Method::POST,
         &format!("/api/ipd/admissions/{admission_id}/death-summary"),
         json!({ "date_of_death": "2026-10-01", "time_of_death": "04:30:00",
