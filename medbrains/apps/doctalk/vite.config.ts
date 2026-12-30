@@ -9,10 +9,26 @@ export default defineConfig(() => {
     plugins: [react()],
     resolve: {
       dedupe: ["react", "react-dom"],
-      alias: {
-        react: path.resolve(workspaceRoot, "node_modules/react"),
-        "react-dom": path.resolve(workspaceRoot, "node_modules/react-dom"),
-      },
+      alias: [
+        { find: "react", replacement: path.resolve(workspaceRoot, "node_modules/react") },
+        { find: "react-dom", replacement: path.resolve(workspaceRoot, "node_modules/react-dom") },
+        {
+          find: /^@medbrains\/design-system\/styles\/(.*)$/,
+          replacement: `${path.resolve(workspaceRoot, "packages/design-system/src/styles")}/$1`,
+        },
+        {
+          find: /^@medbrains\/design-system\/assets\/(.*)$/,
+          replacement: `${path.resolve(workspaceRoot, "packages/design-system/src/assets")}/$1`,
+        },
+        {
+          find: /^@medbrains\/design-system\/tokens$/,
+          replacement: path.resolve(workspaceRoot, "packages/design-system/src/theme/tokens.ts"),
+        },
+        {
+          find: /^@medbrains\/design-system$/,
+          replacement: path.resolve(workspaceRoot, "packages/design-system/src/index.ts"),
+        },
+      ],
     },
     build: {
       target: "es2022",
