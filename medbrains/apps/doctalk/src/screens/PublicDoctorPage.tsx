@@ -34,7 +34,7 @@ import {
   IconStethoscope,
   IconVideo,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { buildPublicDoctorUrl } from "../data/doctorUrls";
 import { buildDoctorJsonLd } from "../data/geoCompliance";
 import {
@@ -44,7 +44,7 @@ import {
   type SpecialtySystem,
 } from "../data/packs";
 import { useClinicStore } from "../store/clinicStore";
-import type { ClinicProfile } from "../store/clinicTypes";
+import type { ClinicProfile, MicroOffering } from "../store/clinicTypes";
 import { PublicDoctorModals } from "./PublicDoctorModals";
 import { PublicOfferingGrid } from "./PublicOfferingGrid";
 
@@ -127,16 +127,20 @@ export function PublicDoctorPage({ onBackToDashboard }: PublicDoctorPageProps) {
   const services = offerings.filter((o) => o.kind === "service");
   const courses = offerings.filter((o) => o.kind === "course");
   const products = offerings.filter((o) => o.kind === "product");
+  const jsonLd = buildDoctorJsonLd(profile, buildPublicDoctorUrl(profile)).replace(/</g, "\\u003c");
+
+  useEffect(() => {
+    const script = document.createElement("script");
+    script.type = "application/ld+json";
+    script.textContent = jsonLd;
+    document.head.appendChild(script);
+    return () => {
+      script.remove();
+    };
+  }, [jsonLd]);
 
   return (
     <Box py="xl">
-      <script
-        type="application/ld+json"
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: Static Schema.org Physician JSON-LD serialized by JSON.stringify
-        dangerouslySetInnerHTML={{
-          __html: buildDoctorJsonLd(profile, buildPublicDoctorUrl(profile)),
-        }}
-      />
       <Container size="md">
         <Stack gap="md">
           {onBackToDashboard && (
