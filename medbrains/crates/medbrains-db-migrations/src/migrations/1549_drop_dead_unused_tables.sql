@@ -1,5 +1,5 @@
 -- ====================================================================
--- Migration: 1548_drop_dead_unused_tables.sql
+-- Migration: 1549_drop_dead_unused_tables.sql
 -- RLS-Posture: not-applicable
 -- Tenant-Column: N/A
 -- New-Tables: none
