@@ -3,8 +3,24 @@
  */
 import type { ClinicProfile } from "../store/clinicTypes";
 
+export type PublicDoctorUrlInput = Pick<
+  ClinicProfile,
+  | "code"
+  | "name"
+  | "doctor"
+  | "specialty"
+  | "country"
+  | "consultFee"
+  | "opdMorning"
+  | "opdEvening"
+  | "qualification"
+  | "locality"
+  | "city"
+  | "phone"
+>;
+
 /** Builds a self-contained shareable public doctor profile URL on docta.lk. */
-export function buildPublicDoctorUrl(clinic: ClinicProfile): string {
+export function buildPublicDoctorUrl(clinic: PublicDoctorUrlInput): string {
   const slug = clinic.code.toLowerCase().replace(/[^a-z0-9]/g, "") || "clinic";
   const params = new URLSearchParams({
     n: clinic.name,

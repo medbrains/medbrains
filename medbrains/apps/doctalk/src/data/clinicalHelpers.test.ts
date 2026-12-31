@@ -30,7 +30,21 @@ describe("DocTalk clinical helpers", () => {
       "Patient: HbA1c dropped to 7.1%, continuing Metformin 500mg BD, BP 130/82.",
     );
     expect(dm.assessment).toContain("E11.9");
+    expect(dm.vitals).toBe("BP 130/82");
+    expect(dm.vitals).not.toContain("98%");
+    expect(dm.vitals).not.toContain("98.6");
     expect(dm.suggestedLabs).toContain("HbA1c + Fasting Glucose");
+  });
+
+  it("never fabricates vitals or default diagnoses on unrecognized transcripts", () => {
+    const chestPain = extractClinicalFromTranscript(
+      "Severe crushing chest pain radiating to left arm for 30 minutes.",
+    );
+    expect(chestPain.vitals).toBe("");
+    expect(chestPain.assessment).toBe("");
+    expect(chestPain.plan).toBe("");
+    expect(chestPain.suggestedMeds).toEqual([]);
+    expect(chestPain.suggestedLabs).toEqual([]);
   });
 
   it("provides clinical protocol templates, WhatsApp URLs, and NPCI UPI URIs", () => {

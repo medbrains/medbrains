@@ -175,7 +175,7 @@ export function useEmrDraft({
     });
   }
 
-  /** Extracts SOAP + Rx + Labs from the Raw Transcript and advances cleanly to Step 3. */
+  /** Extracts stated vitals and conservative keyword hints into Step 3 without inventing facts. */
   function handleExtractAndGoToCaseSheet() {
     if (!transcript.trim()) {
       notifications.show({
@@ -186,23 +186,28 @@ export function useEmrDraft({
       return;
     }
     const draft = extractClinicalFromTranscript(transcript);
-    setVitals(draft.vitals);
-    setAssessment(draft.assessment);
-    setPlan(draft.plan);
+    if (draft.vitals) setVitals(draft.vitals);
+    if (draft.assessment) setAssessment(draft.assessment);
+    if (draft.plan) setPlan(draft.plan);
     const { safeMeds, blocked } = filterAllergySafeMeds(
       draft.suggestedMeds,
       activeVisit?.allergies ?? [],
     );
     if (blocked.length > 0) {
-      setClashWarning(`Blocked AI suggestion ${blocked.join(", ")} due to recorded allergy.`);
+      setClashWarning(`Blocked keyword draft ${blocked.join(", ")} due to recorded allergy.`);
     }
-    setStagedMeds(safeMeds);
-    setStagedLabs(draft.suggestedLabs);
+    if (safeMeds.length > 0) setStagedMeds(safeMeds);
+    if (draft.suggestedLabs.length > 0) setStagedLabs(draft.suggestedLabs);
     setStep(2);
+    const matched = Boolean(
+      draft.vitals || draft.assessment || safeMeds.length || draft.suggestedLabs.length,
+    );
     notifications.show({
-      title: "Drafted into Step 3 · Case Sheet",
-      message: "Review vitals, findings, Rx & labs before signing.",
-      color: "grape",
+      title: matched ? "Keyword draft (verify)" : "No keyword template matched",
+      message: matched
+        ? "Verify extracted vitals, findings, Rx & labs before signing."
+        : "Enter vitals, assessment, Rx & labs manually or use AWS AI draft.",
+      color: matched ? "grape" : "orange",
       icon: createElement(IconSparkles, { size: 16 }),
     });
   }

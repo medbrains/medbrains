@@ -128,28 +128,47 @@ export function buildUpiUri(
   return `upi://pay?${params.toString()}`;
 }
 
-/** Extracts vitals, assessment, plan, and order suggestions from a consult transcript. */
+/**
+ * Extracts only explicitly stated vitals and conservative keyword hints from a transcript.
+ * Never fabricates default vitals, diagnoses, or prescriptions when unmatched.
+ */
 export function extractClinicalFromTranscript(transcript: string): ExtractedClinicalDraft {
   const lower = transcript.toLowerCase();
-  const spo2 = transcript.match(/spo2[^0-9]*([0-9]{2,3}\s*%)/i)?.[1] ?? "98%";
-  const bp = transcript.match(/bp[^0-9]*([0-9]{2,3}\/[0-9]{2,3})/i)?.[1] ?? "122/78";
-  const temp = transcript.match(/([0-9]{2,3}(?:\.[0-9])?\s*°?\s*f)/i)?.[1] ?? "98.6°F";
-  const vitals = `Temp ${temp} · SpO2 ${spo2} · BP ${bp}`;
+  const spo2 = transcript.match(/spo2[^0-9]*([0-9]{2,3}\s*%)/i)?.[1];
+  const bp = transcript.match(/bp[^0-9]*([0-9]{2,3}\/[0-9]{2,3})/i)?.[1];
+  const temp = transcript.match(/([0-9]{2,3}(?:\.[0-9])?\s*°?\s*f)/i)?.[1];
+  const vitalParts: string[] = [];
+  if (temp) vitalParts.push(`Temp ${temp}`);
+  if (spo2) vitalParts.push(`SpO2 ${spo2}`);
+  if (bp) vitalParts.push(`BP ${bp}`);
+  const vitals = vitalParts.join(" · ");
 
-  if (/hba1c|metformin|diabetes|glucose/.test(lower)) {
+  if (/\b(hba1c|metformin|diabetes|diabetic|glucose|fasting sugar)\b/.test(lower)) {
     return {
       vitals,
-      assessment: "Type 2 Diabetes Mellitus follow-up [E11.9]; glycemic trend improving.",
-      plan: "Continue oral hypoglycemic therapy, check B12 & renal function, review in 3 months.",
+      assessment: "Type 2 Diabetes Mellitus follow-up [E11.9] (verify clinically).",
+      plan: "Review glycemic trend, renal function, and medication adherence.",
       suggestedMeds: ["Tab. Metformin 500mg (WHO INN)", "Tab. Methylcobalamin 1500mcg"],
       suggestedLabs: ["HbA1c + Fasting Glucose", "Fasting Lipid Profile"],
     };
   }
+  if (
+    /\b(cough|cold|sore throat|rhinitis|nasal congestion|viral uri|urti|runny nose)\b/.test(lower)
+  ) {
+    return {
+      vitals,
+      assessment:
+        "Possible acute viral upper respiratory infection [J06.9] (verify; screen red flags).",
+      plan: "Confirm red flags absent, hydrate well, symptomatic relief, review if worsening.",
+      suggestedMeds: ["Tab. Paracetamol 650mg (WHO INN)", "Tab. Cetirizine 10mg"],
+      suggestedLabs: ["CBC with Differential", "CRP (C-Reactive Protein)"],
+    };
+  }
   return {
     vitals,
-    assessment: "Acute viral upper respiratory infection [J06.9]; stable vitals, no red flags.",
-    plan: "Hydrate well, symptomatic relief, review in 3 days or earlier if breathlessness develops.",
-    suggestedMeds: ["Tab. Paracetamol 650mg (WHO INN)", "Tab. Cetirizine 10mg"],
-    suggestedLabs: ["CBC with Differential", "CRP (C-Reactive Protein)"],
+    assessment: "",
+    plan: "",
+    suggestedMeds: [],
+    suggestedLabs: [],
   };
 }

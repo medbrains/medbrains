@@ -1,6 +1,8 @@
 /**
  * Public hyperlocal doctor directory API client for `/api/public/doctors`.
  */
+import { z } from "zod";
+import { buildPublicDoctorUrl } from "../data/doctorUrls";
 import type { CountryCode, SpecialtySystem } from "../data/packs";
 
 export interface PublicDirectoryDoctor {
@@ -35,6 +37,133 @@ export interface DirectoryQueryParams {
 
 const DEFAULT_API_BASE = "https://api.docta.lk";
 
+const countrySchema = z.enum(["IN", "LK", "AE", "SA", "SG", "GB"]);
+const specialtySchema = z.enum([
+  "allopathy",
+  "ayurveda",
+  "siddha",
+  "homeopathy",
+  "unani",
+  "dental",
+  "pediatrics",
+  "obgyn",
+]);
+
+const optionalText = z
+  .string()
+  .nullable()
+  .optional()
+  .transform((v) => {
+    const trimmed = v?.trim();
+    return trimmed ? trimmed : undefined;
+  });
+
+const rawDoctorSchema = z.object({
+  name: z.string().trim().min(1),
+  code: z.string().trim().min(1),
+  doctor: optionalText,
+  qualification: optionalText,
+  reg_number: optionalText,
+  specialty: z.string().nullable().optional(),
+  country: z.string().nullable().optional(),
+  city: optionalText,
+  locality: optionalText,
+  postal_code: optionalText,
+  phone: optionalText,
+  languages: z
+    .union([z.array(z.string()), z.string()])
+    .nullable()
+    .optional(),
+  consult_fee: z.union([z.string(), z.number()]).nullable().optional(),
+  opd_morning: optionalText,
+  opd_evening: optionalText,
+  lat: z.number().finite().nullable().optional(),
+  lng: z.number().finite().nullable().optional(),
+  distance_km: z.number().finite().nullable().optional(),
+});
+
+const rawDirectoryResponseSchema = z.object({
+  doctors: z.array(z.unknown()),
+});
+
+/** Parses a fee string or number from the directory API into a safe non-negative number. */
+function parseConsultFee(raw: string | number | null | undefined): number {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? raw : 0;
+  }
+  if (typeof raw === "string") {
+    const cleaned = raw.replace(/[^0-9.]/g, "");
+    const parsed = Number.parseFloat(cleaned);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  }
+  return 0;
+}
+
+/** Normalizes the backend `languages` field (array or string) for display. */
+function formatLanguages(raw: string[] | string | null | undefined): string | undefined {
+  if (Array.isArray(raw)) {
+    const joined = raw
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join(", ");
+    return joined || undefined;
+  }
+  const trimmed = raw?.trim();
+  return trimmed || undefined;
+}
+
+/** Maps a validated snake_case backend doctor record to the UI model with derived URLs. */
+function mapRawDoctor(input: unknown): PublicDirectoryDoctor | null {
+  const parsed = rawDoctorSchema.safeParse(input);
+  if (!parsed.success) {
+    return null;
+  }
+  const row = parsed.data;
+  const country = countrySchema.safeParse(row.country?.trim().toUpperCase());
+  const specialty = specialtySchema.safeParse(row.specialty?.trim().toLowerCase());
+  const doctorName = row.doctor ?? row.name;
+  const consultFee = parseConsultFee(row.consult_fee);
+  const opdMorning = row.opd_morning ?? "";
+  const opdEvening = row.opd_evening ?? "";
+  const url = buildPublicDoctorUrl({
+    code: row.code,
+    name: row.name,
+    doctor: doctorName,
+    specialty: specialty.success ? specialty.data : "allopathy",
+    country: country.success ? country.data : "IN",
+    consultFee,
+    opdMorning,
+    opdEvening,
+    qualification: row.qualification ?? "",
+    locality: row.locality ?? "",
+    city: row.city ?? "",
+    phone: row.phone ?? "",
+  });
+
+  return {
+    name: row.name,
+    code: row.code,
+    doctor: doctorName,
+    qualification: row.qualification,
+    regNumber: row.reg_number,
+    specialty: specialty.success ? specialty.data : "allopathy",
+    country: country.success ? country.data : "IN",
+    locality: row.locality,
+    city: row.city,
+    postalCode: row.postal_code,
+    phone: row.phone,
+    languages: formatLanguages(row.languages),
+    consultFee,
+    opdMorning,
+    opdEvening,
+    lat: row.lat ?? undefined,
+    lng: row.lng ?? undefined,
+    distanceKm: row.distance_km ?? undefined,
+    bookingUrl: url,
+    profileUrl: url,
+  };
+}
+
 /** Builds the query string for `/api/public/doctors`. */
 export function buildDirectoryUrl(params: DirectoryQueryParams, base = DEFAULT_API_BASE): string {
   const cleanBase = base.trim().replace(/\/+$/, "");
@@ -64,6 +193,12 @@ export async function fetchPublicDoctors(
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
-  const data = (await res.json()) as { doctors?: unknown };
-  return Array.isArray(data.doctors) ? (data.doctors as PublicDirectoryDoctor[]) : [];
+  const envelope = rawDirectoryResponseSchema.safeParse(await res.json());
+  if (!envelope.success) {
+    return [];
+  }
+  return envelope.data.doctors.flatMap((item) => {
+    const mapped = mapRawDoctor(item);
+    return mapped ? [mapped] : [];
+  });
 }
