@@ -300,9 +300,10 @@ async fn an_expired_grant_is_refused() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let vendor = account(&app, &csrf, "hospital_admin", "medbrains.in").await;
-    let (_, made) = grant(&app, &csrf, &vendor.email, &["patients"], true).await;
-    let (status, _) = get(&app, &vendor.client, "/api/patients").await;
-    assert_eq!(status, StatusCode::OK);
+    let (grant_status, made) = grant(&app, &csrf, &vendor.email, &["patients"], true).await;
+    assert_eq!(grant_status, StatusCode::OK, "{made}");
+    let (status, body) = get(&app, &vendor.client, "/api/patients").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 
     sqlx::query(
         "UPDATE vendor_access_grants SET created_at = now() - interval '3 hours', \
@@ -333,9 +334,10 @@ async fn revoking_mid_session_refuses_the_next_request() {
     let app = common::spawn_app().await;
     let csrf = app.login_admin().await;
     let vendor = account(&app, &csrf, "hospital_admin", "medbrains.in").await;
-    let (_, made) = grant(&app, &csrf, &vendor.email, &["patients"], true).await;
-    let (status, _) = get(&app, &vendor.client, "/api/patients").await;
-    assert_eq!(status, StatusCode::OK);
+    let (grant_status, made) = grant(&app, &csrf, &vendor.email, &["patients"], true).await;
+    assert_eq!(grant_status, StatusCode::OK, "{made}");
+    let (status, body) = get(&app, &vendor.client, "/api/patients").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 
     let revoke = format!("/api/security/vendor-access/grants/{}/revoke", id_of(&made));
     let (status, ended) = post(
