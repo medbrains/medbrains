@@ -202,3 +202,27 @@ export async function fetchPublicDoctors(
     return mapped ? [mapped] : [];
   });
 }
+
+/** Extracts the clinic slug from `/dr/<slug>` or `/d/<slug>` paths, or `null` when absent. */
+export function extractDoctorSlug(pathname: string): string | null {
+  const match = /^\/(?:dr|d)\/([^/?#]+)/i.exec(pathname.trim());
+  if (!match?.[1]) return null;
+  try {
+    const decoded = decodeURIComponent(match[1]).trim();
+    return decoded || null;
+  } catch {
+    return match[1].trim() || null;
+  }
+}
+
+/** Fetches a single published clinic profile matching `slug` (`code`), or `null` if not found. */
+export async function fetchPublicDoctorBySlug(
+  slug: string,
+  signal?: AbortSignal,
+  base = DEFAULT_API_BASE,
+): Promise<PublicDirectoryDoctor | null> {
+  const clean = slug.trim().toLowerCase();
+  if (!clean) return null;
+  const rows = await fetchPublicDoctors({ q: slug.trim(), specialty: "all" }, signal, base);
+  return rows.find((doc) => doc.code.toLowerCase() === clean) ?? null;
+}

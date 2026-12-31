@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildDirectoryUrl, fetchPublicDoctors } from "./directory.service";
+import {
+  buildDirectoryUrl,
+  extractDoctorSlug,
+  fetchPublicDoctorBySlug,
+  fetchPublicDoctors,
+} from "./directory.service";
 
 describe("directory.service", () => {
   afterEach(() => {
@@ -33,6 +38,27 @@ describe("directory.service", () => {
     expect(spy).toHaveBeenCalledWith("https://api.docta.lk/api/public/doctors?q=delhi", {
       signal: controller.signal,
     });
+  });
+
+  it("extracts doctor slugs from /dr/<slug> and /d/<slug> paths", () => {
+    expect(extractDoctorSlug("/dr/sharma-clinic")).toBe("sharma-clinic");
+    expect(extractDoctorSlug("/d/Dr%20Meera/")).toBe("Dr Meera");
+    expect(extractDoctorSlug("/directory")).toBeNull();
+  });
+
+  it("fetchPublicDoctorBySlug returns exact case-insensitive code match", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          total: 1,
+          doctors: [{ code: "Sharma-Clinic", name: "Sharma Clinic", city: "Jaipur" }],
+        }),
+        { status: 200 },
+      ),
+    );
+    const match = await fetchPublicDoctorBySlug("sharma-clinic");
+    expect(match?.name).toBe("Sharma Clinic");
+    expect(await fetchPublicDoctorBySlug("   ")).toBeNull();
   });
 
   it("maps snake_case backend payloads cleanly and derives profile/booking URLs", async () => {
