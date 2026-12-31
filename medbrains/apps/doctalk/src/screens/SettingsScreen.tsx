@@ -80,7 +80,7 @@ export function SettingsScreen({
   });
 
   const pack = COUNTRY_PACKS[country];
-  const embedSnippet = `<script src="https://docta.lk/easybook.js" data-hospital="${clinic.code}" data-mode="button"></script>`;
+  const embedSnippet = `<script src="https://docta.lk/easybook.js" data-server="https://api.docta.lk" data-hospital="${clinic.code}" data-mode="button"></script>`;
   const meetAddonManifest = JSON.stringify(
     {
       addOns: {

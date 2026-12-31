@@ -151,6 +151,7 @@ export function ClinicSignupForm({
           specialtySystem: values.specialty,
         });
         updateClinic({ liveConnectedServer: cleanServer });
+        let syncWarning: string | null = null;
         try {
           await signInToServer(cleanServer, username, password, code, turnstileToken);
           await enablePublicBooking(cleanServer);
@@ -166,15 +167,20 @@ export function ClinicSignupForm({
             callbacks: s.callbacks,
             catalogMeds: s.catalogMeds,
             catalogLabs: s.catalogLabs,
+            offerings: s.offerings,
             bills: s.bills,
           });
-        } catch {
-          // Session/snapshot sync can retry from the dashboard Sync button.
+        } catch (syncErr) {
+          syncWarning = syncErr instanceof Error ? syncErr.message : "Initial sync incomplete";
         }
         notifications.show({
-          title: `${values.hospitalName.trim()} is live`,
-          message: `Isolated cloud tenant (${res.tenant_id.slice(0, 8)}) provisioned with live sync & EasyBook.`,
-          color: "green",
+          title: syncWarning
+            ? `${values.hospitalName.trim()} created — sync needs retry`
+            : `${values.hospitalName.trim()} is live`,
+          message: syncWarning
+            ? `Cloud clinic (${res.tenant_id.slice(0, 8)}) was created, but initial sign-in/sync failed (${syncWarning}). Use Sync in the dashboard to retry.`
+            : `Isolated cloud tenant (${res.tenant_id.slice(0, 8)}) provisioned with live sync & EasyBook.`,
+          color: syncWarning ? "orange" : "green",
           icon: <IconCloudCheck size={16} />,
         });
         setBusy(false);
