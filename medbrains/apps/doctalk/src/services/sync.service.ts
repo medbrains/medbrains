@@ -58,18 +58,74 @@ export async function enablePublicBooking(serverBase: string): Promise<void> {
   }).catch(() => undefined);
 }
 
+/** Merges record arrays by key, keeping remote-only items and letting local items win on conflict. */
+function mergeByKey<T>(
+  remote: readonly T[] = [],
+  local: readonly T[] = [],
+  keyOf: (item: T) => string,
+): T[] {
+  const merged = new Map<string, T>();
+  for (const item of remote) {
+    merged.set(keyOf(item), item);
+  }
+  for (const item of local) {
+    merged.set(keyOf(item), item);
+  }
+  return Array.from(merged.values());
+}
+
+/** Extracts a record's `id` key for snapshot merging. */
+function byId(item: { id: string }): string {
+  return item.id;
+}
+
+/** Extracts a catalog item's `name` key for snapshot merging. */
+function byName(item: { name: string }): string {
+  return item.name;
+}
+
+/** Merges a local clinic snapshot with a concurrent remote snapshot without dropping remote-only records. */
+export function mergeClinicSnapshots(
+  local: ClinicSyncSnapshot,
+  remote: ClinicSyncSnapshot,
+): ClinicSyncSnapshot {
+  const localIsNewer = (local.updatedAt ?? "") >= (remote.updatedAt ?? "");
+  return {
+    updatedAt: localIsNewer ? local.updatedAt : remote.updatedAt,
+    clinic: localIsNewer ? local.clinic : remote.clinic,
+    visits: mergeByKey(remote.visits, local.visits, byId),
+    caseSheets: mergeByKey(remote.caseSheets, local.caseSheets, byId),
+    pharmacy: mergeByKey(remote.pharmacy, local.pharmacy, byId),
+    labs: mergeByKey(remote.labs, local.labs, byId),
+    beds: mergeByKey(remote.beds, local.beds, byId),
+    callbacks: mergeByKey(remote.callbacks, local.callbacks, byId),
+    catalogMeds: mergeByKey(remote.catalogMeds, local.catalogMeds, byName),
+    catalogLabs: mergeByKey(remote.catalogLabs, local.catalogLabs, byName),
+    bills: mergeByKey(remote.bills, local.bills, byId),
+    offerings: mergeByKey(remote.offerings, local.offerings, byId),
+  };
+}
+
 /** Pushes the clinic's Mini-HIMS workspace snapshot to tenant-isolated PostgreSQL on api.docta.lk. */
 export async function pushClinicSnapshot(
   serverBase: string,
   snapshot: ClinicSyncSnapshot,
-): Promise<void> {
+  options?: { mergeRemote?: boolean },
+): Promise<ClinicSyncSnapshot> {
+  let payload = snapshot;
+  if (options?.mergeRemote) {
+    const remote = await pullClinicSnapshot(serverBase).catch(() => null);
+    if (remote) {
+      payload = mergeClinicSnapshots(snapshot, remote);
+    }
+  }
   const res = await authFetch(serverBase, "/api/setup/settings", {
     method: "PUT",
     contentType: "application/json",
     body: JSON.stringify({
       category: "doctalk",
       key: "workspace",
-      value: snapshot,
+      value: payload,
     }),
   });
   if (!res.ok) {
@@ -79,6 +135,7 @@ export async function pushClinicSnapshot(
         : `Sync push failed (HTTP ${res.status})`,
     );
   }
+  return payload;
 }
 
 /** Pulls the latest clinic workspace snapshot from tenant-isolated PostgreSQL on api.docta.lk. */

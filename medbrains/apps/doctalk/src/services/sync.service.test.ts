@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setCsrfToken } from "./auth.service";
 import {
+  mergeClinicSnapshots,
   pullClinicSnapshot,
   pushClinicSnapshot,
   submitMedBrainsVoiceDictation,
@@ -37,6 +38,62 @@ describe("sync.service", () => {
 
     const pulled = await pullClinicSnapshot("https://api.docta.lk");
     expect(pulled?.updatedAt).toBe("2026-12-26T00:00:00Z");
+  });
+
+  it("merges concurrent device snapshots without dropping remote-only records", async () => {
+    const base = {
+      clinic: { name: "Clinic A" } as never,
+      caseSheets: [],
+      pharmacy: [],
+      labs: [],
+      beds: [],
+      callbacks: [],
+      catalogMeds: [],
+      catalogLabs: [],
+      bills: [],
+    };
+    const merged = mergeClinicSnapshots(
+      {
+        ...base,
+        updatedAt: "2026-12-31T10:05:00Z",
+        visits: [{ id: "v-local", patient: "Asha" } as never],
+      },
+      {
+        ...base,
+        updatedAt: "2026-12-31T10:00:00Z",
+        visits: [{ id: "v-remote", patient: "Rohan" } as never],
+      },
+    );
+    expect(merged.visits.map((v) => v.id)).toEqual(["v-remote", "v-local"]);
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              key: "workspace",
+              value: {
+                ...base,
+                updatedAt: "2026-12-31T10:00:00Z",
+                visits: [{ id: "v-remote", patient: "Rohan" }],
+              },
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ key: "workspace" }), { status: 200 }));
+
+    const pushed = await pushClinicSnapshot(
+      "https://api.docta.lk",
+      {
+        ...base,
+        updatedAt: "2026-12-31T10:05:00Z",
+        visits: [{ id: "v-local", patient: "Asha" } as never],
+      },
+      { mergeRemote: true },
+    );
+    expect(pushed.visits).toHaveLength(2);
   });
 
   it("uploads recorded audio to MedBrains AWS Transcribe dictation endpoint and maps draft", async () => {
