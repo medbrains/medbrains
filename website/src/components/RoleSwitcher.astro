@@ -1,0 +1,244 @@
+---
+const ROLES = [
+  {
+    id: "doctor",
+    label: "Doctor",
+    heading: "OPD & IPD Doctor Desk",
+    bullets: [
+      "See waiting queue, vitals, and allergies on one screen",
+      "Reuse favorite protocols or speak notes in plain language",
+      "One click sends e-Rx to pharmacy, lab orders, and follow-up reminders",
+    ],
+    link: { href: "/opd-queue-management", label: "See full OPD workflow" },
+    mockTitle: "WAITING QUEUE · ROOM 04",
+    mockCount: "6 patients waiting",
+    rows: [
+      { id: "#14", name: "Ramesh Kulkarni (54M)", note: "Vitals recorded · Penicillin allergy", status: "In Consult", tone: "active" },
+      { id: "#15", name: "Lakshmi Devi (62F)", note: "Follow-up · HbA1c report ready", status: "Next", tone: "ok" },
+      { id: "#16", name: "Arun Kumar (31M)", note: "New visit · Fever & body ache", status: "Waiting", tone: "muted" },
+    ],
+  },
+  {
+    id: "nurse",
+    label: "Nurse & Ward",
+    heading: "Ward Rounds & Medication Chart",
+    bullets: [
+      "Live bed board shows vacant, occupied, cleaning, and held beds",
+      "Record vitals, intake/output, and shift handover notes in seconds",
+      "Timed medication reminders reduce missed or duplicate doses",
+    ],
+    link: { href: "/hospital-management-software", label: "Explore ward workflows" },
+    mockTitle: "WARD B · 2ND FLOOR",
+    mockCount: "14 / 18 beds occupied",
+    rows: [
+      { id: "B-02", name: "Meena Sundaram (48F)", note: "BP 126/80 · Next dose 2:00 PM", status: "Due soon", tone: "active" },
+      { id: "B-05", name: "Suresh Babu (67M)", note: "Post-op Day 1 · Vitals stable", status: "Charted", tone: "ok" },
+      { id: "B-09", name: "Bed Ready", note: "Sanitized · Awaiting admission", status: "Vacant", tone: "muted" },
+    ],
+  },
+  {
+    id: "pharmacy",
+    label: "Pharmacy",
+    heading: "Safe Dispensing & Stock Control",
+    bullets: [
+      "Doctor prescriptions appear immediately with allergy checks",
+      "FEFO batch picking flags near-expiry medicines before loss",
+      "Schedule H, H1, X, and NDPS registers stay audit-ready automatically",
+    ],
+    link: { href: "/pharmacy-management-software", label: "See pharmacy tools" },
+    mockTitle: "DISPENSING COUNTER · 01",
+    mockCount: "4 orders pending",
+    rows: [
+      { id: "RX-88", name: "Ramesh Kulkarni", note: "3 items · Batch exp 08/2027", status: "Ready", tone: "ok" },
+      { id: "RX-89", name: "Divya Nair", note: "Sch H1 · Prescriber attached", status: "Verify", tone: "active" },
+      { id: "STK", name: "Inj. Ceftriaxone 1g", note: "12 vials left · Reorder point", status: "Low stock", tone: "muted" },
+    ],
+  },
+  {
+    id: "lab",
+    label: "Lab",
+    heading: "Samples, Results & Critical Alerts",
+    bullets: [
+      "Worklist groups ordered tests from OPD and wards automatically",
+      "Results cannot be released half-done — doctor sign-off built in",
+      "Critical values alert the treating doctor immediately",
+    ],
+    link: { href: "/lab-management-software", label: "See lab workflow" },
+    mockTitle: "LAB WORKLIST · TODAY",
+    mockCount: "9 samples in progress",
+    rows: [
+      { id: "LB-41", name: "Lakshmi Devi", note: "HbA1c · Value verified 6.8%", status: "Released", tone: "ok" },
+      { id: "LB-42", name: "Karthik R.", note: "CBC · Serum Potassium flagged", status: "Critical", tone: "active" },
+      { id: "LB-43", name: "Priya M.", note: "Lipid profile · Sample collected", status: "Running", tone: "muted" },
+    ],
+  },
+  {
+    id: "billing",
+    label: "Billing & TPA",
+    heading: "Zero Missed Charges. Cleaner Claims.",
+    bullets: [
+      "Pharmacy, lab, bed, and OT charges post to one bill automatically",
+      "Split GST invoices, advances, cash, UPI, and insurance smoothly",
+      "Track pre-auth approvals and cashless discharge delays in one view",
+    ],
+    link: { href: "/hospital-billing-software", label: "See billing & TPA" },
+    mockTitle: "DISCHARGE BILLING DESK",
+    mockCount: "3 claims awaiting approval",
+    rows: [
+      { id: "INV-21", name: "Ramesh Kulkarni", note: "OPD + Lab + Rx · UPI received", status: "Paid", tone: "ok" },
+      { id: "TPA-09", name: "Meena Sundaram", note: "Pre-auth submitted · Room ok", status: "Pending", tone: "active" },
+      { id: "IP-14", name: "Suresh Babu", note: "Running bill synced live", status: "Open", tone: "muted" },
+    ],
+  },
+  {
+    id: "owner",
+    label: "Hospital Owner",
+    heading: "Clear Daily Numbers, Zero Guesswork",
+    bullets: [
+      "See today's OPD footfall, bed occupancy, collections, and dues live",
+      "Spot near-expiry stock, unbilled orders, and slow TPA claims early",
+      "Full change history shows who edited or discounted any bill",
+    ],
+    link: { href: "/trust", label: "See audit & privacy controls" },
+    mockTitle: "TODAY'S HOSPITAL SNAPSHOT",
+    mockCount: "Updated live",
+    rows: [
+      { id: "OPD", name: "148 consultations completed", note: "Avg wait time: 11 min", status: "On track", tone: "ok" },
+      { id: "IPD", name: "78% beds occupied", note: "4 discharges scheduled today", status: "Active", tone: "active" },
+      { id: "ALRT", name: "2 unbilled lab orders flagged", note: "Review before day close", status: "Check", tone: "muted" },
+    ],
+  },
+];
+---
+
+<section id="journey" class="roles" aria-labelledby="roles-title">
+  <div id="modules" class="wrap">
+    <p class="eyebrow">Built for every desk</p>
+    <h2 id="roles-title" class="roles-title">One connected system for your entire hospital team.</h2>
+
+    <div class="tablist" role="tablist" aria-label="Hospital desks">
+      {ROLES.map((r, i) => (
+        <button
+          type="button"
+          class="tab"
+          role="tab"
+          id={`tab-${r.id}`}
+          aria-selected={i === 0 ? "true" : "false"}
+          aria-controls={`panel-${r.id}`}
+          tabindex={i === 0 ? 0 : -1}
+          data-role-tab={r.id}
+        >
+          {r.label}
+        </button>
+      ))}
+    </div>
+
+    <div id="apps" class="panels">
+      {ROLES.map((r, i) => (
+        <div
+          class="panel"
+          role="tabpanel"
+          id={`panel-${r.id}`}
+          aria-labelledby={`tab-${r.id}`}
+          hidden={i !== 0}
+        >
+          <div class="copy">
+            <h3>{r.heading}</h3>
+            <ul>
+              {r.bullets.map((b) => (
+                <li><span class="check" aria-hidden="true">✓</span>{b}</li>
+              ))}
+            </ul>
+            <a class="more-link" href={r.link.href}>{r.link.label} <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="preview" aria-hidden="true">
+            <div class="preview-head">
+              <span class="mono">{r.mockTitle}</span>
+              <span class="count">{r.mockCount}</span>
+            </div>
+            <div class="preview-rows">
+              {r.rows.map((row) => (
+                <div class={`prow ${row.tone === "active" ? "is-active" : ""}`}>
+                  <span class="rid">{row.id}</span>
+                  <div class="rmain"><strong>{row.name}</strong><small>{row.note}</small></div>
+                  <span class={`badge ${row.tone}`}>{row.status}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<script is:inline>
+  (() => {
+    const tabs = [...document.querySelectorAll("[data-role-tab]")];
+    const activate = (tab) => {
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        const p = document.getElementById(t.getAttribute("aria-controls"));
+        if (p) p.hidden = !on;
+      }
+    };
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => activate(tab));
+      tab.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") { const n = tabs[(idx + 1) % tabs.length]; n.focus(); activate(n); }
+        if (e.key === "ArrowLeft") { const p = tabs[(idx - 1 + tabs.length) % tabs.length]; p.focus(); activate(p); }
+      });
+    });
+  })();
+</script>
+
+<style lang="scss">
+  @use "../styles/mixins" as *;
+
+  .roles { background: var(--bg); padding: 80px 0; }
+  .roles-title {
+    font-family: var(--display); font-weight: 800; font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+    letter-spacing: -.025em; line-height: 1.08; margin: 0 0 28px; max-width: 24ch; color: var(--text);
+  }
+  .tablist { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 28px; }
+  .tab {
+    padding: 12px 16px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+    color: var(--text-muted); font: 600 .95rem var(--sans); cursor: pointer; min-height: 44px;
+    &:hover { color: var(--text); }
+    &[aria-selected="true"] { color: var(--link); border-bottom-color: var(--blue); }
+  }
+  .panel {
+    display: grid; grid-template-columns: 1fr 1.15fr; gap: 40px; align-items: center;
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 36px;
+  }
+  .panel[hidden] { display: none; }
+  h3 { font-family: var(--display); font-size: 1.45rem; font-weight: 800; margin: 0 0 18px; color: var(--text); letter-spacing: -.02em; }
+  ul { list-style: none; padding: 0; margin: 0 0 22px; display: grid; gap: 12px; }
+  li { display: flex; gap: 10px; align-items: flex-start; color: var(--text-2); font-size: .98rem; }
+  .check { color: var(--pulse); font-weight: 800; flex-shrink: 0; }
+  .more-link { color: var(--link); font-weight: 600; font-size: .95rem; text-decoration: none; &:hover { text-decoration: underline; } }
+  .preview {
+    background: #ffffff; color: #0b1220; border: 1px solid #dde2ea; border-radius: 8px;
+    padding: 18px; box-shadow: var(--shadow-soft);
+  }
+  .preview-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; }
+  .mono { font: 600 .72rem var(--mono); letter-spacing: .08em; color: #5d677a; }
+  .count { font: 600 .76rem var(--sans); color: #0e6027; background: #e8f8ed; padding: 3px 8px; border-radius: 999px; }
+  .preview-rows { display: grid; gap: 8px; }
+  .prow {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
+    padding: 12px; border: 1px solid #dde2ea; border-radius: 6px; background: #f8fafc;
+    &.is-active { background: #eef4ff; border-color: #b7cffd; }
+  }
+  .rid { font: 600 .74rem var(--mono); color: #3c4657; background: #ffffff; border: 1px solid #dde2ea; padding: 3px 7px; border-radius: 4px; }
+  .rmain { display: grid; gap: 2px; strong { font-size: .9rem; color: #0b1220; } small { font-size: .78rem; color: #5d677a; } }
+  .badge {
+    font: 600 .72rem var(--sans); padding: 3px 8px; border-radius: 999px;
+    &.active { background: #dbeafe; color: #0043ce; }
+    &.ok { background: #e8f8ed; color: #0e6027; }
+    &.muted { background: #eef1f6; color: #3c4657; }
+  }
+  @include below(lg) { .panel { grid-template-columns: 1fr; padding: 24px; } }
+</style>

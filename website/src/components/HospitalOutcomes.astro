@@ -1,0 +1,112 @@
+---
+const OUTCOMES = [
+  {
+    icon: "stethoscope",
+    title: "Faster OPD",
+    body: "Doctors finish notes and e-prescriptions in under a minute with templates or voice notes, with allergy checks built in.",
+  },
+  {
+    icon: "receipt",
+    title: "Stop Billing & Stock Leakage",
+    body: "Every lab test, medicine, ward bed, and OT consumable flows into one bill automatically. Batch and expiry alerts included.",
+  },
+  {
+    icon: "shield",
+    title: "NABH, ABDM & Cashless TPA Ready",
+    body: "Create ABHA IDs, track consent, speed up cashless claims, and pull clean audit trails without spreadsheets.",
+  },
+  {
+    icon: "cloud",
+    title: "Stays Up. Stays Private.",
+    body: "Keep registering patients, printing prescriptions, and billing even if broadband fails. Zero pharma ads or data selling.",
+  },
+];
+---
+
+<section class="outcomes" aria-labelledby="outcomes-title">
+  <div class="wrap">
+    <p class="eyebrow">Hospital outcomes</p>
+    <h2 id="outcomes-title" class="outcomes-title">Built for clinical speed and financial control.</h2>
+    <div class="grid">
+      {OUTCOMES.map((item) => (
+        <article class="card">
+          <span class="icon-box" aria-hidden="true">
+            {item.icon === "stethoscope" && (
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 12 0V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 12 0v-4"/><circle cx="20" cy="10" r="2"/></svg>
+            )}
+            {item.icon === "receipt" && (
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg>
+            )}
+            {item.icon === "shield" && (
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            )}
+            {item.icon === "cloud" && (
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9 15 2 2 4-4"/></svg>
+            )}
+          </span>
+          <h3>{item.title}</h3>
+          <p>{item.body}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../styles/mixins" as *;
+
+  .outcomes {
+    background: var(--bg-raised);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 72px 0;
+  }
+  .outcomes-title {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+    letter-spacing: -.025em;
+    line-height: 1.08;
+    margin: 0 0 36px;
+    max-width: 24ch;
+    color: var(--text);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px 20px;
+  }
+  .icon-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: var(--blue-tint);
+    color: var(--link);
+    margin-bottom: 16px;
+  }
+  h3 {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 1.05rem;
+    line-height: 1.25;
+    margin: 0 0 8px;
+    color: var(--text);
+  }
+  p {
+    margin: 0;
+    font-size: .92rem;
+    line-height: 1.5;
+    color: var(--text-2);
+  }
+  @include below(lg) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @include below(sm) { .grid { grid-template-columns: 1fr; } }
+</style>
