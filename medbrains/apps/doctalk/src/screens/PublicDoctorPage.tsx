@@ -171,13 +171,15 @@ export function PublicDoctorPage({ onBackToDashboard }: PublicDoctorPageProps) {
                   <Stack gap={4}>
                     <Group gap="xs">
                       <Title order={2}>{profile.name}</Title>
-                      <Badge
-                        color="green"
-                        variant="light"
-                        leftSection={<IconShieldCheck size={12} />}
-                      >
-                        Verified Clinic
-                      </Badge>
+                      {profile.regNumber?.trim() && (
+                        <Badge
+                          color="green"
+                          variant="light"
+                          leftSection={<IconShieldCheck size={12} />}
+                        >
+                          Reg. Listed
+                        </Badge>
+                      )}
                     </Group>
                     <Text fw={600} size="md">
                       {profile.doctor} {profile.qualification ? `· ${profile.qualification}` : ""}
