@@ -1,21 +1,12 @@
 ---
-import Apps from "../components/Apps.astro";
 import Demo from "../components/Demo.astro";
 import Faq from "../components/Faq.astro";
 import Footer from "../components/Footer.astro";
+import GoLiveAndCompare from "../components/GoLiveAndCompare.astro";
 import Header from "../components/Header.astro";
 import Hero from "../components/Hero.astro";
-import Intelligence from "../components/Intelligence.astro";
-import LatestBlog from "../components/LatestBlog.astro";
-import Mission from "../components/Mission.astro";
-import Os from "../components/Os.astro";
-import OsHardwareHero from "../components/OsHardwareHero.astro";
-import Proof from "../components/Proof.astro";
-import Rail from "../components/Rail.astro";
-import Readiness from "../components/Readiness.astro";
-import Statement from "../components/Statement.astro";
-import Story from "../components/Story.astro";
-import Trust from "../components/Trust.astro";
+import HospitalOutcomes from "../components/HospitalOutcomes.astro";
+import RoleSwitcher from "../components/RoleSwitcher.astro";
 import WhatsAppFloat from "../components/WhatsAppFloat.astro";
 import { SAME_AS, SITE, WHATSAPP } from "../consts";
 import { FAQ, MODULE_GROUPS } from "../data/content";
@@ -38,12 +29,12 @@ const schema = [
   { "@type": "WebSite", "@id": `${home}#site`, name: SITE.brand, url: home, inLanguage: "en-IN", publisher: org },
   {
     "@type": "SoftwareApplication",
-    name: `${SITE.brand} AI-Native Hospital OS (HMS)`,
+    name: `${SITE.brand} Hospital Management System (HMS)`,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "Hospital management software",
     operatingSystem: "Linux, Web, iOS, Android",
     url: home,
-    description: "AI-native, open-source Hospital OS built in Rust and PostgreSQL 17: OPD, IPD, lab, pharmacy, GST billing, biomedical devices and native staff & patient apps.",
+    description: "Run OPD, IPD, pharmacy, lab, billing, and cashless TPA on one system, even offline. Built for Indian clinics and hospitals with zero pharma ads.",
     featureList: MODULE_GROUPS.flatMap((g) => g.items),
     provider: org,
   },
@@ -55,74 +46,19 @@ const schema = [
 ---
 
 <Base
-  title={`${SITE.brand}: AI-Native Hospital OS built in Rust (HMS)`}
-  description="AI-native, open-source Hospital OS in Rust & PostgreSQL 17: OPD, IPD, lab, pharmacy, GST billing, devices and patient apps on one record."
+  title="MedBrains: Hospital Software for Clinics & Hospitals"
+  description="Run OPD, IPD, pharmacy, lab, billing, and cashless TPA on one system, even offline. Built for Indian clinics and hospitals with zero pharma ads."
   schema={schema}
 >
   <Header />
   <main id="main">
     <Hero />
-    <OsHardwareHero more />
-    <Proof />
-    <Mission />
-    <Statement text="One patient. One record. Every department. Nothing typed twice." accent={["record.", "twice."]} />
-    <Story />
-    <Rail />
-    <Intelligence />
-    <Apps />
-    <Os />
-    <Trust />
-    <Readiness />
-    <LatestBlog />
+    <HospitalOutcomes />
+    <RoleSwitcher />
+    <GoLiveAndCompare />
     <Faq />
-    <section class="plans-strip" aria-labelledby="plans-strip-title">
-      <div class="wrap plans-strip-inner">
-        <div>
-          <p class="eyebrow">Deployment &amp; Plans</p>
-          <h2 id="plans-strip-title">Predictable Per-Bed Plans — Cloud or Self-Hosted</h2>
-          <p class="plans-strip-copy">Every clinical module included. Unlimited staff logins. Choose Managed Cloud in AWS Mumbai or Self-Hosted on your own hospital server.</p>
-        </div>
-        <div class="plans-strip-actions">
-          <a class="btn btn-primary" href="/pricing">View Per-Bed Pricing <span aria-hidden="true">→</span></a>
-          <a class="btn btn-ghost" href="/compare">Compare vs Marg &amp; CrelioHealth</a>
-        </div>
-      </div>
-    </section>
     <Demo />
   </main>
   <Footer />
   <WhatsAppFloat />
 </Base>
-
-<style lang="scss">
-  .plans-strip {
-    background: var(--bg-raised);
-    border-top: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    padding: 56px 0;
-  }
-  .plans-strip-inner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-  }
-  .plans-strip h2 {
-    font-family: var(--display);
-    font-size: clamp(1.6rem, 3vw, 2.2rem);
-    margin: 0 0 8px;
-    color: var(--text);
-  }
-  .plans-strip-copy {
-    margin: 0;
-    max-width: 56ch;
-    color: var(--text-2);
-  }
-  .plans-strip-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    .btn { border-radius: 6px; }
-  }
-</style>
