@@ -45,6 +45,11 @@ import {
   SPECIALTY_PACKS,
   type SpecialtySystem,
 } from "../data/packs";
+import {
+  extractDoctorSlug,
+  fetchPublicDoctorBySlug,
+  type PublicDirectoryDoctor,
+} from "../services/directory.service";
 import { useClinicStore } from "../store/clinicStore";
 import type { ClinicProfile, MicroOffering } from "../store/clinicTypes";
 import { PublicDoctorModals } from "./PublicDoctorModals";
@@ -78,11 +83,34 @@ function resolvePublicProfile(fallback: ClinicProfile) {
   };
 }
 
+/** Overlays published `/api/public/doctors` fields onto the clinic fallback profile. */
+function mergeRemoteProfile(base: ClinicProfile, remote: PublicDirectoryDoctor): ClinicProfile {
+  const rawCountry = remote.country?.trim().toUpperCase() as CountryCode | undefined;
+  const rawSpec = remote.specialty?.trim().toLowerCase() as SpecialtySystem | undefined;
+  return {
+    ...base,
+    code: remote.code || base.code,
+    name: remote.name || base.name,
+    doctor: remote.doctor || base.doctor,
+    qualification: remote.qualification || base.qualification,
+    regNumber: remote.regNumber ?? base.regNumber,
+    specialty: rawSpec && SPECIALTY_PACKS[rawSpec] ? rawSpec : base.specialty,
+    country: rawCountry && COUNTRY_PACKS[rawCountry] ? rawCountry : base.country,
+    city: remote.city || base.city,
+    locality: remote.locality || base.locality,
+    phone: remote.phone || base.phone,
+    consultFee: remote.consultFee ?? base.consultFee,
+    opdMorning: remote.opdMorning || base.opdMorning,
+    opdEvening: remote.opdEvening || base.opdEvening,
+  };
+}
+
 /** Public patient-facing clinic micro-website with Services, Courses, and OTC Products. */
 export function PublicDoctorPage({ onBackToDashboard }: PublicDoctorPageProps) {
   const storeClinic = useClinicStore((s) => s.clinic);
   const offerings = useClinicStore((s) => s.offerings);
   const addVisit = useClinicStore((s) => s.addVisit);
+  const [remoteDoctor, setRemoteDoctor] = useState<PublicDirectoryDoctor | null>(null);
   const [checkoutItem, setCheckoutItem] = useState<MicroOffering | null>(null);
   const [payOpened, { open: openPay, close: closePay }] = useDisclosure(false);
   const [bookOpened, { open: openBook, close: closeBook }] = useDisclosure(false);
@@ -96,7 +124,23 @@ export function PublicDoctorPage({ onBackToDashboard }: PublicDoctorPageProps) {
   const [bookNote, setBookNote] = useState("");
   const [bookedToken, setBookedToken] = useState<string | null>(null);
 
-  const profile = resolvePublicProfile(storeClinic);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const slug = extractDoctorSlug(window.location.pathname);
+    if (!slug) return;
+    const controller = new AbortController();
+    fetchPublicDoctorBySlug(slug, controller.signal)
+      .then((doc) => {
+        if (doc) setRemoteDoctor(doc);
+      })
+      .catch(() => {
+        // Keep local/query fallback silently when offline or aborted.
+      });
+    return () => controller.abort();
+  }, []);
+
+  const hydratedBase = remoteDoctor ? mergeRemoteProfile(storeClinic, remoteDoctor) : storeClinic;
+  const profile = resolvePublicProfile(hydratedBase);
   const pack = COUNTRY_PACKS[profile.country];
   const spec = SPECIALTY_PACKS[profile.specialty];
   const area = [profile.locality, profile.city].filter(Boolean).join(", ");
