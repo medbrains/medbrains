@@ -183,6 +183,13 @@ GRANT SELECT (id, tenant_id, patient_id, encounter_type, status, department_id, 
 GRANT SELECT (id, tenant_id, created_at, deleted_at, is_merged) ON public.patients TO $DB_REPORT_ROLE;
 GRANT SELECT (id, tenant_id, name) ON public.departments TO $DB_REPORT_ROLE;
 GRANT SELECT (id, tenant_id, full_name) ON public.users TO $DB_REPORT_ROLE;
+-- Per-hospital recipient list only (reports.daily_report_to). The restrictive
+-- policy keeps every other tenant_settings row (keys, SMTP, AI) unreadable.
+GRANT SELECT (tenant_id, category, key, value, deleted_at) ON public.tenant_settings TO $DB_REPORT_ROLE;
+DROP POLICY IF EXISTS medbrains_report_daily_report_to_only ON public.tenant_settings;
+CREATE POLICY medbrains_report_daily_report_to_only ON public.tenant_settings
+    AS RESTRICTIVE FOR SELECT TO $DB_REPORT_ROLE
+    USING (category = 'reports' AND key = 'daily_report_to');
 SQL
 }
 

@@ -7,7 +7,7 @@ systemd only, so they run on whatever version a hospital is on.
 |---|---|---|---|
 | Backup summary | after every successful `medbrains-pg-backup` (nightly, and before each re-deploy) | `BACKUP_REPORT_TO` | `medbrains-backup-report@success` (`OnSuccess=`) |
 | Backup failure | at once, beside the SNS page from `medbrains-alert@` (that page still fires) | `BACKUP_REPORT_TO` | `medbrains-backup-report@failure` (`OnFailure=`) |
-| OPD daily report | 21:00 hospital time (`DAILY_REPORT_ONCALENDAR`) | `DAILY_REPORT_TO` | `medbrains-daily-report.timer` |
+| OPD daily report | 21:00 hospital time (`DAILY_REPORT_ONCALENDAR`) | `tenant_settings` `reports.daily_report_to` (`DAILY_REPORT_TO` fallback only on single-hospital installs) | `medbrains-daily-report.timer` |
 
 Both go through `medbrains-send-mail`, which uses curl and the **same SMTP settings as the server's own mail**
 (`SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`):

@@ -15,10 +15,10 @@ interface Props {
 const COPY = {
   eyebrow: "Option 3 · Guided walkthrough",
   title: "Running 500–10,000+ beds or a custom migration?",
-  lede: "Tell us about your hospital. Our solution architects will walk through your departments, tariff masters, and rollout plan live — no slideshow.",
+  lede: "Tell us about your hospital. Our team will walk through your departments, billing setup, and go-live plan live — no slideshow.",
   points: [
-    "A 30-minute architect walkthrough, online or at your hospital",
-    "Custom multi-campus sizing, AWS Marketplace, or TPM 2.0 hardware planning",
+    "A 30-minute live walkthrough, online or at your hospital",
+    "Deployment planning for cloud hosting or an on-site hospital server",
     "Migration mapping for existing patients, lab panels, pharmacy masters, and tariffs",
   ],
   org: "Hospital or clinic",
@@ -49,14 +49,14 @@ const enquiryUrl = ENQUIRY_TENANT ? `${SITE.app}/api/public/marketing/enquiry` :
           <article class="fast-card primary-card">
             <p class="pill">Option 1 · Zero sales wait</p>
             <h3>Self-Onboard &amp; Size Your Hospital</h3>
-            <p>Pick your clinical modules, configure deployment (Cloud or Self-Hosted), and launch in 60 seconds — see full per-bed plans on our <a href="/pricing">Pricing page</a>.</p>
+            <p>Pick your hospital departments, choose cloud or on-site hosting, and start a free evaluation in 60 seconds — see full per-bed plans on our <a href="/pricing">Pricing page</a>.</p>
             <ul class="mini-points">
-              <li>Shared Rust Cloud, AWS Marketplace, MedBrains OS, or TPM 2.0 hardware</li>
-              <li>Zero hospital login or patient data (PHI) required to size and quote</li>
-              <li>Export an itemized 3-stage cart for CFO or trustee sign-off</li>
+              <li>Cloud hosting or your own hospital server with offline continuity</li>
+              <li>No login or patient data required to estimate your hospital quote</li>
+              <li>Download a clear itemized quote for management or trustee approval</li>
             </ul>
             <div class="card-actions">
-              <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Open Control Plane &amp; start trial <span aria-hidden="true">→</span></a>
+              <a class="btn btn-primary" href={CONTROL_PLANE_URL}>Start free evaluation <span aria-hidden="true">→</span></a>
             </div>
           </article>
 

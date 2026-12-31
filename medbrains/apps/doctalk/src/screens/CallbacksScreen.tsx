@@ -17,12 +17,14 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconCalendarPlus, IconPhoneCall, IconPlus } from "@tabler/icons-react";
+import { IconBrandWhatsapp, IconCalendarPlus, IconPhoneCall, IconPlus } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
+import { buildWhatsAppUrl } from "../data/clinicalHelpers";
 import { useClinicStore } from "../store/clinicStore";
 
 /** Workspace 6: Callbacks, Follow-Up Recalls & Marketing Calls CRM. */
 export function CallbacksScreen({ onBookedVisit }: { onBookedVisit: () => void }) {
+  const clinicName = useClinicStore((s) => s.clinic.name);
   const callbacks = useClinicStore((s) => s.callbacks);
   const addCallback = useClinicStore((s) => s.addCallback);
   const markCallbackCalled = useClinicStore((s) => s.markCallbackCalled);
@@ -176,6 +178,21 @@ export function CallbacksScreen({ onBookedVisit }: { onBookedVisit: () => void }
                     </Table.Td>
                     <Table.Td>
                       <Group gap="xs">
+                        <Button
+                          component="a"
+                          href={buildWhatsAppUrl(
+                            c.phone,
+                            `Hello ${c.name}, reminder from ${clinicName}: ${c.reason} (${c.due}). Reply to confirm or reschedule.`,
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          size="xs"
+                          color="green"
+                          variant="light"
+                          leftSection={<IconBrandWhatsapp size={14} />}
+                        >
+                          WhatsApp
+                        </Button>
                         {c.status === "Pending" && (
                           <Button
                             size="xs"
