@@ -771,6 +771,7 @@ GET /api/insurance/verifications/patient/{patient_id}/benefits anon=401 nocsrf=-
 GET /api/insurance/verifications/{id} anon=401 nocsrf=-
 GET /api/integration/code-snippets anon=401 nocsrf=-
 GET /api/integration/code-snippets/{id} anon=401 nocsrf=-
+GET /api/integration/dead-letters anon=401 nocsrf=-
 GET /api/integration/default-pipelines anon=401 nocsrf=-
 GET /api/integration/executions/{id} anon=401 nocsrf=-
 GET /api/integration/node-templates anon=401 nocsrf=-
