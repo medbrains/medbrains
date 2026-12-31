@@ -1,0 +1,140 @@
+---
+const STEPS = [
+  { n: "STEP 01", title: "See your real workflow", body: "Walk through your OPD, ward, and billing desks with our team in 15 minutes." },
+  { n: "STEP 02", title: "Bring your existing data", body: "We import your patient list, medicine stock, doctor schedules, and tariff cards cleanly." },
+  { n: "STEP 03", title: "Train desks & go live", body: "Role-based hands-on training for doctors, nurses, and front desk — no messy paper parallel run." },
+];
+
+const ROWS = [
+  { label: "Works when internet drops", clinic: "Usually cloud-only", legacy: "On-prem only", mb: "Yes (Cloud or Offline)" },
+  { label: "Unlimited staff logins", clinic: "Often per-user fees", legacy: "Per-seat license", mb: "Included" },
+  { label: "Full IPD, OT, ICU, Pharmacy & Lab", clinic: "Mostly OPD only", legacy: "Paid add-ons", mb: "All-in-one" },
+  { label: "No pharma ads or clinical data selling", clinic: "Some free tiers ad-funded", legacy: "Varies by contract", mb: "100% Private" },
+  { label: "Run in cloud or on your own server", clinic: "Cloud only", legacy: "Complex setup", mb: "Your choice" },
+  { label: "Transparent per-bed pricing", clinic: "Per-doctor tiers", legacy: "Quote-only", mb: "Predictable" },
+];
+---
+
+<section class="golive" aria-labelledby="golive-title">
+  <div class="wrap">
+    <p class="eyebrow">Simple onboarding</p>
+    <h2 id="golive-title" class="block-title">Go live without disrupting your OPD.</h2>
+    <div class="steps-grid">
+      {STEPS.map((s) => (
+        <article class="step-card">
+          <p class="step-num">{s.n}</p>
+          <h3>{s.title}</h3>
+          <p>{s.body}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<section class="compare" aria-labelledby="compare-title">
+  <div class="wrap">
+    <p class="eyebrow">Comparison</p>
+    <h2 id="compare-title" class="block-title">Why hospitals switch to MedBrains</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Feature</th>
+            <th scope="col">Cloud-Only Clinic Apps</th>
+            <th scope="col">Legacy Enterprise HIS</th>
+            <th scope="col" class="mb-col">MedBrains</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ROWS.map((r) => (
+            <tr>
+              <th scope="row">{r.label}</th>
+              <td>{r.clinic}</td>
+              <td>{r.legacy}</td>
+              <td class="mb-col"><span class="tick" aria-hidden="true">✓</span> {r.mb}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="compare-foot"><a href="/compare">Compare detailed feature checklists →</a></p>
+  </div>
+</section>
+
+<section id="plans" class="plans" aria-labelledby="plans-title">
+  <div class="wrap">
+    <p class="eyebrow">Transparent pricing</p>
+    <h2 id="plans-title" class="block-title">Predictable plans that grow with your hospital.</h2>
+    <div class="plan-grid">
+      <article class="plan-card">
+        <p class="plan-tag">Solo &amp; Small Clinics</p>
+        <h3>DocTalk Free</h3>
+        <p>OPD queue, video consults, e-Rx, patient booking page, 0% booking commission.</p>
+        <a class="btn btn-ghost" href="https://docta.lk" target="_blank" rel="noopener noreferrer">Start Free on DocTalk</a>
+      </article>
+      <article class="plan-card featured">
+        <p class="plan-tag">Hospitals (10–150+ beds) · Most popular</p>
+        <h3>Predictable Per-Bed Plan</h3>
+        <p>Every clinical, pharmacy, lab, billing, TPA, and NABH/ABDM module included. Unlimited staff logins. Cloud or self-hosted.</p>
+        <a class="btn btn-primary" href="/pricing">View Per-Bed Pricing</a>
+      </article>
+      <article class="plan-card">
+        <p class="plan-tag">Multi-Site Chains</p>
+        <h3>Enterprise &amp; Custom</h3>
+        <p>Multi-branch dashboards, sovereign on-prem setup, analyzer/PACS links, dedicated onboarding manager.</p>
+        <a class="btn btn-ghost" href="#demo">Talk to Our Team</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="trust" class="trust-strip" aria-labelledby="trust-strip-title">
+  <div class="wrap trust-inner">
+    <p id="trust-strip-title">
+      <span class="shield" aria-hidden="true">✓</span>
+      <strong>Your hospital owns every record.</strong> Built for DPDP privacy, role-based access, full change history, and reliable backups.
+    </p>
+    <a class="it-link" href="/benchmarks">For your IT team: Benchmarks, Security &amp; Open-Source Stack →</a>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../styles/mixins" as *;
+
+  .golive, .plans { background: var(--bg-raised); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 72px 0; }
+  .compare { background: var(--bg); padding: 72px 0; }
+  .block-title {
+    font-family: var(--display); font-weight: 800; font-size: clamp(1.7rem, 3vw, 2.35rem);
+    letter-spacing: -.025em; line-height: 1.08; margin: 0 0 32px; color: var(--text);
+  }
+  .steps-grid, .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .step-card, .plan-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 24px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .plan-card.featured { border: 2px solid var(--blue); }
+  .step-num, .plan-tag { font: 600 .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--link); margin: 0; }
+  .step-card h3, .plan-card h3 { margin: 0; font-size: 1.2rem; color: var(--text); font-family: var(--sans); font-weight: 700; }
+  .step-card p:last-child, .plan-card p:not(.plan-tag) { margin: 0; font-size: .94rem; color: var(--text-2); flex: 1; }
+  .plan-card .btn { justify-content: center; border-radius: 6px; margin-top: 8px; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card); }
+  table { width: 100%; border-collapse: collapse; font-size: .93rem; text-align: left; }
+  th, td { padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--text-2); }
+  thead th { font-weight: 700; color: var(--text); background: var(--bg-raised); }
+  tbody tr:last-child :is(th, td) { border-bottom: 0; }
+  tbody th { font-weight: 600; color: var(--text); }
+  .mb-col { background: var(--blue-tint); color: var(--text); font-weight: 600; }
+  .tick { color: var(--pulse); font-weight: 800; }
+  .compare-foot { margin: 16px 0 0; text-align: right; a { color: var(--link); font-weight: 600; font-size: .92rem; text-decoration: none; &:hover { text-decoration: underline; } } }
+  .trust-strip { background: var(--bg); padding: 36px 0; border-bottom: 1px solid var(--border); }
+  .trust-inner {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+    background: var(--bg-raised); border: 1px solid var(--border); border-radius: 8px; padding: 18px 22px;
+    p { margin: 0; font-size: .94rem; color: var(--text-2); display: flex; gap: 10px; align-items: center; }
+    strong { color: var(--text); }
+  }
+  .shield { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px; background: rgb(66 190 101 / 18%); color: #0e6027; font-weight: 800; flex-shrink: 0; }
+  :global(html[data-theme="dark"]) .shield { color: #a7f0ba; }
+  .it-link { font-size: .88rem; font-weight: 600; color: var(--link); text-decoration: none; &:hover { text-decoration: underline; } }
+  @include below(lg) { .steps-grid, .plan-grid { grid-template-columns: 1fr; } }
+</style>
