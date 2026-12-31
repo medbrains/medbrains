@@ -9,17 +9,17 @@ import { integrationService } from "@/services/integration.service";
  * and operations teams can see failed events without exposing raw payloads.
  */
 export function DeadLettersCard() {
-  const {
-    data: deadLetters = [],
-    isLoading,
-    isError,
-  } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ["integration-dead-letters"],
     queryFn: () => integrationService.listDeadLetters(),
   });
 
-  const badgeTone = isError ? "danger" : deadLetters.length > 0 ? "danger" : "success";
-  const badgeLabel = isError ? "Unavailable" : `${deadLetters.length} dead-lettered`;
+  const badgeTone = isError || (data && data.length > 0) ? "danger" : "success";
+  const badgeLabel = isError
+    ? "Unavailable"
+    : data === undefined
+      ? "Loading"
+      : `${data.length} dead-lettered`;
 
   return (
     <Panel
@@ -43,7 +43,7 @@ export function DeadLettersCard() {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {isLoading && (
+            {(isLoading || data === undefined) && (
               <Table.Tr>
                 <Table.Td colSpan={4}>
                   <Text c="dimmed" size="sm" ta="center" py="md">
@@ -52,7 +52,7 @@ export function DeadLettersCard() {
                 </Table.Td>
               </Table.Tr>
             )}
-            {!isLoading && deadLetters.length === 0 && (
+            {data !== undefined && data.length === 0 && (
               <Table.Tr>
                 <Table.Td colSpan={4}>
                   <Text c="dimmed" size="sm" ta="center" py="md">
@@ -61,7 +61,7 @@ export function DeadLettersCard() {
                 </Table.Td>
               </Table.Tr>
             )}
-            {deadLetters.map((row) => (
+            {data?.map((row) => (
               <Table.Tr key={row.id}>
                 <Table.Td>
                   <Text ff="monospace" size="xs">
