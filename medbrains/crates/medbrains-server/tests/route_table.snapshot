@@ -2636,6 +2636,7 @@ POST /api/pharmacy/deliveries/{id}/dispatch anon=401 nocsrf=403
 POST /api/pharmacy/deliveries/{id}/fail anon=401 nocsrf=403
 POST /api/pharmacy/destruction anon=401 nocsrf=403
 POST /api/pharmacy/discharge-dispensing anon=401 nocsrf=403
+GET /api/pharmacy/discharge-summaries anon=401 nocsrf=-
 POST /api/pharmacy/emergency-kits anon=401 nocsrf=403
 POST /api/pharmacy/formulary/check anon=401 nocsrf=403
 POST /api/pharmacy/free-dispensings anon=401 nocsrf=403
