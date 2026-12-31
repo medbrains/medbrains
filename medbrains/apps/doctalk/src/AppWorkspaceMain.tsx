@@ -153,7 +153,7 @@ export function AppWorkspaceMain({
               DocTalk (docta.lk) · Part of MedBrains Hospital OS
             </Text>
             <Anchor
-              href="https://www.medbrains.in"
+              href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=footer"
               target="_blank"
               rel="noopener noreferrer"
               size="xs"

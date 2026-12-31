@@ -295,7 +295,7 @@ export function LandingPage({
               app.docta.lk
             </Anchor>
             <Anchor
-              href="https://www.medbrains.in"
+              href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=landing_footer"
               target="_blank"
               rel="noopener noreferrer"
               size="xs"

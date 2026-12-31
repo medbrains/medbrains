@@ -298,7 +298,7 @@ export function SettingsIntegrationsCards({
             Need full multi-specialty HMS (ICU, OT, FEFO Pharmacy Inventory, LIS, TPA Claims, ABDM
             M1/M2/M3 &amp; Offline Desktop)?{" "}
             <Anchor
-              href="https://www.medbrains.in"
+              href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=settings"
               target="_blank"
               rel="noopener noreferrer"
               fw={700}
