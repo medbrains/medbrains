@@ -292,17 +292,60 @@ fn order_items(meds_json: serde_json::Value) -> Result<Vec<DischargeLine>, AppEr
     // A medicine bought outside goes on the bag's order as such: listed for
     // the counter, never dispensed, never priced. A typed line carries no
     // price either: nothing here sells it (owner, 2026-11-09).
-    Ok(meds
-        .into_iter()
-        .filter_map(|m| {
+    meds.into_iter()
+        .map(|m| {
+            let Some(drug_name) = m
+                .drug_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+            else {
+                return Err(AppError::BadRequest(
+                    "A medicine line on the discharge summary has no drug name.".to_owned(),
+                ));
+            };
             let sold_here = m.catalog_item_id.is_some() && !m.buy_outside;
-            Some(DischargeLine {
+            Ok(DischargeLine {
                 catalog_item_id: m.catalog_item_id.filter(|_| sold_here),
-                drug_name: m.drug_name?,
+                drug_name,
                 quantity: m.quantity.unwrap_or(1).max(1),
                 unit_price: m.unit_price.filter(|_| sold_here).unwrap_or(Decimal::ZERO),
                 buy_outside: m.buy_outside,
             })
         })
-        .collect())
+        .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Verifies `order_items` refuses a medicine line with missing or blank `drug_name`.
+    #[test]
+    fn order_items_refuses_unnamed_or_blank_drug_name() {
+        let missing = json!([{ "quantity": 5 }]);
+        assert!(matches!(order_items(missing), Err(AppError::BadRequest(_))));
+
+        let blank = json!([{ "drug_name": "   ", "quantity": 2 }]);
+        assert!(matches!(order_items(blank), Err(AppError::BadRequest(_))));
+    }
+
+    /// Verifies `order_items` keeps named lines and strips price on `buy_outside` items.
+    #[test]
+    fn order_items_accepts_named_lines_and_zeroes_buy_outside_price() {
+        let catalog_id = Uuid::new_v4();
+        let meds = json!([
+            { "drug_name": "Paracetamol 500mg", "catalog_item_id": catalog_id, "quantity": 10, "unit_price": "2.50" },
+            { "drug_name": "Vitamin D3", "catalog_item_id": catalog_id, "quantity": 4, "unit_price": "15.00", "buy_outside": true }
+        ]);
+        let parsed = order_items(meds).expect("valid lines");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].drug_name, "Paracetamol 500mg");
+        assert_eq!(parsed[0].catalog_item_id, Some(catalog_id));
+        assert_eq!(parsed[1].catalog_item_id, None);
+        assert_eq!(parsed[1].unit_price, Decimal::ZERO);
+    }
 }

@@ -1725,9 +1725,8 @@ pub async fn list_orders(
         )
     };
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
 
     let mut conditions = vec!["tenant_id = $1 AND deleted_at IS NULL".to_owned()];
     let mut bind_idx: usize = 2;
@@ -1907,11 +1906,7 @@ pub async fn create_order_in_tx(
     claims: &Claims,
     body: &CreateOrderRequest,
 ) -> Result<OrderDetailResponse, AppError> {
-    if body.items.is_empty() {
-        return Err(AppError::BadRequest(
-            "At least one item is required".to_owned(),
-        ));
-    }
+    discharge_rx::validate_discharge_items(&body.items)?;
     buy_outside::check_unsold_lines_unpriced(&body.items)?;
 
     if let Some(prescription_id) = body.prescription_id {
@@ -4177,11 +4172,7 @@ pub async fn create_discharge_dispensing(
     medbrains_authz_gate::require_patient_access(&state, &claims, body.patient_id).await?;
     let restricted_fields = resolve_pharmacy_restricted_fields(&state, &claims).await?;
 
-    if body.items.is_empty() {
-        return Err(AppError::BadRequest(
-            "At least one item is required".to_owned(),
-        ));
-    }
+    discharge_rx::validate_discharge_items(&body.items)?;
 
     let mut tx = state.db.begin().await?;
     medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
@@ -4751,9 +4742,8 @@ pub async fn list_ndps_entries(
     let per_page = params.per_page.unwrap_or(20).clamp(1, 100);
     let offset = (page - 1) * per_page;
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
 
     let mut conditions = vec!["tenant_id = $1 AND deleted_at IS NULL".to_owned()];
     let mut bind_idx: usize = 2;
@@ -5003,9 +4993,8 @@ pub async fn list_batches(
     require_permission(&claims, permissions::pharmacy::stock::MANAGE)?;
     let restricted_fields = resolve_pharmacy_restricted_fields(&state, &claims).await?;
 
-    let mut tx = state.db.begin().await?;
-    medbrains_db::pool::set_full_context(&mut tx, &claims.tenant_id, &claims.department_ids)
-        .await?;
+    let mut tx =
+        medbrains_kernel::begin(&state.db, medbrains_kernel::Actor::from_claims(&claims)).await?;
 
     let mut conditions = vec!["tenant_id = $1 AND deleted_at IS NULL".to_owned()];
     let mut bind_idx: usize = 2;
@@ -8813,6 +8802,10 @@ pub fn router() -> axum::Router<AppState> {
         .route(
             "/api/pharmacy/discharge-dispensing",
             post(create_discharge_dispensing),
+        )
+        .route(
+            "/api/pharmacy/discharge-summaries",
+            get(discharge_rx::list_patient_discharge_summaries),
         )
         .route(
             "/api/pharmacy/ndps-register",
