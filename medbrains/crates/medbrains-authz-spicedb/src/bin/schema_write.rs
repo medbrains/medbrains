@@ -1,6 +1,7 @@
 use std::{env, path::PathBuf, time::Duration};
 
 use anyhow::{Context, bail};
+use medbrains_authz_spicedb::token::resolve_token;
 use medbrains_spicedb_proto::authzed::api::v1::{
     WriteSchemaRequest, schema_service_client::SchemaServiceClient,
 };
@@ -9,25 +10,7 @@ use tonic::{Code, Request, transport::Endpoint};
 
 const DEFAULT_SCHEMA_PATH: &str = "infra/spicedb/schema.zed";
 const DEFAULT_ENDPOINT: &str = "http://localhost:50051";
-const DEFAULT_TOKEN: &str = "devsecret";
 const MAX_ATTEMPTS: u8 = 40;
-
-/// Resolves `SPICEDB_TOKEN`, allowing the local `"devsecret"` fallback only in development.
-fn resolve_token(token: Option<String>, medbrains_env: Option<&str>) -> anyhow::Result<String> {
-    let is_dev = match medbrains_env.map(str::trim) {
-        Some("development") => true,
-        Some(_) => false,
-        None => cfg!(debug_assertions),
-    };
-    match token.filter(|t| !t.trim().is_empty()) {
-        Some(t) if !is_dev && t.trim().eq_ignore_ascii_case(DEFAULT_TOKEN) => {
-            bail!("SPICEDB_TOKEN cannot be '{DEFAULT_TOKEN}' outside development");
-        }
-        Some(t) => Ok(t),
-        None if is_dev => Ok(DEFAULT_TOKEN.to_owned()),
-        None => bail!("SPICEDB_TOKEN must be set outside development"),
-    }
-}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -89,26 +72,4 @@ async fn write_schema_once(endpoint: &str, token: &str, schema: &str) -> anyhow:
         })?;
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::resolve_token;
-
-    #[test]
-    fn refuses_missing_or_devsecret_outside_development() {
-        assert!(resolve_token(None, Some("production")).is_err());
-        assert!(resolve_token(Some("devsecret".to_owned()), Some("production")).is_err());
-        assert!(resolve_token(Some("DEVSECRET".to_owned()), Some("staging")).is_err());
-        assert_eq!(
-            resolve_token(None, Some("development")).ok().as_deref(),
-            Some("devsecret")
-        );
-        assert_eq!(
-            resolve_token(Some("real-key".to_owned()), Some("production"))
-                .ok()
-                .as_deref(),
-            Some("real-key")
-        );
-    }
 }

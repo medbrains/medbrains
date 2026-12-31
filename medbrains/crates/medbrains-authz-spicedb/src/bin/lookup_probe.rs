@@ -6,7 +6,7 @@
 #![allow(clippy::print_stdout)]
 
 use medbrains_authz::{AuthzBackend, AuthzContext, relations::Relation};
-use medbrains_authz_spicedb::backend_spicedb::SpiceDbBackend;
+use medbrains_authz_spicedb::{backend_spicedb::SpiceDbBackend, token::resolve_token};
 use uuid::Uuid;
 
 #[tokio::main(flavor = "current_thread")]
@@ -18,7 +18,10 @@ async fn main() -> anyhow::Result<()> {
 
     let endpoint =
         std::env::var("SPICEDB_ENDPOINT").unwrap_or_else(|_| "http://localhost:50051".to_owned());
-    let token = std::env::var("SPICEDB_TOKEN").unwrap_or_else(|_| "devsecret".to_owned());
+    let token = resolve_token(
+        std::env::var("SPICEDB_TOKEN").ok(),
+        std::env::var("MEDBRAINS_ENV").ok().as_deref(),
+    )?;
 
     println!("connecting to {endpoint}…");
     let backend = SpiceDbBackend::connect(&endpoint, &token).await?;
