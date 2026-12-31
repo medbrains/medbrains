@@ -4,8 +4,6 @@
     {"test": "accessibility/wcag-aaa-ui-journeys.spec.ts › WCAG 2 AAA UI journeys › front office can register a patient through keyboard-reachable UI", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
     {"test": "accessibility/wcag-aaa-ui-journeys.spec.ts › WCAG 2 AAA UI journeys › patient directory and registration surfaces pass WCAG 2 AAA machine gates", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
     {"test": "accessibility/wcag-aaa-ui-journeys.spec.ts › WCAG 2 AAA UI journeys › procurement vendor and purchase-order action surfaces pass WCAG 2 AAA gates", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
-    {"test": "crud/camp-counters.spec.ts › camp counters › a camp offers a way to add the rooms its board will show", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
-    {"test": "crud/camp-counters.spec.ts › camp counters › a counter added on the screen reaches the board API", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
     {"test": "crud/cssd-load-contents.spec.ts › CSSD load contents › a load offers its contents, which is the recall question", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
     {"test": "crud/ipd-bed-board.spec.ts › bed hold › a bed can be held for an incoming patient, and says so", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
     {"test": "crud/nav-groups.spec.ts › sidebar grouping › the new groups are rendered", "ticket": "TBD", "owner": "TBD", "added": "2026-11-22", "expires": "2026-12-22"},
