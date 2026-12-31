@@ -802,6 +802,25 @@ export interface CreateDischargeMedsRequest {
   items: PharmacyOrderItemInput[];
   notes?: string;
   allergy_override_reason?: string;
+  safety_override_reason?: string;
+}
+
+/** A patient discharge summary option shown on the pharmacy discharge-dispensing screen. */
+export interface PatientDischargeSummaryOption {
+  id: string;
+  admission_id: string;
+  encounter_id?: string | null;
+  status: string;
+  created_at: string;
+  finalized_at?: string | null;
+  medications_on_discharge: Array<{
+    catalog_item_id?: string | null;
+    drug_name?: string | null;
+    quantity?: number | null;
+    unit_price?: string | number | null;
+    buy_outside?: boolean;
+  }>;
+  existing_order_id?: string | null;
 }
 
 export interface CreateNdpsEntryRequest {

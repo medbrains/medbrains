@@ -5,10 +5,15 @@ import { Card, Group, Stack, Text, Textarea } from "@mantine/core";
 import type { PharmacyOrderFormInput } from "@medbrains/schemas";
 import { pharmacyOrderFormSchema } from "@medbrains/schemas";
 import { useFieldAccess, useHasPermission } from "@medbrains/stores";
-import type { CreatePharmacyOrderRequest, PharmacyOrderDetailResponse } from "@medbrains/types";
+import type {
+  CreatePharmacyOrderRequest,
+  PatientDischargeSummaryOption,
+  PharmacyOrderDetailResponse,
+} from "@medbrains/types";
 import { P } from "@medbrains/types";
 import { IconAlertTriangle, IconPill, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { useClinicalEmit } from "@/components";
 import { PatientSearchSelect } from "@/components/PatientSearchSelect";
@@ -16,6 +21,7 @@ import { MedicineOrderLineCard } from "@/components/Pharmacy/MedicineOrderLineCa
 import { Alert, Button, SignatureHero, toast } from "@/components/ui";
 import { pharmacyService } from "@/services/pharmacy.service";
 import styles from "../pharmacy.module.scss";
+import { DischargeSummaryOrderSection } from "./DischargeSummaryOrderSection";
 import {
   draftTotals,
   newPharmacyOrderFormItem,
@@ -27,40 +33,32 @@ import {
   renderPharmacySensitiveCurrency,
 } from "./shared";
 
-export function PharmacyOrderForm({
+/** Mutation hook for creating either a regular pharmacy order or a linked discharge take-home order. */
+export function useCreatePharmacyOrder({
+  selectedSummary,
   initialPatientId,
-  canViewPatientRecord,
-  onCancel,
+  reset,
+  clearSummary,
   onSuccess,
 }: {
+  selectedSummary: PatientDischargeSummaryOption | null;
   initialPatientId?: string;
-  canViewPatientRecord: boolean;
-  onCancel: () => void;
+  reset: (values?: PharmacyOrderFormInput) => void;
+  clearSummary: () => void;
   onSuccess: (detail: PharmacyOrderDetailResponse) => void;
 }) {
   const queryClient = useQueryClient();
   const emit = useClinicalEmit();
-  const canOverrideSafety = useHasPermission(P.PHARMACY.SAFETY_OVERRIDE);
-  const priceAccess = useFieldAccess("pharmacy.pricing.unit_price");
-  const {
-    control,
-    handleSubmit,
-    reset,
-    watch,
-    formState: { errors },
-  } = useForm<PharmacyOrderFormInput>({
-    resolver: zodResolver(pharmacyOrderFormSchema),
-    defaultValues: pharmacyOrderDefaults(initialPatientId),
-  });
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: "items",
-  });
-  const patientId = watch("patient_id");
-  const items = watch("items");
 
-  const createMutation = useMutation({
-    mutationFn: (data: CreatePharmacyOrderRequest) => pharmacyService.createPharmacyOrder(data),
+  return useMutation({
+    mutationFn: (data: CreatePharmacyOrderRequest) =>
+      selectedSummary
+        ? pharmacyService.createDischargeMeds({
+            ...data,
+            discharge_summary_id: selectedSummary.id,
+            encounter_id: selectedSummary.encounter_id ?? undefined,
+          })
+        : pharmacyService.createPharmacyOrder(data),
     onSuccess: (detail) => {
       void queryClient.invalidateQueries({ queryKey: ["pharmacy-orders"] });
       void queryClient.invalidateQueries({ queryKey: ["pharmacy-order-detail", detail.order.id] });
@@ -82,6 +80,7 @@ export function PharmacyOrderForm({
         prescription_id: detail.order.prescription_id,
       });
       reset(pharmacyOrderDefaults(initialPatientId));
+      clearSummary();
       onSuccess(detail);
     },
     onError: (error) => {
@@ -89,6 +88,48 @@ export function PharmacyOrderForm({
         title: "Order blocked",
       });
     },
+  });
+}
+
+/** Patient-linked pharmacy order form with optional IPD discharge-summary take-home medication linking. */
+export function PharmacyOrderForm({
+  initialPatientId,
+  canViewPatientRecord,
+  onCancel,
+  onSuccess,
+}: {
+  initialPatientId?: string;
+  canViewPatientRecord: boolean;
+  onCancel: () => void;
+  onSuccess: (detail: PharmacyOrderDetailResponse) => void;
+}) {
+  const canOverrideSafety = useHasPermission(P.PHARMACY.SAFETY_OVERRIDE);
+  const priceAccess = useFieldAccess("pharmacy.pricing.unit_price");
+  const {
+    control,
+    handleSubmit,
+    reset,
+    watch,
+    formState: { errors },
+  } = useForm<PharmacyOrderFormInput>({
+    resolver: zodResolver(pharmacyOrderFormSchema),
+    defaultValues: pharmacyOrderDefaults(initialPatientId),
+  });
+  const { fields, append, remove, replace } = useFieldArray({
+    control,
+    name: "items",
+  });
+  const [selectedSummary, setSelectedSummary] = useState<PatientDischargeSummaryOption | null>(
+    null,
+  );
+  const patientId = watch("patient_id");
+  const items = watch("items");
+  const createMutation = useCreatePharmacyOrder({
+    selectedSummary,
+    initialPatientId,
+    reset,
+    clearSummary: () => setSelectedSummary(null),
+    onSuccess,
   });
 
   const orderTotals = draftTotals(items.map(pharmacyOrderLineFromForm));
@@ -114,13 +155,22 @@ export function PharmacyOrderForm({
           render={({ field, fieldState }) => (
             <PatientSearchSelect
               value={field.value}
-              onChange={field.onChange}
+              onChange={(nextPatientId) => {
+                field.onChange(nextPatientId);
+                setSelectedSummary(null);
+              }}
               required
               error={fieldState.error?.message}
             />
           )}
         />
         <PharmacyPatientContext patientId={patientId} canViewPatientRecord={canViewPatientRecord} />
+        <DischargeSummaryOrderSection
+          patientId={patientId}
+          selectedSummaryId={selectedSummary?.id ?? null}
+          onSelectSummary={setSelectedSummary}
+          onApplyItems={(loaded) => replace(loaded)}
+        />
         {createError && (
           <Alert tone="danger" icon={<IconAlertTriangle size={16} />}>
             {createError}

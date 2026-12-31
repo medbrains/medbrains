@@ -47,6 +47,7 @@ import type {
   NdpsRegisterEntry,
   NdpsReportResponse,
   NearExpiryRow,
+  PatientDischargeSummaryOption,
   PharmacyAbcVedRow,
   PharmacyBatch,
   PharmacyCatalog,
@@ -252,6 +253,10 @@ export const pharmacyApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  listDischargeSummaries: (patientId: string) =>
+    request<PatientDischargeSummaryOption[]>(
+      `/pharmacy/discharge-summaries?patient_id=${encodeURIComponent(patientId)}`,
+    ),
   listNdpsEntries: (params?: Record<string, string>) => {
     const qs = params ? `?${new URLSearchParams(params)}` : "";
     return request<NdpsListResponse>(`/pharmacy/ndps-register${qs}`);
