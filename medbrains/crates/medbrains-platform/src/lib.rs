@@ -8,6 +8,7 @@ use axum::{
 use medbrains_server_core::state::AppState;
 
 pub mod ckb;
+pub mod dead_letters;
 pub mod disclosure;
 pub mod facility_codes;
 pub mod geo;
@@ -36,8 +37,7 @@ pub fn router() -> Router<AppState> {
             "/api/integrations/hl7-adt/deliveries",
             get(hl7_adt::list_deliveries),
         )
-        .route("/api/geo/countries", get(geo::list_countries))
-        .route("/api/geo/countries/{id}/states", get(geo::list_states))
+        .merge(geo::router())
         .route("/api/geo/states/{id}/districts", get(geo::list_districts))
         .route("/api/geo/regulators", get(geo::list_regulators))
         .route(
@@ -120,6 +120,7 @@ pub fn router() -> Router<AppState> {
             "/api/integration/uncovered-events",
             get(integration::list_uncovered_events),
         )
+        .merge(dead_letters::router())
         .route(
             "/api/integration/pipelines",
             get(integration::list_pipelines).post(integration::create_pipeline),

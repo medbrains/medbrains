@@ -3,6 +3,7 @@ import { useHasPermission } from "@medbrains/stores";
 import { P } from "@medbrains/types";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DeadLettersCard } from "@/components/Integration/DeadLettersCard";
 import { HrmsLinkCard } from "@/components/Integration/HrmsLinkCard";
 import { PageHeader } from "@/components/PageHeader";
 import { Alert, Badge, Switch, Table } from "@/components/ui";
@@ -199,6 +200,8 @@ export function IntegrationHubPage() {
           </Table.Tbody>
         </Table>
       </Card>
+
+      <DeadLettersCard />
 
       <HrmsLinkCard />
 
