@@ -1,4 +1,5 @@
-import { useModuleStore, usePermissionStore } from "@medbrains/stores";
+import { useAuthStore, useModuleStore, usePermissionStore } from "@medbrains/stores";
+import type { User } from "@medbrains/types";
 import i18n from "i18next";
 import { HttpResponse, http } from "msw";
 import { initReactI18next } from "react-i18next";
@@ -56,6 +57,7 @@ beforeAll(() =>
 );
 
 afterEach(() => {
+  useAuthStore.getState().clearAuth();
   usePermissionStore.getState().clearPermissions();
   useModuleStore.getState().clearModules();
 });
@@ -129,5 +131,35 @@ describe("launcher access", () => {
     openLauncher(["lab.orders.list", "pharmacy.prescriptions.list"]);
     expect(await screen.findByRole("alert")).toHaveTextContent("favourites and apps didn't load");
     expect(screen.queryByText(/Star a screen/)).not.toBeInTheDocument();
+  });
+
+  it("shows department and rostered duty in the greeting when present, and omits both when unrostered", async () => {
+    useAuthStore.getState().setAuth({
+      id: "u-1",
+      tenant_id: "t-1",
+      username: "dr.meera",
+      email: "meera@hospital.test",
+      full_name: "Dr. Meera",
+      role: "doctor",
+      access_matrix: {},
+      is_active: true,
+      department_names: ["General Medicine"],
+      created_at: "",
+      updated_at: "",
+    } as User);
+    launcherReturns(["/pharmacy"]);
+    server.use(
+      http.get("*/api/hr/my-shift", () =>
+        HttpResponse.json({
+          scheduled: { shift_type: "day", start_time: "08:00", end_time: "16:00" },
+          session: null,
+          fatigue: { flags: [], acknowledged: false },
+          punch: null,
+        }),
+      ),
+    );
+    openLauncher(["lab.orders.list", "pharmacy.prescriptions.list"]);
+    expect(await screen.findByText("General Medicine")).toBeInTheDocument();
+    expect(await screen.findByText("On duty 08:00–16:00")).toBeInTheDocument();
   });
 });

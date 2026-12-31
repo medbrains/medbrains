@@ -998,26 +998,7 @@ pub async fn logout_all(
 
 // ── Me ──────────────────────────────────────────────────────
 
-#[derive(Debug, Serialize)]
-pub struct MeResponse {
-    #[serde(flatten)]
-    pub user: UserInfo,
-    pub permissions: Vec<String>,
-    pub field_access: HashMap<String, String>,
-    pub mfa_enabled: bool,
-    /// Tenant policy mandates MFA for this role and it isn't set up yet
-    /// — the frontend blocks the app until enrollment completes.
-    pub mfa_enrollment_required: bool,
-    /// Module codes the tenant's edition has switched OFF (status disabled/coming_soon).
-    /// The frontend hides these modules' nav + routes. Absent code = enabled (default on).
-    pub disabled_modules: Vec<String>,
-    /// The tenant restricts copying data out of the app (`security.restrict_copy`).
-    /// A rule every user is subject to, so every user reads it here; the
-    /// security settings themselves stay admin-only.
-    pub restrict_copy: bool,
-    /// The hospital can send email, so asking the user to verify theirs makes sense.
-    pub email_can_send: bool,
-}
+pub use me_flags::MeResponse;
 
 pub async fn me(
     State(state): State<AppState>,
@@ -1054,17 +1035,14 @@ pub async fn me(
         }
     }
     let (restrict_copy, email_configured) = me_flags::read(&mut tx, claims.tenant_id).await?;
+    let department_names =
+        me_flags::department_names(&mut tx, claims.tenant_id, &claims.department_ids).await?;
     tx.commit().await?;
     let email_can_send =
         me_flags::email_can_send(email_configured, state.secret_resolver.as_ref()).await;
-
     let Some(row) = row else {
         return Err(AppError::NotFound);
     };
-
-    // A MedBrains account is what its grant makes it this request — the
-    // grant's codes and no bypass — not the role on its row, which would have
-    // the web app draw every screen and the server refuse each one.
     let is_vendor = claims.role == medbrains_server_core::middleware::vendor_access::VENDOR_ROLE;
     let (role, permissions, field_access) = if is_vendor {
         (
@@ -1111,6 +1089,7 @@ pub async fn me(
         disabled_modules,
         restrict_copy,
         email_can_send,
+        department_names,
     }))
 }
 

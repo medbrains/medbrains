@@ -1,8 +1,11 @@
 import { Box, Group, Stack, Text } from "@mantine/core";
 import { useAuthStore } from "@medbrains/stores";
+import type { MyShiftResponse } from "@medbrains/types";
 import { IconFilter, IconKey } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { Badge, Button, Input } from "@/components/ui";
+import { hrService } from "@/services/hr.service";
 import styles from "./launcher.module.scss";
 
 /** Time-of-day greeting prefix based on local clock hour. */
@@ -20,10 +23,17 @@ function formatRole(role: string): string {
     .join(" ");
 }
 
+/** Formats today's rostered shift hours, or `null` when not rostered. */
+function formatDutyLabel(shift: MyShiftResponse | null | undefined): string | null {
+  const start = shift?.scheduled?.start_time;
+  const end = shift?.scheduled?.end_time;
+  return start && end ? `On duty ${start}–${end}` : null;
+}
+
 /**
  * Stitch-designed workspace context bar at the top of `/home`: live status
- * indicator, personalised greeting + role + date, quick app/favourite filter,
- * and direct Signature & passkeys shortcut.
+ * indicator, personalised greeting + role + department + duty + date, quick
+ * app/favourite filter, and direct Signature & passkeys shortcut.
  */
 export function LauncherHeader({
   query,
@@ -34,6 +44,12 @@ export function LauncherHeader({
 }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
+  const { data: shift } = useQuery({
+    queryKey: ["my-shift"],
+    queryFn: () => hrService.getMyShift(),
+    retry: false,
+    enabled: Boolean(user),
+  });
   const now = new Date();
   const dateText = now.toLocaleDateString(undefined, {
     weekday: "short",
@@ -42,6 +58,8 @@ export function LauncherHeader({
     year: "numeric",
   });
   const displayName = user?.full_name || user?.username;
+  const deptLabel = user?.department_names?.filter(Boolean).join(", ") || null;
+  const dutyLabel = formatDutyLabel(shift);
   const securityPath = user?.role === "doctor" ? "/doctor/profile" : "/profile";
 
   return (
@@ -62,6 +80,16 @@ export function LauncherHeader({
           {user?.role && (
             <Badge size="xs" tone="neutral">
               {formatRole(user.role)}
+            </Badge>
+          )}
+          {deptLabel && (
+            <Badge size="xs" tone="neutral">
+              {deptLabel}
+            </Badge>
+          )}
+          {dutyLabel && (
+            <Badge size="xs" tone="info">
+              {dutyLabel}
             </Badge>
           )}
           <Text size="xs" c="dimmed" ff="monospace">

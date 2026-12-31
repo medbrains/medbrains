@@ -56,6 +56,7 @@ export const userSchema = z.object({
   role: z.string().min(1),
   access_matrix: z.record(z.string(), z.unknown()),
   is_active: z.boolean(),
+  department_names: z.array(z.string()).optional(),
   created_at: z.string(),
   updated_at: z.string(),
 });

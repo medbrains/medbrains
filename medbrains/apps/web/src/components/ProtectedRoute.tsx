@@ -47,6 +47,41 @@ function AccessUncheckedError({ error }: { error: unknown }) {
 /** Proactive token refresh interval — refresh 2 minutes before the 15-min access token expires */
 const REFRESH_INTERVAL_MS = 13 * 60 * 1000; // 13 minutes
 
+/** Hydrates or updates `department_names` on `useAuthStore` from `/api/auth/me`. */
+function syncUserFromMe(resp: {
+  id: string;
+  tenant_id: string;
+  username: string;
+  email: string;
+  full_name: string;
+  role: string;
+  department_names?: string[];
+}) {
+  const currentUser = useAuthStore.getState().user;
+  const departmentNames = resp.department_names ?? [];
+  if (!currentUser) {
+    useAuthStore.getState().setAuth(
+      userSchema.parse({
+        id: resp.id,
+        tenant_id: resp.tenant_id,
+        username: resp.username,
+        email: resp.email,
+        full_name: resp.full_name,
+        role: resp.role,
+        access_matrix: {},
+        is_active: true,
+        department_names: departmentNames,
+        created_at: "",
+        updated_at: "",
+      }),
+    );
+    return;
+  }
+  if (JSON.stringify(currentUser.department_names ?? []) !== JSON.stringify(departmentNames)) {
+    useAuthStore.getState().setAuth({ ...currentUser, department_names: departmentNames });
+  }
+}
+
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const hasHydrated = useHasHydrated();
   const user = useAuthStore((s) => s.user);
@@ -74,22 +109,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
         // load when it's empty — SSO lands via a full-page redirect that sets the
         // cookie but never populates the store (password login does). Without this,
         // a valid SSO session bounces straight back to /login.
-        if (!useAuthStore.getState().user) {
-          useAuthStore.getState().setAuth(
-            userSchema.parse({
-              id: resp.id,
-              tenant_id: resp.tenant_id,
-              username: resp.username,
-              email: resp.email,
-              full_name: resp.full_name,
-              role: resp.role,
-              access_matrix: {},
-              is_active: true,
-              created_at: "",
-              updated_at: "",
-            }),
-          );
-        }
+        syncUserFromMe(resp);
         setMustChangePassword(resp.must_change_password);
         setMfaEnrollmentRequired(resp.mfa_enrollment_required);
         setPermissions(resp.role, resp.permissions, resp.field_access);
