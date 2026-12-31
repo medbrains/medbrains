@@ -35,6 +35,59 @@ describe("directory.service", () => {
     });
   });
 
+  it("maps snake_case backend payloads cleanly and derives profile/booking URLs", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          total: 1,
+          locality_seo_indexable: false,
+          doctors: [
+            {
+              name: "Sunrise Clinic",
+              code: "sun-01",
+              doctor: "Dr. Meera Rao",
+              qualification: "MBBS, MD",
+              reg_number: "KMC-98765",
+              specialty: "ayurveda",
+              country: "in",
+              city: "Bengaluru",
+              locality: "Indiranagar",
+              postal_code: "560038",
+              phone: "9876543210",
+              languages: ["English", "Kannada"],
+              consult_fee: "650",
+              opd_morning: "09:00-13:00",
+              opd_evening: "17:00-20:00",
+              lat: 12.97,
+              lng: 77.64,
+              distance_km: 1.4,
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const rows = await fetchPublicDoctors({ q: "Indiranagar", specialty: "all" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      name: "Sunrise Clinic",
+      code: "sun-01",
+      doctor: "Dr. Meera Rao",
+      regNumber: "KMC-98765",
+      postalCode: "560038",
+      specialty: "ayurveda",
+      country: "IN",
+      languages: "English, Kannada",
+      consultFee: 650,
+      opdMorning: "09:00-13:00",
+      opdEvening: "17:00-20:00",
+      distanceKm: 1.4,
+    });
+    expect(rows[0]?.profileUrl).toContain("https://docta.lk/dr/sun01?");
+    expect(rows[0]?.bookingUrl).toBe(rows[0]?.profileUrl);
+  });
+
   it("throws on non-OK HTTP responses", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("err", { status: 503 }));
     await expect(fetchPublicDoctors({ q: "", specialty: "all" })).rejects.toThrow("HTTP 503");
