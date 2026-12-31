@@ -10,8 +10,30 @@
 
 use medbrains_core::secrets::SecretResolver;
 use medbrains_server_core::error::AppError;
+use serde::Serialize;
 use sqlx::PgConnection;
+use std::collections::HashMap;
 use uuid::Uuid;
+
+/// Response returned by `GET /api/auth/me`.
+#[derive(Debug, Serialize)]
+pub struct MeResponse {
+    #[serde(flatten)]
+    pub user: crate::UserInfo,
+    pub permissions: Vec<String>,
+    pub field_access: HashMap<String, String>,
+    pub mfa_enabled: bool,
+    /// Tenant policy mandates MFA for this role and it isn't set up yet.
+    pub mfa_enrollment_required: bool,
+    /// Module codes the tenant's edition has switched OFF (`disabled`/`coming_soon`).
+    pub disabled_modules: Vec<String>,
+    /// The tenant restricts copying data out of the app (`security.restrict_copy`).
+    pub restrict_copy: bool,
+    /// The hospital can send email, so asking the user to verify theirs makes sense.
+    pub email_can_send: bool,
+    /// Sorted department names assigned to the caller (`claims.department_ids`).
+    pub department_names: Vec<String>,
+}
 
 /// Is a from-address set in this hospital's email settings?
 async fn email_configured(conn: &mut PgConnection, tenant_id: Uuid) -> Result<bool, AppError> {
@@ -37,6 +59,26 @@ pub(crate) async fn email_can_send(configured: bool, secrets: &dyn SecretResolve
         Err(medbrains_core::secrets::SecretError::NotFound(_)) => false,
         Err(_) => true,
     }
+}
+
+/// Department names the caller belongs to (`claims.department_ids`), sorted by name.
+pub(crate) async fn department_names(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    department_ids: &[Uuid],
+) -> Result<Vec<String>, AppError> {
+    if department_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_scalar::<_, String>(
+        "SELECT name FROM departments \
+         WHERE tenant_id = $1 AND id = ANY($2) AND deleted_at IS NULL \
+         ORDER BY name",
+    )
+    .bind(tenant_id)
+    .bind(department_ids)
+    .fetch_all(conn)
+    .await?)
 }
 
 /// The hospital restricts copying data out of the app (`security.restrict_copy`).

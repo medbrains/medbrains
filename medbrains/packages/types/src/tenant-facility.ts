@@ -83,6 +83,7 @@ export interface User {
   role: UserRole;
   access_matrix: Record<string, unknown>;
   is_active: boolean;
+  department_names?: string[];
   created_at: string;
   updated_at: string;
 }

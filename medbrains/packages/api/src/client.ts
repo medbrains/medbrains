@@ -699,6 +699,8 @@ export interface MeResponse {
   restrict_copy: boolean;
   /** The hospital can send email; without it there is no verification link to ask for. */
   email_can_send?: boolean;
+  /** Department names assigned to the caller. */
+  department_names?: string[];
 }
 
 export interface RefreshResponse {
