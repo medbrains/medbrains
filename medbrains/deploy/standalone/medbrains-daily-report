@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # /usr/local/bin/medbrains-daily-report — the hospital's OPD day in one email,
 # sent by medbrains-daily-report.timer (21:00 hospital time by default) to
-# DAILY_REPORT_TO. Management asked for the day's numbers without logging in;
+# each hospital's tenant_settings (reports.daily_report_to). Single-hospital
+# installs fall back to DAILY_REPORT_TO; multi-hospital installs skip any
+# tenant with no configured recipients instead of falling back.
+# Management asked for the day's numbers without logging in;
 # this gives them that from the deploy kit alone, so it runs on whatever
 # version a hospital is on, with no server change.
 #
@@ -33,11 +36,8 @@ case "${1:-}" in
     "") ;;
     *) echo "usage: medbrains-daily-report [--print|--dry-run]" >&2; exit 2 ;;
 esac
-if [[ "$PRINT" == "0" ]]; then
-    : "${DAILY_REPORT_TO:?DAILY_REPORT_TO must be in /etc/medbrains/env}"
-fi
 : "${REPORT_DATABASE_URL:?REPORT_DATABASE_URL must be in /etc/medbrains/env — run: sudo bash db-roles.sh --report}"
-TO="${DAILY_REPORT_TO:-print-only}"
+FALLBACK_TO="${DAILY_REPORT_TO:-}"
 SEND="${MEDBRAINS_SEND_MAIL:-/usr/local/bin/medbrains-send-mail}"
 
 WORK="$(mktemp -d)"
@@ -66,25 +66,81 @@ error_class() { # stderr-file
     esac
 }
 
-# Sends (or prints) <subject> with <text> and optional <html>.
-deliver() { # subject text-file [html-file]
-    MAIL_PRINT="$PRINT" "$SEND" "$TO" "$@"
+# Sends (or prints) <subject> with <text> and optional <html> to <to>.
+deliver() { # to subject text-file [html-file]
+    local to="$1"
+    shift
+    MAIL_PRINT="$PRINT" "$SEND" "$to" "$@"
 }
 
 # The failure email: the class only, and never a number.
-send_failure() { # hospital date class
-    local f="$WORK/fail.txt"
+send_failure() { # to hospital date class
+    local to="$1" f="$WORK/fail.txt"
+    if [[ -z "$to" ]]; then
+        echo "SKIP failure email for $2 ($3): no recipient configured (reason: $4)" >&2
+        return 0
+    fi
     {
         echo "The daily report couldn't be generated."
         echo
-        echo "Hospital: $1"
-        echo "Date:     $2"
-        echo "Reason:   $3"
+        echo "Hospital: $2"
+        echo "Date:     $3"
+        echo "Reason:   $4"
         echo
         echo "No figures are shown, because a partial or empty report would read as a quiet day."
         echo "On the server: journalctl -u medbrains-daily-report -n 50"
     } > "$f"
-    deliver "[$1] OPD daily report $2: couldn't be generated" "$f" || true
+    deliver "$to" "[$2] OPD daily report $3: couldn't be generated" "$f" || true
+}
+
+# Reads reports.daily_report_to for one tenant (JSON array or comma-separated string).
+RECIPIENT_SQL=$(cat <<'SQL'
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '15s';
+SELECT set_config('app.tenant_id', :'tenant', true) \g /dev/null
+SELECT COALESCE(
+    CASE jsonb_typeof(value)
+        WHEN 'array' THEN (
+            SELECT string_agg(btrim(elem), ',')
+              FROM jsonb_array_elements_text(value) AS elem
+             WHERE btrim(elem) <> ''
+        )
+        WHEN 'string' THEN (
+            SELECT string_agg(btrim(part), ',')
+              FROM unnest(string_to_array(value #>> '{}', ',')) AS part
+             WHERE btrim(part) <> ''
+        )
+        ELSE ''
+    END,
+    ''
+)
+  FROM tenant_settings
+ WHERE category = 'reports' AND key = 'daily_report_to' AND deleted_at IS NULL
+ LIMIT 1;
+COMMIT;
+SQL
+)
+
+# Resolves the recipient list for one tenant. Prints the list on stdout,
+# empty when none applies, and returns non-zero only on query failure.
+resolve_recipient() { # tid tenant_count err_file
+    local tid="$1" count="$2" err="$3" val=""
+    if ! val="$(report_psql -v tenant="$tid" 2>"$err" <<<"$RECIPIENT_SQL")"; then
+        if [[ "$count" -eq 1 && -n "$FALLBACK_TO" ]]; then
+            echo "WARN: reports.daily_report_to lookup failed on single-tenant install; using DAILY_REPORT_TO" >&2
+            printf '%s' "$FALLBACK_TO"
+            return 0
+        fi
+        return 1
+    fi
+    val="$(tr -d '\r\n[:space:]' <<<"$val")"
+    if [[ -n "$val" ]]; then
+        printf '%s' "$val"
+    elif [[ "$count" -eq 1 && -n "$FALLBACK_TO" ]]; then
+        printf '%s' "$FALLBACK_TO"
+    elif [[ "$count" -eq 1 && "$PRINT" -eq 1 ]]; then
+        printf '%s' "print-only"
+    fi
 }
 
 # One row per figure: tag, label, today, yesterday, same weekday last week.
@@ -204,21 +260,32 @@ rc=0
 if ! report_psql -c "SELECT id, name FROM tenants WHERE is_active AND deleted_at IS NULL ORDER BY name" \
     > "$WORK/tenants.tsv" 2> "$WORK/err"; then
     cat "$WORK/err" >&2
-    send_failure "MedBrains" "$(date +%F)" "$(error_class "$WORK/err")"
+    send_failure "$FALLBACK_TO" "MedBrains" "$(date +%F)" "$(error_class "$WORK/err")"
     exit 1
 fi
-[[ -s "$WORK/tenants.tsv" ]] || { echo "ERROR: no active tenant in this database" >&2; send_failure "MedBrains" "$(date +%F)" "no active hospital in this database"; exit 1; }
+[[ -s "$WORK/tenants.tsv" ]] || { echo "ERROR: no active tenant in this database" >&2; send_failure "$FALLBACK_TO" "MedBrains" "$(date +%F)" "no active hospital in this database"; exit 1; }
+tenant_count="$(wc -l < "$WORK/tenants.tsv" | tr -d ' ')"
 
 while IFS=$'\t' read -r tid name; do
+    if ! target="$(resolve_recipient "$tid" "$tenant_count" "$WORK/err")"; then
+        cat "$WORK/err" >&2
+        echo "ERROR: could not read reports.daily_report_to for tenant=$name ($tid); skipping send" >&2
+        rc=1
+        continue
+    fi
+    if [[ -z "$target" ]]; then
+        echo "SKIP: tenant=$name ($tid) has no reports.daily_report_to configured (tenants=$tenant_count); not sending" >&2
+        continue
+    fi
     if ! report_psql -v tenant="$tid" > "$WORK/r.tsv" 2> "$WORK/err" <<<"$REPORT_SQL" \
         || ! grep -q $'^visits\t' "$WORK/r.tsv"; then
         cat "$WORK/err" >&2
-        send_failure "$name" "$(date +%F)" "$(error_class "$WORK/err")"
+        send_failure "$target" "$name" "$(date +%F)" "$(error_class "$WORK/err")"
         rc=1
         continue
     fi
     day="$(awk -F'\t' '$1 == "date" { print $2 }' "$WORK/r.tsv")"
     render "$name" "$WORK/r.tsv" "$WORK/body.txt" "$WORK/body.html"
-    deliver "[$name] OPD daily report $day" "$WORK/body.txt" "$WORK/body.html" || rc=1
+    deliver "$target" "[$name] OPD daily report $day" "$WORK/body.txt" "$WORK/body.html" || rc=1
 done < "$WORK/tenants.tsv"
 exit "$rc"
