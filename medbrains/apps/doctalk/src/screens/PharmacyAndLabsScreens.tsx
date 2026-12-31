@@ -39,7 +39,7 @@ export function PharmacyScreen({ onPrintRx }: { onPrintRx: (rx: PharmacyOrder) =
         </Box>
         <Button
           component="a"
-          href="https://www.medbrains.in"
+          href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=pharmacy_header"
           target="_blank"
           rel="noopener noreferrer"
           variant="default"
@@ -52,7 +52,12 @@ export function PharmacyScreen({ onPrintRx }: { onPrintRx: (rx: PharmacyOrder) =
       <Alert color="blue" variant="light" icon={<IconPill size={16} />}>
         Every e-Rx displays recorded patient allergies, WHO INN generic / AYUSH formulation, and
         estimated catalog total. Need full batch/expiry FEFO stock and Schedule H1/X registers?{" "}
-        <Anchor href="https://www.medbrains.in" target="_blank" rel="noopener noreferrer" fw={700}>
+        <Anchor
+          href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=pharmacy_alert"
+          target="_blank"
+          rel="noopener noreferrer"
+          fw={700}
+        >
           Upgrade to MedBrains HMS →
         </Anchor>
       </Alert>

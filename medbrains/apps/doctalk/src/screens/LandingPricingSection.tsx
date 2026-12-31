@@ -67,6 +67,9 @@ export function LandingPricingSection({ country }: LandingPricingSectionProps) {
         <Title order={2} fz={{ base: 26, md: 32 }}>
           Simple plans for small practices
         </Title>
+        <Text size="sm" c="dimmed">
+          Zero pharma ads · Zero paid rankings · Your clinic data stays yours.
+        </Text>
       </Stack>
       <SimpleGrid cols={{ base: 1, md: 3 }} spacing="lg">
         {PLANS.map((plan) => (
@@ -113,7 +116,7 @@ export function LandingPricingSection({ country }: LandingPricingSectionProps) {
               {plan.priceKey === "custom" ? (
                 <Button
                   component="a"
-                  href="https://www.medbrains.in"
+                  href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=landing_pricing"
                   target="_blank"
                   rel="noopener noreferrer"
                   variant="default"

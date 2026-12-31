@@ -265,7 +265,7 @@ export function App() {
               HMS (IPD, ICU, OT, FEFO Pharmacy Stock, LIS, ABDM, GST Billing &amp; Offline Desktop)?
             </Text>
             <Anchor
-              href="https://www.medbrains.in"
+              href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=top_banner"
               target="_blank"
               rel="noopener noreferrer"
               size="xs"

@@ -85,7 +85,7 @@ export function IpdScreen({ onPrintDischarge }: { onPrintDischarge: (bed: BedSlo
           </Button>
           <Button
             component="a"
-            href="https://www.medbrains.in"
+            href="https://www.medbrains.in?utm_source=doctalk&utm_medium=app&utm_campaign=ipd"
             target="_blank"
             rel="noopener noreferrer"
             variant="default"
