@@ -42,6 +42,9 @@ export const pharmacyService = {
     pharmacyApi.cancelPharmacyOrder(...args),
   createOtcSale: (...args: Parameters<typeof pharmacyApi.createOtcSale>) =>
     pharmacyApi.createOtcSale(...args),
+  createDischargeMeds: (...args: Parameters<typeof pharmacyApi.createDischargeMeds>) =>
+    pharmacyApi.createDischargeMeds(...args),
+  listDischargeSummaries: (patientId: string) => pharmacyApi.listDischargeSummaries(patientId),
   createPharmacyOrder: (...args: Parameters<typeof pharmacyApi.createPharmacyOrder>) =>
     pharmacyApi.createPharmacyOrder(...args),
   getPharmacyOrder: (...args: Parameters<typeof pharmacyApi.getPharmacyOrder>) =>
