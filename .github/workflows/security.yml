@@ -114,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: medbrains/Cargo.toml
           log-level: warn
@@ -137,7 +137,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: medbrains/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: medbrains/.nvmrc
           # The audit reads only the lockfile: nothing to cache, and no cache to poison.
@@ -166,7 +166,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 10.30.3
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: medbrains/.nvmrc
           # The audit reads only the lockfile: nothing to cache, and no cache to poison.
@@ -186,7 +186,7 @@ jobs:
       # Base/head are derived from the event by the action. Passing
       # base=default branch on a push to master made base == head and failed.
       # Pinned: a scanner on a moving branch runs whatever that branch holds today. v3.99.8.
-      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71
+      - uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47
         with:
           # The action knows push, pull_request and the nightly; a merge group it would scan as
           # the whole history. Both are empty on every other event, which is the action's default.
@@ -247,12 +247,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           # JS/TS needs no build; autobuild would try the whole monorepo.
           build-mode: none
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:${{ matrix.language }}
 
@@ -290,7 +290,7 @@ jobs:
         # not stop the scan reaching medbrains/vendor/pingora-core-0.9.1/Cargo.lock, so
         # match any path segment by regex.
         run: osv-scanner scan source -r . --x-exclude='r:(^|/)vendor(/|$)' --x-exclude=node_modules --format sarif --output osv.sarif || true
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: osv.sarif
           category: osv-scanner
@@ -340,7 +340,7 @@ jobs:
         run: |
           args=(); for f in sboms/medbrains-os-*.cdx.json; do args+=(-L "$f"); done
           osv-scanner scan source "${args[@]}" --format sarif --output-file os.sarif || true
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: os.sarif
           category: os-image
@@ -381,7 +381,7 @@ jobs:
           jq '.runs |= map(.results |= map(select((.suppressions // []) | length == 0)))' \
             results_sarif.sarif > unanswered.sarif
           jq '[.runs[].results[]] | length' unanswered.sarif
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: unanswered.sarif
           category: checkov
@@ -406,7 +406,7 @@ jobs:
           python-version: "3.12"
       - run: pip install --require-hashes -r .github/requirements/zizmor.generated.txt
       - run: zizmor --offline --format sarif .github/workflows > zizmor.sarif || true
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: zizmor.sarif
           category: zizmor
@@ -457,7 +457,7 @@ jobs:
           fi
       - name: Upload SARIF
         if: always() && hashFiles('semgrep.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -562,7 +562,7 @@ jobs:
           echo "### Trivy IaC (medbrains/infra HIGH/CRITICAL): ${count} finding(s)" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Trivy IaC SARIF
         if: hashFiles('trivy-iac.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-iac.sarif
           category: trivy-iac
@@ -588,7 +588,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: medbrains/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: medbrains/.nvmrc
           # Disable cache to satisfy zizmor cache-poisoning rule on security workflows.
