@@ -24,7 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Config
-toml = "0.8"
+toml = "1.1"
 
 # Logging
 tracing = "0.1"
@@ -33,10 +33,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Crypto
 
 # SQLite buffer
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 # Print payloads arrive base64-encoded
-base64 = "0.22"
+base64 = "0.23"
 
 # Time
 time = { workspace = true, features = ["macros", "parsing", "serde"] }

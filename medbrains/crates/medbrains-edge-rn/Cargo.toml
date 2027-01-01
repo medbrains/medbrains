@@ -72,10 +72,10 @@ getrandom = { workspace = true }
 
 # UniFFI — Mozilla's Rust → Kotlin/Swift binding generator, consumed by
 # apps/ios and apps/android.
-uniffi = { version = "0.32", features = ["cli"] }
+uniffi = { version = "0.33", features = ["cli"] }
 
 [build-dependencies]
-uniffi = { version = "0.32", features = ["build"] }
+uniffi = { version = "0.33", features = ["build"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
