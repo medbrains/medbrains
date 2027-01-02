@@ -1,10 +1,14 @@
 package com.medbrains.patient
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,12 +99,32 @@ fun MedicinesScreen(portal: PortalApi) {
             Column {
                 rows.take(200).groupBy { it.prescription_id }.values.sortedByDescending { it.first().prescribed_at }.forEach { items ->
                     CarbonSectionTitle("Prescribed ${ServerTime.short(items.first().prescribed_at)}")
-                    items.forEach { m -> CarbonRow(m.drug_name, "${m.dosage} · ${m.frequency} · ${m.duration}") }
+                    items.forEach { m -> MedicineRow(m) }
                 }
                 Text("Do not start or stop a medicine without asking your doctor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             }
         }
     }
+}
+
+/** One prescribed medicine line, marking items the patient buys outside the hospital. */
+@Composable
+private fun MedicineRow(item: PortalPrescriptionItem) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(item.drug_name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "${item.dosage} · ${item.frequency} · ${item.duration}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (item.buy_outside) {
+            CarbonTag("Buy outside — not dispensed here", CarbonTone.Neutral)
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Bills: one number — what is still owed, summed from balances — and the invoices as evidence. */

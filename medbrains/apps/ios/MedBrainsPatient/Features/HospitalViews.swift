@@ -101,7 +101,7 @@ struct MedicinesView: View {
                         ForEach(Array(ordered.enumerated()), id: \.offset) { _, items in
                             CarbonSectionTitle("Prescribed \(ServerTime.short(items.first?.prescribedAt))")
                             ForEach(Array(items.enumerated()), id: \.offset) { _, m in
-                                CarbonRow(m.drugName, detail: "\(m.dosage) · \(m.frequency) · \(m.duration)")
+                                MedicineRow(item: m)
                             }
                         }
                         Text("Do not start or stop a medicine without asking your doctor.").font(CarbonType.helper).foregroundStyle(MedBrainsTheme.inkSecondary).padding(16)
@@ -117,6 +117,27 @@ struct MedicinesView: View {
     private func load() async {
         guard let portal else { return }
         await remote.load { try await portal.prescriptions() }
+    }
+}
+
+/// One prescribed medicine line, marking items the patient buys outside the hospital.
+private struct MedicineRow: View {
+    let item: PortalPrescriptionItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.drugName).font(CarbonType.body).foregroundStyle(MedBrainsTheme.ink)
+            Text("\(item.dosage) · \(item.frequency) · \(item.duration)")
+                .font(CarbonType.bodyCompact).foregroundStyle(MedBrainsTheme.inkSecondary)
+            if item.buyOutside {
+                CarbonTag("Buy outside — not dispensed here", tone: .neutral)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .overlay(alignment: .bottom) { Rectangle().fill(MedBrainsTheme.hairline).frame(height: 1) }
     }
 }
 
