@@ -10,7 +10,7 @@
        check-migration-headers check-migration-immutable perf-web e2e-generate e2e-screens e2e-linkages e2e-writes e2e-writes-generate e2e-rbac-generate native-tokens native-core native-ios native-ios-test native-android \
        check-region-pinning check-no-card-logging check-egress-allowlist check-cert-readiness check-encryption-at-rest check-redaction-masking \
        smoke-test e2e-test e2e-smoke e2e-crud e2e-forms e2e-analytics e2e-rbac e2e-journeys e2e-ui-aaa e2e-full e2e-all generate-smoke generate-e2e \
-       test-rust test-unit test-db test-ts test-all test-coverage \
+       test-rust test-unit test-db test-ts test-all test-coverage bench bench-build bench-run \
        ship ship-quick ship-cold hotpush-ui ship-help \
        docker-build \
        packer-build packer-destroy packer-destroy-dry \
@@ -944,6 +944,19 @@ test-rust: ## Run all Rust tests + export results
 
 test-unit: ## Run Rust unit tests only (no DB needed)
 	cargo test -p medbrains-adapter-sdk -p medbrains-core 2>&1 | python3 qa/reporters/cargo-kiwi-report.py
+
+# CodSpeed benchmarks (crates/*/benches, divan). Needs `cargo install cargo-codspeed --locked`;
+# `make bench` measures in CPU simulation with the codspeed CLI, as CI does (.github/workflows/codspeed.yml).
+BENCH_CRATES ?= -p medbrains-adapter-sdk -p medbrains-core
+
+bench: bench-build ## Run the CodSpeed benchmarks in CPU simulation (needs the codspeed CLI)
+	codspeed run -m simulation -- $(MAKE) --no-print-directory bench-run
+
+bench-build: ## Build the CodSpeed benchmarks
+	SQLX_OFFLINE=true cargo codspeed build --locked -m simulation $(BENCH_CRATES)
+
+bench-run: ## Run the built benchmarks; `make bench` runs this under the codspeed CLI
+	cargo codspeed run $(BENCH_CRATES)
 
 test-db: ## Start (or reuse) the machine's PostgreSQL 17 for DB tests; prints its URL (docs/TESTING-DB.md)
 	@bash scripts/test_db.sh

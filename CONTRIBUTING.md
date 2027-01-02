@@ -85,6 +85,20 @@ Vitest tests are grouped the same way, from the file name and the `describe` blo
 
 To look at a PR's report, download its `test-report` artifact and run `pnpm exec allure open <folder>` from `medbrains/apps/web`.
 
+## Running the benchmarks
+
+Hot paths have [CodSpeed](https://codspeed.io) benchmarks, written with divan in `medbrains/crates/<crate>/benches/`: HL7 v2 result parsing (`medbrains-adapter-sdk`) and the AI redaction layer (`medbrains-core`). CI runs them in CPU simulation on every pull request into `main` and posts a report that compares each benchmark with `main` (`.github/workflows/codspeed.yml`).
+
+```bash
+cd medbrains
+cargo install cargo-codspeed --locked
+make bench-build   # build the benchmarks
+make bench-run     # run them, plain timings
+make bench         # measure in CPU simulation with the codspeed CLI, as CI does
+```
+
+To cover a new hot path, add a file to the crate's `benches/`, list it as a `[[bench]]` with `harness = false` in its `Cargo.toml`, and add the crate to `BENCH_CRATES` in `medbrains/Makefile` if it is not there yet.
+
 ## Code style
 
 The full rules are in [`ENGINEERING.md`](./ENGINEERING.md). The essentials:

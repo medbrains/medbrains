@@ -847,3 +847,77 @@ ecosystem = "cargo"
 name = "email-encoding"
 version = "0.4.4"
 reason = "RUSTSEC-2026-0666: patched transitive encoding dependency required by lettre 0.11.26"
+
+# CodSpeed benchmarks (medbrains-core and medbrains-adapter-sdk benches): dev-dependencies only.
+
+[[review]]
+ecosystem = "cargo"
+name = "codspeed"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "CodSpeed runtime the benchmark harness links (dev-dependency of the benches only, never in a shipped binary); via codspeed-divan-compat"
+checked = "codspeed@6.2.0: owner art049 (CodSpeed, since 2022), repository https://github.com/CodSpeedHQ/codspeed-rust, MIT OR Apache-2.0; build.rs compiles the vendored instrument-hooks C file with cc (falls back to a no-op if it fails) and records rustc/profile info; 24M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "codspeed-divan-compat"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "divan-compatible benchmark harness that reports to CodSpeed; dev-dependency of medbrains-core and medbrains-adapter-sdk benches only"
+checked = "codspeed-divan-compat@6.2.0: owner art049 (CodSpeed), repository https://github.com/CodSpeedHQ/codspeed-rust, MIT OR Apache-2.0; build.rs only declares a cfg; 10M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "codspeed-divan-compat-macros"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "the #[divan::bench] proc macros of codspeed-divan-compat (benches only)"
+checked = "codspeed-divan-compat-macros@6.2.0: owner art049 (CodSpeed), repository https://github.com/CodSpeedHQ/codspeed-rust, MIT OR Apache-2.0; no build.rs; 10M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "codspeed-divan-compat-walltime"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "CodSpeed's fork of divan used for walltime runs, via codspeed-divan-compat (benches only)"
+checked = "codspeed-divan-compat-walltime@6.2.0: owner art049 (CodSpeed), repository https://github.com/CodSpeedHQ/codspeed-rust, MIT OR Apache-2.0; no build.rs; 10M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "divan-macros"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "divan's attribute macros, via codspeed-divan-compat-walltime (benches only)"
+checked = "divan-macros@0.1.17: owner nvzqz (divan author, since 2023), repository https://github.com/nvzqz/divan, MIT OR Apache-2.0; no build.rs; 23M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "condtype"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "type-level conditional used by divan, via codspeed-divan-compat-walltime (benches only)"
+checked = "condtype@1.3.0: owner nvzqz (divan author), repository https://github.com/nvzqz/condtype, MIT OR Apache-2.0; no build.rs; 23M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "statrs"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "statistics for benchmark samples, via codspeed (benches only)"
+checked = "statrs@0.18.0: owners boxtown and the statrs-dev org (since 2016), repository https://github.com/statrs-dev/statrs, MIT; no build.rs; 55M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "approx"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "float comparisons, via statrs (benches only)"
+checked = "approx@0.5.1: owners brendanzab, sebcrozet, jonaspleyer (since 2015), repository https://github.com/brendanzab/approx, Apache-2.0; no build.rs; 245M downloads"
+
+[[review]]
+ecosystem = "cargo"
+name = "colored"
+reviewed-by = "codspeed-agent, for DomnicAmalan to confirm"
+date = "2026-12-27"
+why = "terminal colours in the benchmark runner output, via codspeed (benches only)"
+checked = "colored@3.1.1: owners mackwic, kurtlawrence, hwittenborn (since 2016), repository https://github.com/mackwic/colored, MPL-2.0; no build.rs; 298M downloads"

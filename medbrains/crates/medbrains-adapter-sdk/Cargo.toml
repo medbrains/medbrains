@@ -13,3 +13,10 @@ time = { workspace = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+divan = { version = "6.2.0", package = "codspeed-divan-compat" }
+
+[[bench]]
+name = "hl7"
+harness = false
