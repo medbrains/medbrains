@@ -1,10 +1,27 @@
 //! What the operator's Kernel page shows: is the trusted core doing its job?
 
+use chrono::{DateTime, Utc};
 use medbrains_authz::AuthzBackend;
 use serde::Serialize;
 
 use crate::audit::{ChainVerdict, last_verification};
 use crate::{KernelError, Tx};
+
+/// Operator view of the authorization engine: active backend, pending outbox
+/// backlog, and `SpiceDB` fallback telemetry.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AuthzHealth {
+    /// Active engine label (`postgres`, `spicedb`, or `spicedb+outbox`).
+    pub backend: String,
+    /// Revoked tuples not yet confirmed removed from `SpiceDB`.
+    pub pending_revocations: i64,
+    /// Active tuples not yet confirmed written to `SpiceDB`.
+    pub pending_grants: i64,
+    /// Number of times `SpiceDB` failed and PostgreSQL answered instead since boot.
+    pub fallback_count: u64,
+    /// Most recent fallback timestamp, if any occurred since boot.
+    pub last_fallback_at: Option<DateTime<Utc>>,
+}
 
 /// The database role requests run as, and whether row level security binds it.
 #[derive(Debug, Clone, Serialize)]
@@ -29,11 +46,27 @@ pub struct KernelHealth {
     /// The nightly job's last verdict; `None` when never verified.
     pub audit_chain: Option<ChainVerdict>,
     pub rls: RlsMode,
-    /// `postgres` or `spicedb`.
+    /// `postgres`, `spicedb`, or `spicedb+outbox`.
     pub authz_backend: String,
+    /// Engine, fallback telemetry, and pending outbox backlog for operators.
+    pub authz: AuthzHealth,
     /// Scopes the config resolver reads today, most specific first.
     pub config_scopes: Vec<String>,
     pub crates: Vec<FacadeCrate>,
+}
+
+/// Count unsynced `SpiceDB` revocations and grants for the current tenant.
+pub async fn authz_outbox_backlog<'e, E: sqlx::PgExecutor<'e>>(
+    db: E,
+) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as::<_, (i64, i64)>(
+        "SELECT \
+            COUNT(*) FILTER (WHERE status = 'revoked' AND spicedb_sync_status IN ('pending', 'failed'))::bigint, \
+            COUNT(*) FILTER (WHERE status = 'active'  AND spicedb_sync_status IN ('pending', 'failed'))::bigint \
+         FROM relation_tuples",
+    )
+    .fetch_one(db)
+    .await
 }
 
 /// Whether the connection's role is subject to row level security. The same
@@ -86,10 +119,22 @@ pub async fn report(
     authz: &dyn AuthzBackend,
     baseline: &str,
 ) -> Result<KernelHealth, KernelError> {
+    let audit_chain = last_verification(tx).await?;
+    let rls = rls_mode(&mut **tx).await?;
+    let (pending_revocations, pending_grants) = authz_outbox_backlog(&mut **tx).await?;
+    let fallback = authz.fallback_stats();
+    let backend = authz.backend_name().to_owned();
     Ok(KernelHealth {
-        audit_chain: last_verification(tx).await?,
-        rls: rls_mode(&mut **tx).await?,
-        authz_backend: authz.backend_name().to_owned(),
+        audit_chain,
+        rls,
+        authz_backend: backend.clone(),
+        authz: AuthzHealth {
+            backend,
+            pending_revocations,
+            pending_grants,
+            fallback_count: fallback.fallback_count,
+            last_fallback_at: fallback.last_fallback_at,
+        },
         config_scopes: crate::config::RESOLVED_SCOPES.map(str::to_owned).to_vec(),
         crates: facade_crates(baseline)?,
     })

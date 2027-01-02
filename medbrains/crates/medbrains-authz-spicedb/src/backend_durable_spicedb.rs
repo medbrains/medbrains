@@ -12,12 +12,14 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use medbrains_authz::{
-    AuthzBackend, AuthzContext, AuthzError, RelationTuple, Subject, backend_pg::PgAuthzBackend,
-    relations::Relation,
+    AuthzBackend, AuthzContext, AuthzError, AuthzFallbackStats, RelationTuple, Subject,
+    backend_pg::PgAuthzBackend, relations::Relation,
 };
 
 use crate::backend_spicedb::SpiceDbBackend;
-use crate::combine::{combined_bulk_check, combined_check, combined_list_accessible};
+use crate::combine::{
+    Engines, FallbackTracker, combined_bulk_check, combined_check, combined_list_accessible,
+};
 
 const OUTBOX_BATCH_PER_TENANT: i64 = 100;
 const OUTBOX_IDLE_SLEEP: Duration = Duration::from_secs(5);
@@ -53,6 +55,7 @@ pub struct DurableSpiceDbBackend {
     pg: PgAuthzBackend,
     pool: PgPool,
     spicedb: SpiceDbBackend,
+    fallbacks: FallbackTracker,
 }
 
 impl DurableSpiceDbBackend {
@@ -61,6 +64,17 @@ impl DurableSpiceDbBackend {
             pg: PgAuthzBackend::new(pool.clone()),
             pool,
             spicedb,
+            fallbacks: FallbackTracker::default(),
+        }
+    }
+
+    /// Bundle the borrowed engine handles passed to combined read helpers.
+    fn engines(&self) -> Engines<'_> {
+        Engines {
+            index: &self.spicedb,
+            pg: &self.pg,
+            pool: &self.pool,
+            fallbacks: &self.fallbacks,
         }
     }
 }
@@ -71,6 +85,10 @@ impl AuthzBackend for DurableSpiceDbBackend {
         "spicedb+outbox"
     }
 
+    fn fallback_stats(&self) -> AuthzFallbackStats {
+        self.fallbacks.snapshot()
+    }
+
     async fn check(
         &self,
         ctx: &AuthzContext,
@@ -78,14 +96,7 @@ impl AuthzBackend for DurableSpiceDbBackend {
         object_type: &str,
         object_id: Uuid,
     ) -> Result<bool, AuthzError> {
-        combined_check(
-            &self.spicedb,
-            &self.pg,
-            &self.pool,
-            ctx,
-            (relation, object_type, object_id),
-        )
-        .await
+        combined_check(self.engines(), ctx, (relation, object_type, object_id)).await
     }
 
     async fn expand(
@@ -103,15 +114,7 @@ impl AuthzBackend for DurableSpiceDbBackend {
         object_type: &str,
         relation: Relation,
     ) -> Result<Vec<Uuid>, AuthzError> {
-        combined_list_accessible(
-            &self.spicedb,
-            &self.pg,
-            &self.pool,
-            ctx,
-            object_type,
-            relation,
-        )
-        .await
+        combined_list_accessible(self.engines(), ctx, object_type, relation).await
     }
 
     async fn bulk_check(
@@ -119,7 +122,7 @@ impl AuthzBackend for DurableSpiceDbBackend {
         ctx: &AuthzContext,
         items: &[(String, Relation, Uuid)],
     ) -> Result<std::collections::HashMap<(String, Relation, Uuid), bool>, AuthzError> {
-        combined_bulk_check(&self.spicedb, &self.pg, &self.pool, ctx, items).await
+        combined_bulk_check(self.engines(), ctx, items).await
     }
 
     async fn write_tuple(

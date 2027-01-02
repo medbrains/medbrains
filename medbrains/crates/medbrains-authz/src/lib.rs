@@ -90,13 +90,27 @@ pub struct AuthzContext {
     pub is_bypass: bool,
 }
 
+/// Process-lifetime fallback telemetry for dual-engine authorization backends.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AuthzFallbackStats {
+    /// Total times the index engine failed and PostgreSQL answered instead.
+    pub fallback_count: u64,
+    /// UTC timestamp of the most recent fallback, if any occurred since boot.
+    pub last_fallback_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 /// Backend trait — Postgres in production, in-memory in tests.
 #[async_trait]
 pub trait AuthzBackend: Send + Sync {
-    /// Diagnostic — returns "spicedb" or "postgres" so the health
-    /// endpoint can surface which resolver is in use.
+    /// Diagnostic — returns "spicedb", "spicedb+outbox", or "postgres" so the
+    /// health endpoint can surface which resolver is in use.
     fn backend_name(&self) -> &'static str {
         "unknown"
+    }
+
+    /// Runtime fallback telemetry for operator visibility.
+    fn fallback_stats(&self) -> AuthzFallbackStats {
+        AuthzFallbackStats::default()
     }
 
     /// "Does subject hold relation on object?" — the hot path.
