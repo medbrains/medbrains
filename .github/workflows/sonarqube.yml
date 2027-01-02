@@ -209,7 +209,7 @@ jobs:
         if: env.SONAR_TOKEN != ''
         with:
           package_json_file: medbrains/package.json
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.SONAR_TOKEN != ''
         with:
           node-version-file: medbrains/.nvmrc
@@ -329,7 +329,7 @@ jobs:
       # preserves Rust coverage on PRs and pushes instead of treating it as dropped. Rust uploads
       # only when this run built fresh Rust coverage (never attaching a stale nightly LCOV to a push SHA).
       - name: Upload Rust coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: env.SONAR_TOKEN != '' && needs.rust-coverage.result == 'success'
         with:
           use_oidc: true
@@ -338,7 +338,7 @@ jobs:
           flags: rust
           files: rust-coverage/lcov.info
       - name: Upload Web coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: env.SONAR_TOKEN != '' && steps.version.outputs.has_web == 'true'
         with:
           use_oidc: true
@@ -347,7 +347,7 @@ jobs:
           flags: web
           files: medbrains/apps/web/coverage/lcov.info
       - name: Upload Android coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: env.SONAR_TOKEN != '' && needs.android-coverage.result == 'success'
         with:
           use_oidc: true
@@ -358,14 +358,14 @@ jobs:
       # The upload to api/ce/submit times out now and then on a healthy report (sonar.ws.timeout in
       # sonar-project.properties); one retry, so a network blip does not turn main red. A second
       # failure fails the run.
-      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         id: scan
         if: env.SONAR_TOKEN != ''
         continue-on-error: true
         with:
           args: -Dsonar.projectVersion=${{ steps.version.outputs.version }} ${{ steps.version.outputs.rust }}
       - name: SonarQube analysis (retry)
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         if: env.SONAR_TOKEN != '' && steps.scan.outcome == 'failure'
         with:
           args: -Dsonar.projectVersion=${{ steps.version.outputs.version }} ${{ steps.version.outputs.rust }}
