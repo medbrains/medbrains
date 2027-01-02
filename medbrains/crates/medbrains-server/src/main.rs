@@ -92,13 +92,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     //   medbrains-server audit verify-chain [--tenant=<uuid>|--all]
     // RFC-INFRA-2026-002 Phase 2 deliverable.
     let args: Vec<String> = std::env::args().collect();
-    if args.len() >= 3 && args[1] == "audit" && args[2] == "verify-chain" {
-        return run_verify_chain(&config, &args[3..]).await;
-    }
-    // `medbrains-server preflight`: the startup checks without starting the
-    // server — exit 1 when any failed. For installs and deploys to run first.
-    if args.get(1).is_some_and(|a| a == "preflight") {
-        return run_preflight(&config).await;
+    use medbrains_onboarding::create_hospital_cli::run as create_hosp;
+    match args.get(1).map(String::as_str) {
+        Some("audit") if args.get(2).is_some_and(|a| a == "verify-chain") => {
+            return run_verify_chain(&config, &args[3..]).await;
+        }
+        Some("preflight") => return run_preflight(&config).await,
+        Some("create-hospital") => return create_hosp(&config.database_url, &args[2..]).await,
+        _ => {}
     }
     // Hybrid mode ships outbox events and audit-log entries from on-prem
     // to the cloud. `medbrains_core::boundary_filter` exists to strip PHI
@@ -799,27 +800,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// `medbrains-server preflight`: connect, check, report, exit — no migrations,
 /// no seeding, no server. Exit 1 when any check failed.
 async fn run_preflight(config: &AppConfig) -> Result<(), Box<dyn std::error::Error>> {
+    use medbrains_server::preflight::{Pools, failure_summary, log, run};
     let request = medbrains_db::pool::create_pool(&config.database_url).await?;
     let owner = match std::env::var("MIGRATION_DATABASE_URL") {
         Ok(url) if !url.trim().is_empty() => medbrains_db::pool::create_pool(&url).await?,
         _ => request.clone(),
     };
     let secrets = medbrains_server::secret_backend::build_secret_resolver().await;
-    let findings = medbrains_server::preflight::run(
-        config,
-        secrets.as_ref(),
-        &medbrains_server::preflight::Pools {
-            request: &request,
-            owner: &owner,
-        },
-    )
-    .await;
-    medbrains_server::preflight::log(&findings);
+    let pools = Pools {
+        request: &request,
+        owner: &owner,
+    };
+    let findings = run(config, secrets.as_ref(), &pools).await;
+    log(&findings);
     if findings
         .iter()
         .any(|f| f.level == medbrains_infra_settings::preflight::Level::Fail)
     {
-        return Err(medbrains_server::preflight::failure_summary(&findings).into());
+        return Err(failure_summary(&findings).into());
     }
     tracing::info!(checks = findings.len(), "preflight passed");
     Ok(())

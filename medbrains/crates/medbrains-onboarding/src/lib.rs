@@ -1,4 +1,6 @@
 pub mod clinic_defaults;
+pub mod create_hospital;
+pub mod create_hospital_cli;
 pub mod email_verification;
 mod password;
 pub mod sizing;
