@@ -235,7 +235,7 @@ wheels = [
 
 [[package]]
 name = "cocoindex"
-version = "1.2.0"
+version = "1.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -247,17 +247,17 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "watchdog" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/29/60/7c949e67237f19725dfab3a0d1874c7b5fc089bfaf120febd71803eb41ed/cocoindex-1.2.0.tar.gz", hash = "sha256:cabb7e245bfdcaeef1c8009e0b8c0b095b70267d4cc9636a60d4223adedd33df", size = 967267, upload-time = "2026-11-09T19:37:25.052Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c6/04/0128bfb3d94519debbc369af170871781fc165cab758a53294372db3c881/cocoindex-1.4.1.tar.gz", hash = "sha256:41af23d26a692a2256291c96d082bee3d96b987c00ff1ea348b5c23e6622da65", size = 1007517, upload-time = "2026-12-23T20:14:44.626Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/17/6d/1c306f140e165917e47dc845cd72c17f1139e265ae42ef6dab54a5658bcf/cocoindex-1.2.0-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:830c2f1afbdad0078a43be023f6a4ed24c0c994668eeb9322a544be885a5084c", size = 10023406, upload-time = "2026-11-09T19:37:22.909Z" },
-    { url = "https://files.pythonhosted.org/packages/21/51/0eb1f7b88199362024c1acb2d231a336c53ff45fd851b1c7f56ad1a47ad4/cocoindex-1.2.0-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:831a23ac2deddd0e49362d3c90f677b7271f5717c92948dbe4314370dca71f6f", size = 10055231, upload-time = "2026-11-09T19:37:17.956Z" },
-    { url = "https://files.pythonhosted.org/packages/c5/49/6efe6292b8f6f0ce60cb101aef810700004058b0287a8d21552d58ff0297/cocoindex-1.2.0-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:70f016911d1a9da6e1fc1b97bfb76655512d333e39b6169ce874f386e5953d55", size = 9953012, upload-time = "2026-11-09T19:37:06.902Z" },
-    { url = "https://files.pythonhosted.org/packages/51/6a/c0e033c4a6b4ee0cd8521bee45a3c26b6776dfd1497e59b1bdd625f1b7f0/cocoindex-1.2.0-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:91acd866afc336278cd030664acdabf95fdb56f63f19fd4a9a2bab84c73de06e", size = 10223476, upload-time = "2026-11-09T19:37:12.951Z" },
-    { url = "https://files.pythonhosted.org/packages/66/ce/8894b36407787f0395bf0cc910bc741e236d54409d8c7935cfb35a0ccece/cocoindex-1.2.0-cp311-abi3-win_amd64.whl", hash = "sha256:a84d107496bf787fecc89c657b15bf8e68f710dd50c5866efddb5e6aaaf68201", size = 10528227, upload-time = "2026-11-09T19:37:27.057Z" },
-    { url = "https://files.pythonhosted.org/packages/6e/9b/cd2d7b22475aebeb619288869d8c59e111146568c4b15656d09b11e46f5f/cocoindex-1.2.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:7d4e97eff96d025a26d9f83365d273ab124b7a50e854ff577a2174ab257fccf5", size = 10038378, upload-time = "2026-11-09T19:37:20.435Z" },
-    { url = "https://files.pythonhosted.org/packages/85/61/64e70aae8e7e152027d59a0c9226362c9840fc17a76067953b2e553eef4e/cocoindex-1.2.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:07207feeb120383deb61a324a46b1e5c961e3f77774c764f1a6242a35fd9a9c7", size = 9946160, upload-time = "2026-11-09T19:37:10.54Z" },
-    { url = "https://files.pythonhosted.org/packages/81/f8/3dd3add4e02fed40b713ec1647bf193f0c91f2f9bc3528287d533a8b92b7/cocoindex-1.2.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:e20c7eee66a568c991dee2521b4958ae8faf02da704334555c7eaa2e1eab9e12", size = 10216801, upload-time = "2026-11-09T19:37:15.506Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/7b/c6ed4559685fdeb9c97c4631fd1a860fb4f24b5962b4be34399a9857e7da/cocoindex-1.2.0-cp314-cp314t-win_amd64.whl", hash = "sha256:ffabd27701628b0259b823b7d0d9b6317a8bf4ed6fa00b0f5d9ef99ecbfd1933", size = 10522368, upload-time = "2026-11-09T19:37:29.907Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/b8/40610d8f9cb63b26e276eac23cdf38eaae65e16a69056d4ff22ad0b38386/cocoindex-1.4.1-cp311-abi3-macosx_10_12_x86_64.whl", hash = "sha256:ee29b29f6e7e4d3f62884936989faadd246b5c4363c2c0b9289808f368ec398d", size = 10139076, upload-time = "2026-12-23T20:14:42.482Z" },
+    { url = "https://files.pythonhosted.org/packages/56/21/8506ed236b1ac7ded3b8211602300022948e2adf7a7098c8be2eb6a5fb61/cocoindex-1.4.1-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:ff628b9539e38d1eae0fce39a232073edd204e58d02c5de112d20d24f0971bc1", size = 10193990, upload-time = "2026-12-23T20:14:37.819Z" },
+    { url = "https://files.pythonhosted.org/packages/32/bf/e4eaba1541f6781b5829d7003a41eaada0f38688dd21b9d3ee73d70d8ae0/cocoindex-1.4.1-cp311-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:5e73bc2e6b4977832da2fe1da3d1bd75e5503d4052a36eeabc3233f6fcb5ccad", size = 10083198, upload-time = "2026-12-23T20:14:28.248Z" },
+    { url = "https://files.pythonhosted.org/packages/13/1c/2c8c1159b9a080056656abb1b5ff2bef47651a04111877824fff9bea3bed/cocoindex-1.4.1-cp311-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:cc76799313d2497cca2a653bbe40c8c1f2c024137f60f5ddabe751cab5c0faf3", size = 10356342, upload-time = "2026-12-23T20:14:33.605Z" },
+    { url = "https://files.pythonhosted.org/packages/0d/ad/5ee74cc42c9987b3dad8e6da7a34aca24cfd62eb40d8415c672c9f850945/cocoindex-1.4.1-cp311-abi3-win_amd64.whl", hash = "sha256:1f037b4fc4fea3439e0ee2e64a6663d7af5b2f909f032ebd85a212c19452e2e2", size = 10720631, upload-time = "2026-12-23T20:14:46.352Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/6e/5d2cf0ffd359a558d8c7bf11eb3f70e7807872afb5042d20ceface649598/cocoindex-1.4.1-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:88b96b54d0193e8c70c927c98ceb11da5e7e287a1afb84d795b7da6334a7335c", size = 10169409, upload-time = "2026-12-23T20:14:40.13Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/0a/83df148a9a40ba449b8d5847e957261cb2b8fb4c027117db7991f0c3cfe0/cocoindex-1.4.1-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:50c91e561fd73ab0ccf93645ad60a4525259afb735b40f76db33a65d74f312a8", size = 10077183, upload-time = "2026-12-23T20:14:31.354Z" },
+    { url = "https://files.pythonhosted.org/packages/52/3e/50a8b2e401bdc1bf3fcf7aa8c822a25f2fd5373dfd03385885e0f5a2bdba/cocoindex-1.4.1-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:9a03812929d88ce1f70a5dddc115713abcaf38ce42c75b51d514b96607815356", size = 10348206, upload-time = "2026-12-23T20:14:35.641Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/1b/920a340c6f228a1bf35d575d1a70d1a8d3d1fd4d30fac6a96455dff90d5c/cocoindex-1.4.1-cp314-cp314t-win_amd64.whl", hash = "sha256:ce7a3bc0c76931803b8e447c2214d8d6cdb8fa6843fcb853d63043baa196e046", size = 10709066, upload-time = "2026-12-23T20:14:48.457Z" },
 ]
 
 [[package]]
