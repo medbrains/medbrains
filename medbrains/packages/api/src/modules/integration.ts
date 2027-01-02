@@ -47,6 +47,19 @@ export const integrationApi = {
       }>
     >("/integration/uncovered-events"),
 
+  /** Metadata for dead-lettered outbox events (payload omitted to avoid exposing PHI). */
+  listDeadLetters: () =>
+    request<
+      Array<{
+        id: string;
+        original_event_id: string;
+        event_type: string;
+        attempts: number;
+        last_error: string | null;
+        moved_at: string;
+      }>
+    >("/integration/dead-letters"),
+
   /** Turn one built-in pipeline on or off for this hospital. */
   setDefaultPipelineEnabled: (eventType: string, disabled: boolean) =>
     request<{

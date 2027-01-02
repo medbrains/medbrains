@@ -10,6 +10,8 @@ export const integrationService = {
   ) => integrationApi.setDefaultPipelineEnabled(...args),
   listUncoveredEvents: (...args: Parameters<typeof integrationApi.listUncoveredEvents>) =>
     integrationApi.listUncoveredEvents(...args),
+  listDeadLetters: (...args: Parameters<typeof integrationApi.listDeadLetters>) =>
+    integrationApi.listDeadLetters(...args),
   getJobStats: (...args: Parameters<typeof orchestrationApi.getJobStats>) =>
     orchestrationApi.getJobStats(...args),
   listJobs: (...args: Parameters<typeof orchestrationApi.listJobs>) =>

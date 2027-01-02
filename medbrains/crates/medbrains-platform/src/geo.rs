@@ -1,6 +1,7 @@
 use axum::{
-    Json,
+    Json, Router,
     extract::{Path, Query, State},
+    routing::get,
 };
 use medbrains_core::geo::{
     GeoCountry, GeoDistrict, GeoState, GeoSubdistrict, GeoTown, PincodeResult, RegulatoryBody,
@@ -9,6 +10,13 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use medbrains_server_core::{error::AppError, state::AppState};
+
+/// Routes for country and state geo lookups.
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/api/geo/countries", get(list_countries))
+        .route("/api/geo/countries/{id}/states", get(list_states))
+}
 
 // ── GET /api/geo/countries ──────────────────────────────────
 
